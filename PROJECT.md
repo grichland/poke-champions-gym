@@ -158,6 +158,13 @@ bench/                  benchmarks and recorded results
   never samples them; `UNKNOWN` lists what the Battle cannot tell), so a tree can also start in live play.
   `BatchEnv.restore(slot, game, seed)` puts a `snapshot(g, views=True)` back into a slot whose game just
   ended, as an ordinary batch game with its own seed (`env::batch::SlotSave`, tests `env/tests/restore.rs`, `python/tests/test_restore.py`).
+- Added 22 Nov (the training agent's request): an oracle observation for chosen seats, training only
+  (`observe_tensors(oracle=...)`, `Game.tensors(seat, oracle=True)`, `game_tensors(..., oracle=...)`):
+  the seat's Battle with the opponent's three brought sets revealed (moves, item, ability, nature and
+  stat points) and the unchanged feature code run on it (`obs::reveal`, `obs::observe_oracle_into`). Off
+  by default and bit-identical when off; MODEL.md, row order, mask, actions and labels unchanged; nothing
+  kept. Definition and limits in README ("Oracle observation"); tests `env/tests/oracle.rs`,
+  `python/tests/test_oracle.py`.
 
 **Step 8 design.**
 - A new turn resolver in `engine/src/sim/`, built beside the old one. The old resolver and its tests

@@ -19,6 +19,6 @@ pub use batch::{BatchEnv, BattleRule, Counters, Rule, EnvConfig, GameResult, Leg
 pub use enumerate::{enumerate_start, enumerate_step, enumerate_with, sample_step, EnumOptions, Enumeration, Outcome, Replay, Sampler};
 pub use game::{tape_of, Game};
 pub use labels::{Label, N_OPP_ACTIONS};
-pub use observe::{ObsBatch, ObsOptions, N_ALL_ACTIONS, PREVIEW0};
+pub use observe::{ObsBatch, ObsOptions, Oracle, N_ALL_ACTIONS, PREVIEW0};
 pub use teams::{TeamMode, TeamPool};
 pub use views::{Source, Tracked, Views, KIND_NONE};

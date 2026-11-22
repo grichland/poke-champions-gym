@@ -393,8 +393,10 @@ impl PyBatchEnv {
     /// rows f32[N,12,300], row_ids i32[N,12,10], field f32[N,66], last f32[N,17], last_ids i32[N,4],
     /// mask u8[N,11], action_mask u8[N,71], seat u8[N], kind u8[N], decision i64[N], opp_prior f32[N,13].
     /// Runs without the GIL on the environment's workers (`threads=None`), or on that many threads;
-    /// `damage=False` leaves the damage features at 0.
-    #[pyo3(signature = (rows, row_ids, field, last, last_ids, mask, action_mask, seat, kind, decision, opp_prior, threads = None, damage = true))]
+    /// `damage=False` leaves the damage features at 0. `oracle`: bytes, one per game (or two per game,
+    /// seat 0 then seat 1, with `oracle_per_seat`); a nonzero entry gives that game's pending seat the
+    /// oracle observation (the opponent's brought team as it really is).
+    #[pyo3(signature = (rows, row_ids, field, last, last_ids, mask, action_mask, seat, kind, decision, opp_prior, threads = None, damage = true, oracle = None, oracle_per_seat = false))]
     #[allow(clippy::too_many_arguments)]
     fn observe_into(
         &self,
@@ -412,6 +414,8 @@ impl PyBatchEnv {
         opp_prior: &Bound<'_, PyAny>,
         threads: Option<usize>,
         damage: bool,
+        oracle: Option<Bound<'_, PyBytes>>,
+        oracle_per_seat: bool,
     ) -> PyResult<()> {
         let threads = threads.unwrap_or_else(|| self.env.threads());
         self.check()?;
@@ -420,7 +424,8 @@ impl PyBatchEnv {
         let out = unsafe { bufs.out() };
         let env = &self.env;
         let opt = tensors::options(threads, damage);
-        py.detach(move || guarded(|| env.observe_batch_with(out, opt))).map_err(err)
+        let or = oracle.as_ref().map(|b| env::Oracle { mask: b.as_bytes(), per_seat: oracle_per_seat });
+        py.detach(move || guarded(|| env.observe_batch_oracle(out, opt, or))).map_err(err)
     }
 
     /// One action per game (int32 or int64 buffer of length N). Every action is checked before any game

@@ -17,6 +17,7 @@ use players::estimate::{estimate, Hit};
 use players::view::{own_form_stats, speed, Fighter, FieldView};
 use cg_engine::sim::calc::stat_from_points;
 use cg_engine::sim::data::*;
+use cg_engine::sim::MonSpec;
 
 /// Which array a feature lives in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +109,137 @@ pub fn observe(b: &Battle, kind: ReqKind, out: &mut ObsBuffers) {
 
 /// `observe` into flat slices; `damage: false` leaves the damage features at 0 (for speed runs).
 pub fn observe_into(b: &Battle, kind: ReqKind, o: ObsOut<'_>, damage: bool) {
+    write(Ctx::new(b, kind, row_order(b), legal(b, kind), None), o, damage);
+}
+
+/// The opponent's team as it really is, for an oracle observation: the six sets by preview slot (the
+/// opponent's roster order) and which three were brought.
+#[derive(Clone, Copy, Debug)]
+pub struct Truth<'a> {
+    pub sets: &'a [MonSpec; 6],
+    pub brought: [bool; 6],
+}
+
+impl<'a> Truth<'a> {
+    pub fn of(sets: &'a [MonSpec; 6], picks: [u8; 3]) -> Truth<'a> {
+        let mut brought = [false; 6];
+        for p in picks {
+            brought[p as usize % 6] = true;
+        }
+        Truth { sets, brought }
+    }
+
+    fn set(&self, w: Who) -> Option<&MonSpec> {
+        (w.side == Side::Opp && self.brought[w.slot as usize % 6]).then(|| &self.sets[w.slot as usize % 6])
+    }
+}
+
+/// The Battle `b` with everything about the opponent's three brought Pokémon seen: each is seen, its
+/// species, item and ability are the set's where the Battle has not shown them (what the Battle shows,
+/// a used-up, removed or exchanged item, a changed ability, a Mega form, stays), and its move slots are
+/// the set's: revealed set moves keep their slots and PP, the other set moves fill the empty slots in set
+/// order with full PP (a revealed move outside the set, a called one, is dropped). Our side is unchanged
+/// but for our ability while transformed into one of theirs, when the Battle does not know it.
+pub fn reveal(b: &Battle, t: &Truth) -> Battle {
+    let mut o = *b;
+    for i in 0..6 {
+        if !t.brought[i] {
+            continue;
+        }
+        let spec = &t.sets[i];
+        let m = &mut o.sides[1].team[i];
+        m.seen = true;
+        m.species = m.species.or(Some(spec.species));
+        if m.item == ItemState::Unknown {
+            m.item = if spec.item.0 == 0 { ItemState::Gone(None) } else { ItemState::Held(spec.item) };
+        }
+        m.base_ability = m.base_ability.or(Some(spec.ability));
+        m.ability = m.ability.or(Some(spec.ability));
+        let set = &spec.moves[..(spec.nmoves as usize).min(4)];
+        let (mut mv, mut pp) = ([None; 4], [0u8; 4]);
+        for j in 0..4 {
+            if let Some(x) = m.moves[j].filter(|x| set.contains(x)) {
+                mv[j] = Some(x);
+                pp[j] = m.pp_used[j];
+            }
+        }
+        for &x in set {
+            if !mv.contains(&Some(x)) {
+                if let Some(e) = mv.iter().position(|y| y.is_none()) {
+                    mv[e] = Some(x);
+                }
+            }
+        }
+        m.moves = mv;
+        m.pp_used = pp;
+    }
+    // Transform copies the ability: ours is theirs when the Battle has not shown it
+    if let Some(w) = o.active(Side::Own) {
+        if let Some(sp) = o.side(Side::Own).active.transformed {
+            if o.mon(w).ability.is_none() {
+                let ab = opp_in_form(&o, t, sp).and_then(|i| o.sides[1].team[i].ability);
+                o.mon_mut(w).ability = ab;
+            }
+        }
+    }
+    o
+}
+
+/// Their brought Pokémon a Transform of ours copied as `sp`: in that form now, or brought as it (it may
+/// have Mega Evolved since).
+fn opp_in_form(b: &Battle, t: &Truth, sp: SpeciesId) -> Option<usize> {
+    let m = |i: usize| &b.sides[1].team[i];
+    (0..6).find(|&i| t.brought[i] && m(i).form.or(m(i).species) == Some(sp)).or_else(|| (0..6).find(|&i| t.brought[i] && t.sets[i].species == sp))
+}
+
+/// A Fighter's stats from the truth (HP stays): their brought Pokémon's set in its current form, or while
+/// transformed the stats of our Pokémon it copied; ours while transformed, the set of theirs we copied.
+fn true_fighter_stats(b: &Battle, t: &Truth, w: Who, f: &mut Fighter) {
+    let a = &b.side(w.side).active;
+    let into = a.transformed.filter(|_| f.active);
+    match w.side {
+        Side::Opp => {
+            let Some(spec) = t.set(w) else { return };
+            let m = b.mon(w);
+            let mut st = set_stats(spec, m.form.or(m.species).unwrap_or(spec.species));
+            if let Some(sp) = into {
+                // our Pokémon it copied: in that form now, or brought as it (Mega Evolved since)
+                let ours = || b.picks.iter().flatten().map(|&s| s as usize);
+                let src = ours().find(|&s| b.sides[0].team[s].form.unwrap_or(b.sets[s].species) == sp).or_else(|| ours().find(|&s| b.sets[s].species == sp));
+                let hp = st[0];
+                st = src.map_or(f.stats, |s| own_form_stats(b, s, sp));
+                st[0] = hp;
+            }
+            f.stats = st;
+        }
+        Side::Own => {
+            let Some(sp) = into else { return };
+            if let Some(i) = opp_in_form(b, t, sp) {
+                let hp = f.stats[0];
+                f.stats = set_stats(&t.sets[i], sp);
+                f.stats[0] = hp;
+            }
+        }
+    }
+}
+
+/// The observation of `b` as if the opponent's brought team had been seen in full (`reveal`), with the
+/// real stats of their sets: their rows' ids, known flags, stats (F2-4), exact speeds, every damage,
+/// matchup and speed feature and `opp_prior` come from the truth. Row order and `mask` (what may be
+/// chosen) stay those of `b`, so actions and labels line up with the ordinary observation.
+pub fn observe_oracle_into(b: &Battle, t: &Truth, kind: ReqKind, o: ObsOut<'_>, damage: bool) {
+    let (rows, l) = (row_order(b), legal(b, kind));
+    let ob = reveal(b, t);
+    write(Ctx::new(&ob, kind, rows, l, Some(t)), o, damage);
+}
+
+/// `observe_oracle_into` into one buffer.
+pub fn observe_oracle(b: &Battle, t: &Truth, kind: ReqKind, out: &mut ObsBuffers) {
+    observe_oracle_into(b, t, kind, out.out(), true);
+}
+
+#[inline(always)]
+fn write(c: Ctx<'_>, o: ObsOut<'_>, damage: bool) {
     assert!(o.rows.len() == N_ROWS * ROW && o.row_ids.len() == N_ROWS * ROW_IDS && o.field.len() == FIELD);
     assert!(o.last.len() == LAST && o.last_ids.len() == LAST_IDS && o.mask.len() == MASK && o.opp_prior.len() == OPP_ACTIONS);
     o.rows.fill(0.0);
@@ -115,7 +247,6 @@ pub fn observe_into(b: &Battle, kind: ReqKind, o: ObsOut<'_>, damage: bool) {
     o.field.fill(0.0);
     o.last.fill(0.0);
     o.last_ids.fill(0);
-    let c = Ctx::new(b, kind);
     for (i, m) in c.legal.mask.iter().enumerate() {
         o.mask[i] = *m as u8;
     }
@@ -127,7 +258,19 @@ pub fn observe_into(b: &Battle, kind: ReqKind, o: ObsOut<'_>, damage: bool) {
     }
     c.field(o.field);
     c.last(o.last, o.last_ids);
-    opp_prior_into(b, &c.rows, o.opp_prior);
+    opp_prior_into(c.b, &c.rows, o.opp_prior, c.truth.is_some());
+}
+
+/// Stats (hp, atk, def, spa, spd, spe) of a set in `form`: its nature and points on the form's base
+/// stats, HP from the species brought.
+pub fn set_stats(spec: &MonSpec, form: SpeciesId) -> [u16; 6] {
+    let base = form.data().base_stats;
+    let mut out = [0u16; 6];
+    for (i, st) in [Stat::Hp, Stat::Atk, Stat::Def, Stat::Spa, Stat::Spd, Stat::Spe].into_iter().enumerate() {
+        let b = if i == 0 { spec.species.data().base_stats[0] } else { base[i] };
+        out[i] = stat_from_points(b, spec.evs[i], st, spec.nature);
+    }
+    out
 }
 
 /// How available each opponent action is, from the Battle alone (model contract section 5): 0
@@ -138,10 +281,11 @@ pub fn observe_into(b: &Battle, kind: ReqKind, o: ObsOut<'_>, damage: bool) {
 /// brought 0, unseen (3 - k) / (6 - k) with k of theirs seen; all 0 while their active is shown trapped.
 /// All 0 when they have no Pokémon on the field (preview).
 pub fn opp_prior(b: &Battle, out: &mut [f32; OPP_ACTIONS]) {
-    opp_prior_into(b, &row_order(b), out);
+    opp_prior_into(b, &row_order(b), out, false);
 }
 
-fn opp_prior_into(b: &Battle, rows: &[Option<Who>; N_ROWS], out: &mut [f32]) {
+/// `oracle`: the Battle shows all their moves, so an empty slot is no move (0).
+fn opp_prior_into(b: &Battle, rows: &[Option<Who>; N_ROWS], out: &mut [f32], oracle: bool) {
     out.fill(0.0);
     let Some(w) = b.active(Side::Opp).filter(|w| !b.mon(*w).fainted) else { return };
     let a = &b.side(Side::Opp).active;
@@ -157,7 +301,7 @@ fn opp_prior_into(b: &Battle, rows: &[Option<Who>; N_ROWS], out: &mut [f32]) {
                 let locked = matches!(a.lock, Lock::Locked { mv, .. } if mv == x) || matches!(a.lock, Lock::Charging { mv: Some(m), .. } if m == x);
                 (locked || (!disabled && pp[j] != Some(0))) as u8 as f32
             }
-            None if first_empty => {
+            None if first_empty && !oracle => {
                 first_empty = false;
                 1.0
             }
@@ -441,26 +585,32 @@ struct Ctx<'a> {
     fighters: [Option<Fighter>; 12],
     /// by `key`: (lowest, highest) effective speed
     speeds: [Option<(f32, f32)>; 12],
+    /// the opponent's truth (an oracle observation of a revealed Battle)
+    truth: Option<&'a Truth<'a>>,
 }
 
 impl<'a> Ctx<'a> {
-    fn new(b: &'a Battle, kind: ReqKind) -> Ctx<'a> {
-        let rows = row_order(b);
+    fn new(b: &'a Battle, kind: ReqKind, rows: [Option<Who>; N_ROWS], legal: Legal, truth: Option<&'a Truth<'a>>) -> Ctx<'a> {
         let mut fighters = [None; 12];
         for w in rows.iter().flatten() {
             if known_form(b, *w).is_some() {
-                fighters[key(*w)] = Some(Fighter::of(b, *w, false));
+                let mut f = Fighter::of(b, *w, false);
+                if let Some(t) = truth {
+                    true_fighter_stats(b, t, *w, &mut f);
+                }
+                fighters[key(*w)] = Some(f);
             }
         }
         let mut c = Ctx {
             b,
             kind,
-            legal: legal(b, kind),
+            legal,
             field: FieldView::of(b),
             rows,
             act: [b.active(Side::Own), b.active(Side::Opp)],
             fighters,
             speeds: [None; 12],
+            truth,
         };
         for w in rows.iter().flatten() {
             c.speeds[key(*w)] = c.speed_range(*w);
@@ -523,7 +673,7 @@ impl<'a> Ctx<'a> {
     /// points and a raising nature, the top x1.5 while no item is known.
     fn speed_range(&self, w: Who) -> Option<(f32, f32)> {
         let f = self.fighter(w)?;
-        if w.side == Side::Own {
+        if w.side == Side::Own || self.truth.map_or(false, |t| t.set(w).is_some()) {
             let s = speed(f, &self.field) as f32;
             return Some((s, s));
         }
@@ -576,6 +726,11 @@ impl<'a> Ctx<'a> {
         if own {
             let slot = w.slot as usize;
             let st = own_form_stats(b, slot, m.form.unwrap_or(b.sets[slot].species));
+            for i in 0..6 {
+                f[F2_4_1 + i] = clip(st[i] as f32 / 400.0, 0.0, 2.0);
+            }
+        } else if let Some(spec) = self.truth.and_then(|t| t.set(w)) {
+            let st = set_stats(spec, m.form.or(m.species).unwrap_or(spec.species));
             for i in 0..6 {
                 f[F2_4_1 + i] = clip(st[i] as f32 / 400.0, 0.0, 2.0);
             }

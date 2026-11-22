@@ -58,6 +58,35 @@ def _wrap(buf: bytes, fmt: str, shape: Tuple[int, ...]) -> Any:
     return memoryview(buf).cast(fmt, shape)
 
 
+def _oracle_bytes(oracle: Any, n: int, two: bool) -> Tuple[Optional[bytes], bool]:
+    """An oracle mask as (bytes, per seat): True is every entry; a sequence or array of N bools, or with
+    `two` also [N, 2] (seat 0, seat 1 of each game). None or False: none."""
+    if oracle is None or oracle is False:
+        return None, False
+    if oracle is True:
+        return b"" * n, False
+    if np is not None and isinstance(oracle, np.ndarray):
+        a = np.asarray(oracle)
+        shape = a.shape
+        flat = [bool(x) for x in a.reshape(-1).tolist()]
+    else:
+        rows = list(oracle)
+        if rows and _is_seq(rows[0]):
+            shape = (len(rows), len(rows[0]))
+            flat = [bool(x) for r in rows for x in r]
+            if any(len(r) != shape[1] for r in rows):
+                raise ValueError("oracle: rows of different lengths")
+        else:
+            shape = (len(rows),)
+            flat = [bool(x) for x in rows]
+    if shape == (n,):
+        return bytes(flat), False
+    if two and shape == (n, 2):
+        return bytes(flat), True
+    want = "[%d] or [%d, 2]" % (n, n) if two else "[%d]" % n
+    raise ValueError("oracle: shape %s, need %s" % (tuple(shape), want))
+
+
 def _as_actions(actions: Any) -> Any:
     """An int32/int64 C-contiguous buffer for `act`."""
     if np is not None:
@@ -229,16 +258,17 @@ class Game:
         answered at the fork, or the game ended). Raises CGError without views."""
         return self._g.battle(seat)
 
-    def tensors(self, seat: int, damage: bool = True) -> Any:
+    def tensors(self, seat: int, damage: bool = True, oracle: bool = False) -> Any:
         """`seat`'s observation (`champions_gym.Tensors` of one game: no N axis; seat, kind and decision
         are ints). For a seat with an open request: exactly what `BatchEnv.observe_tensors` gives it.
         Otherwise its Battle as it last saw it, observed as for a turn, with `mask` and `action_mask` 0,
-        kind `KIND_NONE` and decision -1."""
+        kind `KIND_NONE` and decision -1. `oracle`: as in `BatchEnv.observe_tensors` (CGError for a Game
+        from `game_from_battle`, whose opposing team is not known)."""
         from .obs import Tensors, _empty
 
         names = ("rows", "row_ids", "field", "last", "last_ids", "mask", "action_mask", "opp_prior")
         t = {k: _empty(k, ()) for k in names}
-        seat_, kind, decision = self._g.tensors_into(seat, *(t[k] for k in names), damage=damage)
+        seat_, kind, decision = self._g.tensors_into(seat, *(t[k] for k in names), damage=damage, oracle=bool(oracle))
         return Tensors(t["rows"], t["row_ids"], t["field"], t["last"], t["last_ids"], t["mask"], t["action_mask"], seat_, kind, decision, t["opp_prior"])
 
     def readout(self) -> Readout:
@@ -247,14 +277,16 @@ class Game:
         return Readout(_wrap(hp, "f", (2, 3)), _wrap(fainted, "B", (2, 3)), _wrap(status, "B", (2, 3)), _wrap(active, "b", (2,)))
 
 
-def game_tensors(games: Sequence[Game], seats: Sequence[int], out: Any = None, threads: int = 1, damage: bool = True) -> Any:
+def game_tensors(games: Sequence[Game], seats: Sequence[int], out: Any = None, threads: int = 1, damage: bool = True, oracle: Any = False) -> Any:
     """The observations of ``(games[i], seats[i])`` as one batch: a `Tensors` of [N, ...] arrays (N =
     len(games)), each entry what `Game.tensors` gives. `out`: arrays from `new_tensors(N)` to write into.
-    The views are built first, under the GIL; the arrays are written without it, on `threads` threads."""
+    The views are built first, under the GIL; the arrays are written without it, on `threads` threads.
+    `oracle`: True, or N bools: those entries get the oracle observation (`BatchEnv.observe_tensors`)."""
     n = len(games)
     if out is None:
         out = new_tensors(n)
-    _cg.games_tensors_into([g._g for g in games], [int(x) for x in seats], *out, threads=threads, damage=damage)
+    mask, _ = _oracle_bytes(oracle, n, False)
+    _cg.games_tensors_into([g._g for g in games], [int(x) for x in seats], *out, threads=threads, damage=damage, oracle=mask)
     return out
 
 
@@ -430,13 +462,24 @@ class BatchEnv:
         n = self.games
         return _wrap(s, "B", (n,)), _wrap(k, "B", (n,)), _wrap(m, "?", (n, N_ACTIONS))
 
-    def observe_tensors(self, out: Any = None, threads: Optional[int] = None, damage: bool = True) -> Any:
+    def observe_tensors(self, out: Any = None, threads: Optional[int] = None, damage: bool = True, oracle: Any = None) -> Any:
         """Every game's observation for its pending seat: a `Tensors` of [N, ...] arrays (see
         `champions_gym.obs`). `out`: arrays from `new_tensors(N)` (or an earlier result) to write into
-        instead of new ones. `threads`: None uses the environment's workers, else that many threads."""
+        instead of new ones. `threads`: None uses the environment's workers, else that many threads.
+
+        `oracle`: True, bool[N] (the pending seat of game g) or bool[N, 2] (seat s of game g, used when
+        s is pending). Those entries are observed as if the opponent's brought team had been seen in
+        full from the start: the same arrays, with their rows' ids, known flags and stats and every
+        damage, speed and matchup feature and `opp_prior` from the truth. Row order, `mask` and labels
+        are unchanged, team preview is never changed, and nothing is kept (README, "Oracle
+        observation")."""
         if out is None:
             out = new_tensors(self.games)
-        self._e.observe_into(*out, threads=threads, damage=damage)
+        mask, per_seat = _oracle_bytes(oracle, self.games, True)
+        if mask is None:
+            self._e.observe_into(*out, threads=threads, damage=damage)
+        else:
+            self._e.observe_into(*out, threads=threads, damage=damage, oracle=mask, oracle_per_seat=per_seat)
         return out
 
     def act(self, actions: Any, opponent: Optional[str] = None, opponent_seed: Optional[int] = None) -> None:

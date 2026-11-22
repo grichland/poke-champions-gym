@@ -26,6 +26,11 @@
 //! Under the Battle rule `mask` and the turn part of `actions` differ only where the environment fell
 //! back to the State's options (the Battle allowed nothing, or kept offering an action the State refused);
 //! under the State rule `actions` is the State's.
+//!
+//! `observe_batch_oracle` gives the games an `Oracle` mask marks the oracle observation: the seat's
+//! Battle with the opponent's brought team revealed from the game's teams and picks
+//! (`obs::observe_oracle_into`). Same arrays, row order, `mask` and `actions`; computed per call, nothing
+//! kept.
 
 use crate::batch::{each_turn_action, BatchEnv, LegalRule, RequestKind, N_PREVIEW_ACTIONS, N_TURN_ACTIONS};
 use crate::pool::{Chunks, Shards};
@@ -126,6 +131,31 @@ impl Default for ObsOptions {
     }
 }
 
+/// Which games' pending seats get the oracle observation (`obs::observe_oracle_into`): one flag per game,
+/// or one per game and seat (`[N, 2]`, game-major). Nonzero = on. Team preview is never changed.
+#[derive(Clone, Copy, Debug)]
+pub struct Oracle<'a> {
+    pub mask: &'a [u8],
+    pub per_seat: bool,
+}
+
+impl Oracle<'_> {
+    /// Checks the mask's length against `n` games.
+    pub fn check(&self, n: usize) -> Result<(), String> {
+        let want = if self.per_seat { 2 * n } else { n };
+        if self.mask.len() != want {
+            return Err(format!("observe: oracle mask has {} entries, need {}", self.mask.len(), want));
+        }
+        Ok(())
+    }
+
+    #[inline]
+    pub fn on(&self, g: usize, seat: usize) -> bool {
+        let i = if self.per_seat { 2 * g + seat } else { g };
+        self.mask.get(i).map_or(false, |x| *x != 0)
+    }
+}
+
 impl<R: LegalRule + Sync> BatchEnv<R> {
     /// Every game's tensors for its pending seat (see the module doc), with all features.
     pub fn observe_batch(&self, out: ObsBatch<'_>) -> Result<(), String> {
@@ -133,13 +163,24 @@ impl<R: LegalRule + Sync> BatchEnv<R> {
     }
 
     pub fn observe_batch_with(&self, out: ObsBatch<'_>, opt: ObsOptions) -> Result<(), String> {
+        self.observe_batch_oracle(out, opt, None)
+    }
+
+    /// `observe_batch_with`, where the games `oracle` marks see the opponent's brought team as it really
+    /// is (`obs::observe_oracle_into`: the truth from the game's teams and picks). Nothing is kept: the
+    /// seats' Battles are not changed.
+    pub fn observe_batch_oracle(&self, out: ObsBatch<'_>, opt: ObsOptions, oracle: Option<Oracle<'_>>) -> Result<(), String> {
         let n = out.games()?;
         if n != self.len() {
             return Err(format!("observe: arrays for {} games, the environment has {}", n, self.len()));
         }
+        if let Some(o) = &oracle {
+            o.check(n)?;
+        }
+        let oracle = oracle.as_ref();
         let threads = opt.threads.clamp(1, n.max(1));
         if threads == 1 {
-            self.observe_range(0, out, opt.damage);
+            self.observe_range(0, out, opt.damage, oracle);
             return Ok(());
         }
         if let Some(pool) = self.workers() {
@@ -178,7 +219,7 @@ impl<R: LegalRule + Sync> BatchEnv<R> {
                             opp_prior: sh.10.part(a * OPP_ACTIONS, b * OPP_ACTIONS),
                         }
                     };
-                    self.observe_range(a, part, opt.damage);
+                    self.observe_range(a, part, opt.damage, oracle);
                 }
             };
             pool.run(&job);
@@ -193,15 +234,25 @@ impl<R: LegalRule + Sync> BatchEnv<R> {
                 let (part, tail) = rest.split_at(k);
                 rest = tail;
                 let start = g0;
-                sc.spawn(move || self.observe_range(start, part, opt.damage));
+                sc.spawn(move || self.observe_range(start, part, opt.damage, oracle));
                 g0 += k;
             }
         });
         Ok(())
     }
 
+    /// The opponent's truth for `seat` of game `g` (None during team preview).
+    pub fn truth(&self, g: usize, seat: usize) -> Option<obs::Truth<'_>> {
+        let s = self.slot(g);
+        let o = 1 - seat;
+        if s.in_preview {
+            return None;
+        }
+        s.picks[o].map(|p| obs::Truth::of(&s.rosters[o], p))
+    }
+
     /// Fills `out` (games g0..g0 + len) in place.
-    fn observe_range(&self, g0: usize, out: ObsBatch<'_>, damage: bool) {
+    fn observe_range(&self, g0: usize, out: ObsBatch<'_>, damage: bool, oracle: Option<&Oracle<'_>>) {
         for (i, s) in out.seat.iter_mut().enumerate() {
             let g = g0 + i;
             let p = self.pending(g);
@@ -211,20 +262,19 @@ impl<R: LegalRule + Sync> BatchEnv<R> {
             let b = self.battle(g, p.seat as usize);
             let rk = if p.kind == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
             let mask = &mut out.mask[i * MASK..(i + 1) * MASK];
-            obs::observe_into(
-                b,
-                rk,
-                ObsOut {
-                    rows: &mut out.rows[i * ROWS_LEN..(i + 1) * ROWS_LEN],
-                    row_ids: &mut out.row_ids[i * ROW_IDS_LEN..(i + 1) * ROW_IDS_LEN],
-                    field: &mut out.field[i * FIELD..(i + 1) * FIELD],
-                    last: &mut out.last[i * LAST..(i + 1) * LAST],
-                    last_ids: &mut out.last_ids[i * LAST_IDS..(i + 1) * LAST_IDS],
-                    mask: &mut *mask,
-                    opp_prior: &mut out.opp_prior[i * OPP_ACTIONS..(i + 1) * OPP_ACTIONS],
-                },
-                damage,
-            );
+            let o = ObsOut {
+                rows: &mut out.rows[i * ROWS_LEN..(i + 1) * ROWS_LEN],
+                row_ids: &mut out.row_ids[i * ROW_IDS_LEN..(i + 1) * ROW_IDS_LEN],
+                field: &mut out.field[i * FIELD..(i + 1) * FIELD],
+                last: &mut out.last[i * LAST..(i + 1) * LAST],
+                last_ids: &mut out.last_ids[i * LAST_IDS..(i + 1) * LAST_IDS],
+                mask: &mut *mask,
+                opp_prior: &mut out.opp_prior[i * OPP_ACTIONS..(i + 1) * OPP_ACTIONS],
+            };
+            match oracle.filter(|x| x.on(g, p.seat as usize)).and_then(|_| self.truth(g, p.seat as usize)) {
+                Some(t) => obs::observe_oracle_into(b, &t, rk, o, damage),
+                None => obs::observe_into(b, rk, o, damage),
+            }
             if p.kind == RequestKind::Preview {
                 mask.fill(0);
             }

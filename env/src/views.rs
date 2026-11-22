@@ -14,10 +14,11 @@ use crate::batch::{battle_options, each_turn_action, own_order, RequestKind, Rul
 use crate::enumerate::Replay;
 use crate::labels::Took;
 use crate::observe::{ObsBatch, KIND_REPLACE, KIND_TURN, ROWS_LEN, ROW_IDS_LEN};
+use crate::teams::Team;
 use crate::N_ALL_ACTIONS;
 use battle::{Battle, ReqKind};
 use cg_engine::sim::outcome::{Outcomes, Seeded};
-use cg_engine::sim::state::{State, SIDES};
+use cg_engine::sim::state::{State, SIDES, TEAM};
 use cg_engine::sim::{Choice, Kind, Row, SideOptions};
 use emit::Seats;
 use obs::{ObsOut, FIELD, LAST, LAST_IDS, MASK, OPP_ACTIONS};
@@ -44,6 +45,8 @@ pub struct Views {
     pub decision: u64,
     /// per seat, whether its Battle is known (a Game built from a live Battle knows ours only)
     pub known: [bool; SIDES],
+    /// both teams and picks as played, for oracle observations (None for a Game from a live Battle)
+    pub truth: Option<([Team; SIDES], [[u8; TEAM]; SIDES])>,
 }
 
 impl Views {
@@ -62,6 +65,7 @@ impl Views {
             answered: [false; SIDES],
             decision: s.decision,
             known: [true; SIDES],
+            truth: s.picks[0].zip(s.picks[1]).map(|(a, b)| (s.rosters, [a, b])),
         };
         v.open[p] = Some(s.decision);
         v.opts[p] = s.opts[p];
@@ -88,6 +92,7 @@ impl Views {
             answered: [false; SIDES],
             decision: seq.max(0) as u64,
             known: [false; SIDES],
+            truth: None,
         };
         v.known[seat] = true;
         v.open[seat] = Some(v.decision);
@@ -160,27 +165,37 @@ impl Views {
         }
     }
 
+    /// The opponent's truth for `seat`'s oracle observation (None when the teams are not known).
+    pub fn truth(&self, seat: usize) -> Option<obs::Truth<'_>> {
+        let (teams, picks) = self.truth.as_ref()?;
+        Some(obs::Truth::of(&teams[1 - seat], picks[1 - seat]))
+    }
+
     /// Entry `i` of `out`: the seat's tensors as `BatchEnv::observe_batch` writes them for an asked seat;
     /// a seat with no open request is observed as for a turn, with `mask` and `actions` 0, kind
-    /// `KIND_NONE` and decision -1.
-    pub fn observe(&self, seat: usize, out: &mut ObsBatch<'_>, i: usize, damage: bool) {
+    /// `KIND_NONE` and decision -1. `oracle`: as `BatchEnv::observe_batch_oracle` (an error when the
+    /// teams are not known).
+    pub fn observe(&self, seat: usize, out: &mut ObsBatch<'_>, i: usize, damage: bool, oracle: bool) -> Result<(), String> {
+        let truth = match oracle {
+            true => Some(self.truth(seat).ok_or("oracle: the opposing team of this Game is not known (it was built from a live Battle)")?),
+            false => None,
+        };
         let req = self.request(seat);
         let rk = if req.map(|r| r.1) == Some(KIND_REPLACE) { ReqKind::Replace } else { ReqKind::Turn };
         let mask = &mut out.mask[i * MASK..(i + 1) * MASK];
-        obs::observe_into(
-            self.battle(seat),
-            rk,
-            ObsOut {
-                rows: &mut out.rows[i * ROWS_LEN..(i + 1) * ROWS_LEN],
-                row_ids: &mut out.row_ids[i * ROW_IDS_LEN..(i + 1) * ROW_IDS_LEN],
-                field: &mut out.field[i * FIELD..(i + 1) * FIELD],
-                last: &mut out.last[i * LAST..(i + 1) * LAST],
-                last_ids: &mut out.last_ids[i * LAST_IDS..(i + 1) * LAST_IDS],
-                mask: &mut *mask,
-                opp_prior: &mut out.opp_prior[i * OPP_ACTIONS..(i + 1) * OPP_ACTIONS],
-            },
-            damage,
-        );
+        let o = ObsOut {
+            rows: &mut out.rows[i * ROWS_LEN..(i + 1) * ROWS_LEN],
+            row_ids: &mut out.row_ids[i * ROW_IDS_LEN..(i + 1) * ROW_IDS_LEN],
+            field: &mut out.field[i * FIELD..(i + 1) * FIELD],
+            last: &mut out.last[i * LAST..(i + 1) * LAST],
+            last_ids: &mut out.last_ids[i * LAST_IDS..(i + 1) * LAST_IDS],
+            mask: &mut *mask,
+            opp_prior: &mut out.opp_prior[i * OPP_ACTIONS..(i + 1) * OPP_ACTIONS],
+        };
+        match truth {
+            Some(t) => obs::observe_oracle_into(self.battle(seat), &t, rk, o, damage),
+            None => obs::observe_into(self.battle(seat), rk, o, damage),
+        }
         out.seat[i] = seat as u8;
         match req {
             Some((d, k)) => {
@@ -194,6 +209,7 @@ impl Views {
             }
         }
         self.action_mask(seat, &mut out.actions[i * N_ALL_ACTIONS..(i + 1) * N_ALL_ACTIONS]);
+        Ok(())
     }
 }
 

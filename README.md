@@ -54,15 +54,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.5.0-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.6.0-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.5.0-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.6.0-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
+tells builds apart (0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
 
 numpy is an optional extra (`champions_gym[numpy]`). With numpy every array the package returns is a
@@ -126,6 +126,37 @@ per game: with `opponent`, the games waiting on the learner's seat take its acti
 built-in player's, so the learner only needs the rows where `seat == agent_seat`.
 `env.builtin_actions(name)` gives a built-in player's action for every game's pending decision (computed
 in Rust on the worker threads), the same as `cg.BuiltinPlayer` asked game by game.
+
+### Oracle observation
+
+For training only (a critic, a teacher, a check of what hidden information is worth):
+`env.observe_tensors(oracle=mask)` (`mask` True, bool[N] for each game's pending seat, or bool[N, 2] by
+seat), `Game.tensors(seat, oracle=True)` and `cg.game_tensors(games, seats, oracle=True or bool[N])`
+observe the chosen seats as if the opponent's brought team had been seen in full from turn 1. It is the
+ordinary observation of the seat's Battle with everything about the opponent's three brought Pokémon
+revealed, run through the same feature code:
+
+- the three brought are brought (F4-1), the other three not brought (F4-2) with only their preview species;
+- their four moves are the set's (revealed ones in their slots, the others in set order in the empty
+  slots, as `opp_true_moves`; unused ones at full PP); item and ability are the set's unless the Battle has
+  shown them, in which case the Battle's current reading stays (used up, knocked off, exchanged, Trace,
+  Skill Swap, a Mega form's ability);
+- their stats come from the set's nature and stat points in the current form: F2-4 is filled on their
+  rows, speeds are exact (`surely_faster`, `surely_slower`), and every damage feature (both sides' move
+  damage, effectiveness, KO flags, `incoming_hit`) uses their true stats, item and ability; `opp_prior`
+  is exact (all moves known, Mega Stone known, unbrought 0);
+- HP (a whole percent), status, boosts, volatiles, form, field, the last-turn block and the evidence
+  counters stay the Battle's: the oracle reveals sets, not the Battle's timeline (a `replace` request
+  before its turn's rows still shows the turn's start).
+
+Shapes, row order, `mask`, the action numbering and the labels are those of the ordinary observation, so
+actions and labels line up (an unrevealed opposing move's label still names the first empty slot of the
+ordinary row 6; `opp_move` gives its id). Team preview is not changed. Nothing is kept: the seats' Battles,
+later observations, built-in players, Game views and restore are untouched. A Game from
+`game_from_battle` does not know the opposing team and raises CGError. While the opponent's Illusion
+is up the oracle follows the Battle's attribution, and while transformed their active shows the moves
+the Battle shows (ours). Cost at 2,048 games, one thread: about 12.6 µs per game off, 17.5 with every
+game on (eight threads: 1.7 and 2.4); with the oracle off, within about 1 to 4% of before (machine noise of the same size).
 
 ### Trees and lookahead
 
