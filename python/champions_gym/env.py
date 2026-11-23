@@ -99,6 +99,13 @@ def _as_actions(actions: Any) -> Any:
     return array.array("q", actions)
 
 
+def _minus_ones(n: int) -> Any:
+    """int32[n] of -1."""
+    if np is not None:
+        return np.full(n, -1, dtype=np.int32)
+    return memoryview(bytearray(b"\xff" * (4 * n))).cast("i")
+
+
 class Results(NamedTuple):
     """Games that ended during the last `act`, one entry per game."""
 
@@ -403,16 +410,39 @@ class BatchEnv:
         """uint8[N]: each game's agent seat."""
         return _wrap(self._e.agent_seat(), "B", (self.games,))
 
-    def builtin_actions(self, name: str, seed: Optional[int] = None, out: Any = None) -> Any:
+    def builtin_actions(self, name: str, seed: Optional[int] = None, out: Any = None, games: Any = None) -> Any:
         """int32[N]: for every game, the action (one action space, preview included) that built-in player
         `name` (one of `BUILTIN_PLAYERS`) takes at the pending decision: the same Battle and the
         same answer as ``BuiltinPlayer(name, s).action_for(env.battle(g))`` with
         ``s = mix_seed(mix_seed(seed, g), env.battle(g).decision)``. `seed` None uses the environment's
         seed. Computed in Rust on the environment's workers; the same for any thread count. `out`: a
-        writable int32 or int64 array of length N to write into (returned)."""
+        writable int32 or int64 array of length N to write into (returned).
+
+        `games`: game indices (any int sequence or array, any order, none twice). Only those games are
+        computed, balanced by game over the workers, at about ``len(games) / N`` of the cost; each gets
+        the same action as the call without `games`. Only their entries of `out` are written; without
+        `out`, the int32[N] result holds -1 at the other games. A bad index raises ValueError before
+        anything is computed. Built-in players keep nothing between decisions, so a game left out of a
+        call is as if that call had not happened."""
+        if games is None:
+            if out is None:
+                out = np.empty(self.games, dtype=np.int32) if np is not None else memoryview(bytearray(4 * self.games)).cast("i")
+            self._e.builtin_into(name, out, seed)
+            return out
         if out is None:
-            out = np.empty(self.games, dtype=np.int32) if np is not None else memoryview(bytearray(4 * self.games)).cast("i")
-        self._e.builtin_into(name, out, seed)
+            out = _minus_ones(self.games)
+        self._e.builtin_into(name, out, seed, _as_actions(games))
+        return out
+
+    def builtin_actions_multi(self, names: Sequence[str], player: Any, seed: Optional[int] = None, out: Any = None) -> Any:
+        """int32[N]: game g takes built-in player ``names[player[g]]`` (`player`: N ints; -1 skips the
+        game), in one pass over the workers balanced by game: the same actions as
+        ``builtin_actions(names[k], seed, games=<the games with player k>)`` for each k. `out` as in
+        `builtin_actions` with `games` (skipped games untouched; without `out`, -1 there). An unknown
+        name or an index outside -1..len(names)-1 raises before anything is computed."""
+        if out is None:
+            out = _minus_ones(self.games)
+        self._e.builtin_multi_into(list(names), _as_actions(player), out, seed)
         return out
 
     @property
@@ -488,7 +518,8 @@ class BatchEnv:
 
         `opponent`: a built-in player's name. Each game still waits on one seat; where that seat is not
         the game's `agent_seat`, the game takes the built-in player's action (as `builtin_actions(opponent,
-        opponent_seed)` gives it, computed in Rust) and its entry in `actions` is ignored (any int). A batch
+        opponent_seed)` gives it, computed in Rust for those games only) and its entry in `actions` is
+        ignored (any int). A batch
         where some games wait on the learner and some on the opponent is driven by one call: observe,
         fill `actions` for the games with ``seat == agent_seat`` (the others' rows are the opponent's
         observations), act. Results and labels are as without `opponent`; the learner's labels are

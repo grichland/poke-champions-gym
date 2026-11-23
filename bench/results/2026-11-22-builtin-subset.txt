@@ -1,0 +1,14 @@
+bench/python/builtin_subset.py --games 1792 --threads 8 --turns 12 --reps 5 (desktop, 8 worker threads, 22 Nov 2026)
+
+champions_gym 0.7.1, 1792 games after 12 tower turns per seat, 8 threads, median of 5; kinds now: preview 79, turn 1303, replace 410
+subset: 119 games (1/15)
+
+player                            full ms 1/15 subset ms    ratio
+pilot_stall                        177.73          12.38    0.070
+tower                                0.72           0.08    0.106
+
+15 names, each game one of them (pilot_stall, pilot_pivot, pilot_sweeper, pilot_substitute, pilot_status, pilot_screens, pilot_trickroom, tower, max_damage, random, best_matchup_max_damage, disciplined, endgame, pilot_encore, lookahead), median of 2:
+call                                             ms
+builtin_actions_multi (one pass)              83.78
+15 x builtin_actions(games=)                 101.52
+15 x builtin_actions (full)                 2186.55

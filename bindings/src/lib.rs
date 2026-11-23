@@ -107,28 +107,101 @@ fn builtin_action(p: &mut dyn Player, g: usize, s: &Slot, seed: u64) -> i32 {
     }
 }
 
-/// `builtin_action` for every game on the environment's workers; with `skip_agent`, games waiting on
-/// their agent seat get -1.
-fn builtin_fill(env: &BatchEnv<Rule>, name: &str, seed: u64, skip_agent: bool, out: &mut [i32]) -> Result<(), String> {
-    if by_name(name).is_none() {
-        return Err(format!("no built-in player {:?} ({})", name, NAMES.join(", ")));
+fn check_name(name: &str) -> Result<(), String> {
+    match by_name(name) {
+        Some(_) => Ok(()),
+        None => Err(format!("no built-in player {:?} ({})", name, NAMES.join(", "))),
     }
-    let agent = env.agent_seats();
-    let teams = &env.pool().teams;
-    env.map_games(out, || {
-        let mut p = by_name(name).expect("player");
-        p.use_pool(teams);
-        p
-    }, |p, g, s| {
-        if skip_agent && s.pending.seat == agent[g] {
-            -1
-        } else {
-            builtin_action(p.as_mut(), g, s, seed)
-        }
-    });
+}
+
+/// A built-in player by name, reading the environment's pool.
+fn pool_player(env: &BatchEnv<Rule>, name: &str) -> Box<dyn Player> {
+    let mut p = by_name(name).expect("player");
+    p.use_pool(&env.pool().teams);
+    p
+}
+
+/// `builtin_action` for every game on the environment's workers.
+fn builtin_fill(env: &BatchEnv<Rule>, name: &str, seed: u64, out: &mut [i32]) -> Result<(), String> {
+    check_name(name)?;
+    env.map_games(out, || pool_player(env, name), |p, g, s| builtin_action(p.as_mut(), g, s, seed));
     match out.iter().position(|&a| a == -2) {
         Some(g) => Err(format!("{}: no legal action at game {}", name, g)),
         None => Ok(()),
+    }
+}
+
+/// `builtin_action` for the listed games only (`vals[i]` for `games[i]`), each game with player
+/// `names[which(g)]`, balanced by game over the workers. Players are made per worker and call, as in
+/// `builtin_fill`; a decision depends only on its game, so the answers are the full call's.
+fn builtin_some(env: &BatchEnv<Rule>, names: &[&str], which: impl Fn(usize) -> usize + Sync, seed: u64, games: &[usize], vals: &mut [i32]) -> Result<(), String> {
+    for n in names {
+        check_name(n)?;
+    }
+    env.map_some_games(games, vals, || -> Vec<Option<Box<dyn Player>>> { (0..names.len()).map(|_| None).collect() }, |ps, g, s| {
+        let k = which(g);
+        let p = ps[k].get_or_insert_with(|| pool_player(env, names[k]));
+        builtin_action(p.as_mut(), g, s, seed)
+    });
+    let bad = games.iter().zip(vals.iter()).filter(|&(_, &a)| a == -2).map(|(&g, _)| g).min();
+    match bad {
+        Some(g) => Err(format!("{}: no legal action at game {}", names[which(g)], g)),
+        None => Ok(()),
+    }
+}
+
+/// Game indices from an int buffer: each in 0..n, none twice (ValueError otherwise).
+fn read_games(py: Python<'_>, obj: &Bound<'_, PyAny>, n: usize) -> PyResult<Vec<usize>> {
+    let mut v = Vec::new();
+    // an empty buffer is not readable as a slice
+    if obj.len().ok() == Some(0) {
+        return Ok(Vec::new());
+    }
+    read_ints(py, obj, &mut v).map_err(|_| PyValueError::new_err("games: need a C-contiguous int32 or int64 buffer"))?;
+    let mut seen = vec![false; n];
+    let mut out = Vec::with_capacity(v.len());
+    for &g in &v {
+        if g < 0 || g as usize >= n {
+            return Err(PyValueError::new_err(format!("games: game {} of {}", g, n)));
+        }
+        if std::mem::replace(&mut seen[g as usize], true) {
+            return Err(PyValueError::new_err(format!("games: game {} listed twice", g)));
+        }
+        out.push(g as usize);
+    }
+    Ok(out)
+}
+
+/// A writable int32 or int64 output of length n.
+enum OutInts {
+    I32(PyBuffer<i32>),
+    I64(PyBuffer<i64>),
+}
+
+impl OutInts {
+    fn get(out: &Bound<'_, PyAny>, n: usize) -> PyResult<OutInts> {
+        match tensors::writable::<i32>(out, "out", n) {
+            Ok(b) => Ok(OutInts::I32(b)),
+            Err(e) => tensors::writable::<i64>(out, "out", n).map(OutInts::I64).map_err(|_| e),
+        }
+    }
+    /// out[games[i]] = vals[i]; the other entries are left as they are.
+    fn scatter(&self, games: &[usize], vals: &[i32]) {
+        match self {
+            // the buffer is held by `self`
+            OutInts::I32(b) => {
+                let o = unsafe { tensors::slice_mut(b) };
+                for (&g, &a) in games.iter().zip(vals) {
+                    o[g] = a;
+                }
+            }
+            OutInts::I64(b) => {
+                let o = unsafe { tensors::slice_mut(b) };
+                for (&g, &a) in games.iter().zip(vals) {
+                    o[g] = a as i64;
+                }
+            }
+        }
     }
 }
 
@@ -154,8 +227,9 @@ struct PyBatchEnv {
     env: BatchEnv<Rule>,
     acts: Vec<u16>,
     ints: Vec<i64>,
-    /// the opponent's actions in `act(..., opponent=...)`
+    /// the opponent's actions in `act(..., opponent=...)`, for the games in `opp_games`
     opp: Vec<i32>,
+    opp_games: Vec<usize>,
     /// set after a panic: the environment's state can no longer be trusted
     broken: Option<String>,
 }
@@ -268,7 +342,7 @@ impl PyBatchEnv {
                 })
             })
             .map_err(err)?;
-        Ok(PyBatchEnv { env, acts: vec![0; games], ints: Vec::with_capacity(games), opp: vec![0; games], broken: None })
+        Ok(PyBatchEnv { env, acts: vec![0; games], ints: Vec::with_capacity(games), opp: Vec::with_capacity(games), opp_games: Vec::with_capacity(games), broken: None })
     }
 
     /// Teams in the file that were not accepted: [(index in the file, reason)].
@@ -303,28 +377,69 @@ impl PyBatchEnv {
     /// Writes into `out` (a writable C-contiguous int32 or int64 buffer of length N) the action, in the one
     /// action space, that built-in player `name` takes at every game's pending decision. The player's
     /// source for game g's decision d is seeded `mix_seed(mix_seed(seed, g), d)` (seed None: the
-    /// environment's seed). Runs without the GIL on the environment's workers.
-    #[pyo3(signature = (name, out, seed = None))]
-    fn builtin_into(&self, py: Python<'_>, name: &str, out: &Bound<'_, PyAny>, seed: Option<u64>) -> PyResult<()> {
+    /// environment's seed). Runs without the GIL on the environment's workers. `games` (an int32 or
+    /// int64 buffer of distinct game indices, any order): only those games are computed, balanced by
+    /// game over the workers, and only their entries of `out` are written, with the full call's answers.
+    #[pyo3(signature = (name, out, seed = None, games = None))]
+    fn builtin_into(&self, py: Python<'_>, name: &str, out: &Bound<'_, PyAny>, seed: Option<u64>, games: Option<&Bound<'_, PyAny>>) -> PyResult<()> {
         self.check()?;
         let n = self.env.len();
         let seed = seed.unwrap_or(self.env.config().seed);
         let env = &self.env;
+        if let Some(gs) = games {
+            check_name(name).map_err(err)?;
+            let gs = read_games(py, gs, n)?;
+            let o = OutInts::get(out, n)?;
+            let mut vals = vec![0i32; gs.len()];
+            py.detach(|| guarded(|| builtin_some(env, &[name], |_| 0, seed, &gs, &mut vals))).map_err(err)?;
+            o.scatter(&gs, &vals);
+            return Ok(());
+        }
         let e32 = match tensors::writable::<i32>(out, "out", n) {
             Ok(b) => {
                 // held by `b` for the whole call
                 let o = unsafe { tensors::slice_mut(&b) };
-                return py.detach(|| guarded(|| builtin_fill(env, name, seed, false, o))).map_err(err);
+                return py.detach(|| guarded(|| builtin_fill(env, name, seed, o))).map_err(err);
             }
             Err(e) => e,
         };
         let Ok(b) = tensors::writable::<i64>(out, "out", n) else { return Err(e32) };
         let mut tmp = vec![0i32; n];
-        py.detach(|| guarded(|| builtin_fill(env, name, seed, false, &mut tmp))).map_err(err)?;
+        py.detach(|| guarded(|| builtin_fill(env, name, seed, &mut tmp))).map_err(err)?;
         let o = unsafe { tensors::slice_mut(&b) };
         for (x, y) in o.iter_mut().zip(&tmp) {
             *x = *y as i64;
         }
+        Ok(())
+    }
+
+    /// Several built-in players in one pass: game g takes player `names[player[g]]` (`player`: an int32
+    /// or int64 buffer of length N; -1 skips the game), seeded as in `builtin_into`, and only the games
+    /// not skipped are written into `out`. Every name and index is checked before anything is computed.
+    #[pyo3(signature = (names, player, out, seed = None))]
+    fn builtin_multi_into(&self, py: Python<'_>, names: Vec<String>, player: &Bound<'_, PyAny>, out: &Bound<'_, PyAny>, seed: Option<u64>) -> PyResult<()> {
+        self.check()?;
+        let n = self.env.len();
+        let seed = seed.unwrap_or(self.env.config().seed);
+        for name in &names {
+            check_name(name).map_err(err)?;
+        }
+        let mut pl = Vec::new();
+        read_ints(py, player, &mut pl).map_err(|_| PyValueError::new_err("player: need a C-contiguous int32 or int64 buffer"))?;
+        if pl.len() != n {
+            return Err(PyValueError::new_err(format!("player: {} entries for {} games", pl.len(), n)));
+        }
+        if let Some(g) = pl.iter().position(|&k| k < -1 || k >= names.len() as i64) {
+            return Err(PyValueError::new_err(format!("player: game {} has index {} ({} names; -1 skips)", g, pl[g], names.len())));
+        }
+        let o = OutInts::get(out, n)?;
+        let gs: Vec<usize> = (0..n).filter(|&g| pl[g] >= 0).collect();
+        let refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+        let mut vals = vec![0i32; gs.len()];
+        let env = &self.env;
+        let pl = &pl;
+        py.detach(|| guarded(|| builtin_some(env, &refs, |g| pl[g] as usize, seed, &gs, &mut vals))).map_err(err)?;
+        o.scatter(&gs, &vals);
         Ok(())
     }
 
@@ -450,16 +565,19 @@ impl PyBatchEnv {
             return Err(err(m));
         }
         if let Some(name) = opponent {
+            // only the games waiting on the seat that is not their agent seat, balanced by game
             let seed = opponent_seed.unwrap_or(self.env.config().seed);
-            let (env, opp) = (&self.env, &mut self.opp);
-            if let Err(e) = py.detach(|| guarded(|| builtin_fill(env, name, seed, true, opp))) {
+            let agent = self.env.agent_seats();
+            self.opp_games.clear();
+            self.opp_games.extend((0..n).filter(|&g| self.env.pending(g).seat != agent[g]));
+            self.opp.resize(self.opp_games.len(), 0);
+            let (env, gs, opp) = (&self.env, &self.opp_games, &mut self.opp);
+            if let Err(e) = py.detach(|| guarded(|| builtin_some(env, &[name], |_| 0, seed, gs, opp))) {
                 self.ints = ints;
                 return Err(err(e));
             }
-            for (x, &o) in ints.iter_mut().zip(&self.opp) {
-                if o >= 0 {
-                    *x = o as i64;
-                }
+            for (&g, &o) in self.opp_games.iter().zip(&self.opp) {
+                ints[g] = o as i64;
             }
         }
         for (g, &a) in ints.iter().enumerate() {

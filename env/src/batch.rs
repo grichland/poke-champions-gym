@@ -765,6 +765,39 @@ impl<R: LegalRule> BatchEnv<R> {
         self.workers.as_ref().expect("pool").run(&job);
     }
 
+    /// `out[i] = f(&mut state, games[i], slot)` for the listed games only, on the worker pool, each worker
+    /// taking the next listed game from a shared counter (balanced by game when costs vary) and making
+    /// one state with `init` before its first. `games` must be in range; under the same condition as
+    /// `map_games`, the result does not depend on the thread count, the order or the subset.
+    pub fn map_some_games<S, T: Send>(&self, games: &[usize], out: &mut [T], init: impl Fn() -> S + Sync, f: impl Fn(&mut S, usize, &Slot) -> T + Sync) {
+        let k = games.len();
+        assert_eq!(out.len(), k, "map_some_games: one output per listed game");
+        if k == 0 {
+            return;
+        }
+        let threads = self.threads();
+        if threads == 1 || k < 2 {
+            let mut st = init();
+            for (o, &g) in out.iter_mut().zip(games) {
+                *o = f(&mut st, g, &self.slots[g]);
+            }
+            return;
+        }
+        let next = Chunks::new(k);
+        let outs = Shards::new(out);
+        let job = |_: usize| {
+            let mut st = None;
+            while let Some(i) = next.take() {
+                // each index is handed out once: its output is this worker's alone
+                let o = unsafe { outs.part(i, i + 1) };
+                let st = st.get_or_insert_with(&init);
+                let g = games[i];
+                o[0] = f(st, g, &self.slots[g]);
+            }
+        };
+        self.workers.as_ref().expect("pool").run(&job);
+    }
+
     /// The one decision each game waits for.
     pub fn pending(&self, g: usize) -> Pending {
         self.slots[g].pending

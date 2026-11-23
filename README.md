@@ -57,15 +57,16 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.7.0-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.7.1-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.7.0-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.7.1-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
+tells builds apart (0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
+`builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
 
 numpy is an optional extra (`champions_gym[numpy]`). With numpy every array the package returns is a
@@ -129,6 +130,13 @@ per game: with `opponent`, the games waiting on the learner's seat take its acti
 built-in player's, so the learner only needs the rows where `seat == agent_seat`.
 `env.builtin_actions(name)` gives a built-in player's action for every game's pending decision (computed
 in Rust on the worker threads), the same as `cg.BuiltinPlayer` asked game by game.
+`env.builtin_actions(name, games=rows)` computes only the listed games (about `len(rows)/N` of the cost,
+balanced by game over the workers) with the same answers as the full call, writing only those entries of
+`out` (-1 at the others without `out`); `env.builtin_actions_multi(names, player)` gives game g the action
+of `names[player[g]]` (-1 skips it) in one pass, as one `games=` call per name would. Built-in players keep
+nothing between decisions, so a game left out of a call is as if that call had not happened; `act(...,
+opponent=)` computes only the games waiting on the opponent seat. Timings:
+`bench/results/2026-11-22-builtin-subset.txt`.
 
 ### Oracle observation
 
