@@ -17,8 +17,11 @@ Licence: MIT (`LICENSE`). Third-party notices: `THIRD_PARTY_NOTICES.md`.
   observation read a Battle, never the engine's state.
 - **Built-in players** (`players/`): `random`, `max_damage` and `tower`, and ports of the older Python
   players: `best_matchup_max_damage`, `disciplined`, `endgame`, `pilot_encore`, `pilot_weather`,
-  `pilot_hazard`, `pilot_priority`, and `lookahead` (`env/src/lookahead.rs`), which searches one turn
-  ahead on the engine (see "Built-in players" below). All usable as opponents by name.
+  `pilot_hazard`, `pilot_priority`, `lookahead` (`env/src/lookahead.rs`), which searches one turn
+  ahead on the engine, and seven style pilots (`env/src/style/`): `pilot_stall`, `pilot_pivot`,
+  `pilot_sweeper`, `pilot_substitute`, `pilot_status`, `pilot_screens`, `pilot_trickroom` (see "Built-in
+  players" below). All
+  usable as opponents by name.
 - **Batched environment** (`env/`, `bindings/`, `python/champions_gym`): N games stepped together with
   strict turn-taking (each call asks one seat of each game for one decision), legal-action masks, results,
   snapshot and fork, outcome enumeration, optional worker threads (the same games for any thread count).
@@ -54,15 +57,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.6.0-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.7.0-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.6.0-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.7.0-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
+tells builds apart (0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
 
 numpy is an optional extra (`champions_gym[numpy]`). With numpy every array the package returns is a
@@ -243,6 +246,7 @@ points, no item, revealed moves and abilities only), with no build catalogs.
 | `disciplined` | max damage plus switching, anti-setup, recovery and "ahead: attack only" rules |
 | `endgame` | disciplined until both sides have two or fewer left, then a 1v1 duel chain picks stay, switch or send |
 | `pilot_encore`, `pilot_weather`, `pilot_hazard`, `pilot_priority` | tower plus one signature rule taken 85% of the time when it applies; bring their gimmick members first |
+| `pilot_stall`, `pilot_pivot`, `pilot_sweeper`, `pilot_substitute`, `pilot_status`, `pilot_screens`, `pilot_trickroom` | a common core (free KOs, no Pokémon thrown away, no move that does nothing, Protect only with a reason, an endgame search) then a style playbook taken with probability `p_style`, then tower; team preview by style role |
 | `lookahead`, `lookahead2` | one-turn (two-turn) search on an engine State built from its Battle: every legal action against every opposing action, outcomes sampled, positions scored; keeps the action whose worst replies are best. Preview: the three with the best worst-case matchup |
 
 `lookahead` builds the State with `game_from_battle`'s fixed rule and fills unrevealed opposing moves with
@@ -253,6 +257,33 @@ hazards. Options follow the name after `@`: `lookahead@depth=2,samples=4,replies
 default 2, 1 is maximin; `seed` mixed into the draws; `fill` 2 (default) or 1, without the coverage move).
 It is deterministic for a seed. About 0.3 ms per decision at depth 1 and 1.4 to 2 ms at depth 2 on one worker
 thread; results against the other built-ins: `bench/results/2026-11-19-lookahead-results.log`.
+
+The style pilots (`env/src/style/`: the core in `mod.rs`, the shared reads in `look.rs`, one playbook per
+file) take options after `@`: `pilot_stall@p_style=1.0,endgame=0,samples=2,seed=7,sets=fixed,oracle=1`
+(`p_style` 0..1, default 0.9; `endgame` 0 off, 1 or 2 turns of `lookahead`'s search when both sides have two
+or fewer left, default 2; `samples` draws per pair in that search, default 4; `seed`; `sets`, `oracle` below).
+The endgame search is their only costly part: 0.6 to 1.8 ms per decision on average with `endgame=2`
+(depending on the style and on `sets`), under 0.012 ms with `endgame=0`; `lookahead` takes about 0.36 ms
+and `lookahead2` 2.3 ms (`bench/results/2026-11-22-pilots-speed.txt`). Building a pool's usage table takes
+0.4 ms for the shipped 430 teams and 1 ms for 2,310, once per pool. Pools that fit them:
+`bench/data/pools/pilot_<style>.json` (picked from `tools/rig/data/teams.json` by `tools/pools/style_pools.py`).
+`pilots_audit --a pilot_stall --b tower --games 2000` counts how often each rule fires and checks what the
+rules promise; `--log FILE --log-games 5` writes games as readable text.
+
+Two options work on every built-in name (`sets::Derived`, `env/src/sets.rs`): the Player reads a filled-in
+copy of its Battle; what may be chosen still comes from the real Battle.
+- `sets=pool`: the opponent's unrevealed moves (to four), item, ability, nature and stat points come from a
+  usage table counted from the team pool in use, per species: its most common moves and its most common
+  build. What the Battle has revealed always wins, and a revealed item or ability that differs from the
+  common build drops it. Species the pool lacks keep the fixed rule. The table is static per pool (no
+  belief updated from play) and built at run time from the pool `players_run --teams`, `BatchEnv`
+  (`builtin_actions`, `act(opponent=)`) or `play_games(teams=)` uses; without a pool (a bare
+  `builtin_player`, a live Session) the shipped pool's table is used. Default for the style pilots, off for
+  every other name.
+- `oracle=1`: the opponent's true brought sets (the game's truth, as `observe_tensors(oracle=...)` reveals
+  them), where the caller has the truth: `players_run`, `builtin_actions`, `act(opponent=)`, and
+  `play_games` and `BuiltinPlayer` on a `BatchEnv` Battle. Training only. Where there is no truth (a live
+  Session, a Battle built by hand, `Game` views) it falls back silently to `sets`. Off by default.
 
 Their rules, thresholds and sources are in each module's header under `players/src/` and `env/src/lookahead.rs`. Team pools that fit the
 pilots are in `bench/data/pools/pilot_<style>.json` (converted with `tools/pools/showdown_to_cg.py`);

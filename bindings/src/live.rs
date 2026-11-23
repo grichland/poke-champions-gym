@@ -40,7 +40,7 @@ fn py_battle(b: &Battle, open: Option<(i64, AskKind)>) -> PyBattle {
         }
         None => {}
     }
-    PyBattle { b: *b, game: 0, seat: 0, decision: open.map_or(-1, |o| o.0), kind: kind_code(open.map(|o| o.1)), mask }
+    PyBattle { b: *b, game: 0, seat: 0, decision: open.map_or(-1, |o| o.0), kind: kind_code(open.map(|o| o.1)), mask, truth: None, pool: None }
 }
 
 fn panic_text(p: Box<dyn std::any::Any + Send>) -> String {

@@ -25,6 +25,7 @@ pub mod usable;
 pub mod view;
 
 use battle::{Battle, ReqKind};
+use cg_engine::sim::options::MonSpec;
 
 pub use estimate::{estimate, Estimator, Hit, ROLL_MAX, ROLL_MID, ROLL_MIN};
 pub use best_matchup::BestMatchupPlayer;
@@ -48,6 +49,26 @@ pub trait Player: Send {
     fn fired(&self) -> Vec<(&'static str, u64)> {
         Vec::new()
     }
+    /// The team pool the run draws from, for players that read it (the style pilots' usage table). Others
+    /// ignore it.
+    fn use_pool(&mut self, _teams: &[[MonSpec; 6]]) {}
+    /// Reads the opponent's true sets where the caller has them (`choose_move_truth`). Default: no.
+    fn wants_truth(&self) -> bool {
+        false
+    }
+    /// `choose_move` given the opponent's true sets; what may be chosen still comes from `b`. Default:
+    /// `choose_move`.
+    fn choose_move_truth(&mut self, b: &Battle, _truth: &OppTruth, kind: ReqKind, rng: &mut Rng) -> usize {
+        self.choose_move(b, kind, rng)
+    }
+}
+
+/// The opponent's six sets as brought to preview (by preview slot) and which three it brought: the game's
+/// truth, for training-only callers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OppTruth {
+    pub sets: [MonSpec; 6],
+    pub brought: [bool; 6],
 }
 
 /// Decisions on the spec's open questions; each can be flipped.

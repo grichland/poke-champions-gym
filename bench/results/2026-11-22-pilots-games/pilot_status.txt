@@ -1,0 +1,107 @@
+pilot_status vs tower, seed 9101, teams teams.json
+Each line: turn, our active and HP, theirs, our choice [the rule that chose it].
+
+=== game 1 (pilot in seat 0) ===
+preview: theirs Eelektross, Grimmsnarl, Rillaboom, Delphox, Basculegion, Baxcalibur | brings Mimikyu, Gyarados, Garchomp
+T1  Mimikyu 100% vs Basculegion 100%: Wood Hammer  [tower]
+  last turn: we Wood Hammer | they Wave Crash
+T2  Mimikyu-Busted 29% vs Eelektross 100%: Play Rough  [chip]
+T2  Mimikyu-Busted 29% vs Eelektross 100%: switch to Garchomp  [replace]
+  last turn: we Play Rough | they Thunder Punch
+T3  Garchomp 100% vs Eelektross-Mega 64%: Earthquake + Mega  [c1 free ko]
+  last turn: we Earthquake | they Body Slam
+T4  Garchomp-Mega-Z 72% vs Eelektross-Mega 64%: Earthquake  [c1 free ko]
+  last turn: we Earthquake | they Body Slam
+T5  Garchomp-Mega-Z 45% vs Eelektross-Mega 64%: Earthquake  [c1 free ko]
+  last turn: we Earthquake | they Coil
+T6  Garchomp-Mega-Z 45% vs Eelektross-Mega 64%: Power Gem  [c7 endgame]
+  last turn: we Power Gem | they Body Slam
+T7  Garchomp-Mega-Z 9% vs Eelektross-Mega 40%: Earthquake  [c1 free ko]
+T7  Garchomp-Mega-Z 9% vs Eelektross-Mega 40%: switch to Gyarados  [single]
+  last turn: we Earthquake | they Thunder Punch
+T8  Gyarados 100% vs Eelektross-Mega 40%: Earthquake  [c1 free ko]
+  last turn: we Earthquake | they Thunder Punch
+T9  Gyarados 8% vs Eelektross-Mega 23%: Earthquake  [c1 free ko]
+result: pilot lost in 9 turns
+
+=== game 2 (pilot in seat 1) ===
+preview: theirs Mimikyu, Sneasler, Garchomp, Kingambit, Primarina, Toxtricity | brings Goodra-Hisui, Primarina, Typhlosion-Hisui
+T1  Goodra-Hisui 100% vs Garchomp 100%: Ice Spinner  [chip]
+  last turn: we Ice Spinner | they Earthquake
+T2  Goodra-Hisui 59% vs Garchomp-Mega-Z 66%: Flash Cannon  [chip]
+T2  Goodra-Hisui 59% vs Garchomp-Mega-Z 66%: switch to Primarina  [replace]
+  last turn: we - | they Earthquake
+T3  Primarina 100% vs Garchomp-Mega-Z 66%: Moonblast  [c1 free ko]
+  last turn: we Moonblast | they Earthquake
+T4  Primarina 56% vs Kingambit 100%: Moonblast  [c7 endgame]
+T4  Primarina 56% vs Kingambit 100%: switch to Typhlosion-Hisui  [single]
+  last turn: we Moonblast | they Poison Jab
+T5  Typhlosion-Hisui 100% vs Kingambit 49%: Burn Up  [c1 free ko]
+  last turn: we Burn Up | they Sucker Punch
+T6  Typhlosion-Hisui 1% vs Sneasler 100%: Shadow Ball  [c7 endgame]
+result: pilot lost in 6 turns
+
+=== game 3 (pilot in seat 0) ===
+preview: theirs Pelipper, Garchomp, Glimmora, Sylveon, Archaludon, Lopunny | brings Archaludon, Gholdengo, Clefable
+T1  Archaludon 100% vs Archaludon 100%: Draco Meteor  [chip]
+  last turn: we Draco Meteor | they Stealth Rock
+T2  Archaludon 100% vs Archaludon 31%: Aura Sphere  [c1 free ko]
+  last turn: we Aura Sphere | they -
+T3  Archaludon 100% vs Garchomp 100%: Draco Meteor  [chip]
+  last turn: we Draco Meteor (missed) | they Earthquake
+T4  Archaludon 42% vs Garchomp 100%: switch to Clefable  [c2 switch]
+  last turn: we switch to Clefable | they Earthquake
+T5  Clefable 50% vs Garchomp 100%: Moonblast + Mega  [tower]
+  last turn: we Moonblast | they Earthquake (no effect)
+T6  Clefable-Mega 50% vs Glimmora 100%: switch to Archaludon  [c2 switch]
+T6  Clefable-Mega 50% vs Glimmora 100%: switch to Gholdengo  [replace]
+  last turn: we switch to Archaludon | they Power Gem
+T7  Gholdengo 94% vs Glimmora 100%: Make It Rain  [c1 free ko]
+  last turn: we Make It Rain | they Earth Power
+T8  Gholdengo 45% vs Glimmora 1%: Shadow Ball  [c1 free ko]
+T8  Gholdengo 45% vs Glimmora 1%: switch to Clefable  [single]
+  last turn: we - | they Earth Power
+T9  Clefable-Mega 25% vs Glimmora 1%: Flamethrower  [c7 endgame]
+result: pilot lost in 9 turns
+
+=== game 4 (pilot in seat 1) ===
+preview: theirs Hippowdon, Meowscarada, Mimikyu, Primarina, Metagross, Charizard | brings Archaludon, Primarina, Rillaboom
+T1  Archaludon 100% vs Primarina 100%: Steel Beam  [chip]
+  last turn: we Steel Beam | they Calm Mind
+T2  Archaludon 74% vs Primarina 60%: Steel Beam  [chip]
+T2  Archaludon 74% vs Primarina 60%: switch to Rillaboom  [replace]
+  last turn: we Steel Beam | they Moonblast
+T3  Rillaboom 100% vs Primarina 20%: Fake Out  [c1 free ko]
+  last turn: we Fake Out | they -
+T4  Rillaboom 96% vs Charizard 100%: switch to Primarina  [c7 endgame]
+  last turn: we switch to Primarina | they Air Slash
+T5  Primarina 72% vs Charizard-Mega-Y 100%: Sparkling Aria  [c7 endgame]
+T5  Primarina 72% vs Charizard-Mega-Y 100%: switch to Rillaboom  [single]
+  last turn: we - | they Solar Beam
+T6  Rillaboom 96% vs Charizard-Mega-Y 100%: Fake Out  [c7 endgame]
+  last turn: we Fake Out | they could not move
+T7  Rillaboom 92% vs Charizard-Mega-Y 73%: Grassy Glide  [c7 endgame]
+result: pilot lost in 7 turns
+
+=== game 5 (pilot in seat 0) ===
+preview: theirs Clefable, Lucario, Basculegion, Samurott-Hisui, Pawmot, Dragonite | brings Hippowdon, Glimmora, Meowscarada
+T1  Hippowdon 100% vs Basculegion 100%: Yawn  [status yawn]
+  last turn: we Yawn | they Wave Crash
+T2  Hippowdon 28% vs Basculegion 66%: Earthquake  [c2 sack]
+T2  Hippowdon 28% vs Basculegion 66%: switch to Meowscarada  [replace]
+  last turn: we - | they Wave Crash
+T3  Meowscarada 100% vs Basculegion 50%: Knock Off  [c1 free ko]
+  last turn: we Knock Off | they could not move
+T4  Meowscarada 84% vs Dragonite 100%: Triple Axel  [c7 endgame]
+  last turn: we Triple Axel | they -
+T5  Meowscarada 69% vs Pawmot 100%: Triple Axel  [c7 endgame]
+T5  Meowscarada 69% vs Pawmot 100%: switch to Glimmora  [single]
+  last turn: we - | they Mach Punch
+T6  Glimmora 100% vs Pawmot 100%: Sludge Bomb  [c7 endgame]
+  last turn: we Sludge Bomb | they Revival Blessing
+T7  Glimmora 100% vs Pawmot 14%: Sludge Bomb  [c1 free ko]
+  last turn: we Sludge Bomb | they Double Shock
+T8  Glimmora 14% vs Basculegion 50%: Sludge Bomb  [c7 endgame]
+  last turn: we Sludge Bomb | they Phantom Force
+T9  Glimmora 14% vs Basculegion 10%: Sludge Bomb  [c1 free ko]
+result: pilot lost in 9 turns

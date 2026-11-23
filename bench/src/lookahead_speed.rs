@@ -3,7 +3,11 @@
 //! `--threads` threads (each with its own Player) choose on all of them at once and reports microseconds
 //! per decision: over every decision, and over those with more than one legal action (the searched ones).
 //!
-//! Usage: lookahead_speed --name lookahead --games 300 --seed 1 --threads 8 [--rounds 3]
+//! `--also 'a;b'` times more Players on the same recorded decisions (each gets the pool and, where it reads it,
+//! the opponent's truth recorded with the decision). `--usage-pools a.json,b.json` also times building the
+//! style pilots' usage table from each pool.
+//!
+//! Usage: lookahead_speed --name lookahead --games 300 --seed 1 --threads 8 [--rounds 3] [--also 'a;b']
 
 use battle::{legal, Battle, ReqKind};
 use env::batch::preview_action;
@@ -23,15 +27,29 @@ fn main() {
     let threads: usize = get("--threads").and_then(|x| x.parse().ok()).unwrap_or(1).max(1);
     let rounds: usize = get("--rounds").and_then(|x| x.parse().ok()).unwrap_or(3).max(1);
     let teams = get("--teams").unwrap_or_else(|| "tools/rig/data/teams.json".into());
+    if let Some(list) = get("--usage-pools") {
+        for f in list.split(',') {
+            let p = TeamPool::open(f).expect("usage pool");
+            let t0 = Instant::now();
+            let k = 20;
+            for _ in 0..k {
+                std::hint::black_box(env::sets::Usage::of(&p.teams));
+            }
+            println!("usage table: {} teams: {:.2} ms per build", p.teams.len(), t0.elapsed().as_secs_f64() * 1e3 / k as f64);
+        }
+    }
+    let mut names = vec![name.clone()];
+    names.extend(get("--also").map(|x| x.split(';').map(String::from).collect::<Vec<_>>()).unwrap_or_default());
     if by_name(&name).is_none() {
         eprintln!("unknown player {}", name);
         std::process::exit(2);
     }
     let pool = Arc::new(TeamPool::open(&teams).expect("teams"));
     let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true };
-    let mut env = BatchEnv::new(pool, cfg);
+    let mut env = BatchEnv::new(pool.clone(), cfg);
     let mut ps = [by_name(&name).unwrap(), by_name("max_damage").unwrap()];
-    let mut rec: Vec<(Battle, ReqKind)> = Vec::new();
+    ps[0].use_pool(&pool.teams);
+    let mut rec: Vec<(Battle, ReqKind, Option<players::OppTruth>)> = Vec::new();
     let mut legal_acts = Vec::new();
     while env.games_done < games {
         let p = env.pending(0);
@@ -43,20 +61,22 @@ fn main() {
             RequestKind::Preview => preview_action(ps[who].teampreview(&b, &mut rng)).unwrap_or(0),
             k => {
                 let rk = if k == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
+                let truth = env::builtin::slot_truth(env.slot(0), seat);
                 if who == 0 {
-                    rec.push((b, rk));
+                    rec.push((b, rk, truth));
                 }
-                ps[who].choose_move(&b, rk, &mut rng) as u16
+                env::builtin::choose(ps[who].as_mut(), &b, truth, rk, &mut rng) as u16
             }
         };
         env.legal_actions(0, &mut legal_acts);
         let act = if legal_acts.contains(&act) { act } else { legal_acts[0] };
         env.act(&[act]).expect("act");
     }
-    let searched: Vec<bool> = rec.iter().map(|(b, k)| legal(b, *k).count() > 1).collect();
+    let searched: Vec<bool> = rec.iter().map(|(b, k, _)| legal(b, *k).count() > 1).collect();
     let n_search = searched.iter().filter(|x| **x).count();
     let rec = Arc::new(rec);
     let searched = Arc::new(searched);
+    for name in names {
     let mut best: Option<(f64, f64, f64)> = None;
     for _ in 0..rounds {
         let t0 = Instant::now();
@@ -66,14 +86,16 @@ fn main() {
                     let rec = rec.clone();
                     let searched = searched.clone();
                     let name = name.clone();
+                    let pool = pool.clone();
                     sc.spawn(move || {
                         let mut p = by_name(&name).unwrap();
+                        p.use_pool(&pool.teams);
                         let (mut all, mut srch) = (0.0f64, 0.0f64);
                         let mut sum = 0usize;
-                        for (i, (b, k)) in rec.iter().enumerate() {
+                        for (i, (b, k, truth)) in rec.iter().enumerate() {
                             let mut rng = Rng::new(seed ^ (i as u64) << 8 ^ t as u64);
                             let s = Instant::now();
-                            sum += p.choose_move(b, *k, &mut rng);
+                            sum += env::builtin::choose(p.as_mut(), b, *truth, *k, &mut rng);
                             let d = s.elapsed().as_secs_f64();
                             all += d;
                             if searched[i] {
@@ -98,4 +120,5 @@ fn main() {
     }
     let (all, srch, _) = best.unwrap();
     println!("best of {}: {} threads {}: {:.1} us per decision, {:.1} us per searched decision", rounds, name, threads, all, srch);
+    }
 }

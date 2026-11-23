@@ -90,7 +90,8 @@ fn builtin_action(p: &mut dyn Player, g: usize, s: &Slot, seed: u64) -> i32 {
         RequestKind::Preview => preview_action(p.teampreview(b, &mut rng)).map_or(-2, |a| a as i32 + PREVIEW0 as i32),
         k => {
             let rk = if k == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
-            let a = p.choose_move(b, rk, &mut rng);
+            let truth = if p.wants_truth() { env::builtin::slot_truth(s, seat) } else { None };
+            let a = env::builtin::choose(p, b, truth, rk, &mut rng);
             // outside the request's mask: its first legal action, as BuiltinPlayer does
             let (mut first, mut ok) = (None, false);
             each_turn_action(&s.opts[seat], |x| {
@@ -113,7 +114,12 @@ fn builtin_fill(env: &BatchEnv<Rule>, name: &str, seed: u64, skip_agent: bool, o
         return Err(format!("no built-in player {:?} ({})", name, NAMES.join(", ")));
     }
     let agent = env.agent_seats();
-    env.map_games(out, || by_name(name).expect("player"), |p, g, s| {
+    let teams = &env.pool().teams;
+    env.map_games(out, || {
+        let mut p = by_name(name).expect("player");
+        p.use_pool(teams);
+        p
+    }, |p, g, s| {
         if skip_agent && s.pending.seat == agent[g] {
             -1
         } else {
@@ -626,7 +632,8 @@ impl PyBatchEnv {
                 mask[off + a as usize] = 1;
             }
         }
-        Ok(view::PyBattle { b: *self.env.battle(gi, seat as usize), game: gi, seat, decision: if seat == p.seat { self.env.slot(gi).decision as i64 } else { -1 }, kind: if seat == p.seat { kind_code(p.kind) } else { 3 }, mask })
+        let truth = env::builtin::slot_truth(self.env.slot(gi), seat as usize);
+        Ok(view::PyBattle { b: *self.env.battle(gi, seat as usize), game: gi, seat, decision: if seat == p.seat { self.env.slot(gi).decision as i64 } else { -1 }, kind: if seat == p.seat { kind_code(p.kind) } else { 3 }, mask, truth, pool: Some(self.env.pool_arc()) })
     }
 
     /// Counts since creation: refusals (orders the State refused that the Battle allowed), Battles that

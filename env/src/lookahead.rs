@@ -347,7 +347,11 @@ pub fn opponent_three(b: &Battle, fill: u8) -> (Vec<OppGuess>, [bool; TEAM]) {
                 (1..=2, Some(sp)) => placeholder_moves(sp, &revealed, fill == 2),
                 _ => revealed,
             };
-            OppGuess { slot: i, moves, ..OppGuess::default() }
+            let (nature, points) = match players::view::opp_build(i as usize) {
+                Some((n, p)) => (Some(n), Some(p)),
+                None => (None, None),
+            };
+            OppGuess { slot: i, moves, nature, points, ..OppGuess::default() }
         })
         .collect();
     (guesses, shown)

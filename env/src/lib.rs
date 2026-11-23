@@ -12,6 +12,8 @@ pub mod labels;
 pub mod lookahead;
 pub mod observe;
 pub mod pool;
+pub mod sets;
+pub mod style;
 pub mod teams;
 pub mod views;
 

@@ -106,6 +106,10 @@ pub struct PyBattle {
     #[pyo3(get)]
     pub kind: u8,
     pub mask: Vec<u8>,
+    /// the opponent's true sets, for a built-in Player that reads them (a training environment's Battle only)
+    pub truth: Option<players::OppTruth>,
+    /// the pool the environment draws from, for a built-in Player that reads it (`sets=pool`)
+    pub pool: Option<std::sync::Arc<env::teams::TeamPool>>,
 }
 
 impl PyBattle {
@@ -308,11 +312,25 @@ impl PyRustPlayer {
     }
     /// Three team indices, lead first.
     fn teampreview(&mut self, battle: &PyBattle) -> (u8, u8, u8) {
-        let p = self.p.get_mut().unwrap_or_else(|e| e.into_inner()).teampreview(&battle.b, &mut self.rng);
+        let pl = self.p.get_mut().unwrap_or_else(|e| e.into_inner());
+        if let Some(pool) = &battle.pool {
+            pl.use_pool(&pool.teams);
+        }
+        let p = pl.teampreview(&battle.b, &mut self.rng);
         (p[0], p[1], p[2])
     }
     /// A turn or replace action 0..10 inside the Battle's legal set.
     fn choose_move(&mut self, battle: &PyBattle) -> usize {
-        self.p.get_mut().unwrap_or_else(|e| e.into_inner()).choose_move(&battle.b, battle.req(), &mut self.rng)
+        let p = self.p.get_mut().unwrap_or_else(|e| e.into_inner());
+        if let Some(pool) = &battle.pool {
+            p.use_pool(&pool.teams);
+        }
+        env::builtin::choose(p.as_mut(), &battle.b, battle.truth, battle.req(), &mut self.rng)
+    }
+    /// The team pool a run draws from (a teams.json path), for players that read it (`sets=pool`).
+    fn use_teams(&mut self, path: &str) -> PyResult<()> {
+        let pool = env::teams::TeamPool::from_file(path).map_err(super::err)?;
+        self.p.get_mut().unwrap_or_else(|e| e.into_inner()).use_pool(&pool.teams);
+        Ok(())
     }
 }

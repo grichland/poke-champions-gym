@@ -631,6 +631,11 @@ impl<R: LegalRule> BatchEnv<R> {
         &self.pool
     }
 
+    /// The pool, shared.
+    pub fn pool_arc(&self) -> Arc<TeamPool> {
+        self.pool.clone()
+    }
+
     /// Each game's agent seat (`with_agent`; 0 by default; a restored game's own until it ends).
     pub fn agent_seats(&self) -> &[u8] {
         &self.agent_now

@@ -262,7 +262,7 @@ impl PyGame {
             Some((d, k)) => (d as i64, k),
             None => (-1, VIEW_NONE),
         };
-        Ok(PyBattle { b: *v.battle(seat), game: 0, seat: seat as u8, decision, kind, mask })
+        Ok(PyBattle { b: *v.battle(seat), game: 0, seat: seat as u8, decision, kind, mask, truth: None, pool: None })
     }
 
     /// Writes `seat`'s observation into eight writable C-contiguous buffers (rows f32[12,300], row_ids

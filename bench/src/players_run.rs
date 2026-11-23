@@ -127,6 +127,9 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
     for assign in 0..2usize {
         let names = if assign == 0 { [a.a.as_str(), a.b.as_str()] } else { [a.b.as_str(), a.a.as_str()] };
         let mut players = [by_name(names[0]).expect("player"), by_name(names[1]).expect("player")];
+        for p in players.iter_mut() {
+            p.use_pool(&pool.teams);
+        }
         let cfg = EnvConfig { games: 1, seed, team_mode: a.team_mode, max_steps: 1000, checks: a.checks, keep_records: true, auto_locked: true, replace_before_rows: a.replace_before_rows };
         let rule = if a.state_rule { Rule::State } else { Rule::Battle };
         let mut env = if a.teams_a.is_some() { BatchEnv::with_agent(pool.clone(), cfg, rule, vec![assign as u8]) } else { BatchEnv::with_rule(pool.clone(), cfg, rule) };
@@ -154,7 +157,8 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
                 }
                 k => {
                     let rk = if k == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
-                    let act = players[seat].choose_move(&b, rk, &mut rngs[seat]);
+                    let truth = if players[seat].wants_truth() { env::builtin::slot_truth(env.slot(0), seat) } else { None };
+                    let act = env::builtin::choose(players[seat].as_mut(), &b, truth, rk, &mut rngs[seat]);
                     let who = if seat == assign { 0 } else { 1 };
                     out.asked[who] += 1;
                     if rk == ReqKind::Turn && act >= 8 && battle::legal(&b, rk).mask[..8].iter().any(|x| *x) {

@@ -43,6 +43,41 @@ pub struct Fighter {
     pub active: bool,
 }
 
+/// Nature and stat points of opposing Pokémon by preview slot, for a caller that knows more than the fixed
+/// rule (`with_opp_builds`); none outside such a call.
+pub type OppBuilds = [Option<(u8, [u8; 6])>; 6];
+
+thread_local! {
+    static OPP_BUILDS: std::cell::Cell<Option<OppBuilds>> = const { std::cell::Cell::new(None) };
+}
+
+/// Runs `f` with the opponent's stats taken from `builds` where given (restored afterwards, also on a panic).
+pub fn with_opp_builds<R>(builds: OppBuilds, f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<OppBuilds>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            OPP_BUILDS.with(|c| c.set(self.0));
+        }
+    }
+    let _r = Restore(OPP_BUILDS.with(|c| c.replace(Some(builds))));
+    f()
+}
+
+/// The nature and points given for an opposing preview slot by `with_opp_builds`.
+pub fn opp_build(slot: usize) -> Option<(u8, [u8; 6])> {
+    OPP_BUILDS.with(|c| c.get()).and_then(|b| b[slot % 6])
+}
+
+/// Stats of a form with a nature and stat points.
+pub fn build_stats(sp: SpeciesId, nature: u8, points: [u8; 6]) -> [u16; 6] {
+    let base = sp.data().base_stats;
+    let mut out = [0u16; 6];
+    for (i, st) in [Stat::Hp, Stat::Atk, Stat::Def, Stat::Spa, Stat::Spd, Stat::Spe].into_iter().enumerate() {
+        out[i] = stat_from_points(base[i], points[i], st, nature);
+    }
+    out
+}
+
 /// Stats of a species with neutral nature and no stat points (the fixed rule for unknown sets).
 pub fn neutral_stats(sp: SpeciesId) -> [u16; 6] {
     let base = sp.data().base_stats;
@@ -174,7 +209,10 @@ impl Fighter {
                 form = sp;
             }
         }
-        let stats = neutral_stats(form);
+        let stats = match opp_build(slot) {
+            Some((n, p)) => build_stats(form, n, p),
+            None => neutral_stats(form),
+        };
         let types = if active { b.types(w).unwrap_or(form.data().types) } else { form.data().types };
         let (item, no_item) = item_of(b, m.item, m.ability);
         Fighter {

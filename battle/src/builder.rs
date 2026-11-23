@@ -58,6 +58,16 @@ const K_CAUSE: u8 = 2;
 const K_MOVE: u8 = 3;
 const K_ABILITY: u8 = 4;
 
+/// A form after leaving the field or fainting: a battle-only form of a species that can be brought
+/// (Stance Change, Forecast, Hunger Switch) returns to the base species with no row; Megas and permanent
+/// changes (Disguise, Zero to Hero) stay.
+fn form_off_field(f: SpeciesId) -> SpeciesId {
+    match f.id() {
+        "aegislashblade" | "castformsunny" | "castformrainy" | "castformsnowy" | "morpekohangry" => f.data().base_species,
+        _ => f,
+    }
+}
+
 /// Moves that call another move: the move row right after theirs is the called move.
 fn calls_moves(mv: MoveId) -> bool {
     matches!(mv.id(), "sleeptalk" | "copycat" | "metronome" | "assist" | "mefirst" | "mirrormove" | "naturepower")
@@ -1022,7 +1032,8 @@ impl Builder {
         }
     }
 
-    /// The Pokémon leaves the field: abilities that act on switching out (silent in Champions).
+    /// The Pokémon leaves the field: abilities that act on switching out (silent in Champions), and a
+    /// battle-only form ends.
     fn leave(&mut self, w: Who) {
         let b = &mut self.battle;
         let set_hp = b.sets[w.slot as usize].stats[0];
@@ -1038,6 +1049,7 @@ impl Builder {
         // Swap, Transform) is the brought one again, known or not
         let now = if suppressed { None } else { mon.ability };
         mon.ability = mon.base_ability;
+        mon.form = mon.form.map(form_off_field);
         match now.map(|a| a.id()) {
             Some("regenerator") => {
                 mon.hp = if w.side == Side::Own && set_hp > 0 {
@@ -1574,6 +1586,7 @@ impl Builder {
         mon.hp_estimated = false;
         // an ability changed on the field (Trace, Skill Swap) is the brought one again
         mon.ability = mon.base_ability;
+        mon.form = mon.form.map(form_off_field);
         if let Some(a) = self.active_mut(w) {
             a.out = true;
             a.lock = Lock::None;

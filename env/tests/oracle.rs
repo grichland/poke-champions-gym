@@ -176,8 +176,7 @@ fn damage_and_speed_come_from_the_truth() {
         if slots[sa] != tw.slot {
             return;
         }
-        // the Battle keeps a form the log did not show leaving (Aegislash back in Shield form after a
-        // switch): the oracle takes the Battle's form
+        // the oracle takes the Battle's form, which is the State's
         let ours = &st.sides[seat].mons[st.sides[seat].active as usize];
         let forms = [
             (ta.transformed.or(ob.mon(tw).form).or(ob.mon(tw).species), st.sides[o].mons[sa].species),
@@ -185,7 +184,7 @@ fn damage_and_speed_come_from_the_truth() {
         ];
         for (bf, sf) in forms {
             if bf != Some(sf) {
-                t.add(&format!("explained:battle_form {} state {}", bf.map_or("?", |x| x.id()), sf.id()), || format!("{} game {} turn {}", name, g, st.turn));
+                t.add(&format!("battle_form {} state {}", bf.map_or("?", |x| x.id()), sf.id()), || format!("{} game {} turn {}", name, g, st.turn));
                 return;
             }
         }

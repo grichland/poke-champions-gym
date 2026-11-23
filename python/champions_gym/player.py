@@ -64,8 +64,11 @@ class RandomPlayer(Player):
 class BuiltinPlayer(Player):
     """One of CG's Rust Players by name (`BUILTIN_PLAYERS`: "random", "max_damage", "tower",
     "best_matchup_max_damage", "disciplined", "endgame", "pilot_encore", "pilot_weather", "pilot_hazard",
-    "pilot_priority", "lookahead", "lookahead2"; a lookahead name may carry options after "@"), reading the
-    same Battle.
+    "pilot_priority", "lookahead", "lookahead2", "pilot_stall", "pilot_pivot", "pilot_sweeper",
+    "pilot_substitute", "pilot_status", "pilot_screens", "pilot_trickroom"; a name may carry options after "@", and every name
+    takes `sets=pool|fixed` and `oracle=0|1`, see README "Built-in players"), reading the same Battle. On a
+    `BatchEnv` Battle it reads the environment's pool (`sets=pool`) and the opponent's truth (`oracle=1`);
+    elsewhere the shipped pool and no truth.
 
     An action outside the request's mask (possible only when the environment runs the State rule) is
     replaced by the first legal one and counted in `outside_mask`.

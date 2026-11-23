@@ -491,6 +491,41 @@ fn abilities_items_types_forms() {
 }
 
 #[test]
+fn battle_only_forms_end_off_the_field() {
+    let mut team = team();
+    team[0] = set("aegislash", Some("leftovers"), "stancechange", ["shadowball", "kingsshield", "sacredsword", "shadowsneak"], 135);
+    team[1] = set("morpeko", Some("sitrusberry"), "hungerswitch", ["aurawheel", "protect", "partingshot", "uturn"], 133);
+    let mut t = T { b: Builder::new(), rec: vec![] };
+    let opp_preview = ["aegislash", "castform", "garchomp", "gengar", "corviknight", "ditto"].iter().map(|s| Some(s.to_string())).collect();
+    t.input(Input::Msg(msg(Body::BattleStart { own_team: team, opp_preview })));
+    t.input(Input::Picks(Picks { picks: vec![0, 1, 2] }));
+    t.es(&[r#"{"k":"enter","side":"own","mon":"aegislash"}"#, r#"{"k":"enter","side":"opp","mon":"castform"}"#]);
+    t.turn(1);
+    t.es(&[
+        r#"{"k":"form","side":"own","mon":"aegislash","form":"aegislashblade"}"#,
+        r#"{"k":"form","side":"opp","mon":"castform","form":"castformsunny"}"#,
+        r#"{"k":"withdraw","side":"own","mon":"aegislash"}"#,
+        r#"{"k":"enter","side":"own","mon":"morpeko"}"#,
+        r#"{"k":"withdraw","side":"opp","mon":"castform"}"#,
+        r#"{"k":"enter","side":"opp","mon":"aegislash"}"#,
+    ]);
+    // no row says so: Stance Change and Forecast forms end on switching out
+    assert_eq!(t.own(0).form, SpeciesId::from_id("aegislash"));
+    assert_eq!(t.opp(1).form, SpeciesId::from_id("castform"));
+    t.turn(2);
+    t.es(&[
+        r#"{"k":"form","side":"own","mon":"morpeko","form":"morpekohangry"}"#,
+        r#"{"k":"form","side":"opp","mon":"aegislash","form":"aegislashblade"}"#,
+        &hp_opp("aegislash", 100, 0),
+        r#"{"k":"faint","side":"opp","mon":"aegislash"}"#,
+    ]);
+    // and on fainting
+    assert_eq!(t.opp(0).form, SpeciesId::from_id("aegislash"));
+    assert_eq!(t.own(1).form, SpeciesId::from_id("morpekohangry"));
+    t.assert_clean();
+}
+
+#[test]
 fn faint_revive_unread_end() {
     let mut t = T::new("gholdengo", "garchomp");
     t.turn(1);
