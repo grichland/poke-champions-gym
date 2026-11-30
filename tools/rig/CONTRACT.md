@@ -234,3 +234,257 @@ same (PROJECT.md, "A choice the Battle allows but the game refuses"). Both progr
 3. The engine rig's `coverage` reply also carries `items`: per item id, the handler runs that changed something.
 4. The driver's `--stage5`, `--focus5` and `--real` battles (tools/rig/driver.py) and the scripted battles of
    `tools/rig/scenarios.py` use only the requests above.
+
+## 11. Doubles
+
+Doubles uses the requests above (`new`, `step`, `release`) with the additions below; nothing in sections 1 to 10
+changes for singles (a singles battle is answered byte for byte as before). Format: Showdown's
+`gen9championsvgc2026regmc` (`[Gen 9 Champions] VGC 2026 Reg M-C`: mod `champions`, gameType doubles, Flat Rules,
+bring 6 pick 4, level 50, Item Clause, Species Clause), rules unchanged. Its Open Team Sheets rule only prints
+client buttons and does not affect play; the doubles `log` leaves out those `|uhtml|` / `|uhtmlchange|` lines and
+the wall-clock `|t:|` lines.
+
+### 11.1 Positions, slots, locations
+
+- **Slot**: index in the brought order, 0-3, never changes (section 1). `picks` has four indices into the six; the
+  first two lead: `picks[0]` stands at position 0, `picks[1]` at position 1.
+- **Position**: 0 = left, 1 = right; Showdown's `a` and `b` (`p1a`, `p1b`).
+- **Target location** (DD3, Showdown's `getLocOf`), relative to the Pokémon choosing: `+1` the foe at position 0,
+  `+2` the foe at position 1, `-1` our position 0, `-2` our position 1, `0` no target. The minus locations are
+  absolute: for the Pokémon at position 1, `-1` is its ally and `-2` is itself.
+- **Pokémon id** in events: `"<side>:<slot>"`, for example `"p2:1"`.
+
+### 11.2 `new`
+
+```
+{"op":"new","id":"d1","format":"gen9championsvgc2026regmc","seed":[1,2,3,4],
+ "teams":{"p1":[set x6],"p2":[set x6]},"picks":{"p1":[2,4,3,5],"p2":[0,1,3,2]}}
+```
+`"gameType":"doubles"` without `format` means the same format. Without either, the battle is singles. Reply as in
+section 2 (`state`, `options`, `events`, `log`).
+
+### 11.3 Choices (`step`)
+
+```
+{"op":"step","id":"d1","choices":{"p1":["move 1 0","move 3 -1 mega"],"p2":["move 3 +1","switch 2"]}}
+```
+One string per position, position 0 first (a single comma-separated string is accepted too). Forms:
+
+| Choice | Meaning |
+|---|---|
+| `move N T` | move N (0-3, position in the set's move list) at location T (`+1`, `+2`, `-1`, `-2`, `0`) |
+| `move N T mega` | the same with Mega Evolution |
+| `move <id> 0` | a locked move, `recharge` or `struggle` when `options` lists it by id (`move 0 0` also works) |
+| `switch S` | slot S comes in (in a `replace`, it replaces the fainted or pivoting Pokémon) |
+| `pass` | nothing for this position |
+
+T must be one of the move's `targets` in `options`; T may be left out, which means 0. Within one side: at most one
+`mega` per turn, the two positions never switch to the same slot, and in a `replace` exactly `need` positions
+switch. A choice that breaks a rule is an error and nothing is played. Showdown's own string is the same with move
+and switch numbers one-based in its own order (`move 2, move 4 -1 mega`); the oracle translates.
+
+### 11.4 Options (`O`)
+
+```
+{"p1":{"kind":"turn","active":[POS,POS]},
+ "p2":{"kind":"replace","need":1,"active":[POS,POS]}}
+```
+Side `kind` as in section 3 (`turn`, `replace`, `wait`, `done`). `need` (replace only) = how many positions must
+switch: the positions flagged to switch, capped by the Pokémon left on the bench; a Revival Blessing position always
+counts. POS by `kind`:
+
+| POS kind | Fields | When |
+|---|---|---|
+| `move` | `moves`, `targets`, `mega`, `switches`, `trapped`, optional `hidden` | a normal decision |
+| `switch` | `switches`, optional `pass: true` | this position must be replaced (faint, pivot move, Revival Blessing) |
+| `pass` | none | nothing to decide: fainted with no replacement, not flagged in a replace, or commanding |
+
+- `moves`: as in section 3 (positions, or an id for a locked move / `recharge` / `struggle`).
+- `targets`: parallel to `moves`; for each move the locations Showdown accepts, ascending. `[0]` for a move that
+  takes no target (self, spread, side and field moves, locked moves, Struggle). For a targeted move it is
+  Showdown's `validTargetLoc` over `-2,-1,+1,+2`: `normal` gives both foes and the ally; `any` adds nothing more in
+  doubles; `adjacentAlly` the ally only; `adjacentAllyOrSelf` the ally and itself; `adjacentFoe` both foes. A foe or
+  ally location is legal even when the Pokémon there has fainted (Showdown retargets or fails at use).
+- `mega`: this position may Mega Evolve with any listed move. Both positions can show `true`; only one may use it.
+- `switches`: bench slots that may come in (empty when trapped). The same slot is listed for both positions.
+- `trapped`: Showdown's request says this Pokémon is trapped.
+- `hidden`: section 9, per position. Showdown hides trap and Imprison information only from the side's last
+  active Pokémon (position 1, or position 0 when position 1 is fainted); the other position is told the truth.
+- `pass: true` on a `switch` position: more positions are flagged than Pokémon can come in, so this one may pass.
+- Revival Blessing: that position's `switches` lists fainted slots.
+
+### 11.5 Snapshot (`S`)
+
+As section 4, with SIDE:
+```
+{"active":[2,0],                                   // slot at position 0 and 1; null only if Showdown has none
+ "megaUsed":false,
+ "conditions":{"tailwind":3,"reflect":4,...},      // side conditions, as section 4
+ "slotConditions":[{},{"wish":{"left":1,"hp":90},"futuresight":{"left":2,"move":"futuresight"},"healingwish":1}],
+ "pokemon":[MON,MON,MON,MON]}                      // by slot
+```
+- A fainted Pokémon stays in `active` at its position until it is replaced; with no replacement it stays there for
+  the rest of the battle (its MON has `fainted: true`). Showdown keeps it in place: locations still point at it.
+- `slotConditions[i]` belongs to position i (not to the Pokémon): Wish, Future Sight, Healing Wish, Revival
+  Blessing. Singles puts these on the side (`wish`, `futuresight`, `conditions`); doubles puts them here.
+- MON is unchanged; `boosts` and `volatiles` are those of a Pokémon on the field and travel with it (Ally Switch).
+
+### 11.6 Events
+
+All section-5 keys keep their meaning, with two more fields in doubles:
+
+- `slot`: brought slot of the Pokémon the event belongs to (the user for move events, the holder for ability,
+  item, status and volatile events; absent for side and field effects).
+- `target`: Pokémon id of the target on per-target draws: `accuracy`, `crit`, `roll`, `secondary` (not `index:
+  "self"`). A confusion self-hit has `target` = itself.
+
+A spread move draws `accuracy` for every target first (Showdown's target order: allies, then foes, by position),
+then per target `crit` and `roll`, then per target its `secondary` draws. `pick` values that are Pokémon are
+Pokémon ids; a forced switch's `pick` (Roar, Red Card) keeps slots of the dragged side, with `slot` = the Pokémon
+dragged out. `speedtie` is never used in doubles; every tie is a `shuffle`. New keys:
+
+| key | value | fields | when |
+|---|---|---|---|
+| `target` | Pokémon id | `move` (or `effect`), `slot` of the user | a random target: `Battle.getRandomTarget` or `Side.randomFoe` with two or more candidates |
+| `shuffle` | the tied entries in their new order | `what`, `items`, `draws` | every `PRNG.shuffle` (speed ties in `speedSort`), any number tied |
+| `insert` | how many tied actions it goes after (0 = before all) | `item`, `among` | an action inserted mid-turn among actions it ties with |
+
+`shuffle`:
+```
+{"key":"shuffle","side":null,"what":"action","items":["p2:0:move","p1:0:move"],"draws":[1],
+ "value":["p1:0:move","p2:0:move"],"p":0.5}
+```
+- `what`: `action` (the turn queue), `pokemon` (Pokémon ordered by speed: `eachEvent`, `runSwitch`) or `handler`
+  (event handlers: switch-in abilities, residuals, `fieldEvent`).
+- `items`: the tied entries in Showdown's list order before the shuffle. Action `"<side>:<slot>:<choice>"`
+  (`move`, `switch`, `megaEvo`, `runSwitch`, ...; actions without a Pokémon by their choice), Pokémon by id,
+  handler `"<effect id>@<holder>"` with holder a Pokémon id, `p1`/`p2`, `field` or `battle`.
+- `draws`: Showdown's Fisher-Yates draws relative to the first tied entry: draw k (from 0) is in `[k, n)` and swaps
+  entries k and draw k. `n - 1` draws for n tied.
+- `value`: `items` in the order after the shuffle. `p` = 1/n!.
+- Forcing: by `draws` when present, else by `value` (the oracle derives the draws; entries must be distinct).
+  `what` and `items`, when given, must match. The engine reproduces Showdown's tie groups; its list order may
+  differ, so it should apply `value` (the order) rather than replay `draws` on its own list.
+
+`insert`: `{"key":"insert","side":null,"item":"p1:1:runSwitch","among":["p2:0:runSwitch"],"value":1,"p":0.5}`. On
+the tapes every `insert` is a `runSwitch` after replacements (20 of them).
+
+`target`: `{"key":"target","side":"p1","move":"earthquake","slot":0,"value":"p2:1","p":0.5}`. Candidates: the
+living foes for a foe-side draw (`randomFoe`), the adjacent allies for `adjacentAlly` moves.
+
+Force mode as in section 2: one queue per key and side (`shuffle` and `insert` have side `null`), and every other
+field the oracle sets must match.
+
+### 11.7 Where Showdown draws in doubles (verified on the tapes and by stack traces)
+
+1. **Random targets at choice time.** When the choices are committed, every move action whose choice has no target
+   location (location 0) gets one from `getRandomTarget` in `BattleQueue.resolveAction`. `getRandomTarget` returns
+   the user without a draw for `self`, `all`, `allySide`, `allyTeam`, `adjacentAllyOrSelf`; for every other target
+   type, spread (`allAdjacent`, `allAdjacentFoes`) and `foeSide` (Stealth Rock) included, it draws a living foe
+   (`Side.randomFoe`). The drawn location only shows in the log's move line (`|move|...|Earthquake|p2b: X|[spread]
+   ...`) and in `originalTarget`.
+2. **Random targets again in `getActionSpeed`.** `getActionSpeed` calls `getTarget` (for Grassy Glide's priority).
+   For a spread or side move the stored location is not a valid target of that type, so `getTarget` draws again.
+   This happens at commit (right after 1) and, in Gen 9, for every queued move action after every action of the turn
+   (`runAction` recomputes all queued actions' speed and re-sorts the queue). So a spread move chosen by a slow
+   Pokémon can draw `target` four or five times in one turn.
+3. **Again at use**: `runMove` calls `getTarget`, which draws once more for the same reason, then `getMoveTargets`.
+4. **Turn order is re-drawn after every action.** After each action the queue is re-sorted (`queue.sort` ->
+   `speedSort`): two tied Pokémon get a fresh `shuffle` each time, so their relative order can flip mid-turn.
+5. **`Update` after every action and every hit** (`eachEvent('Update')` in `runAction` and in
+   `hitStepMoveHitLoop`) sorts the active Pokémon by speed: any speed tie among them draws a `shuffle` (`what:
+   "pokemon"`) each time, even when no Update handler does anything. Same for weather start and residual
+   `eachEvent`s.
+6. Protect-family moves: the user's `stall` volatile and the move's own handler can tie (`shuffle` of
+   `stall@p1:0`, `protect@p1:0`).
+
+### 11.8 Requests and refusals in doubles
+
+- Showdown auto-passes a fainted (or commanding) position in a move request and an unflagged position in a switch
+  request; the contract still sends `pass` for it.
+- A refused choice (section 9) refuses the whole side. Showdown checks positions in order and stops at the first
+  refused one. Unlike singles, a refused **move** reveals every move that Pokémon cannot use (all of them become
+  `disabled` in the request, `hidden.moves` empties); a refused switch reveals the trap (`trapped: true`).
+- The locked move's request entry has no target type; the location given is ignored by Showdown and must be 0.
+- `{"op":"requests","id":"d1"}` returns Showdown's own request per side (without the team list), for debugging.
+
+### 11.9 Worked example: one turn
+
+From `tools/rig/data/doubles/tapes/battle-0078.jsonl.gz`, step 0. p1 brought Primarina, Charizard (Charizardite Y),
+Archaludon, Cinderace (slots 0-3); p2 Sylveon, Baxcalibur (Baxcalibrite), Dragonite, Quaquaval. Primarina and
+Sylveon have the same speed.
+
+Options before the step (p1; p2 is alike):
+```
+{"kind":"turn","active":[
+  {"kind":"move","moves":[0,1,2,3],"targets":[[-2,1,2],[0],[-2,1,2],[0]],"mega":false,"switches":[2,3],"trapped":false},
+  {"kind":"move","moves":[0,1,2,3],"targets":[[-1,1,2],[-1,1,2],[-1,1,2],[-1,1,2]],"mega":true,"switches":[2,3],"trapped":false}]}
+```
+Primarina's moves: Moonblast (normal), Sparkling Aria (allAdjacent), Aqua Jet (normal), Calm Mind (self).
+
+Request:
+```
+{"op":"step","id":"d78","choices":{"p1":["move 1 0","move 3 -1 mega"],"p2":["move 3 +1","move 0 +2"]}}
+```
+p1: Primarina uses Sparkling Aria (no target); Charizard Mega Evolves and uses Flamethrower on its ally (-1).
+p2: Sylveon uses Yawn on p1's position 0 (+1); Baxcalibur uses Glaive Rush on p1's position 1 (+2). Showdown gets
+`move 2, move 4 -1 mega` and `move 4 +1, move 1 +2`.
+
+Events, in order (with where each comes from):
+```
+{"key":"target","side":"p1","move":"sparklingaria","slot":0,"value":"p2:0","p":0.5}        resolveAction
+{"key":"target","side":"p1","move":"sparklingaria","slot":0,"value":"p2:0","p":0.5}        getActionSpeed at commit
+{"key":"shuffle","side":null,"what":"action","items":["p2:0:move","p1:0:move"],"draws":[1],"value":["p1:0:move","p2:0:move"],"p":0.5}
+{"key":"shuffle","side":null,"what":"pokemon","items":["p2:0","p1:0"],"draws":[1],"value":["p1:0","p2:0"],"p":0.5}   x4: eachEvent sorts (Update, weather) around the Mega Evolution
+{"key":"target","side":"p1","move":"sparklingaria","slot":0,"value":"p2:1","p":0.5}        speeds recomputed after the Mega action
+{"key":"shuffle","side":null,"what":"action","items":["p1:0:move","p2:0:move"],"draws":[1],"value":["p2:0:move","p1:0:move"],"p":0.5}   queue re-sorted
+{"key":"crit","side":"p1","move":"flamethrower","hit":0,"slot":1,"target":"p1:0","value":false,"p":0.9583333333333334}
+{"key":"roll","side":"p1","move":"flamethrower","hit":0,"slot":1,"target":"p1:0","value":8,"p":0.0625}
+{"key":"secondary","side":"p1","move":"flamethrower","hit":0,"index":0,"slot":1,"target":"p1:0","value":false,"p":0.9}
+... three "pokemon" shuffles (Updates after the hit and the action), a target draw and an action shuffle again,
+    Glaive Rush's crit and roll on p1:1, three "pokemon" shuffles, a target draw and an action shuffle (Primarina
+    now first), then Sparkling Aria:
+{"key":"target","side":"p1","move":"sparklingaria","slot":0,"value":"p2:0","p":0.5}        runMove -> getTarget
+{"key":"crit","side":"p1","move":"sparklingaria","hit":0,"slot":0,"target":"p2:0","value":false,"p":0.9583333333333334}
+{"key":"roll","side":"p1","move":"sparklingaria","hit":0,"slot":0,"target":"p2:0","value":13,"p":0.0625}
+{"key":"crit","side":"p1","move":"sparklingaria","hit":0,"slot":0,"target":"p2:1","value":false,"p":0.9583333333333334}
+{"key":"roll","side":"p1","move":"sparklingaria","hit":0,"slot":0,"target":"p2:1","value":14,"p":0.0625}
+... nine "pokemon" shuffles (Update after each action and hit, end-of-turn eachEvents)
+```
+(38 events in all; the tape has the full list.) Log:
+```
+|detailschange|p1b: Charizard|Charizard-Mega-Y, L50, M
+|-mega|p1b: Charizard|Charizard|Charizardite Y
+|-weather|SunnyDay|[from] ability: Drought|[of] p1b: Charizard
+|move|p1b: Charizard|Flamethrower|p1a: Primarina
+|-resisted|p1a: Primarina|1
+|-damage|p1a: Primarina|117/187
+|move|p2b: Baxcalibur|Glaive Rush|p1b: Charizard
+|-damage|p1b: Charizard|0 fnt
+|-singlemove|p2b: Baxcalibur|Glaive Rush|[silent]
+|faint|p1b: Charizard
+|move|p1a: Primarina|Sparkling Aria|p2a: Sylveon|[spread] p2a,p2b
+|-resisted|p2b: Baxcalibur|1
+|-damage|p2a: Sylveon|176/201
+|-damage|p2b: Baxcalibur|188/222
+|move|p2a: Sylveon|Yawn|p1a: Primarina
+|-start|p1a: Primarina|move: Yawn|[of] p2a: Sylveon
+|-weather|SunnyDay|[upkeep]
+|-heal|p2a: Sylveon|188/201|[from] item: Leftovers
+|upkeep
+```
+Snapshot after (p1): `"active":[0,1],"megaUsed":true,"slotConditions":[{},{}]`; slot 0 Primarina 117/187 with
+`"volatiles":{"yawn":{"left":1}}`; slot 1 `charizardmegay`, `"hp":0,"fainted":true`. Options after: p1 `{"kind":
+"replace","need":1,"active":[{"kind":"pass"},{"kind":"switch","switches":[2,3]}]}`, p2 `{"kind":"wait"}`.
+
+### 11.10 Tools and what was checked
+
+- `tools/rig/doubles_record.py`: seeded random doubles battles on the oracle alone, one tape per battle
+  (`tools/rig/data/doubles/README.md`). `tools/rig/doubles_check.py`: replays tapes with every step forced (by
+  `draws`, and again by shuffle `value` only); all 200 tapes come back identical in events, log, snapshot and
+  options. `tools/rig/doubles_summary.py`: coverage (`tools/rig/results/doubles-tapes-summary.md`).
+- `tools/rig/oracle_same.py`: singles replies of two oracle builds compared line by line.
+- Checked by hand only (no tape): refusals of a hidden trap (Shadow Tag) and of Imprison's hidden disables.
+- Not checked: Commander (no Tatsugiri in the teams), Revival Blessing beyond its 2 uses on the tapes, 4-way ties
+  (3-way ties seen: 23, of which 4 among actions; 4-way: 0), `target` draws by an effect outside a move (none on the
+  tapes).
