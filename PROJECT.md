@@ -48,7 +48,7 @@ poke-env runs at about 12 games a second per machine. The strongest known bot in
 | D13 | Differences from the real rules are found up front by the read audit, not by test-and-iterate. The audit is checked four ways before anything else moves (step 4). |
 | D14 | Scope: every Pokémon legal in the format, in any legal build. |
 | D17 | CG is the user's own code, published under the MIT licence (`LICENSE`). The finished repo contains no poke-engine code, so poke-engine's notice is not carried. Done 18 Nov: the old engine, its tests, the rig's old mode and its LICENSE file were deleted together (33 files, 68,576 lines) after a search confirmed nothing in the new code imports, includes or was generated from them. Showdown's MIT notice is a separate matter: CG's data is generated from Showdown, so that notice goes with CG if it is ever given to anyone. |
-| D18 | Singles only for now (user, 17 Nov). The State is designed for singles; nothing is added for doubles. |
+| D18 | Singles and doubles (user, 30 Nov; replaces "singles only" of 17 Nov). Doubles is built on the `doubles` branch; see section 9. |
 | D16 | Terminology follows poke-env, and champions-gym is written CG (17 Nov). See "Terms" below. |
 | D15 | The repo and package are named `champions-gym` (17 Nov). The folder was renamed from `poke-engine` on 18 Nov, and the engine crate is `cg-engine`. |
 
@@ -305,3 +305,40 @@ single-agent wrapper. Builds to a wheel.
 | `low-latency-recovered/` | the raw observation's Python code, benchmark and column table |
 
 Reports written on 16 Nov name the old locations (`C:\Users\user\Code\...`, `investigation\...`).
+
+
+## 9. Doubles
+
+Goal (user, 30 Nov): CG plays doubles on Regulation M-C (Showdown `[Gen 9 Champions] VGC 2026 Reg M-C`: bring 4 of
+6, two leads, level 50, Item Clause, Species Clause, one Mega Evolution per side). A later regulation (M-D) adds
+Pokémon and changes moves; it must arrive as data, not as engine work.
+
+### Decisions
+
+| Id | Decision |
+|---|---|
+| DD1 | One engine. Singles is the same engine with one active position per side. Every singles test and the reference line (section 7) stay identical after every doubles change; a change that moves them is wrong. |
+| DD2 | State: `active_n` (1 or 2 positions per side) and `team_n` (3 or 4 brought) are fields of the State, set at `start`. Arrays are sized for the larger case. A Pokémon is still `(side, team slot)`; its position is where it stands (0 = left, 1 = right). Volatiles, slot conditions and the boost view are per position and travel with the Pokémon (Ally Switch). |
+| DD3 | Target locations are Showdown's: +1, +2 the foe's left and right positions, -1, -2 our own, 0 no target. A `Choice` is per position: move (index, Mega, target), switch (team slot), or pass. |
+| DD4 | Random events keep going through `Outcomes` with contract keys, so a Showdown tape can be forced. Speed ties among more than two use Showdown's shuffle and its draw order. |
+| DD5 | Showdown is the reference, as for singles: the rig is extended to doubles before rules are trusted. Exactness is claimed only for what the rig compared. |
+| DD6 | The phone-log Battle (`battle/`, `emit/`, LIVE contract) stays singles. Doubles gets its own view of what a seat knows, built from the State and what the game has shown (moves used, items and abilities shown, forms, HP as the game shows it). No belief tracking, no rule masks. Following a doubles game on the phone is not in scope until doubles games are recorded. |
+| DD7 | Doubles gym: a separate batched environment beside `BatchEnv`, same style (N games, strict turn-taking, seeded, threads give identical results). A seat with two Pokémon to command is asked twice in a row, left position first; the second mask already excludes what the first choice rules out (same switch target, second Mega). |
+| DD8 | Doubles action layout, one number per decision. Turn and replace (45): `0..20` move slot m with target t as `m*5 + t`, where t = 0..4 means locations -2, -1, 0, +1, +2; `20..40` the same with Mega Evolution; `40..44` switch to brought slot 0..3; `44` pass. Preview (90): `lead_pair*6 + back_pair`, lead pair = one of the 15 unordered pairs of roster indices in ascending order, back pair = one of the 6 unordered pairs of the remaining four; leads stand in roster order. |
+| DD9 | Doubles observation is a new contract (`contracts/MODEL-DOUBLES.md`), not an extension of MODEL.md. Singles models and the singles contract are untouched. |
+| DD10 | Ruleset as data: what is legal (species, moves, items, abilities), the game type, team and bring sizes, level and clauses belong to a ruleset value, generated from a named Showdown format. Ids stay stable across rulesets (one table, a legal mask per ruleset) so models and tensors survive a regulation change. Only M-C is generated now. |
+| DD11 | Built-in doubles players: random, max damage and a tower-style player first. |
+
+### Steps and status
+
+| Step | What | Status |
+|---|---|---|
+| DS1 | Engine state by position, singles identical | |
+| DS2 | Showdown oracle and rig for doubles | |
+| DS3 | Doubles start, choices, requests, order of four, replacements | |
+| DS4 | Targets, spread moves, screens, redirection | |
+| DS5 | Doubles-only moves and abilities | |
+| DS6 | Exactness against Showdown on random doubles battles | |
+| DS7 | Doubles view, players, batched environment, observation, Python | |
+| DS8 | Ruleset as data (DD10) | |
+| DS9 | Docs, contract, wheel | |
