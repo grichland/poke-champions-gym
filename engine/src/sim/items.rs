@@ -720,13 +720,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         if !self.can_switch(t.0) || m.force_switch_flag || m.being_called_back {
                             return R::Undef;
                         }
-                        for side in 0..SIDES {
-                            let sd = &self.s.sides[side];
-                            if sd.has_active && !sd.active_mon().fainted {
-                                let x = sd.active_mon();
-                                if x.switch_flag && x.switch_flag_move.is_none() {
-                                    return R::Undef;
-                                }
+                        for q in self.s.all_actives() {
+                            let x = self.mon_at(q);
+                            if !x.fainted && x.switch_flag && x.switch_flag_move.is_none() {
+                                return R::Undef;
                             }
                         }
                         // Champions: the attacker's own pending switch stays
@@ -986,8 +983,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     return R::Undef;
                 }
                 let last_ok = self.mon_at(p).move_last_turn_result == MoveResult::True;
-                let two = self.s.sides[p.0].has_vol(conds::TWOTURNMOVE);
-                if let Some(v) = self.s.sides[p.0].vol_mut(c) {
+                let two = self.pos_has_vol(p, conds::TWOTURNMOVE);
+                if let Some(v) = self.pos_vol_mut(p, c) {
                     if v.mv == am.id && last_ok {
                         v.data = v.data.saturating_add(1);
                     } else if two {
@@ -1004,7 +1001,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::Undef
             }
             (c, Ev::ModifyDamage) if c == conds::METRONOME && h.pre == Pre::Own => {
-                let n = self.s.sides[p.0].vol(c).map_or(h.state.data, |v| v.data).clamp(0, 5) as usize;
+                let n = self.pos_vol(p, c).map_or(h.state.data, |v| v.data).clamp(0, 5) as usize;
                 ctx.chain_modify([4096, 4915, 5734, 6553, 7372, 8192][n], 4096);
                 R::Undef
             }
@@ -1034,9 +1031,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             if am.id.is_none() || am.has_bounced {
                 return R::False;
             }
-            self.s.sides[p.0].vol_mut(c).unwrap().mv = am.id;
+            self.pos_vol_mut(p, c).unwrap().mv = am.id;
         } else if c == conds::METRONOME {
-            let v = self.s.sides[p.0].vol_mut(c).unwrap();
+            let v = self.pos_vol_mut(p, c).unwrap();
             v.mv = MoveId::NONE;
             v.data = 0;
         }

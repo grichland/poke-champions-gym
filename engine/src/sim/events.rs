@@ -412,9 +412,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     fn push_pokemon(&mut self, pk: Pk, p: Pre, e: Ev, out: &mut [Option<H>; MAX_H], n: &mut usize) {
         let t = table();
         let sd = &self.s.sides[pk.0];
-        if !sd.has_active || sd.active as usize != pk.1 {
-            return;
-        }
+        let Some(pos) = sd.pos_of_slot(pk.1) else { return };
         let m = &sd.mons[pk.1];
         let speed = m.speed;
         let abo = Some(m.ab_order);
@@ -439,7 +437,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 *n += 1;
             }
         }
-        for (i, v) in sd.volatiles().iter().enumerate() {
+        for (i, v) in sd.pos[pos].volatiles().iter().enumerate() {
             let k = t.at(v.id, p, e);
             if k.present && *n < MAX_H {
                 out[*n] = Some(H {
@@ -569,32 +567,21 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
     }
 
-    /// findEventHandlers for an event aimed at Pokémon `target` with `source`, singles. Slot conditions are
-    /// left out: none of the legal ones has a handler for an event run through runEvent.
+    /// findEventHandlers for an event aimed at Pokémon `target` with `source`. Slot conditions are left out:
+    /// none of the legal ones has a handler for an event run through runEvent.
     fn collect(&mut self, e: Ev, target: Option<Pk>, source: Option<Pk>, out: &mut [Option<H>; MAX_H]) -> usize {
         let mut n = 0;
-        let active = |s: &State, p: Option<Pk>| {
-            p.map_or(false, |(sd, sl)| {
-                let x = &s.sides[sd];
-                x.has_active && x.active as usize == sl && x.mons[sl].is_active
-            })
-        };
         let mut bubble = None;
         if let Some(t) = target {
-            if active(self.s, Some(t)) || active(self.s, source) {
+            if self.is_active_pk(t) || source.map_or(false, |s| self.is_active_pk(s)) {
                 self.push_pokemon(t, Pre::Own, e, out, &mut n);
                 if prefixed(e) {
-                    // alliesAndSelf: the target side's active Pokémon with HP left (the target may be benched)
-                    let ts = &self.s.sides[t.0];
-                    if ts.has_active && ts.active_mon().hp > 0 {
-                        let ap = (t.0, ts.active as usize);
+                    // alliesAndSelf: the target side's Pokémon in play with HP left (the target may be benched)
+                    for ap in self.s.side_allies(t.0, false) {
                         self.push_pokemon(ap, Pre::Ally, e, out, &mut n);
                         self.push_pokemon(ap, Pre::Any, e, out, &mut n);
                     }
-                    let f = 1 - t.0;
-                    let fs = &self.s.sides[f];
-                    if fs.has_active && fs.active_mon().hp > 0 {
-                        let fp = (f, fs.active as usize);
+                    for fp in self.s.foes(t, false) {
                         self.push_pokemon(fp, Pre::Foe, e, out, &mut n);
                         self.push_pokemon(fp, Pre::Any, e, out, &mut n);
                     }
@@ -751,7 +738,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let quiet = f.npseudo == 0
             && f.weather.id.is_none()
             && f.terrain.id.is_none()
-            && self.s.sides.iter().all(|sd| sd.nvolatiles == 0 && sd.nconds == 0 && sd.mons.iter().all(|m| m.status == Status::None));
+            && self.s.sides.iter().all(|sd| !sd.any_vols() && sd.nconds == 0 && sd.mons.iter().all(|m| m.status == Status::None));
         if !quiet {
             return false;
         }
@@ -759,11 +746,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             return true;
         }
         let t = table();
-        self.s.sides.iter().all(|sd| {
-            !sd.has_active || {
-                let m = &sd.mons[sd.active as usize];
-                t.evmask[ab_index(m.ability)] == 0 && t.evmask[it_index(m.item)] == 0
-            }
+        self.s.all_actives().iter().all(|p| {
+            let m = self.mon_at(p);
+            t.evmask[ab_index(m.ability)] == 0 && t.evmask[it_index(m.item)] == 0
         })
     }
 
@@ -871,16 +856,17 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     pub fn any_handler(&self, e: Ev) -> bool {
         let bit = 1u128 << e as u8;
         let t = table();
+        let all = self.s.all_actives();
         if self.s.ab_union & bit != 0 {
-            for sd in &self.s.sides {
-                if sd.has_active && t.evmask[ab_index(sd.active_mon().ability)] & bit != 0 {
+            for p in all {
+                if t.evmask[ab_index(self.mon_at(p).ability)] & bit != 0 {
                     return true;
                 }
             }
         }
         if self.s.it_union & bit != 0 {
-            for sd in &self.s.sides {
-                if sd.has_active && t.evmask[it_index(sd.active_mon().item)] & bit != 0 {
+            for p in all {
+                if t.evmask[it_index(self.mon_at(p).item)] & bit != 0 {
                     return true;
                 }
             }
@@ -892,30 +878,33 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         // no condition in play at all (the common case of a quiet field)
         let f = &self.s.field;
         let [a, b] = &self.s.sides;
-        let active_status = |sd: &Side| sd.has_active && sd.mons[sd.active as usize].status != Status::None;
-        if f.npseudo == 0 && f.weather.id.is_none() && f.terrain.id.is_none() && a.nvolatiles == 0 && b.nvolatiles == 0
-            && a.nconds == 0 && b.nconds == 0 && !active_status(a) && !active_status(b)
+        let active_status = all.iter().any(|p| self.mon_at(p).status != Status::None);
+        if f.npseudo == 0 && f.weather.id.is_none() && f.terrain.id.is_none() && !a.any_vols() && !b.any_vols()
+            && a.nconds == 0 && b.nconds == 0 && !active_status
         {
             return false;
         }
-        for sd in &self.s.sides {
-            if !sd.has_active {
-                continue;
-            }
-            let m = sd.active_mon();
-            if let Some(c) = super::hooks::status_cond(m.status) {
-                if t.evmask[c.0 as usize] & bit != 0 {
-                    return true;
+        for side in 0..SIDES {
+            let sd = &self.s.sides[side];
+            for pos in 0..MAX_ACTIVE {
+                let Some(slot) = sd.slot_at(pos) else { continue };
+                let m = &sd.mons[slot];
+                if let Some(c) = super::hooks::status_cond(m.status) {
+                    if t.evmask[c.0 as usize] & bit != 0 {
+                        return true;
+                    }
+                }
+                for v in sd.pos[pos].volatiles() {
+                    if t.evmask[v.id.0 as usize] & bit != 0 {
+                        return true;
+                    }
                 }
             }
-            for v in sd.volatiles() {
-                if t.evmask[v.id.0 as usize] & bit != 0 {
-                    return true;
-                }
-            }
-            for c in sd.conds() {
-                if t.evmask[c.id.0 as usize] & bit != 0 {
-                    return true;
+            if sd.any_active() {
+                for c in sd.conds() {
+                    if t.evmask[c.id.0 as usize] & bit != 0 {
+                        return true;
+                    }
                 }
             }
         }
@@ -936,7 +925,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             return false;
         }
         let t = table();
-        self.s.sides.iter().any(|sd| sd.has_active && t.evmask[ab_index(sd.active_mon().ability)] & bit != 0)
+        self.s.all_actives().iter().any(|p| t.evmask[ab_index(self.mon_at(p).ability)] & bit != 0)
     }
 }
 

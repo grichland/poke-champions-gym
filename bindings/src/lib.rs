@@ -13,7 +13,7 @@ use env::teams::{mix, read_file, TeamMode, TeamPool};
 use env::{BatchEnv, EnvConfig, RequestKind, Rule};
 use env::builtin::{by_name, NAMES};
 use players::{Player, Rng};
-use cg_engine::sim::state::TEAM;
+use cg_engine::sim::state::SINGLES_TEAM as TEAM;
 use pyo3::buffer::PyBuffer;
 use pyo3::create_exception;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};

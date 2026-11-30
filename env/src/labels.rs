@@ -190,7 +190,7 @@ pub fn step_labels(
         l.opp_forced = matches!(took[o], Took::Locked) as u8;
         match c {
             Choice::Move { index, mega } => {
-                let mv = if index == STRUGGLE { s0.locked_move(o).unwrap_or(moves::STRUGGLE) } else { s0.active(o).moves[index as usize].id };
+                let mv = if index == STRUGGLE { s0.single_locked_move(o).unwrap_or(moves::STRUGGLE) } else { s0.single_mon(o).moves[index as usize].id };
                 let recharge = mv.is_none();
                 l.opp_move = if recharge { 0 } else { vocab::mv(Some(mv)) };
                 if !recharge && mv != moves::STRUGGLE {

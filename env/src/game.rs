@@ -3,7 +3,7 @@
 
 use crate::enumerate::{enumerate_step, EnumOptions, Enumeration, Replay};
 use cg_engine::sim::outcome::{effect_string, index_string, Event, Forced, Seeded, TapeEvent, TapeValue, Value};
-use cg_engine::sim::state::{State, SIDES, TEAM};
+use cg_engine::sim::state::{State, SIDES, SINGLES_TEAM as TEAM};
 use cg_engine::sim::{Choice, MonSpec};
 
 #[derive(Clone, Debug)]

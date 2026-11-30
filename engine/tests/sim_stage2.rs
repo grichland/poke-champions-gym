@@ -125,7 +125,7 @@ fn perish_song_counts_three_turns_then_faints() {
     st.step([mv_choice(0), mv_choice(0)], &mut o).unwrap();
     for left in [3i8, 2, 1] {
         for side in 0..2 {
-            let v = st.sides[side].vol(conds::PERISHSONG).expect("perish song");
+            let v = st.sides[side].single_pos().vol(conds::PERISHSONG).expect("perish song");
             assert_eq!(v.duration, left);
         }
         if left > 1 {
@@ -152,9 +152,9 @@ fn destiny_bond_takes_the_attacker_down() {
     let mut st = battle(("gengar", &["destinybond", "swordsdance"]), ("garchomp", &["swordsdance"]), &mut o);
     st.sides[0].mons[0].stats[4] = 400;
     st.step([mv_choice(0), mv_choice(0)], &mut o).unwrap();
-    assert!(st.sides[0].has_vol(conds::DESTINYBOND), "lasts until the user's next move");
+    assert!(st.sides[0].single_pos().has_vol(conds::DESTINYBOND), "lasts until the user's next move");
     st.step([mv_choice(1), mv_choice(0)], &mut o).unwrap();
-    assert!(!st.sides[0].has_vol(conds::DESTINYBOND), "removed before the next move");
+    assert!(!st.sides[0].single_pos().has_vol(conds::DESTINYBOND), "removed before the next move");
 }
 
 #[test]
@@ -189,7 +189,7 @@ fn pivot_move_into_a_replacement() {
     let full = st.sides[0].mons[1].hp;
     assert_eq!(full, st.sides[0].mons[1].maxhp);
     st.step([Some(Choice::Switch(1)), None], &mut o).unwrap();
-    assert_eq!(st.sides[0].active, 1);
+    assert_eq!(st.sides[0].single_slot(), 1);
     assert!(st.sides[0].mons[1].hp < full, "the waiting move hits the replacement");
     assert_eq!(st.sides[0].mons[0].hp, st.sides[0].mons[0].maxhp, "not the U-turn user");
     assert!(!st.mid_turn && st.turn == 2);

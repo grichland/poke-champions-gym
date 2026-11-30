@@ -9,7 +9,7 @@
 use battle::{Battle, ItemState, Lock, MonState, ReqKind, Side, VolDetail, ROOMS, SIDE_CONDS};
 use cg_engine::sim::data::*;
 use cg_engine::sim::outcome::Seeded;
-use cg_engine::sim::state::{FieldCond, Mon, Request, SideCond, State, Volatile, MAX_VOLATILES, NO_MON, SIDES, TEAM};
+use cg_engine::sim::state::{FieldCond, Mon, Request, SideCond, State, Volatile, MAX_VOLATILES, NO_MON, SIDES, SINGLES_TEAM as TEAM};
 use cg_engine::sim::MonSpec;
 
 /// Stat points: at most this many in one stat and in all six together.
@@ -373,7 +373,7 @@ pub fn state_from_battle(b: &Battle, kind: ReqKind, seat: usize, brought: &[OppG
         st.request = Request::Switch;
         let sd = &mut st.sides[seat];
         sd.request = Request::Switch;
-        let a = sd.active as usize;
+        let a = sd.single_slot() as usize;
         if !sd.mons[a].fainted {
             sd.mons[a].switch_flag = true;
         }
@@ -382,10 +382,11 @@ pub fn state_from_battle(b: &Battle, kind: ReqKind, seat: usize, brought: &[OppG
         let offers_fainted = (0..TEAM).any(|i| l.mask[8 + i] && sd.mons[i].fainted);
         if b.ctx.own_choice == Some(moves::REVIVALBLESSING) && offers_fainted {
             sd.mons[a].switch_flag_move = moves::REVIVALBLESSING;
-            let n = sd.nslot_conds as usize;
-            if n < sd.slot_conds.len() {
-                sd.slot_conds[n] = SideCond { id: conds::REVIVALBLESSING, duration: 1, source: (seat * 4 + a) as u8, ..Default::default() };
-                sd.nslot_conds += 1;
+            let x = sd.single_pos_mut();
+            let n = x.nslot_conds as usize;
+            if n < x.slot_conds.len() {
+                x.slot_conds[n] = SideCond { id: conds::REVIVALBLESSING, duration: 1, source: (seat * 4 + a) as u8, ..Default::default() };
+                x.nslot_conds += 1;
             }
         }
     }
@@ -417,10 +418,10 @@ fn within_battle(st: &mut State, b: &Battle, kind: ReqKind, seat: usize, picks: 
         return;
     }
     let sd = &mut st.sides[seat];
-    if !sd.has_active {
+    if !sd.single_occupied() {
         return;
     }
-    let active = sd.active as usize;
+    let active = sd.single_slot() as usize;
     let team = picks[active] as usize;
     let m = &mut sd.mons[active];
     let transformed = b.sides[0].active.transformed.is_some();
@@ -543,12 +544,11 @@ fn set_side(st: &mut State, b: &Battle, bi: usize, side: usize, picks: &[u8; 3],
     sd.total_fainted = sd.mons.iter().filter(|m| m.fainted).count() as u8;
     sd.pokemon_left = TEAM as u8 - sd.total_fainted;
     // the active Pokémon
-    sd.active = active as u8;
-    sd.has_active = true;
+    sd.active[0] = active as u8;
     // Showdown swaps the positions of the two Pokémon of a switch: as if the active came in once
     let mut order = [0u8, 1, 2];
     order.swap(0, active);
-    sd.order = order;
+    sd.order[..TEAM].copy_from_slice(&order);
     let a = &bs.active;
     {
         let m = &mut sd.mons[active];
@@ -579,13 +579,13 @@ fn set_side(st: &mut State, b: &Battle, bi: usize, side: usize, picks: &[u8; 3],
         }
     }
     // volatiles
-    sd.volatiles = [Volatile::default(); MAX_VOLATILES];
-    sd.nvolatiles = 0;
+    sd.single_pos_mut().clear_vols();
     let add = |sd: &mut cg_engine::sim::state::Side, v: Volatile| {
-        if (sd.nvolatiles as usize) < MAX_VOLATILES && !sd.has_vol(v.id) {
-            let n = sd.nvolatiles as usize;
-            sd.volatiles[n] = v;
-            sd.nvolatiles += 1;
+        let x = sd.single_pos_mut();
+        if (x.nvolatiles as usize) < MAX_VOLATILES && !x.has_vol(v.id) {
+            let n = x.nvolatiles as usize;
+            x.volatiles[n] = v;
+            x.nvolatiles += 1;
         }
     };
     let me = side as u8 * 4 + active as u8;
@@ -663,7 +663,7 @@ fn set_side(st: &mut State, b: &Battle, bi: usize, side: usize, picks: &[u8; 3],
         sd.conds[n] = SideCond { id: cond, layers: if hazard { c.layers } else { 0 }, duration: left(b, cond, c.start, long), source: NO_MON, ..Default::default() };
         sd.nconds += 1;
     }
-    sd.nslot_conds = 0;
+    sd.single_pos_mut().nslot_conds = 0;
 }
 
 /// A Pokemon transformed on the field (Battle side `bi`): the form, types, stats and moves it copied, the
@@ -673,12 +673,12 @@ fn transformed(st: &mut State, b: &Battle, bi: usize, sides: [usize; 2]) {
     let a = &b.sides[bi].active;
     let Some(sp) = a.transformed else { return };
     let (side, foe) = (sides[bi], sides[1 - bi]);
-    if !st.sides[side].has_active || st.sides[side].active_mon().fainted {
+    if !st.sides[side].single_occupied() || st.sides[side].single_mon().fainted {
         return;
     }
-    let tm = st.sides[foe].active_mon();
+    let tm = st.sides[foe].single_mon();
     let target = (tm.species == sp).then_some(*tm);
-    let m = st.sides[side].active_mon_mut();
+    let m = st.sides[side].single_mon_mut();
     let mut own = [MoveId::NONE; 4];
     for i in 0..m.nmoves as usize {
         own[i] = m.base_moves[i].id;
@@ -770,10 +770,10 @@ pub fn state_diff_why(a: &State, b: &State, seat: usize) -> Vec<(String, String)
         let (x, y) = (&a.sides[s], &b.sides[s]);
         let p = if s == seat { "own_" } else { "opp_" };
         let k = |n: &str| format!("{}{}", p, n);
-        put(&mut out, &k("active"), x.active != y.active || x.has_active != y.has_active);
+        put(&mut out, &k("active"), x.active != y.active || x.single_occupied() != y.single_occupied());
         put(&mut out, &k("mega_spent"), x.mega_used() != y.mega_used());
         if x.order != y.order {
-            out.push((k("order"), format!("built {:?} true {:?} active {}", x.order, y.order, y.active)));
+            out.push((k("order"), format!("built {:?} true {:?} active {}", x.order, y.order, y.single_slot())));
         }
         let xc: Vec<_> = x.conds().iter().map(|c| (c.id, c.layers.max(1))).collect();
         let yc: Vec<_> = y.conds().iter().map(|c| (c.id, c.layers.max(1))).collect();
@@ -787,9 +787,9 @@ pub fn state_diff_why(a: &State, b: &State, seat: usize) -> Vec<(String, String)
         xt.sort();
         yt.sort();
         put(&mut out, &k("side_cond_turns"), xs == ys && xt != yt);
-        put(&mut out, &k("slot_conds"), x.slot_conds().iter().map(|c| c.id).ne(y.slot_conds().iter().map(|c| c.id)));
-        let mut xv: Vec<Cond> = x.volatiles().iter().map(|v| v.id).collect();
-        let mut yv: Vec<Cond> = y.volatiles().iter().map(|v| v.id).collect();
+        put(&mut out, &k("slot_conds"), x.single_pos().slot_conds().iter().map(|c| c.id).ne(y.single_pos().slot_conds().iter().map(|c| c.id)));
+        let mut xv: Vec<Cond> = x.single_pos().volatiles().iter().map(|v| v.id).collect();
+        let mut yv: Vec<Cond> = y.single_pos().volatiles().iter().map(|v| v.id).collect();
         xv.sort();
         yv.sort();
         if xv != yv {
@@ -799,11 +799,11 @@ pub fn state_diff_why(a: &State, b: &State, seat: usize) -> Vec<(String, String)
                 out.push((format!("{}vol_extra:{}", p, e), String::new()));
             }
             for m in miss {
-                out.push((format!("{}vol_missing:{}", p, m), format!("{:?}", y.vol(Cond::from_id(m).unwrap()))));
+                out.push((format!("{}vol_missing:{}", p, m), format!("{:?}", y.single_pos().vol(Cond::from_id(m).unwrap()))));
             }
         } else {
-            for v in x.volatiles() {
-                let w = y.vol(v.id).unwrap();
+            for v in x.single_pos().volatiles() {
+                let w = y.single_pos().vol(v.id).unwrap();
                 if v.duration != w.duration || v.data != w.data || v.mv != w.mv || v.counter != w.counter || v.hp != w.hp {
                     out.push((format!("{}vol_state:{}", p, v.id.id()), format!("built {:?} true {:?}", v, w)));
                 }

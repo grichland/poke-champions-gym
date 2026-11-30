@@ -13,7 +13,7 @@ use battle::{Body, Input, Order, ReqKind};
 use emit::check::Tally;
 use emit::Seats;
 use cg_engine::sim::data::*;
-use cg_engine::sim::state::{State, SIDES, TEAM};
+use cg_engine::sim::state::{State, SIDES, SINGLES_TEAM as TEAM};
 use cg_engine::sim::{Choice, Row};
 use std::collections::HashMap;
 

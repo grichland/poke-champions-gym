@@ -4,7 +4,7 @@
 //! A leaf's probability is the product of its events' probabilities.
 
 use cg_engine::sim::outcome::{EffectRef, Event, Outcomes, Site, Value};
-use cg_engine::sim::state::{State, SIDES, TEAM};
+use cg_engine::sim::state::{State, SIDES, SINGLES_TEAM as TEAM};
 use cg_engine::sim::Choice;
 use std::collections::HashMap;
 
@@ -199,11 +199,11 @@ pub fn fingerprint(s: &State) -> u64 {
     put(s.turn as u64 | (s.ended as u64) << 16 | (s.mid_turn as u64) << 17 | (s.queue.len as u64) << 18);
     put(s.field.weather.id.0 as u64 | (s.field.terrain.id.0 as u64) << 16 | (s.field.npseudo as u64) << 32);
     for sd in &s.sides {
-        put(sd.active as u64 | (sd.nvolatiles as u64) << 8 | (sd.nconds as u64) << 16 | (sd.nslot_conds as u64) << 24 | (sd.pokemon_left as u64) << 32);
-        for v in sd.volatiles() {
+        put(sd.single_slot() as u64 | (sd.single_pos().nvolatiles as u64) << 8 | (sd.nconds as u64) << 16 | (sd.single_pos().nslot_conds as u64) << 24 | (sd.pokemon_left as u64) << 32);
+        for v in sd.single_pos().volatiles() {
             put(v.id.0 as u64 | (v.duration as u8 as u64) << 16 | (v.data as u8 as u64) << 24 | (v.hp as u16 as u64) << 32);
         }
-        for m in &sd.mons {
+        for m in &sd.mons[..s.team_n as usize] {
             put(m.hp as u64 | (m.status as u64) << 16 | (m.status_time as u8 as u64) << 24 | (m.species.0 as u64) << 32);
             let mut b = 0u64;
             for x in m.boosts {

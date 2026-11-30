@@ -82,8 +82,7 @@ fn damage_matches_showdown() {
         }
         s.sides[1].mons[0] = mon(f[5], f[6], f[7], f[8]);
         for side in &mut s.sides {
-            side.has_active = true;
-            side.active = 0;
+            side.active[0] = 0;
         }
         let mv = MoveId::from_id(f[9]).unwrap();
         let mut am = ActiveMove::new(mv);

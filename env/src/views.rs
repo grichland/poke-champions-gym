@@ -18,7 +18,7 @@ use crate::teams::Team;
 use crate::N_ALL_ACTIONS;
 use battle::{Battle, ReqKind};
 use cg_engine::sim::outcome::{Outcomes, Seeded};
-use cg_engine::sim::state::{State, SIDES, TEAM};
+use cg_engine::sim::state::{State, SIDES, SINGLES_TEAM as TEAM};
 use cg_engine::sim::{Choice, Kind, Row, SideOptions};
 use emit::Seats;
 use obs::{ObsOut, FIELD, LAST, LAST_IDS, MASK, OPP_ACTIONS};
@@ -127,7 +127,7 @@ impl Views {
         }
         let so = st.options();
         for side in 0..SIDES {
-            if !deciding(&so[side]) || (self.auto_locked && so[side].kind == Kind::Turn && st.locked_move(side).is_some()) {
+            if !deciding(&so[side]) || (self.auto_locked && so[side].kind == Kind::Turn && st.single_locked_move(side).is_some()) {
                 continue;
             }
             self.ask(st, side, &so);

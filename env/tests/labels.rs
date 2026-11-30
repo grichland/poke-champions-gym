@@ -120,7 +120,7 @@ fn play(a: &str, b: &str, games: u64, seed: u64, replace_before_rows: bool) -> T
             let opp_state = if p.kind == RequestKind::Preview {
                 vec![]
             } else {
-                env.slot(g).game.state.sides[o].mons.iter().map(|m| (vocab::species(Some(m.set_species)), (if m.transformed { &m.base_moves } else { &m.moves })[..m.nmoves as usize].iter().map(|x| vocab::mv(Some(x.id))).collect())).collect()
+                env.slot(g).game.state.team(o).iter().map(|m| (vocab::species(Some(m.set_species)), (if m.transformed { &m.base_moves } else { &m.moves })[..m.nmoves as usize].iter().map(|x| vocab::mv(Some(x.id))).collect())).collect()
             };
             let opp_transformed = bt.side(Side::Opp).active.transformed.is_some();
             stored.insert((g, dec_v[g] as u64), Stored { seat, kind: p.kind, action: full, species, rows: rws, opp_active: bt.active(Side::Opp), own_moves, opp_ids, opp_flags, opp_state, opp_transformed });

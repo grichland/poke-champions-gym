@@ -154,19 +154,15 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if f & aflag::CANTSUPPRESS != 0 {
             return false;
         }
-        if self.s.sides[p.0].has_vol(conds::GASTROACID) && self.s.sides[p.0].active as usize == p.1 {
+        if self.pos_has_vol(p, conds::GASTROACID) {
             return true;
         }
         if m.ability == abilities::NEUTRALIZINGGAS {
             return false;
         }
-        for side in 0..SIDES {
-            let sd = &self.s.sides[side];
-            if !sd.has_active {
-                continue;
-            }
-            let x = sd.active_mon();
-            if x.is_active && x.ability == abilities::NEUTRALIZINGGAS && !sd.has_vol(conds::GASTROACID) && !x.transformed
+        for q in self.s.all_actives() {
+            let x = self.mon_at(q);
+            if x.is_active && x.ability == abilities::NEUTRALIZINGGAS && !self.pos_has_vol(q, conds::GASTROACID) && !x.transformed
                 && x.ab_flags & abf::ENDING == 0
             {
                 return true;
@@ -200,16 +196,12 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// field.suppressingWeather: an active Pokémon's Air Lock or Cloud Nine
     pub fn suppressing_weather(&self) -> bool {
-        for side in 0..SIDES {
-            let sd = &self.s.sides[side];
-            if !sd.has_active {
-                continue;
-            }
-            let m = sd.active_mon();
+        for p in self.s.all_actives() {
+            let m = self.mon_at(p);
             if m.fainted || !m.ability.data().suppress_weather || m.ab_flags & abf::ENDING != 0 {
                 continue;
             }
-            if !self.ignoring_ability((side, sd.active as usize)) {
+            if !self.ignoring_ability(p) {
                 return true;
             }
         }
@@ -251,17 +243,20 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         m.ab_data = 0;
         m.ab_count = 0;
         if self.is_active_pk(p) {
-            self.s.sides[p.0].opp_boosts = None;
+            if let Some(x) = self.s.position_mut(p) {
+                x.opp_boosts = None;
+            }
         }
     }
 
     // ------------------------------------------------------------------------------------------ helpers
 
-    fn foe_active(&self, p: Pk) -> Option<Pk> {
-        let f = 1 - p.0;
-        let sd = &self.s.sides[f];
-        if sd.has_active && !sd.active_mon().fainted && sd.active_mon().hp > 0 {
-            Some((f, sd.active as usize))
+    /// singles: the foe at the foe side's one position, when it is not fainted and has HP left
+    fn single_foe_active(&self, p: Pk) -> Option<Pk> {
+        let f = self.s.single_active(1 - p.0)?;
+        let m = self.mon_at(f);
+        if !m.fainted && m.hp > 0 {
+            Some(f)
         } else {
             None
         }
@@ -655,14 +650,17 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     if ctx.eff == Eff::Ability(A::OPPORTUNIST) {
                         return R::Undef;
                     }
-                    let mut t = self.s.sides[me.0].opp_boosts.unwrap_or_default();
+                    let Some(at) = self.s.position(me) else { return R::Undef };
+                    let mut t = at.opp_boosts.unwrap_or_default();
                     for &(i, v) in ctx.boosts.as_slice() {
                         if v > 0 {
                             let cur = t.get(i as usize).unwrap_or(0);
                             t.set(i as usize, cur.saturating_add(v));
                         }
                     }
-                    self.s.sides[me.0].opp_boosts = Some(t);
+                    if let Some(x) = self.s.position_mut(me) {
+                        x.opp_boosts = Some(t);
+                    }
                     return R::Undef;
                 }
                 if ab == A::RATTLED {
@@ -1214,8 +1212,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     }
                 }
                 A::ANALYTIC => {
-                    let foe = (1 - att.0, self.s.sides[1 - att.0].active as usize);
-                    let boosted = !(self.s.sides[foe.0].has_active && self.mon_at(foe).is_active && self.will_move(foe).is_some());
+                    let foe = self.single_foe(att);
+                    let boosted = !(self.is_active_pk(foe) && self.will_move(foe).is_some());
                     if boosted {
                         ctx.chain_modify(5325, 4096);
                     }
@@ -1766,12 +1764,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             A::COTTONDOWN => {
                 let mut shown = false;
-                for side in 0..SIDES {
-                    let sd = &self.s.sides[side];
-                    if !sd.has_active {
-                        continue;
-                    }
-                    let p = (side, sd.active as usize);
+                for p in self.s.all_actives() {
                     if p == t || self.mon_at(p).fainted {
                         continue;
                     }
@@ -2169,7 +2162,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if self.mon_at(me).ab_flags & abf::SEEK == 0 {
             return;
         }
-        let Some(foe) = self.foe_active(me) else { return };
+        let Some(foe) = self.single_foe_active(me) else { return };
         let fa = self.mon_at(foe).ability;
         if flags(fa) & aflag::NOTRACE != 0 || fa == abilities::NOABILITY {
             return;
@@ -2198,7 +2191,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let eff = Eff::Ability(ab);
         match ab {
             A::INTIMIDATE => {
-                if let Some(foe) = self.foe_active(p) {
+                if let Some(foe) = self.single_foe_active(p) {
                     self.ab_row(p, ab);
                     if !self.has_vol(foe, conds::SUBSTITUTE) {
                         self.boost(&[(0, -1)], foe, Some(p), eff, true, false);
@@ -2213,7 +2206,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
                 self.mon_at_mut(p).ab_battle |= abb::SYRUP;
                 self.ab_row(p, ab);
-                if let Some(foe) = self.foe_active(p) {
+                if let Some(foe) = self.single_foe_active(p) {
                     if !self.has_vol(foe, conds::SUBSTITUTE) {
                         self.boost(&[(B_EVA, -1)], foe, Some(p), eff, true, false);
                     } else {
@@ -2267,7 +2260,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
             }
             A::TRACE => {
-                let foe = self.foe_active(p);
+                let foe = self.single_foe_active(p);
                 let seek = !foe.map_or(false, |f| self.mon_at(f).ability == A::NOABILITY);
                 if seek {
                     self.mon_at_mut(p).ab_flags |= abf::SEEK;
@@ -2279,7 +2272,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             A::DOWNLOAD => {
                 let mut tdef = 0u32;
                 let mut tspd = 0u32;
-                if let Some(foe) = self.foe_active(p) {
+                if let Some(foe) = self.single_foe_active(p) {
                     tdef += self.get_stat(foe.0, foe.1, Stat::Def, false, true);
                     tspd += self.get_stat(foe.0, foe.1, Stat::Spd, false, true);
                 }
@@ -2379,7 +2372,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
             }
             A::FRISK => {
-                if let Some(foe) = self.foe_active(p) {
+                if let Some(foe) = self.single_foe_active(p) {
                     let item = self.mon_at(foe).item;
                     if !item.is_none() {
                         self.row(Row::Item { p: who(foe), item, what: ItemWhat::Found, of: Some(who(p)), by: Fx::Ability(ab) });
@@ -2393,7 +2386,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// Anticipation's check: a foe's move that is super effective on the holder, or an OHKO move
     fn anticipates(&self, p: Pk) -> bool {
-        let Some(foe) = self.foe_active(p) else { return false };
+        let Some(foe) = self.single_foe_active(p) else { return false };
         let types = self.get_types(p, false);
         for ms in self.mon_at(foe).moves() {
             let d = ms.id.data();
@@ -2411,7 +2404,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// Forewarn's onStart: one draw among the foe's strongest moves
     fn forewarn(&mut self, p: Pk) {
-        let Some(foe) = self.foe_active(p) else { return };
+        let Some(foe) = self.single_foe_active(p) else { return };
         let m = *self.mon_at(foe);
         let mut best: Vec<&'static str> = Vec::new();
         let mut bp_best = 1;
@@ -2476,8 +2469,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.ability_start(p, ab)
             }
             abilities::IMPOSTER => {
-                let foe = (1 - p.0, self.s.sides[1 - p.0].active as usize);
-                if self.s.sides[foe.0].has_active {
+                let foe = self.single_foe(p);
+                if self.s.single_active(foe.0).is_some() {
                     let mark = self.row_mark();
                     self.ab_row(p, ab);
                     if !self.transform_into(p, foe) {
@@ -2526,14 +2519,16 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             A::PROTOSYNTHESIS | A::QUARKDRIVE => {
                 let c = if ab == A::PROTOSYNTHESIS { conds::PROTOSYNTHESIS } else { conds::QUARKDRIVE };
                 if self.is_active_pk(p) {
-                    self.s.sides[p.0].delete_vol(c);
+                    self.delete_vol(p, c);
                 }
             }
             A::UNNERVE | A::ASONEGLASTRIER | A::ASONESPECTRIER => self.mon_at_mut(p).ab_flags &= !abf::UNNERVED,
             A::GORILLATACTICS => self.mon_at_mut(p).ab_data = 0,
             A::OPPORTUNIST => {
                 if self.is_active_pk(p) {
-                    self.s.sides[p.0].opp_boosts = None;
+                    if let Some(x) = self.s.position_mut(p) {
+                        x.opp_boosts = None;
+                    }
                 }
             }
             _ => {}
@@ -2550,7 +2545,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if !self.is_active_pk(p) {
             return;
         }
-        let Some(b) = self.s.sides[p.0].opp_boosts.take() else { return };
+        let Some(b) = self.s.position_mut(p).and_then(|x| x.opp_boosts.take()) else { return };
         let list: Vec<(usize, i8)> = b.as_slice().iter().map(|&(i, v)| (i as usize, v)).collect();
         self.boost(&list, p, source, Eff::Ability(abilities::OPPORTUNIST), false, false);
     }
@@ -2699,7 +2694,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     return;
                 }
                 // the adjacent active Pokémon that used an item this turn: in singles the foe
-                let Some(foe) = self.foe_active(p) else { return };
+                let Some(foe) = self.single_foe_active(p) else { return };
                 let fm = *self.mon_at(foe);
                 if self.mon_at(p).fainted || fm.last_item.is_none() || !fm.used_item_this_turn {
                     return;
@@ -2751,7 +2746,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 if self.mon_at(p).hp == 0 {
                     return;
                 }
-                if let Some(foe) = self.foe_active(p) {
+                if let Some(foe) = self.single_foe_active(p) {
                     if self.mon_at(foe).status == Status::Slp || self.has_ability(foe, A::COMATOSE) {
                         let a = self.mon_at(foe).base_maxhp as f64 / 8.0;
                         self.damage(a, foe, Some(p), eff);
@@ -2864,13 +2859,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// eachEvent('WeatherChange', effect)
     pub fn each_weather_change(&mut self, _eff: Eff) {
-        let (order, n) = self.speed_order();
-        for &side in &order[..n] {
-            let sd = &self.s.sides[side];
-            if !sd.has_active {
-                continue;
-            }
-            let p = (side, sd.active as usize);
+        for (side, pos) in self.speed_order() {
+            let Some(p) = self.s.at(side, pos) else { continue };
             if self.any_handler(Ev::WeatherChange) {
                 let mut ctx = Ctx::new(Some(p), None, Eff::None);
                 self.run_event(Ev::WeatherChange, &mut ctx, R::True);

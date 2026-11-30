@@ -224,8 +224,8 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
                 let st = &env.slot(0).game.state;
                 let sd: Vec<String> = (0..2)
                     .map(|x| {
-                        let m = st.active(x);
-                        let v: Vec<&str> = st.sides[x].volatiles().iter().map(|v| v.id.id()).collect();
+                        let m = st.single_mon(x);
+                        let v: Vec<&str> = st.sides[x].single_pos().volatiles().iter().map(|v| v.id.id()).collect();
                         format!("{} hp {}/{} {:?} st {:?} vols {:?}", m.set_species.id(), m.hp, m.maxhp, m.boosts, m.status, v)
                     })
                     .collect();

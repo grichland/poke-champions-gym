@@ -56,7 +56,7 @@ pub struct ActiveMove {
     /// move.hitTargets: None before trySpreadMoveHit set it, else whether the target was hit
     pub hit_targets: Option<bool>,
     /// Beat Up: the base Attack of each ally still to hit
-    pub allies: [u8; TEAM],
+    pub allies: [u8; MAX_TEAM],
     pub nallies: u8,
     /// Shell Side Arm turned physical
     pub physical_ssa: bool,
@@ -130,7 +130,7 @@ impl ActiveMove {
             no_self_switch: false,
             crit: false,
             hit_targets: None,
-            allies: [0; TEAM],
+            allies: [0; MAX_TEAM],
             nallies: 0,
             physical_ssa: false,
             raw_half: None,
@@ -319,7 +319,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         match t {
             Target::Self_ | Target::Allies | Target::All | Target::AllySide | Target::AllyTeam | Target::AdjacentAllyOrSelf => Some(user),
             Target::AdjacentAlly => None,
-            _ => Some(self.foe_of(user)),
+            _ => Some(self.single_foe(user)),
         }
     }
 
@@ -398,7 +398,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         self.run_event(Ev::AfterMove, &mut ctx, R::True);
         // Dancer: the foe dances the same dance
         if fin.has_flag(flag::DANCE) && did.truthy() {
-            let foe = self.foe_of(user);
+            let foe = self.single_foe(user);
             if self.is_active_pk(foe) && self.has_ability(foe, abilities::DANCER) && !self.semi_invulnerable(foe) {
                 if !self.resolve_faints(false, false, true) && !self.mon_at(foe).fainted {
                     self.ab_row(foe, abilities::DANCER);
@@ -439,7 +439,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let mut ctx = Ctx::with_move(Some(user), target, &fin);
         self.run_event(Ev::AfterMove, &mut ctx, R::True);
         if !had_lock && self.is_active_pk(user) {
-            self.s.sides[user.0].delete_vol(conds::LOCKEDMOVE);
+            self.delete_vol(user, conds::LOCKEDMOVE);
         }
     }
 
@@ -466,7 +466,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if !self.is_active_pk(p) {
             return None;
         }
-        self.s.locked_move(p.0)
+        self.s.locked_move(p)
     }
 
     // ------------------------------------------------------------------------------------------ useMove
@@ -644,8 +644,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// getMoveTargets' pressureTargets in singles: the active foe for a move aimed at it or at everyone
     fn pressure_targets(&self, user: Pk, am: &ActiveMove, targets: Option<Pk>) -> Vec<Pk> {
-        let foe = self.foe_of(user);
-        let foe_ok = self.s.sides[foe.0].has_active && self.mon_at(foe).is_active;
+        let foe = self.single_foe(user);
+        let foe_ok = self.s.single_active(foe.0).is_some() && self.mon_at(foe).is_active;
         if am.has_flag(flag::MUSTPRESSURE) {
             return if foe_ok && self.mon_at(foe).hp > 0 { vec![foe] } else { vec![] };
         }
@@ -665,7 +665,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// pokemon.getMoveTargets in singles: None when the move has no target left
     fn move_targets(&mut self, user: Pk, am: &mut ActiveMove, target: Pk) -> Option<Pk> {
-        let foe = self.foe_of(user);
+        let foe = self.single_foe(user);
         match am.target {
             Target::All | Target::FoeSide | Target::AllySide | Target::AllyTeam => {
                 if self.mon_at(user).hp > 0 || am.target == Target::FoeSide {
@@ -677,7 +677,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
             }
             Target::AllAdjacent | Target::AllAdjacentFoes => {
-                if self.s.sides[foe.0].has_active && self.mon_at(foe).hp > 0 {
+                if self.s.single_active(foe.0).is_some() && self.mon_at(foe).hp > 0 {
                     Some(foe)
                 } else {
                     None
@@ -726,7 +726,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             return R::False;
         }
         if matches!(am.target, Target::FoeSide | Target::AllySide | Target::AllyTeam) && self.any_handler(Ev::TryHitSide) {
-            let t = if am.target == Target::FoeSide { self.foe_of(user) } else { user };
+            let t = if am.target == Target::FoeSide { self.single_foe(user) } else { user };
             let mut ctx = Ctx::with_move(Some(t), Some(user), am);
             let r = self.run_event(Ev::TryHitSide, &mut ctx, R::True);
             if !r.truthy() {
@@ -838,7 +838,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             if broke {
                 self.row(Row::Once { p: Some(who(t)), fx: Fx::Move(am.id), of: None });
-                self.s.sides[t.0].delete_vol(conds::STALL);
+                self.delete_vol(t, conds::STALL);
             }
         }
         if am.data().steals_boosts {
@@ -1371,7 +1371,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     did = combine(did, r);
                 }
                 if !d.slot_condition.is_none() {
-                    let r = self.add_slot_cond(tp.0, d.slot_condition, user, eff);
+                    let r = self.add_slot_cond(tp.0, self.pos_or_first(tp), d.slot_condition, user, eff);
                     did = combine(did, r);
                 }
                 if !d.weather.is_none() {

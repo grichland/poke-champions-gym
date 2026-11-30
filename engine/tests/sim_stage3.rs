@@ -195,7 +195,7 @@ fn future_sight_lands_on_a_replacement() {
         &mut o,
     );
     st.step([mv_choice(0), mv_choice(0)], &mut o).unwrap();
-    assert!(st.sides[1].slot_conds().iter().any(|c| c.id == conds::FUTUREMOVE), "stored on the target's slot");
+    assert!(st.sides[1].single_pos().slot_conds().iter().any(|c| c.id == conds::FUTUREMOVE), "stored on the target's slot");
     let full = st.sides[1].mons[1].maxhp;
     st.step([mv_choice(1), Some(Choice::Switch(1))], &mut o).unwrap();
     assert_eq!(st.sides[1].mons[1].hp, full, "not yet");
@@ -203,7 +203,7 @@ fn future_sight_lands_on_a_replacement() {
     st.step([mv_choice(1), mv_choice(0)], &mut o).unwrap();
     assert!(st.sides[1].mons[1].hp < full, "the replacement in the slot takes the hit at the end of the second turn");
     assert_eq!(st.sides[1].mons[0].hp, st.sides[1].mons[0].maxhp, "not the Pokémon it was aimed at");
-    assert!(st.sides[1].slot_conds().is_empty());
+    assert!(st.sides[1].single_pos().slot_conds().is_empty());
 }
 
 #[test]
@@ -222,7 +222,7 @@ fn wish_heals_the_pokemon_that_switched_in() {
     st.step([Some(Choice::Switch(1)), mv_choice(0)], &mut o).unwrap();
     let m = &st.sides[0].mons[1];
     assert_eq!(m.hp, (10 + wisher_half).min(m.maxhp), "half of the wisher's max HP, to whoever is in the slot");
-    assert!(st.sides[0].slot_conds().is_empty());
+    assert!(st.sides[0].single_pos().slot_conds().is_empty());
 }
 
 #[test]

@@ -9,7 +9,7 @@ mod common;
 use battle::{Battle, ItemState, ReqKind, Side, R_MAGICROOM};
 use cg_engine::sim::data::*;
 use cg_engine::sim::outcome::Seeded;
-use cg_engine::sim::state::{State, TEAM};
+use cg_engine::sim::state::{State, SINGLES_TEAM as TEAM};
 use emit::check::Tally;
 use env::observe::{ObsBatch, ObsOptions, ROWS_LEN, ROW_IDS_LEN};
 use env::teams::{mix, TeamPool};
@@ -146,7 +146,7 @@ fn revealed_battle_agrees_with_the_state() {
 /// A side's active as a Fighter with the State's own numbers (stats, copied ones while transformed, item,
 /// ability) and the Battle's shown condition.
 fn state_fighter(ob: &Battle, st: &State, side: usize, w: battle::Who) -> Fighter {
-    let m = &st.sides[side].mons[st.sides[side].active as usize];
+    let m = &st.sides[side].mons[st.sides[side].single_slot() as usize];
     let mut f = Fighter::of(ob, w, false);
     f.stats = [m.maxhp, m.stats[0], m.stats[1], m.stats[2], m.stats[3], m.stats[4]];
     f.ability = Some(m.ability);
@@ -169,15 +169,15 @@ fn damage_and_speed_come_from_the_truth() {
         if b.field.rooms[R_MAGICROOM].is_some() || b.mon(ow).fainted || b.mon(tw).fainted {
             return;
         }
-        if st.sides.iter().flat_map(|x| x.mons.iter()).any(|m| m.ability.id() == "klutz") || !st.sides[o].has_active || !st.sides[seat].has_active {
+        if st.sides.iter().flat_map(|x| x.mons.iter()).any(|m| m.ability.id() == "klutz") || !st.sides[o].single_occupied() || !st.sides[seat].single_occupied() {
             return;
         }
-        let sa = st.sides[o].active as usize;
+        let sa = st.sides[o].single_slot() as usize;
         if slots[sa] != tw.slot {
             return;
         }
         // the oracle takes the Battle's form, which is the State's
-        let ours = &st.sides[seat].mons[st.sides[seat].active as usize];
+        let ours = &st.sides[seat].mons[st.sides[seat].single_slot() as usize];
         let forms = [
             (ta.transformed.or(ob.mon(tw).form).or(ob.mon(tw).species), st.sides[o].mons[sa].species),
             (oa.transformed.or(ob.mon(ow).form).or(Some(ob.sets[ow.slot as usize].species)), ours.species),

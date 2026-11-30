@@ -137,7 +137,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             };
             // only an active holder's handlers run
             if self.s.sides[side].mons[slot].is_active {
-                if self.s.sides[side].active as usize == slot && self.any_handler(ev) {
+                if self.s.pos_of((side, slot)).is_some() && self.any_handler(ev) {
                     let mut ctx = Ctx::new(Some((side, slot)), None, Eff::None);
                     if let R::Num(x) = self.run_event(ev, &mut ctx, R::Num(v as i32)) {
                         v = x.max(0) as u32;
@@ -164,9 +164,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// battle.updateSpeed: every active, non-fainted Pokémon
     pub fn update_speed(&mut self) {
-        for side in 0..SIDES {
-            if self.s.sides[side].has_active && !self.s.active(side).fainted {
-                let slot = self.s.sides[side].active as usize;
+        for (side, slot) in self.s.all_actives() {
+            if !self.s.mon(side, slot).fainted {
                 let v = self.action_speed(side, slot);
                 self.s.sides[side].mons[slot].speed = v;
             }
@@ -256,48 +255,82 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         self.s.unimpl.note(EffectRef::Move(MoveId::NONE), Hook::Other);
     }
 
-    /// Showdown's speedSort of two Pokémon (eachEvent, runSwitch): the order as sides.
-    fn sort_two_pokemon(&mut self, sides: [usize; 2]) -> [usize; 2] {
-        let a = self.s.active(sides[0]).speed;
-        let b = self.s.active(sides[1]).speed;
-        if a > b {
-            sides
-        } else if b > a {
-            [sides[1], sides[0]]
-        } else {
-            let site = Site { effect: Effect::Pokemon, ..Site::new(Key::SpeedTie, None) };
-            if self.o.tie(&site, sides[0] as u8, sides[1] as u8) == sides[0] as u8 {
-                sides
+    /// Showdown's speedSort of a list of entries with speeds (eachEvent, runSwitch), in place. Two entries
+    /// of different sides that tie draw a `speedtie`; any other tie is not played yet.
+    fn speed_sort(&mut self, v: &mut Pks, speed: &[i32]) {
+        let n = v.len();
+        if n < 2 {
+            return;
+        }
+        if n == 2 {
+            let (a, b) = (speed[0], speed[1]);
+            let (x, y) = (v.as_slice()[0], v.as_slice()[1]);
+            let swap = if a > b {
+                false
+            } else if b > a {
+                true
+            } else if x.0 != y.0 {
+                let site = Site { effect: Effect::Pokemon, ..Site::new(Key::SpeedTie, None) };
+                self.o.tie(&site, x.0 as u8, y.0 as u8) != x.0 as u8
             } else {
-                [sides[1], sides[0]]
+                self.s.unimpl.note(EffectRef::Move(MoveId::NONE), Hook::Other);
+                false
+            };
+            if swap {
+                v.as_mut_slice().swap(0, 1);
             }
+            return;
+        }
+        // more than two: a stable sort by speed; ties are not drawn yet
+        let mut idx: Vec<usize> = (0..n).collect();
+        idx.sort_by(|&i, &j| speed[j].cmp(&speed[i]));
+        if idx.windows(2).any(|w| speed[w[0]] == speed[w[1]]) {
+            self.s.unimpl.note(EffectRef::Move(MoveId::NONE), Hook::Other);
+        }
+        let old = *v;
+        for (k, &i) in idx.iter().enumerate() {
+            v.as_mut_slice()[k] = old.as_slice()[i];
         }
     }
 
-    /// The active Pokémon in eachEvent's speed order (a tie draws): the sides and how many.
-    pub fn speed_order(&mut self) -> ([usize; SIDES], usize) {
-        let mut alive = [0usize; SIDES];
-        let mut n = 0;
-        for i in 0..SIDES {
-            if self.s.sides[i].has_active && !self.s.active(i).fainted {
-                alive[n] = i;
-                n += 1;
+    /// The active Pokémon, fainted ones included, in battle.speedOrder (runSwitch).
+    fn switch_speed_order(&mut self) -> Pks {
+        let mut v = self.s.all_actives();
+        let mut sp = [0i32; SIDES * MAX_ACTIVE];
+        for (k, p) in v.iter().enumerate() {
+            sp[k] = self.mon_at(p).speed;
+        }
+        let n = v.len();
+        self.speed_sort(&mut v, &sp[..n]);
+        v
+    }
+
+    /// The positions of the active, non-fainted Pokémon in eachEvent's speed order (a tie draws), as
+    /// (side, position): a caller reads who stands there when it gets to it.
+    pub fn speed_order(&mut self) -> Pks {
+        let mut v = Pks::default();
+        let mut sp = [0i32; SIDES * MAX_ACTIVE];
+        for side in 0..SIDES {
+            for pos in 0..MAX_ACTIVE {
+                if let Some(p) = self.s.at(side, pos) {
+                    if !self.mon_at(p).fainted {
+                        sp[v.len()] = self.mon_at(p).speed;
+                        v.push((side, pos));
+                    }
+                }
             }
         }
-        if n == 2 {
-            (self.sort_two_pokemon([0, 1]), 2)
-        } else {
-            (alive, n)
-        }
+        let n = v.len();
+        self.speed_sort(&mut v, &sp[..n]);
+        v
     }
 
     /// eachEvent: runs a hook on each active Pokémon in speed order.
     pub fn each_event(&mut self, hook: Hook) {
-        let (order, n) = self.speed_order();
-        for &side in &order[..n] {
+        for (side, pos) in self.speed_order() {
             run_field_hook(self.s, hook);
-            if hook == Hook::Update && self.s.sides[side].has_active && self.any_handler(Ev::Update) {
-                let p = (side, self.s.sides[side].active as usize);
+            if hook == Hook::Update && self.any_handler(Ev::Update) {
+                let Some(p) = self.s.at(side, pos) else { continue };
                 let mut ctx = Ctx::new(Some(p), None, Eff::None);
                 self.run_event(Ev::Update, &mut ctx, R::True);
             }
@@ -371,7 +404,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     /// the foe's), any other is resolved by getRandomTarget.
     fn action_tloc(&self, p: Pk, mv: MoveId, locked: bool) -> i8 {
         if locked {
-            if self.s.sides[p.0].has_vol(conds::TWOTURNMOVE) {
+            if self.pos_has_vol(p, conds::TWOTURNMOVE) {
                 return 1;
             }
             return self.mon_at(p).last_move_tloc;
@@ -389,8 +422,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// The actions resolveAction makes of a move choice: the turn-start callbacks of the move, the Mega
     /// Evolution, then the move.
-    fn move_actions(&mut self, side: usize, index: u8, mv: MoveId, mega: bool, tloc: i8) -> ([Action; 4], usize) {
-        let slot = self.s.sides[side].active;
+    fn move_actions(&mut self, p: Pk, index: u8, mv: MoveId, mega: bool, tloc: i8) -> ([Action; 4], usize) {
+        let (side, slot) = (p.0, p.1 as u8);
         let base = Action { side: side as u8, slot, ..Default::default() };
         let mut out = [Action::default(); 4];
         let mut n = 0;
@@ -428,7 +461,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
         // originalTarget: the Pokémon at targetLoc now
         let orig_target = match tloc {
-            1 => pk_code(self.foe_of((side, slot as usize))),
+            1 => pk_code(self.single_foe((side, slot as usize))),
             -1 => pk_code((side, slot as usize)),
             _ => NO_MON,
         };
@@ -447,7 +480,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let v = self.action_speed(p.0, p.1);
         self.s.sides[p.0].mons[p.1].speed = v;
         let tloc = self.action_tloc(p, mv, false);
-        let (acts, n) = self.move_actions(p.0, index, mv, false, tloc);
+        let (acts, n) = self.move_actions(p, index, mv, false, tloc);
         // insertChoice splices the resolved actions in together, where the first one sorts
         self.insert_resolved(&acts[..n]);
     }
@@ -458,7 +491,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             0 => self.action_tloc(p, mv, false),
             t => t,
         };
-        let (acts, _) = self.move_actions(p.0, index, mv, false, tloc);
+        let (acts, _) = self.move_actions(p, index, mv, false, tloc);
         // resolveAction(...)[0]: the first action (a turn-start callback when the move has one)
         let mut a = acts[0];
         a.order = 3;
@@ -490,11 +523,11 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     fn add_choice(&mut self, side: usize, c: super::options::Choice) {
         use super::options::Choice;
-        let slot = self.s.sides[side].active;
+        let slot = self.s.sides[side].single_slot() as u8;
         let base = Action { side: side as u8, slot, ..Default::default() };
+        let p = (side, slot as usize);
         match c {
             Choice::Move { index, mega } => {
-                let p = (side, slot as usize);
                 // a locked Pokémon uses its locked move whatever was chosen (side.chooseMove)
                 let lock = self.locked_move(p);
                 let (index, mv) = match lock {
@@ -504,21 +537,21 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         (i, m)
                     }
                     None => {
-                        let mon = self.s.active(side);
+                        let mon = self.mon_at(p);
                         let mv = if index == STRUGGLE { moves::STRUGGLE } else { mon.moves[index as usize].id };
                         (index, mv)
                     }
                 };
                 let mega = mega && index != STRUGGLE && index != RECHARGE;
                 let tloc = self.action_tloc(p, mv, lock.is_some());
-                let (acts, n) = self.move_actions(side, index, mv, mega, tloc);
+                let (acts, n) = self.move_actions(p, index, mv, mega, tloc);
                 for a in &acts[..n] {
                     self.s.queue.push(*a);
                 }
             }
-            Choice::Switch(target) if self.s.request == Request::Switch && self.slot_cond(side, conds::REVIVALBLESSING).is_some() => {
+            Choice::Switch(target) if self.s.request == Request::Switch && self.slot_cond(side, self.pos_or_first(p), conds::REVIVALBLESSING).is_some() => {
                 // side.chooseSwitch under Revival Blessing: the choice names a fainted Pokémon
-                self.s.active_mut(side).switch_flag = false;
+                self.mon_at_mut(p).switch_flag = false;
                 let mut a = Action { kind: ActionKind::RevivalBlessing, order: order::REVIVAL_BLESSING, target, ..base };
                 self.resolve_speed(&mut a);
                 self.s.queue.push(a);
@@ -527,7 +560,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 let insta = self.s.request == Request::Switch;
                 let kind = if insta { ActionKind::InstaSwitch } else { ActionKind::Switch };
                 let ord = if insta { order::INSTASWITCH } else { order::SWITCH };
-                let m = self.s.active_mut(side);
+                let m = self.mon_at_mut(p);
                 let src = if m.switch_flag { m.switch_flag_move } else { MoveId::NONE };
                 m.switch_flag = false;
                 m.switch_flag_move = MoveId::NONE;
@@ -560,17 +593,20 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     fn run_action(&mut self, a: Action) {
         let mut residual_check = false;
-        let mut residual_hp: [Option<(usize, u16)>; SIDES] = [None; SIDES];
+        let mut residual_hp: [Option<(Pk, u16)>; SIDES * MAX_ACTIVE] = [None; SIDES * MAX_ACTIVE];
         let orig_hp = if a.has_pokemon() { self.s.mon(a.side as usize, a.slot as usize).hp } else { 0 };
         match a.kind {
             ActionKind::Start => {
                 for side in 0..SIDES {
                     if self.s.sides[side].pokemon_left > 0 {
-                        self.s.sides[side].pokemon_left = TEAM as u8;
+                        self.s.sides[side].pokemon_left = self.s.team_n;
                     }
                 }
+                // the leads: brought slot i into position i
                 for side in 0..SIDES {
-                    self.switch_in(side, 0, MoveId::NONE, false);
+                    for pos in 0..self.s.active_n as usize {
+                        self.switch_in(side, pos, pos, MoveId::NONE, false);
+                    }
                 }
                 self.s.mid_turn = true;
             }
@@ -607,19 +643,20 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         None
                     };
                 }
-                self.switch_in(a.side as usize, a.target as usize, a.source_effect, false);
+                let pos = self.pos_or_first((a.side as usize, a.slot as usize));
+                self.switch_in(a.side as usize, pos, a.target as usize, a.source_effect, false);
                 self.withdraw_next = None;
             }
             ActionKind::RunSwitch => self.run_switch(a.side as usize, a.slot as usize),
-            ActionKind::RevivalBlessing => self.revive(a.side as usize, a.target as usize),
+            ActionKind::RevivalBlessing => self.revive((a.side as usize, a.slot as usize), a.target as usize),
             ActionKind::BeforeTurn => self.each_event(Hook::BeforeTurn),
             ActionKind::Residual => {
                 self.clear_active(true);
                 self.update_speed();
-                for side in 0..SIDES {
-                    let sd = &self.s.sides[side];
-                    if sd.has_active && sd.active_mon().is_active {
-                        residual_hp[side] = Some((sd.active as usize, sd.active_mon().hp));
+                for (k, p) in self.s.all_actives().iter().enumerate() {
+                    let m = self.mon_at(p);
+                    if m.is_active {
+                        residual_hp[k] = Some((p, m.hp));
                     }
                 }
                 self.residual();
@@ -629,11 +666,17 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
         // phazing (Roar, Dragon Tail)
         for side in 0..SIDES {
-            if self.s.sides[side].has_active && self.s.active(side).force_switch_flag {
-                if self.s.active(side).hp > 0 {
-                    self.drag_in(side);
+            for pos in 0..MAX_ACTIVE {
+                let Some(p) = self.s.at(side, pos) else { continue };
+                if self.mon_at(p).force_switch_flag {
+                    if self.mon_at(p).hp > 0 {
+                        self.drag_in(side, pos);
+                    }
+                    // the flag of the Pokémon there now
+                    if let Some(q) = self.s.at(side, pos) {
+                        self.mon_at_mut(q).force_switch_flag = false;
+                    }
                 }
-                self.s.active_mut(side).force_switch_flag = false;
             }
         }
         self.clear_active(false);
@@ -650,9 +693,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             self.each_event(Hook::Update);
             if residual_check {
                 run_field_hook(self.s, Hook::EmergencyExit);
-                for side in 0..SIDES {
-                    if let Some((slot, hp)) = residual_hp[side] {
-                        self.emergency_exit((side, slot), None, hp);
+                for x in residual_hp {
+                    if let Some((p, hp)) = x {
+                        self.emergency_exit(p, None, hp);
                     }
                 }
             }
@@ -662,24 +705,26 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             self.emergency_exit((a.side as usize, a.slot as usize), None, orig_hp);
         }
 
-        let mut switches = [false; SIDES];
-        for side in 0..SIDES {
-            switches[side] = self.s.sides[side].has_active && self.s.active(side).switch_flag;
+        let mut switches = [false; SIDES * MAX_ACTIVE];
+        let spots = self.s.all_actives();
+        for (k, p) in spots.iter().enumerate() {
+            switches[k] = self.mon_at(p).switch_flag;
         }
-        for side in 0..SIDES {
-            if switches[side] && !self.can_switch(side) {
+        for (k, p) in spots.iter().enumerate() {
+            let side = p.0;
+            if switches[k] && !self.can_switch(side) {
                 // the request after Revival Blessing stays: it picks a fainted Pokémon
-                if self.slot_cond(side, conds::REVIVALBLESSING).is_some() {
+                if self.slot_cond(side, self.pos_or_first(p), conds::REVIVALBLESSING).is_some() {
                     continue;
                 }
-                let m = self.s.active_mut(side);
+                let m = self.mon_at_mut(p);
                 m.switch_flag = false;
                 m.switch_flag_move = MoveId::NONE;
-                switches[side] = false;
-            } else if switches[side] {
-                let m = self.s.active(side);
+                switches[k] = false;
+            } else if switches[k] {
+                let m = self.mon_at(p);
                 if m.hp > 0 && m.switch_flag && m.switch_flag_move != moves::REVIVALBLESSING {
-                    self.run_pursuit_activation(side);
+                    self.run_pursuit_activation(p);
                     if self.s.ended {
                         return;
                     }
@@ -710,11 +755,13 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             if !self.can_switch(side) {
                 continue;
             }
-            if self.s.sides[side].has_active && self.s.active(side).fainted {
-                let m = self.s.active_mut(side);
-                // status 'fnt'
-                m.status = Status::None;
-                m.switch_flag = true;
+            for p in self.s.actives(side) {
+                if self.mon_at(p).fainted {
+                    let m = self.mon_at_mut(p);
+                    // status 'fnt'
+                    m.status = Status::None;
+                    m.switch_flag = true;
+                }
             }
         }
     }
@@ -722,18 +769,18 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     /// battle.canSwitch: a benched Pokémon that has not fainted
     pub fn can_switch(&self, side: usize) -> bool {
         let sd = &self.s.sides[side];
-        sd.pokemon_left > 0
-            && (0..TEAM).any(|i| (i as u8 != sd.active || !sd.has_active) && !sd.mons[i].fainted)
+        sd.pokemon_left > 0 && (0..self.s.team_n as usize).any(|i| sd.pos_of_slot(i).is_none() && !sd.mons[i].fainted)
     }
 
     pub fn make_request(&mut self, kind: Request) {
         self.s.request = kind;
         for side in 0..SIDES {
+            let flag = self.s.actives(side).iter().any(|p| self.s.mon(p.0, p.1).switch_flag);
             let sd = &mut self.s.sides[side];
             sd.revealed = 0;
             sd.request = match kind {
                 Request::Move if sd.pokemon_left > 0 => Request::Move,
-                Request::Switch if sd.pokemon_left > 0 && sd.has_active && sd.active_mon().switch_flag => Request::Switch,
+                Request::Switch if sd.pokemon_left > 0 && flag => Request::Switch,
                 Request::TeamPreview => Request::TeamPreview,
                 _ => Request::Wait,
             };
@@ -741,9 +788,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if kind == Request::Move {
             // getMoveRequestData: a locked Pokémon is trapped
             for side in 0..SIDES {
-                let sd = &self.s.sides[side];
-                if sd.has_active && sd.request == Request::Move {
-                    let p = (side, sd.active as usize);
+                if self.s.sides[side].request != Request::Move {
+                    continue;
+                }
+                for p in self.s.actives(side) {
                     if self.locked_move(p).is_some() {
                         let m = self.mon_at_mut(p);
                         m.trapped = true;
@@ -757,13 +805,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     /// The flags a turn start sets on each active Pokemon (trapped, the DisableMove pass), as `end_turn`
     /// sets them, for a State built from outside that has not run a turn start. Nothing is drawn.
     pub fn turn_start_flags(&mut self) {
-        for side in 0..SIDES {
-            if !self.s.sides[side].has_active {
-                continue;
-            }
-            let p = (side, self.s.sides[side].active as usize);
+        for p in self.s.all_actives() {
             {
-                let m = self.s.active_mut(side);
+                let m = self.mon_at_mut(p);
                 for ms in m.moves.iter_mut() {
                     ms.disabled = false;
                     ms.disabled_hidden = false;
@@ -772,21 +816,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             let mut ctx = Ctx::new(Some(p), None, Eff::None);
             self.run_event(Ev::DisableMove, &mut ctx, R::True);
             run_field_hook(self.s, Hook::DisableMove);
-            let nm = self.s.active(side).nmoves as usize;
-            for i in 0..nm {
-                let id = self.s.active(side).moves[i].id;
-                if id == moves::FAKEOUT || id == moves::FIRSTIMPRESSION {
-                    self.move_disable_move(p, id);
-                } else {
-                    run_move_hook(self.s, id, Hook::DisableMove);
-                }
-                let m = self.s.active_mut(side);
-                if id.data().has_flag(flag::CANTUSETWICE) && m.last_move == id {
-                    m.moves[i].disabled = true;
-                }
-            }
+            self.disable_move_pass(p);
             {
-                let m = self.s.active_mut(side);
+                let m = self.mon_at_mut(p);
                 m.trapped = false;
                 m.trap_hidden = false;
             }
@@ -798,17 +830,30 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         self.make_request(Request::Move);
     }
 
+    /// The move-slot part of a turn start's DisableMove pass (Fake Out, moves that cannot be used twice).
+    fn disable_move_pass(&mut self, p: Pk) {
+        let nm = self.mon_at(p).nmoves as usize;
+        for i in 0..nm {
+            let id = self.mon_at(p).moves[i].id;
+            if id == moves::FAKEOUT || id == moves::FIRSTIMPRESSION {
+                self.move_disable_move(p, id);
+            } else {
+                run_move_hook(self.s, id, Hook::DisableMove);
+            }
+            let m = self.mon_at_mut(p);
+            if id.data().has_flag(flag::CANTUSETWICE) && m.last_move == id {
+                m.moves[i].disabled = true;
+            }
+        }
+    }
+
     /// battle.endTurn
     fn end_turn(&mut self) {
         self.s.turn += 1;
-        for side in 0..SIDES {
-            if !self.s.sides[side].has_active {
-                continue;
-            }
+        for p in self.s.all_actives() {
             let turn = self.s.turn;
-            let p = (side, self.s.sides[side].active as usize);
             {
-                let m = self.s.active_mut(side);
+                let m = self.mon_at_mut(p);
                 m.move_this_turn = MoveId::NONE;
                 m.newly_switched = false;
                 m.move_last_turn_result = m.move_this_turn_result;
@@ -827,24 +872,12 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             let mut ctx = Ctx::new(Some(p), None, Eff::None);
             self.run_event(Ev::DisableMove, &mut ctx, R::True);
             run_field_hook(self.s, Hook::DisableMove);
-            let nm = self.s.active(side).nmoves as usize;
-            for i in 0..nm {
-                let id = self.s.active(side).moves[i].id;
-                if id == moves::FAKEOUT || id == moves::FIRSTIMPRESSION {
-                    self.move_disable_move(p, id);
-                } else {
-                    run_move_hook(self.s, id, Hook::DisableMove);
-                }
-                let m = self.s.active_mut(side);
-                if id.data().has_flag(flag::CANTUSETWICE) && m.last_move == id {
-                    m.moves[i].disabled = true;
-                }
-            }
+            self.disable_move_pass(p);
             // attackedBy: entries of attackers still in play stay, for earlier turns
             {
                 let mut keep = [Attack::default(); MAX_ATTACKS];
                 let mut n = 0;
-                let m = self.s.active(side);
+                let m = self.mon_at(p);
                 let (atts, na) = (m.attacked, m.nattacked as usize);
                 for &a in &atts[..na] {
                     if pk_of(a.source).map_or(false, |s| self.is_active_pk(s)) {
@@ -852,12 +885,12 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         n += 1;
                     }
                 }
-                let m = self.s.active_mut(side);
+                let m = self.mon_at_mut(p);
                 m.attacked = keep;
                 m.nattacked = n as u8;
             }
             {
-                let m = self.s.active_mut(side);
+                let m = self.mon_at_mut(p);
                 m.trapped = false;
                 m.trap_hidden = false;
             }
@@ -865,10 +898,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             self.run_event(Ev::TrapPokemon, &mut ctx, R::True);
             run_field_hook(self.s, Hook::TrapPokemon);
             run_field_hook(self.s, Hook::MaybeTrapPokemon);
-            if self.s.active(side).fainted {
+            if self.mon_at(p).fainted {
                 continue;
             }
-            self.s.active_mut(side).active_turns += 1;
+            self.mon_at_mut(p).active_turns += 1;
         }
         for sd in &mut self.s.sides {
             sd.fainted_last_turn = sd.fainted_this_turn;
@@ -885,13 +918,15 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     // ------------------------------------------------------------------------------------------ switching
 
-    /// battleActions.switchIn; `source` is the switch's sourceEffect (a pivot move), NONE otherwise
-    pub fn switch_in(&mut self, side: usize, slot: usize, source: MoveId, is_drag: bool) -> bool {
+    /// battleActions.switchIn of team slot `slot` into position `pos`; `source` is the switch's
+    /// sourceEffect (a pivot move), NONE otherwise
+    pub fn switch_in(&mut self, side: usize, pos: usize, slot: usize, source: MoveId, is_drag: bool) -> bool {
         if self.s.sides[side].mons[slot].is_active {
             return false;
         }
-        let had_active = self.s.sides[side].has_active;
-        let old = self.s.sides[side].active as usize;
+        let prev = self.s.sides[side].slot_at(pos);
+        let had_active = prev.is_some();
+        let old = prev.unwrap_or(0);
         if had_active && self.s.sides[side].mons[old].hp > 0 {
             if let Some(pivot) = self.withdraw_next.take() {
                 self.row(Row::Withdraw { p: (side as u8, old as u8), pivot });
@@ -899,7 +934,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             self.s.sides[side].mons[old].being_called_back = true;
             let copy = if source.is_none() { SelfSwitch::No } else { source.data().self_switch };
             if !is_drag {
-                self.run_pursuit_activation(side);
+                self.run_pursuit_activation((side, old));
                 if self.s.ended {
                     return false;
                 }
@@ -912,7 +947,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             if self.s.sides[side].mons[old].hp == 0 {
                 return false;
             }
-            self.mon_hook(side, Hook::End);
+            self.mon_hook((side, old), Hook::End);
             self.cancel_action(side as u8, old as u8);
             match copy {
                 SelfSwitch::CopyVolatile | SelfSwitch::ShedTail => self.copy_volatile_from(side, old, slot, copy),
@@ -937,8 +972,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             sd.order.swap(pi, po);
         }
         let sd = &mut self.s.sides[side];
-        sd.active = slot as u8;
-        sd.has_active = true;
+        sd.active[pos] = slot as u8;
         let m = &mut sd.mons[slot];
         m.is_active = true;
         m.active_turns = 0;
@@ -960,7 +994,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         // Illusion's onBeforeSwitchIn: disguised as the last Pokémon behind it that has not fainted
         if self.has_ability((side, slot), abilities::ILLUSION) {
             let sd = &self.s.sides[side];
-            let up = sd.order[1..].iter().any(|&x| !sd.mons[x as usize].fainted);
+            let up = self.s.order(side)[pos + 1..].iter().any(|&x| !sd.mons[x as usize].fainted);
             self.s.sides[side].mons[slot].illusion = up;
         }
         self.row(Row::Enter { p: (side as u8, slot as u8), forced: is_drag });
@@ -978,13 +1012,13 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         self.s.sides[side].mons[slot].hp > 0
     }
 
-    /// battleActions.dragIn: a random benched Pokémon replaces the active one
-    fn drag_in(&mut self, side: usize) {
+    /// battleActions.dragIn: a random benched Pokémon replaces the one at position `pos`
+    fn drag_in(&mut self, side: usize, pos: usize) {
         let sd = &self.s.sides[side];
-        let mut cand = [0i32; TEAM];
+        let mut cand = [0i32; MAX_TEAM];
         let mut n = 0;
-        for &slot in &sd.order {
-            if slot == sd.active {
+        for &slot in self.s.order(side) {
+            if sd.pos_of_slot(slot as usize).is_some() {
                 continue;
             }
             if !sd.mons[slot as usize].fainted {
@@ -1007,7 +1041,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         };
         let site = Site { effect, ..Site::new(Key::Pick, Some(side as u8)) };
         let pick = if n == 1 { cand[0] } else { self.o.sample(&site, &cand[..n]) } as usize;
-        let oldp = (side, self.s.sides[side].active as usize);
+        let Some(oldp) = self.s.at(side, pos) else { return };
         if self.mon_at(oldp).hp == 0 {
             return;
         }
@@ -1016,42 +1050,43 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             return;
         }
         run_field_hook(self.s, Hook::DragOut);
-        self.switch_in(side, pick, MoveId::NONE, true);
+        self.switch_in(side, pos, pick, MoveId::NONE, true);
     }
 
-    /// battleActions.runPursuitActivation for the side's active Pokémon
-    fn run_pursuit_activation(&mut self, side: usize) {
-        if self.s.active(side).skip_pursuit {
+    /// battleActions.runPursuitActivation for a Pokémon about to switch out
+    fn run_pursuit_activation(&mut self, p: Pk) {
+        if self.mon_at(p).skip_pursuit {
             return;
         }
         run_field_hook(self.s, Hook::BeforeSwitchOut);
         self.clear_active(false);
         self.each_event(Hook::Update);
-        let m = self.s.active_mut(side);
+        let m = self.mon_at_mut(p);
         m.skip_pursuit = !(m.hp > 0 && !m.switch_flag);
     }
 
     /// battleActions.runSwitch: every queued switch-in runs its entry effects as one batch.
     fn run_switch(&mut self, side: usize, slot: usize) {
-        let mut switchers = [(side, slot); SIDES];
+        const N: usize = SIDES * MAX_ACTIVE;
+        let mut switchers = [(side, slot); N];
         let mut n = 1;
         while self.s.queue.peek().map(|a| a.kind) == Some(ActionKind::RunSwitch) {
             let a = self.s.queue.shift().unwrap();
-            if n < SIDES {
+            if n < N {
                 switchers[n] = (a.side as usize, a.slot as usize);
                 n += 1;
             }
         }
         let switchers = &switchers[..n];
         // battle.speedOrder: the active Pokémon (fainted ones too) by speed, a tie drawn
-        let order = if self.s.sides.iter().all(|sd| sd.has_active) { self.sort_two_pokemon([0, 1]) } else { [0, 1] };
+        let order = self.switch_speed_order();
         // fieldEvent('SwitchIn'): each switch-in's handlers in speed order (Toxic's counter, Healing Wish,
         // hazards); abilities and items are recorded
         run_field_hook(self.s, Hook::SwitchIn);
-        let mut list = [(0usize, 0usize); SIDES];
+        let mut list = [(0usize, 0usize); N];
         let mut k = 0;
-        for &sd in &order {
-            if let Some(&x) = switchers.iter().find(|x| x.0 == sd) {
+        for p in order {
+            if let Some(&x) = switchers.iter().find(|&&x| x == p) {
                 list[k] = x;
                 k += 1;
             }
@@ -1098,23 +1133,23 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// pokemon.clearVolatile (Champions): stages, volatiles (and their links), last move; base form
     pub fn clear_volatile(&mut self, side: usize, slot: usize, include_switch_flags: bool) {
-        if self.s.sides[side].has_active && self.s.sides[side].active as usize == slot {
+        if self.s.pos_of((side, slot)).is_some() {
             self.unlink_all(side, slot);
-            let sd = &mut self.s.sides[side];
-            sd.nvolatiles = 0;
-            sd.volatiles = [Volatile::default(); MAX_VOLATILES];
+            if let Some(x) = self.s.position_mut((side, slot)) {
+                x.clear_vols();
+            }
         }
         self.clear_mon(side, slot, include_switch_flags);
     }
 
-    /// removeLinkedVolatiles for every linked volatile of the active Pokémon
+    /// removeLinkedVolatiles for every linked volatile of a Pokémon in play
     fn unlink_all(&mut self, side: usize, slot: usize) {
-        let vols: Vec<Volatile> = self.s.sides[side].volatiles().iter().filter(|v| v.linked).copied().collect();
+        let vols: Vec<Volatile> = self.s.vols((side, slot)).iter().filter(|v| v.linked).copied().collect();
         for v in vols {
             let Some(other) = pk_of(v.source) else { continue };
             let counterpart = if v.id == conds::TRAPPED { conds::TRAPPER } else { conds::TRAPPED };
             if self.is_active_pk(other) {
-                let linked = self.s.sides[other.0].vol(counterpart).map_or(false, |x| x.linked && x.source == pk_code((side, slot)));
+                let linked = self.pos_vol(other, counterpart).map_or(false, |x| x.linked && x.source == pk_code((side, slot)));
                 if linked {
                     self.remove_volatile(other, counterpart);
                 }
@@ -1129,24 +1164,23 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             let b = self.s.sides[side].mons[old].boosts;
             self.s.sides[side].mons[new].boosts = b;
         }
-        let kept: Vec<Volatile> = self.s.sides[side]
-            .volatiles()
+        let kept: Vec<Volatile> = self
+            .s
+            .vols((side, old))
             .iter()
             .filter(|v| if why == SelfSwitch::ShedTail { v.id == conds::SUBSTITUTE } else { !v.id.data().no_copy })
             .copied()
             .collect();
         self.unlink_all(side, old);
-        {
-            let sd = &mut self.s.sides[side];
-            sd.nvolatiles = 0;
-            sd.volatiles = [Volatile::default(); MAX_VOLATILES];
-        }
+        // the volatiles stay at the position the new Pokémon is about to take
+        let pos = self.pos_or_first((side, old));
+        self.s.sides[side].pos[pos].clear_vols();
         self.clear_mon(side, old, true);
-        let sd = &mut self.s.sides[side];
+        let x = &mut self.s.sides[side].pos[pos];
         for (i, v) in kept.iter().enumerate() {
-            sd.volatiles[i] = *v;
+            x.volatiles[i] = *v;
         }
-        sd.nvolatiles = kept.len() as u8;
+        x.nvolatiles = kept.len() as u8;
         for v in kept {
             self.cond_copy((side, new), v.id);
         }
@@ -1175,11 +1209,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     }
 
     /// The handlers of one Pokémon's own effects (singleEvent on its ability and item).
-    fn mon_hook(&mut self, side: usize, hook: Hook) {
-        let mon = *self.s.active(side);
+    fn mon_hook(&mut self, p: Pk, hook: Hook) {
+        let mon = *self.mon_at(p);
         let mk = masks();
         if hook == Hook::End {
-            let p = (side, self.s.sides[side].active as usize);
             self.ability_end(p, mon.ability);
         }
         if mk.abilities_unimpl[mon.ability.0 as usize] & hook.bit() != 0 {
@@ -1280,9 +1313,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             ctx.arg = (f.by_move && !f.future) as u16;
             self.run_event(Ev::Faint, &mut ctx, R::True);
             run_field_hook(self.s, Hook::Faint);
-            if self.s.sides[side].active as usize == slot {
+            if self.s.pos_of((side, slot)).is_some() {
                 self.fainting = true;
-                self.mon_hook(side, Hook::End);
+                self.mon_hook((side, slot), Hook::End);
                 self.fainting = false;
             }
             self.clear_volatile(side, slot, false);

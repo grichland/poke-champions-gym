@@ -72,34 +72,51 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     pub fn mon_at_mut(&mut self, p: Pk) -> &mut Mon {
         &mut self.s.sides[p.0].mons[p.1]
     }
-    /// the Pokémon is its side's active one
+    /// the Pokémon stands at a position and is active
     #[inline]
     pub fn is_active_pk(&self, p: Pk) -> bool {
-        let sd = &self.s.sides[p.0];
-        sd.has_active && sd.active as usize == p.1 && sd.mons[p.1].is_active
+        self.s.pos_of(p).is_some() && self.s.sides[p.0].mons[p.1].is_active
     }
     /// a volatile of an active Pokémon
     #[inline]
     pub fn has_vol(&self, p: Pk, c: Cond) -> bool {
-        self.is_active_pk(p) && self.s.sides[p.0].has_vol(c)
+        self.is_active_pk(p) && self.pos_has_vol(p, c)
     }
     pub fn vol(&self, p: Pk, c: Cond) -> Option<Volatile> {
         if !self.is_active_pk(p) {
             return None;
         }
-        self.s.sides[p.0].vol(c).copied()
+        self.pos_vol(p, c)
     }
     pub fn vol_mut(&mut self, p: Pk, c: Cond) -> Option<&mut Volatile> {
         if !self.is_active_pk(p) {
             return None;
         }
-        self.s.sides[p.0].vol_mut(c)
+        self.pos_vol_mut(p, c)
     }
-    /// the opposing active Pokémon (singles)
+    /// a volatile at the Pokémon's position, without the is_active check
     #[inline]
-    pub fn foe_of(&self, p: Pk) -> Pk {
+    pub fn pos_has_vol(&self, p: Pk, c: Cond) -> bool {
+        self.s.position(p).map_or(false, |x| x.has_vol(c))
+    }
+    #[inline]
+    pub fn pos_vol(&self, p: Pk, c: Cond) -> Option<Volatile> {
+        self.s.position(p).and_then(|x| x.vol(c).copied())
+    }
+    #[inline]
+    pub fn pos_vol_mut(&mut self, p: Pk, c: Cond) -> Option<&mut Volatile> {
+        self.s.position_mut(p).and_then(|x| x.vol_mut(c))
+    }
+    /// deletes a volatile at the Pokémon's position without its End handler
+    #[inline]
+    pub fn delete_vol(&mut self, p: Pk, c: Cond) -> bool {
+        self.s.position_mut(p).map_or(false, |x| x.delete_vol(c))
+    }
+    /// singles: the foe side's Pokémon at its one position (slot 0 before any is in)
+    #[inline]
+    pub fn single_foe(&self, p: Pk) -> Pk {
         let f = 1 - p.0;
-        (f, self.s.sides[f].active as usize)
+        (f, self.s.sides[f].single_slot())
     }
 
     // ------------------------------------------------------------------------------------------ types
@@ -308,13 +325,13 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if !self.is_active_pk(p) {
             return R::False;
         }
-        if self.s.sides[p.0].has_vol(c) {
+        if self.pos_has_vol(p, c) {
             if !self.logging() {
                 return self.cond_restart(p, c, src, eff);
             }
             // the Restart handlers that write a start row again: Charge always, Stockpile for a new layer
             // (before its boosts), Smack Down when it brings a flier down
-            let v = self.s.sides[p.0].vol(c).copied().unwrap();
+            let v = self.pos_vol(p, c).unwrap();
             let at = if c == conds::CHARGE || (c == conds::STOCKPILE && v.data < 3) { self.vol_start_row(p, c, src, eff) } else { None };
             if let (Some(i), true) = (at, c == conds::STOCKPILE) {
                 if let Some(Row::Volatile { detail, .. }) = self.log.as_deref_mut().and_then(|l| l.get_mut(i)) {
@@ -341,23 +358,24 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 return r;
             }
         }
-        let sd = &mut self.s.sides[p.0];
-        if sd.nvolatiles as usize >= MAX_VOLATILES {
+        let Some(pos) = self.s.pos_of(p) else { return R::False };
+        let x = &mut self.s.sides[p.0].pos[pos];
+        if x.nvolatiles as usize >= MAX_VOLATILES {
             self.s.unimpl.note(EffectRef::Cond(c), super::hooks::Hook::Start);
             return R::False;
         }
-        let n = sd.nvolatiles as usize;
-        sd.volatiles[n] = Volatile { id: c, duration: c.data().duration as i8, source: pk_code(src), ..Default::default() };
-        sd.nvolatiles += 1;
+        let n = x.nvolatiles as usize;
+        x.volatiles[n] = Volatile { id: c, duration: c.data().duration as i8, source: pk_code(src), ..Default::default() };
+        x.nvolatiles += 1;
         if let Some(d) = self.cond_duration(p, c, src, eff) {
-            if let Some(v) = self.s.sides[p.0].vol_mut(c) {
+            if let Some(v) = self.pos_vol_mut(p, c) {
                 v.duration = d;
             }
         }
         let at = if self.logging() { self.vol_start_row(p, c, src, eff) } else { None };
         let r = self.cond_start(p, c, src, eff);
         if !r.truthy() && r != R::Undef {
-            self.s.sides[p.0].delete_vol(c);
+            self.delete_vol(p, c);
             if let (Some(i), Some(l)) = (at, self.log.as_deref_mut()) {
                 if i < l.len() {
                     l.remove(i);
@@ -370,14 +388,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
         if linked {
             if let Some(sp) = source {
-                if self.is_active_pk(sp) && !self.s.sides[sp.0].has_vol(conds::TRAPPER) {
+                if self.is_active_pk(sp) && !self.pos_has_vol(sp, conds::TRAPPER) {
                     self.add_volatile(sp, conds::TRAPPER, Some(p), eff, false);
                 }
-                if let Some(v) = self.s.sides[sp.0].vol_mut(conds::TRAPPER) {
+                if let Some(v) = self.pos_vol_mut(sp, conds::TRAPPER) {
                     v.linked = true;
                     v.source = pk_code(p);
                 }
-                if let Some(v) = self.s.sides[p.0].vol_mut(c) {
+                if let Some(v) = self.pos_vol_mut(p, c) {
                     v.linked = true;
                 }
             }
@@ -390,7 +408,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if self.mon_at(p).hp == 0 || !self.is_active_pk(p) {
             return false;
         }
-        let Some(v) = self.s.sides[p.0].vol(c).copied() else { return false };
+        let Some(v) = self.pos_vol(p, c) else { return false };
         // Stockpile's row comes after the stages it gives back
         if vol_end_shown(c) && c != conds::STOCKPILE && self.logging() {
             self.row(Row::VolatileEnd { p: who(p), c, by: Fx::None });
@@ -399,7 +417,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if c == conds::STOCKPILE {
             self.row(Row::VolatileEnd { p: who(p), c, by: Fx::None });
         }
-        self.s.sides[p.0].delete_vol(c);
+        self.delete_vol(p, c);
         if v.linked {
             self.remove_linked(p, &v);
         }
@@ -413,7 +431,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if !self.is_active_pk(other) {
             return;
         }
-        let linked_here = self.s.sides[other.0].vol(counterpart).map_or(false, |x| x.linked && x.source == pk_code(p));
+        let linked_here = self.pos_vol(other, counterpart).map_or(false, |x| x.linked && x.source == pk_code(p));
         if linked_here {
             self.remove_volatile(other, counterpart);
         }

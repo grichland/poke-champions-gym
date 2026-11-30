@@ -7,6 +7,7 @@ use battle::{legal, Battle, ItemState, ReqKind, Side, Who, ROOMS, SIDE_CONDS};
 use cg_engine::sim::state::Side as Side_;
 use cg_engine::sim::data::*;
 use cg_engine::sim::state::*;
+use cg_engine::sim::state::SINGLES_TEAM as TEAM;
 use cg_engine::sim::{Kind, SideOptions};
 use std::collections::BTreeMap;
 
@@ -54,8 +55,8 @@ fn state_vols(s: &State, side: usize) -> Vec<Cond> {
 
 fn vols_of(sd: &Side_) -> Vec<Cond> {
     // No Retreat's start row is written only when its trap holds (not on a Ghost)
-    let trapped = sd.has_vol(conds::TRAPPED);
-    let mut v: Vec<Cond> = sd.volatiles().iter().filter(|v| announced(v.id) && (v.id != conds::NORETREAT || trapped)).map(|v| v.id).collect();
+    let trapped = sd.single_pos().has_vol(conds::TRAPPED);
+    let mut v: Vec<Cond> = sd.single_pos().volatiles().iter().filter(|v| announced(v.id) && (v.id != conds::NORETREAT || trapped)).map(|v| v.id).collect();
     v.sort();
     v
 }
@@ -101,8 +102,8 @@ pub fn agree(b: &Battle, s: &State, seat: usize, disguise: Option<(u8, u8)>, ctx
     // own active: a side waiting to send in a replacement has none on the field; a Pokémon that must
     // switch out (a pivot move, Baton Pass, Shed Tail, Emergency Exit, an Eject item) may still be on it
     // until its withdraw or enter row
-    let leaving = own.has_active && !own.active_mon().fainted && own.active_mon().switch_flag;
-    let st_active = if own.has_active && !own.active_mon().fainted && (own.request != Request::Switch || leaving) { team_of(own.active as usize) } else { None };
+    let leaving = own.single_occupied() && !own.single_mon().fainted && own.single_mon().switch_flag;
+    let st_active = if own.single_occupied() && !own.single_mon().fainted && (own.request != Request::Switch || leaving) { team_of(own.single_slot() as usize) } else { None };
     let bt_active = b.active(Side::Own).map(|w| w.slot);
     if st_active != bt_active && !(leaving && bt_active.is_none()) {
         t.add("own_active", || format!("{} state {:?} battle {:?}", ctx, st_active, bt_active));
@@ -139,14 +140,14 @@ pub fn agree(b: &Battle, s: &State, seat: usize, disguise: Option<(u8, u8)>, ctx
         }
         // a Pokémon switching out (Eject Button, a pivot) has its ability reverted by the Battle at the row
         // that announced it, by the State at the switch itself
-        let going = leaving && own.active as usize == i;
+        let going = leaving && own.single_slot() as usize == i;
         if !m.fainted && bm.ability != Some(m.ability) && !(m.transformed || !m.is_active || going) {
             t.add("own_ability", || format!("{} {} state {} battle {:?}", ctx, m.set_species.id(), m.ability.id(), bm.ability.map(|a| a.id())));
         }
     }
-    if st_active.is_some() && st_active == bt_active && own.active_mon().transformed {
+    if st_active.is_some() && st_active == bt_active && own.single_mon().transformed {
         // the copied moves and their PP (from the action screen) and the copied ability
-        let m = own.active_mon();
+        let m = own.single_mon();
         let a = &b.side(Side::Own).active;
         let w = Who { side: Side::Own, slot: bt_active.unwrap() };
         let left = b.pp_left(w);
@@ -161,7 +162,7 @@ pub fn agree(b: &Battle, s: &State, seat: usize, disguise: Option<(u8, u8)>, ctx
         }
     }
     if st_active.is_some() && st_active == bt_active {
-        let m = own.active_mon();
+        let m = own.single_mon();
         if b.side(Side::Own).active.boosts != m.boosts {
             t.add("own_boosts", || format!("{} state {:?} battle {:?}", ctx, m.boosts, b.side(Side::Own).active.boosts));
         }
@@ -190,8 +191,8 @@ fn item_agrees(bi: ItemState, m: &Mon, opp: bool, ctx: &str, key: &str, t: &mut 
 /// The opponent: the active Pokémon, and of every Pokémon seen its HP, status, Mega state, and the
 /// ability, item and moves shown, which never contradict the State.
 fn side_agrees(b: &Battle, opp: &Side_, oside: usize, s: &State, disguise: Option<(u8, u8)>, ctx: &str, t: &mut Tally) {
-    let leaving = opp.has_active && !opp.active_mon().fainted && opp.active_mon().switch_flag;
-    let o_active = if opp.has_active && !opp.active_mon().fainted && (opp.request != Request::Switch || leaving) { Some(opp.active as usize) } else { None };
+    let leaving = opp.single_occupied() && !opp.single_mon().fainted && opp.single_mon().switch_flag;
+    let o_active = if opp.single_occupied() && !opp.single_mon().fainted && (opp.request != Request::Switch || leaving) { Some(opp.single_slot() as usize) } else { None };
     let bo = b.active(Side::Opp);
     let bo_sp = bo.and_then(|w| b.mon(w).species);
     // under Illusion the seat sees the Pokémon shown
@@ -252,7 +253,7 @@ fn side_agrees(b: &Battle, opp: &Side_, oside: usize, s: &State, disguise: Optio
             bad.push(("opp_mega", format!("{} {} state {} battle {}", ctx, m.set_species.id(), m.species.id(), bm.mega)));
         }
         if let Some(a) = bm.ability {
-            if !m.fainted && a != m.ability && !m.transformed && !(leaving && opp.active as usize == i) {
+            if !m.fainted && a != m.ability && !m.transformed && !(leaving && opp.single_slot() as usize == i) {
                 bad.push(("opp_ability", format!("{} {} state {} battle {}", ctx, m.set_species.id(), m.ability.id(), a.id())));
             }
         }
@@ -276,7 +277,7 @@ fn side_agrees(b: &Battle, opp: &Side_, oside: usize, s: &State, disguise: Optio
                 bad.push(("opp_moves", format!("{} {} {} not among its moves", ctx, m.set_species.id(), mv.id())));
             }
         }
-        if !m.transformed && !(opp.has_active && opp.active as usize == i && opp.active_mon().transformed) {
+        if !m.transformed && !(opp.single_occupied() && opp.single_slot() as usize == i && opp.single_mon().transformed) {
             let w = Who { side: Side::Opp, slot: slot as u8 };
             let left = b.pp_left(w);
             for k in 0..4 {
@@ -286,7 +287,7 @@ fn side_agrees(b: &Battle, opp: &Side_, oside: usize, s: &State, disguise: Optio
                             // a lock that ended while the Pokémon was already confused shows no fatigue row: its
                             // next use looks like the lock going on
                             let lock = matches!(b.side(Side::Opp).active.lock, battle::Lock::Locked { mv: x, .. } if x == mv);
-                            let unseen = (lock && opp.active as usize == i && opp.has_vol(conds::CONFUSION)) || bm.pp_uncertain;
+                            let unseen = (lock && opp.single_slot() as usize == i && opp.single_pos().has_vol(conds::CONFUSION)) || bm.pp_uncertain;
                             let k = if unseen { "explained:lock_end_unseen" } else { "opp_pp" };
                             bad.push((k, format!("{} {} {} state {} battle {}", ctx, m.set_species.id(), mv.id(), ms.pp, l)));
                         }
@@ -407,11 +408,11 @@ pub fn state_mask(o: &SideOptions) -> [bool; battle::N_ACTIONS] {
 /// Why the State forbids a move slot.
 fn state_reason(s: &State, side: usize, o: &SideOptions, i: usize) -> &'static str {
     let sd = &s.sides[side];
-    let m = sd.active_mon();
+    let m = sd.single_mon();
     if o.struggle {
         return "struggle";
     }
-    if o.forced.is_some() || s.locked_move(side).is_some() {
+    if o.forced.is_some() || s.single_locked_move(side).is_some() {
         return "locked";
     }
     if i >= m.nmoves as usize {
@@ -421,7 +422,7 @@ fn state_reason(s: &State, side: usize, o: &SideOptions, i: usize) -> &'static s
         return "no_pp";
     }
     let mv = m.moves[i].id;
-    for v in sd.volatiles() {
+    for v in sd.single_pos().volatiles() {
         let hit = match v.id.id() {
             "disable" => v.mv == mv,
             "encore" => v.mv != mv,
@@ -453,11 +454,11 @@ fn stale_class(b: &Battle, s: &State, seat: usize, p: usize) -> Option<&'static 
     let known_fainted = b.picks[p].map_or(false, |x| b.sides[0].team[x as usize].fainted);
     if known_fainted && b.ctx.own_choice == Some(moves::REVIVALBLESSING) {
         Some("stale_revival_guess")
-    } else if sd.slot_conds().iter().any(|c| c.id == conds::REVIVALBLESSING) {
+    } else if sd.single_pos().slot_conds().iter().any(|c| c.id == conds::REVIVALBLESSING) {
         Some("stale_revival")
     } else if sd.mons[p].fainted {
         Some("stale_fainted")
-    } else if sd.has_active && sd.active as usize == p {
+    } else if sd.single_occupied() && sd.single_slot() as usize == p {
         // it is the one on the field: dragged in (Red Card, Roar, Dragon Tail) in the unread rows
         Some("stale_on_field")
     } else {
@@ -494,9 +495,9 @@ pub fn legal_classes(b: &Battle, s: &State, seat: usize, kind: ReqKind, o: &Side
             // the imprisoner's moves are known only as far as shown; a trapping ability that writes no row
             // is known once the game refuses a switch
             let foe = &s.sides[1 - seat];
-            let trap_ab = foe.has_active && matches!(foe.active_mon().ability.id(), "shadowtag" | "arenatrap" | "magnetpull");
+            let trap_ab = foe.single_occupied() && matches!(foe.single_mon().ability.id(), "shadowtag" | "arenatrap" | "magnetpull");
             let foe_ab = b.active(Side::Opp).and_then(|w| b.mon(w).ability);
-            let hidden_trap = r == "state_trapped" && trap_ab && foe_ab != Some(foe.active_mon().ability);
+            let hidden_trap = r == "state_trapped" && trap_ab && foe_ab != Some(foe.single_mon().ability);
             let hidden = (i < 8 && b.side(Side::Opp).active.vols.iter().flatten().any(|v| v.cond == conds::IMPRISON)) || hidden_trap;
             format!("{}battle_only:{}:{}", if hidden { "explained:" } else { "" }, what, r)
         } else {
@@ -520,7 +521,7 @@ pub fn legal_classes(b: &Battle, s: &State, seat: usize, kind: ReqKind, o: &Side
             let hidden = i == 0 && o.struggle && b.side(Side::Opp).active.vols.iter().flatten().any(|v| v.cond == conds::IMPRISON);
             // Throat Chop assumed to hold, from a user whose Sheer Force was never shown
             let foe = &s.sides[1 - seat];
-            let sheer = r == "Throat Chop" && foe.has_active && foe.active_mon().ability.id() == "sheerforce" && b.active(Side::Opp).and_then(|w| b.mon(w).ability) != Some(foe.active_mon().ability);
+            let sheer = r == "Throat Chop" && foe.single_occupied() && foe.single_mon().ability.id() == "sheerforce" && b.active(Side::Opp).and_then(|w| b.mon(w).ability) != Some(foe.single_mon().ability);
             let hidden = hidden || sheer;
             // a replace request before the rows: the Pokémon the Battle takes to be on the field was dragged
             // out (Red Card, Roar, Dragon Tail) in the unread rows

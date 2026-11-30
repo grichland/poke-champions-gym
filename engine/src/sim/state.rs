@@ -4,8 +4,15 @@
 use super::data::*;
 
 pub const SIDES: usize = 2;
-pub const TEAM: usize = 3;
-/// volatile conditions the active Pokémon of a side can hold at once
+/// positions per side the arrays hold (1 in singles, 2 in doubles: `State::active_n`)
+pub const MAX_ACTIVE: usize = 2;
+/// brought Pokémon per side the arrays hold (3 in singles, 4 in doubles: `State::team_n`)
+pub const MAX_TEAM: usize = 4;
+/// brought Pokémon per side in singles
+pub const SINGLES_TEAM: usize = 3;
+/// an empty position (`Side::active`) or an unused entry of `Side::order`
+pub const NO_SLOT: u8 = 0xFF;
+/// volatile conditions the Pokémon at one position can hold at once
 pub const MAX_VOLATILES: usize = 16;
 pub const MAX_SIDE_CONDS: usize = 12;
 pub const MAX_SLOT_CONDS: usize = 4;
@@ -230,44 +237,20 @@ pub enum Request {
     Switch,
 }
 
+/// What one position of a side holds besides the Pokémon standing there: that Pokémon's volatiles and
+/// boost view (they go with it when it leaves) and the position's slot conditions.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Side {
-    pub mons: [Mon; TEAM],
-    /// slot of the active Pokémon
-    pub active: u8,
-    pub has_active: bool,
-    pub pokemon_left: u8,
-    pub total_fainted: u8,
-    pub fainted_this_turn: bool,
-    pub fainted_last_turn: bool,
+pub struct Position {
     pub volatiles: [Volatile; MAX_VOLATILES],
     pub nvolatiles: u8,
-    pub conds: [SideCond; MAX_SIDE_CONDS],
-    pub nconds: u8,
-    /// slot conditions of the active position (Wish, Future Sight, Healing Wish)
+    /// slot conditions (Wish, Future Sight, Healing Wish, Revival Blessing)
     pub slot_conds: [SideCond; MAX_SLOT_CONDS],
     pub nslot_conds: u8,
-    pub request: Request,
-    /// a Pokémon of this side has Mega Evolved (Showdown sets canMegaEvo false on the whole side)
-    pub mega_spent: bool,
-    /// what refused choices revealed for this request: the hidden trap (bit 0), a hidden disabled move
-    /// (bit 1 + its position)
-    pub revealed: u8,
-    /// slots by position in Showdown's side.pokemon (the active one first; a switch swaps two)
-    pub order: [u8; TEAM],
-    /// Opportunist's abilityState.boosts on the active Pokémon (None when it has no table)
+    /// Opportunist's abilityState.boosts (None when it has no table)
     pub opp_boosts: Option<super::events::Boosts>,
 }
 
-impl Side {
-    #[inline]
-    pub fn active_mon(&self) -> &Mon {
-        &self.mons[self.active as usize]
-    }
-    #[inline]
-    pub fn active_mon_mut(&mut self) -> &mut Mon {
-        &mut self.mons[self.active as usize]
-    }
+impl Position {
     pub fn volatiles(&self) -> &[Volatile] {
         &self.volatiles[..self.nvolatiles as usize]
     }
@@ -294,14 +277,185 @@ impl Side {
         self.nvolatiles -= 1;
         true
     }
-    pub fn conds(&self) -> &[SideCond] {
-        &self.conds[..self.nconds as usize]
+    /// removes every volatile (no End handlers)
+    pub fn clear_vols(&mut self) {
+        self.nvolatiles = 0;
+        self.volatiles = [Volatile::default(); MAX_VOLATILES];
     }
     pub fn slot_conds(&self) -> &[SideCond] {
         &self.slot_conds[..self.nslot_conds as usize]
     }
+    pub fn slot_cond(&self, c: Cond) -> Option<&SideCond> {
+        self.slot_conds().iter().find(|x| x.id == c)
+    }
+    /// removes a slot condition without its End handler
+    pub fn delete_slot_cond(&mut self, c: Cond) -> bool {
+        let n = self.nslot_conds as usize;
+        let Some(i) = self.slot_conds[..n].iter().position(|y| y.id == c) else { return false };
+        self.slot_conds.copy_within(i + 1..n, i);
+        self.slot_conds[n - 1] = SideCond::default();
+        self.nslot_conds -= 1;
+        true
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Side {
+    /// the brought Pokémon by team slot (the first `State::team_n` are used)
+    pub mons: [Mon; MAX_TEAM],
+    /// the team slot standing at each position (0 = left), or NO_SLOT; a fainted Pokémon keeps its
+    /// position until it is replaced
+    pub active: [u8; MAX_ACTIVE],
+    pub pos: [Position; MAX_ACTIVE],
+    pub pokemon_left: u8,
+    pub total_fainted: u8,
+    pub fainted_this_turn: bool,
+    pub fainted_last_turn: bool,
+    pub conds: [SideCond; MAX_SIDE_CONDS],
+    pub nconds: u8,
+    pub request: Request,
+    /// a Pokémon of this side has Mega Evolved (Showdown sets canMegaEvo false on the whole side)
+    pub mega_spent: bool,
+    /// what refused choices revealed for this request: the hidden trap (bit 0), a hidden disabled move
+    /// (bit 1 + its position)
+    pub revealed: u8,
+    /// slots in Showdown's side.pokemon order (the actives first; a switch swaps two); the first
+    /// `State::team_n` are used, the rest are NO_SLOT
+    pub order: [u8; MAX_TEAM],
+}
+
+impl Default for Side {
+    fn default() -> Side {
+        Side {
+            mons: [Mon::default(); MAX_TEAM],
+            active: [NO_SLOT; MAX_ACTIVE],
+            pos: [Position::default(); MAX_ACTIVE],
+            pokemon_left: 0,
+            total_fainted: 0,
+            fainted_this_turn: false,
+            fainted_last_turn: false,
+            conds: [SideCond::default(); MAX_SIDE_CONDS],
+            nconds: 0,
+            request: Request::default(),
+            mega_spent: false,
+            revealed: 0,
+            order: [NO_SLOT; MAX_TEAM],
+        }
+    }
+}
+
+impl Side {
+    /// the team slot at position `pos`
+    #[inline]
+    pub fn slot_at(&self, pos: usize) -> Option<usize> {
+        match self.active[pos] {
+            NO_SLOT => None,
+            s => Some(s as usize),
+        }
+    }
+    /// the position team slot `slot` stands at
+    #[inline]
+    pub fn pos_of_slot(&self, slot: usize) -> Option<usize> {
+        (0..MAX_ACTIVE).find(|&i| self.active[i] as usize == slot)
+    }
+    /// any position is occupied
+    #[inline]
+    pub fn any_active(&self) -> bool {
+        self.active.iter().any(|&x| x != NO_SLOT)
+    }
+    pub fn conds(&self) -> &[SideCond] {
+        &self.conds[..self.nconds as usize]
+    }
+    /// any position holds a volatile
+    #[inline]
+    pub fn any_vols(&self) -> bool {
+        self.pos.iter().any(|x| x.nvolatiles != 0)
+    }
+    /// any position holds a slot condition
+    #[inline]
+    pub fn any_slot_conds(&self) -> bool {
+        self.pos.iter().any(|x| x.nslot_conds != 0)
+    }
     pub fn mega_used(&self) -> bool {
         self.mons.iter().any(|m| m.species.data().is_mega) || self.mega_spent
+    }
+    /// singles: the slot at the side's one position, or slot 0 before any Pokémon is in
+    #[inline]
+    pub fn single_slot(&self) -> usize {
+        self.slot_at(0).unwrap_or(0)
+    }
+    /// singles: the Pokémon at the side's one position (slot 0 before any is in)
+    #[inline]
+    pub fn single_mon(&self) -> &Mon {
+        &self.mons[self.single_slot()]
+    }
+    #[inline]
+    pub fn single_mon_mut(&mut self) -> &mut Mon {
+        let s = self.single_slot();
+        &mut self.mons[s]
+    }
+    /// singles: a Pokémon stands at the side's one position
+    #[inline]
+    pub fn single_occupied(&self) -> bool {
+        self.active[0] != NO_SLOT
+    }
+    /// singles: what the side's one position holds
+    #[inline]
+    pub fn single_pos(&self) -> &Position {
+        &self.pos[0]
+    }
+    #[inline]
+    pub fn single_pos_mut(&mut self) -> &mut Position {
+        &mut self.pos[0]
+    }
+}
+
+/// Pokémon references in a fixed order (at most every position of both sides); `Copy`, so a caller can
+/// change the State while it walks them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Pks {
+    v: [(usize, usize); SIDES * MAX_ACTIVE],
+    n: u8,
+}
+
+impl Pks {
+    #[inline]
+    pub fn push(&mut self, p: (usize, usize)) {
+        self.v[self.n as usize] = p;
+        self.n += 1;
+    }
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.n as usize
+    }
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.n == 0
+    }
+    #[inline]
+    pub fn as_slice(&self) -> &[(usize, usize)] {
+        &self.v[..self.n as usize]
+    }
+    #[inline]
+    pub fn as_mut_slice(&mut self) -> &mut [(usize, usize)] {
+        &mut self.v[..self.n as usize]
+    }
+    pub fn contains(&self, p: (usize, usize)) -> bool {
+        self.as_slice().contains(&p)
+    }
+    pub fn first(&self) -> Option<(usize, usize)> {
+        self.as_slice().first().copied()
+    }
+    pub fn iter(&self) -> std::iter::Copied<std::slice::Iter<'_, (usize, usize)>> {
+        self.as_slice().iter().copied()
+    }
+}
+
+impl IntoIterator for Pks {
+    type Item = (usize, usize);
+    type IntoIter = std::iter::Take<std::array::IntoIter<(usize, usize), { SIDES * MAX_ACTIVE }>>;
+    fn into_iter(self) -> Self::IntoIter {
+        IntoIterator::into_iter(self.v).take(self.n as usize)
     }
 }
 
@@ -447,8 +601,12 @@ pub struct FaintEntry {
     pub future: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
+    /// positions per side: 1 singles, 2 doubles
+    pub active_n: u8,
+    /// brought Pokémon per side: 3 singles, 4 doubles
+    pub team_n: u8,
     pub sides: [Side; SIDES],
     pub field: Field,
     pub turn: u16,
@@ -483,6 +641,38 @@ pub struct State {
     pub active_uid: u32,
 }
 
+/// A singles State with nothing in it (`start` fills it).
+impl Default for State {
+    fn default() -> State {
+        State {
+            active_n: 1,
+            team_n: SINGLES_TEAM as u8,
+            sides: [Side::default(); SIDES],
+            field: Field::default(),
+            turn: 0,
+            ended: false,
+            winner: Winner::default(),
+            mid_turn: false,
+            request: Request::default(),
+            queue: Queue::default(),
+            faint_queue: [FaintEntry::default(); MAX_FAINTS],
+            nfaints: 0,
+            effect_order: 0,
+            unimpl: Unimplemented::default(),
+            no_holder_fx: false,
+            ab_union: 0,
+            it_union: 0,
+            active_move: MoveId::default(),
+            active_pokemon: 0,
+            active_target: 0,
+            last_move: MoveId::default(),
+            active_uid: 0,
+        }
+    }
+}
+
+type Pk = (usize, usize);
+
 impl State {
     pub fn mon(&self, side: usize, slot: usize) -> &Mon {
         &self.sides[side].mons[slot]
@@ -490,10 +680,228 @@ impl State {
     pub fn mon_mut(&mut self, side: usize, slot: usize) -> &mut Mon {
         &mut self.sides[side].mons[slot]
     }
-    pub fn active(&self, side: usize) -> &Mon {
-        self.sides[side].active_mon()
+    /// the brought Pokémon of a side
+    #[inline]
+    pub fn team(&self, side: usize) -> &[Mon] {
+        &self.sides[side].mons[..self.team_n as usize]
     }
-    pub fn active_mut(&mut self, side: usize) -> &mut Mon {
-        self.sides[side].active_mon_mut()
+    #[inline]
+    pub fn team_mut(&mut self, side: usize) -> &mut [Mon] {
+        let n = self.team_n as usize;
+        &mut self.sides[side].mons[..n]
+    }
+    /// a side's slots in Showdown's side.pokemon order
+    #[inline]
+    pub fn order(&self, side: usize) -> &[u8] {
+        &self.sides[side].order[..self.team_n as usize]
+    }
+
+    // ------------------------------------------------------------------------------------------ positions
+
+    /// the position a Pokémon stands at (None when it is not in play)
+    #[inline]
+    pub fn pos_of(&self, p: Pk) -> Option<usize> {
+        self.sides[p.0].pos_of_slot(p.1)
+    }
+    /// the Pokémon at a position
+    #[inline]
+    pub fn at(&self, side: usize, pos: usize) -> Option<Pk> {
+        self.sides[side].slot_at(pos).map(|s| (side, s))
+    }
+    /// what the position of a Pokémon in play holds
+    #[inline]
+    pub fn position(&self, p: Pk) -> Option<&Position> {
+        self.pos_of(p).map(|i| &self.sides[p.0].pos[i])
+    }
+    #[inline]
+    pub fn position_mut(&mut self, p: Pk) -> Option<&mut Position> {
+        self.pos_of(p).map(move |i| &mut self.sides[p.0].pos[i])
+    }
+    /// the volatiles of a Pokémon in play (none when it is not)
+    #[inline]
+    pub fn vols(&self, p: Pk) -> &[Volatile] {
+        match self.position(p) {
+            Some(x) => x.volatiles(),
+            None => &[],
+        }
+    }
+    /// the Pokémon at a side's positions, left to right (fainted ones included)
+    #[inline]
+    pub fn actives(&self, side: usize) -> Pks {
+        let mut out = Pks::default();
+        let sd = &self.sides[side];
+        for i in 0..MAX_ACTIVE {
+            if let Some(s) = sd.slot_at(i) {
+                out.push((side, s));
+            }
+        }
+        out
+    }
+    /// the Pokémon at every position: side 0 left to right, then side 1
+    #[inline]
+    pub fn all_actives(&self) -> Pks {
+        let mut out = Pks::default();
+        for side in 0..SIDES {
+            for p in self.actives(side) {
+                out.push(p);
+            }
+        }
+        out
+    }
+    /// pokemon.foes(all): the foe side's Pokémon in play (with HP left unless `all`)
+    pub fn foes(&self, p: Pk, all: bool) -> Pks {
+        self.side_allies(1 - p.0, all)
+    }
+    /// side.allies(all): a side's Pokémon in play (with HP left unless `all`), the Pokémon itself included
+    pub fn side_allies(&self, side: usize, all: bool) -> Pks {
+        let mut out = Pks::default();
+        for q in self.actives(side) {
+            if all || self.mon(q.0, q.1).hp > 0 {
+                out.push(q);
+            }
+        }
+        out
+    }
+    /// pokemon.allies(): the own side's other Pokémon in play with HP left
+    pub fn allies(&self, p: Pk) -> Pks {
+        let mut out = Pks::default();
+        for q in self.side_allies(p.0, false) {
+            if q != p {
+                out.push(q);
+            }
+        }
+        out
+    }
+    /// pokemon.isAdjacent with at most two positions per side: two different Pokémon, neither fainted
+    pub fn adjacent(&self, a: Pk, b: Pk) -> bool {
+        a != b && !self.mon(a.0, a.1).fainted && !self.mon(b.0, b.1).fainted
+    }
+    /// pokemon.adjacentFoes(): with at most two positions per side, every foe with HP left
+    pub fn adjacent_foes(&self, p: Pk) -> Pks {
+        self.foes(p, false)
+    }
+    /// pokemon.adjacentAllies()
+    pub fn adjacent_allies(&self, p: Pk) -> Pks {
+        let mut out = Pks::default();
+        for q in self.side_allies(p.0, false) {
+            if self.adjacent(p, q) {
+                out.push(q);
+            }
+        }
+        out
+    }
+    /// pokemon.getLocOf(target) from `user`: +1, +2 the foe's left and right positions, -1, -2 its own
+    pub fn loc_of(&self, user: Pk, target: Pk) -> Option<i8> {
+        let pos = self.pos_of(target)? as i8 + 1;
+        Some(if target.0 == user.0 { -pos } else { pos })
+    }
+    /// pokemon.getAtLoc(loc) from `user` (None for 0, a position out of range or an empty one)
+    pub fn at_loc(&self, user: Pk, loc: i8) -> Option<Pk> {
+        if loc == 0 || loc.unsigned_abs() as usize > self.active_n as usize {
+            return None;
+        }
+        let side = if loc < 0 { user.0 } else { 1 - user.0 };
+        self.at(side, loc.unsigned_abs() as usize - 1)
+    }
+
+    // ------------------------------------------------------------------------------------------ singles
+
+    /// singles: the Pokémon at a side's one position
+    #[inline]
+    pub fn single_active(&self, side: usize) -> Option<Pk> {
+        self.at(side, 0)
+    }
+    /// singles: the Pokémon at a side's one position (slot 0 before any is in)
+    #[inline]
+    pub fn single_mon(&self, side: usize) -> &Mon {
+        self.sides[side].single_mon()
+    }
+    #[inline]
+    pub fn single_mon_mut(&mut self, side: usize) -> &mut Mon {
+        self.sides[side].single_mon_mut()
+    }
+    /// singles: what a side's one position holds
+    #[inline]
+    pub fn single_pos(&self, side: usize) -> &Position {
+        &self.sides[side].pos[0]
+    }
+    #[inline]
+    pub fn single_pos_mut(&mut self, side: usize) -> &mut Position {
+        &mut self.sides[side].pos[0]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn copy<T: Copy>() {}
+
+    #[test]
+    fn state_is_copy() {
+        copy::<State>();
+        println!("size_of::<State>() = {}", std::mem::size_of::<State>());
+    }
+
+    /// two positions a side: slots 0 and 2 on side 0, slot 1 alone at the right of side 1
+    fn doubles() -> State {
+        let mut s = State { active_n: 2, team_n: 4, ..State::default() };
+        for side in 0..SIDES {
+            for m in s.sides[side].mons.iter_mut() {
+                m.hp = 10;
+            }
+        }
+        s.sides[0].active = [0, 2];
+        s.sides[1].active = [NO_SLOT, 1];
+        s
+    }
+
+    #[test]
+    fn positions_and_neighbours() {
+        let s = doubles();
+        assert_eq!(s.pos_of((0, 2)), Some(1));
+        assert_eq!(s.pos_of((0, 1)), None);
+        assert_eq!(s.at(1, 0), None);
+        assert_eq!(s.at(1, 1), Some((1, 1)));
+        assert_eq!(s.actives(0).as_slice(), &[(0, 0), (0, 2)]);
+        assert_eq!(s.all_actives().as_slice(), &[(0, 0), (0, 2), (1, 1)]);
+        assert_eq!(s.foes((1, 1), false).as_slice(), &[(0, 0), (0, 2)]);
+        assert_eq!(s.allies((0, 0)).as_slice(), &[(0, 2)]);
+        assert_eq!(s.adjacent_allies((0, 2)).as_slice(), &[(0, 0)]);
+        assert_eq!(s.adjacent_foes((0, 0)).as_slice(), &[(1, 1)]);
+        let mut f = s;
+        f.sides[0].mons[2].hp = 0;
+        f.sides[0].mons[2].fainted = true;
+        assert_eq!(f.foes((1, 1), false).as_slice(), &[(0, 0)]);
+        assert_eq!(f.foes((1, 1), true).as_slice(), &[(0, 0), (0, 2)]);
+        assert!(f.allies((0, 0)).is_empty());
+    }
+
+    #[test]
+    fn locations_follow_showdown() {
+        let s = doubles();
+        let user = (0, 0);
+        assert_eq!(s.loc_of(user, (1, 1)), Some(2));
+        assert_eq!(s.loc_of(user, (0, 2)), Some(-2));
+        assert_eq!(s.loc_of(user, (0, 0)), Some(-1));
+        assert_eq!(s.loc_of(user, (0, 1)), None);
+        assert_eq!(s.at_loc(user, 2), Some((1, 1)));
+        assert_eq!(s.at_loc(user, 1), None);
+        assert_eq!(s.at_loc(user, -2), Some((0, 2)));
+        assert_eq!(s.at_loc(user, 0), None);
+        assert_eq!(s.at_loc(user, 3), None);
+        for p in s.all_actives() {
+            for q in s.all_actives() {
+                assert_eq!(s.at_loc(p, s.loc_of(p, q).unwrap()), Some(q));
+            }
+        }
+        // singles: +1 the foe, -1 the user
+        let mut t = State::default();
+        t.sides[0].active[0] = 1;
+        t.sides[1].active[0] = 2;
+        assert_eq!(t.loc_of((0, 1), (1, 2)), Some(1));
+        assert_eq!(t.at_loc((0, 1), -1), Some((0, 1)));
+        assert_eq!(t.at_loc((0, 1), 2), None);
+        assert_eq!(t.single_active(1), Some((1, 2)));
     }
 }

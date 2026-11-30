@@ -4,7 +4,7 @@
 use crate::json::Json;
 use cg_engine::sim::data::{self as d, to_id, AbilityId, ItemId, MoveId, SpeciesId, BOOST_IDS};
 use cg_engine::sim::outcome::{self as oc, Event, Forced, Key, Recording, Seeded, TapeEvent, TapeValue, Value};
-use cg_engine::sim::state::{State, Winner, SIDES, TEAM};
+use cg_engine::sim::state::{State, Winner, SIDES};
 use cg_engine::sim::log::{Detail, Fx, How, ItemWhat, Reset, SideWhat, Who};
 use cg_engine::sim::{Choice, Kind, MonSpec, Row};
 
@@ -723,7 +723,7 @@ pub fn snapshot(s: &State) -> Json {
 fn side_json(s: &State, side: usize) -> Json {
     let sd = &s.sides[side];
     let mut o = Json::obj();
-    o.set("active", if sd.has_active { Json::from(sd.active as i64) } else { Json::Null });
+    o.set("active", match s.single_active(side) { Some(p) => Json::from(p.1 as i64), None => Json::Null });
     o.set("megaUsed", sd.mega_used());
     let mut conds = Json::obj();
     for c in sd.conds() {
@@ -733,7 +733,7 @@ fn side_json(s: &State, side: usize) -> Json {
     }
     let mut wish = None;
     let mut future = None;
-    for c in sd.slot_conds() {
+    for c in s.single_pos(side).slot_conds() {
         if c.id == d::conds::WISH {
             // the oracle's wishLeft: startingTurn + 3 - the turn whose end-of-turn step runs next
             let pending = s.queue.as_slice().iter().any(|a| a.kind == cg_engine::sim::state::ActionKind::Residual);
@@ -758,7 +758,7 @@ fn side_json(s: &State, side: usize) -> Json {
     if let Some(f) = future {
         o.set("futuresight", f);
     }
-    let mons: Vec<Json> = (0..TEAM).map(|i| mon_json(s, side, i)).collect();
+    let mons: Vec<Json> = (0..s.team_n as usize).map(|i| mon_json(s, side, i)).collect();
     o.set("pokemon", Json::Arr(mons));
     o
 }
@@ -771,7 +771,7 @@ fn mon_json(s: &State, side: usize, slot: usize) -> Json {
     o.set("species", m.species.id());
     o.set("baseSpecies", m.set_species.id());
     let mut tl: Vec<d::Type> = m.types[..m.ntypes as usize].to_vec();
-    if active && sd.has_vol(d::conds::ROOST) {
+    if active && s.vols((side, slot)).iter().any(|v| v.id == d::conds::ROOST) {
         tl.retain(|t| *t != d::Type::Flying);
     }
     if tl.is_empty() {
@@ -824,7 +824,7 @@ fn mon_json(s: &State, side: usize, slot: usize) -> Json {
     o.set("boosts", b);
     let mut vols = Json::obj();
     if active {
-        for v in sd.volatiles() {
+        for v in s.vols((side, slot)) {
             // a volatile that only prints a message (the oracle's BOOKKEEPING)
             if v.id == d::conds::CHILLYRECEPTION {
                 continue;

@@ -19,7 +19,7 @@ use battle::{Detail, Eff, Event, Hp, HpDir, ItemWhat as EvItem, LimitDir, Mon, R
 use cg_engine::sim::data::*;
 use cg_engine::sim::log::{Detail as RDetail, Fx, How, ItemWhat, Reset, Row, SideWhat, Who};
 use cg_engine::sim::options::build_mon;
-use cg_engine::sim::state::{State, SIDES, TEAM};
+use cg_engine::sim::state::{State, SIDES, SINGLES_TEAM as TEAM};
 use cg_engine::sim::MonSpec;
 
 /// The opponent's HP as the game shows it: a whole percent, rounded up, 0 only when fainted and 100 only
@@ -329,9 +329,9 @@ impl Emitter {
     fn sync(&mut self, s: &State) {
         self.weather = s.field.weather.id;
         for side in 0..SIDES {
-            if let Some(v) = s.sides[side].vol(conds::PARTIALLYTRAPPED) {
-                if s.sides[side].has_active && !v.mv.is_none() {
-                    self.traps[side][s.sides[side].active as usize] = v.mv;
+            if let Some(v) = s.sides[side].single_pos().vol(conds::PARTIALLYTRAPPED) {
+                if s.sides[side].single_occupied() && !v.mv.is_none() {
+                    self.traps[side][s.sides[side].single_slot() as usize] = v.mv;
                 }
             }
         }
@@ -756,7 +756,7 @@ impl Emitter {
         if m.base_ability != abilities::ILLUSION && cx.s0.sides[side].mons[p.1 as usize].ability != abilities::ILLUSION {
             return None;
         }
-        let rest: Vec<u8> = sd.order.iter().copied().filter(|&x| x != p.1).collect();
+        let rest: Vec<u8> = cx.s1.order(side).iter().copied().filter(|&x| x != p.1).collect();
         rest.iter().rev().copied().find(|&x| !cx.fainted[side][x as usize]).map(|x| (p.1, x))
     }
 
@@ -772,7 +772,7 @@ impl Emitter {
     /// The Pokémon is leaving the field in this step (a cure or heal on switching out is silent).
     fn leaving(&self, cx: &Ctx, p: Who) -> bool {
         let sd = &cx.s1.sides[p.0 as usize];
-        !(sd.has_active && sd.active == p.1) || sd.mons[p.1 as usize].being_called_back
+        !(sd.single_occupied() && sd.single_slot() as u8 == p.1) || sd.mons[p.1 as usize].being_called_back
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -959,10 +959,10 @@ fn blocked_user(cx: &Ctx, holder: Who, mv: MoveId) -> Who {
     };
     let fs = 1 - holder.0 as usize;
     let sd = &cx.s0.sides[fs];
-    if !sd.has_active {
+    if !sd.single_occupied() {
         return holder;
     }
-    let foe = (fs as u8, sd.active);
+    let foe = (fs as u8, sd.single_slot() as u8);
     if has(holder.0 as usize, holder.1) && !has(fs, foe.1) {
         holder
     } else {

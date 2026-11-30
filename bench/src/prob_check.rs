@@ -560,7 +560,7 @@ fn enumerate(sc: &Sc, start: &State) -> Result<(usize, Vec<(String, Rat)>), Stri
 }
 
 fn mon_boost(st: &mut State, side: usize, i: usize, v: i8) {
-    st.sides[side].active_mon_mut().boosts[i] = v;
+    st.sides[side].single_mon_mut().boosts[i] = v;
 }
 
 fn all_hits(n: usize, acc: Rat, per: Rat) -> Vec<(String, Rat)> {
@@ -662,8 +662,8 @@ fn situations() -> Vec<Sc> {
         .r(&[("p1", 1, 2), ("p2", 1, 2)]).refs("battle.rs:268-269 / events.rs:706-712", "sim/battle.ts speedSort of switch-in handlers"));
     v.push(sc("speedtie_residual", "speed tie (residual handlers)").p1(set("garchomp", "roughskin", "leftovers", &["swordsdance"])).p2(set("garchomp", "roughskin", "leftovers", &["swordsdance"]))
         .setup(|s| {
-            s.sides[0].active_mon_mut().hp -= 50;
-            s.sides[1].active_mon_mut().hp -= 50;
+            s.sides[0].single_mon_mut().hp -= 50;
+            s.sides[1].single_mon_mut().hp -= 50;
         })
         .cls(|c| c.rows().find_map(|r| if let Row::Hp { p, cause: Fx::Item(i), .. } = r { if *i == items::LEFTOVERS { Some(format!("p{}", p.0 + 1)) } else { None } } else { None }).unwrap_or("none".into()))
         .fix(&[]).r(&[("p1", 1, 2), ("p2", 1, 2)]).refs("residual.rs:176-183", "sim/battle.ts fieldEvent Residual speedSort"));
@@ -684,10 +684,10 @@ fn situations() -> Vec<Sc> {
         .cls(|c| c.ev.iter().find(|e| e.site.key == Key::Roll && e.site.mv_name == Some("confusion")).map_or("none".into(), |e| match e.value { Value::Int(x) => x.to_string(), _ => "?".into() }))
         .fix(&[]).rr(std::iter::once(("none".to_string(), Rat::new(67, 100))).chain((0..16).map(|i| (i.to_string(), Rat::new(33, 1600)))).collect())
         .refs("moves.rs:1841-1842 range(0,16)", "data/conditions.ts confusion onBeforeMove getConfusionDamage -> randomizer"));
-    v.push(sc("par_full", "full paralysis").setup(|s| s.sides[1].active_mon_mut().status = Status::Par)
+    v.push(sc("par_full", "full paralysis").setup(|s| s.sides[1].single_mon_mut().status = Status::Par)
         .cls(|c| yes(c.cant(1, Fx::Status(Status::Par)) > 0, "cant", "moves")).r(&[("cant", 1, 8), ("moves", 7, 8)]).refs("conds.rs:1009-1011 chance(1,8)", "data/mods/champions/conditions.ts:5 randomChance(1,8)"));
     v.push(sc("frz_thaw", "freeze thaw").p1(set("garchomp", "roughskin", "", &["swordsdance"])).n(4).setup(|s| {
-        let m = s.sides[1].active_mon_mut();
+        let m = s.sides[1].single_mon_mut();
         m.status = Status::Frz;
         m.status_time = 3;
     })
@@ -741,9 +741,9 @@ fn situations() -> Vec<Sc> {
     v.push(sc("ab_toxicchain", "ability proc").p1(set("garchomp", "toxicchain", "", &["earthquake"])).cls(st2).r(&[("tox", 3, 10), ("none", 7, 10)]).refs("abilities.rs:1621-1629", "data/abilities.ts:5097"));
     v.push(sc("ab_quickdraw", "ability proc (order)").p1(set("snorlax", "quickdraw", "", &["bodyslam"])).p2(set("garchomp", "roughskin", "", &["swordsdance"]))
         .cls(|c| yes(c.rows().any(|r| matches!(r, Row::Ability { ab, .. } if *ab == abilities::QUICKDRAW)), "proc", "none")).r(&[("proc", 3, 10), ("none", 7, 10)]).refs("abilities.rs:398-401 chance(3,10)", "data/abilities.ts:3739"));
-    v.push(sc("ab_shedskin", "ability proc (residual)").p2(set("snorlax", "shedskin", "", &["swordsdance"])).p1(set("garchomp", "roughskin", "", &["swordsdance"])).setup(|s| s.sides[1].active_mon_mut().status = Status::Brn)
+    v.push(sc("ab_shedskin", "ability proc (residual)").p2(set("snorlax", "shedskin", "", &["swordsdance"])).p1(set("garchomp", "roughskin", "", &["swordsdance"])).setup(|s| s.sides[1].single_mon_mut().status = Status::Brn)
         .cls(|c| yes(c.rows().any(|r| matches!(r, Row::Cure { p, .. } if p.0 == 1)), "cure", "none")).r(&[("cure", 33, 100), ("none", 67, 100)]).refs("abilities.rs:2735-2738 chance(33,100)", "data/abilities.ts:4192"));
-    v.push(sc("ab_harvest", "ability proc (residual)").p2(set("snorlax", "harvest", "", &["swordsdance"])).p1(set("garchomp", "roughskin", "", &["swordsdance"])).setup(|s| s.sides[1].active_mon_mut().last_item = items::SITRUSBERRY)
+    v.push(sc("ab_harvest", "ability proc (residual)").p2(set("snorlax", "harvest", "", &["swordsdance"])).p1(set("garchomp", "roughskin", "", &["swordsdance"])).setup(|s| s.sides[1].single_mon_mut().last_item = items::SITRUSBERRY)
         .cls(|c| yes(c.rows().any(|r| matches!(r, Row::Item { p, what: ItemWhat::Received, .. } if p.0 == 1)), "harvest", "none")).r(&[("harvest", 1, 2), ("none", 1, 2)]).refs("abilities.rs:2685-2688 chance(1,2)", "data/abilities.ts:1805"));
     v.push(sc("ab_moody", "ability pick (residual)").p2(set("snorlax", "moody", "", &["swordsdance"])).p1(set("garchomp", "roughskin", "", &["swordsdance"])).turns(&[[0, 0]])
         .cls(|c| {
@@ -774,7 +774,7 @@ fn situations() -> Vec<Sc> {
     // items
     v.push(sc("item_quickclaw", "item proc").p1(set("snorlax", "thickfat", "quickclaw", &["bodyslam"])).p2(set("garchomp", "roughskin", "", &["swordsdance"]))
         .cls(|c| yes(c.rows().any(|r| matches!(r, Row::Item { item, .. } if *item == items::QUICKCLAW)), "proc", "none")).r(&[("proc", 1, 5), ("none", 4, 5)]).refs("items.rs:632-634 chance(1,5)", "data/items.ts:5017"));
-    v.push(sc("item_focusband", "item proc").p2(set("snorlax", "thickfat", "focusband", &["swordsdance"])).setup(|s| s.sides[1].active_mon_mut().hp = 1)
+    v.push(sc("item_focusband", "item proc").p2(set("snorlax", "thickfat", "focusband", &["swordsdance"])).setup(|s| s.sides[1].single_mon_mut().hp = 1)
         .cls(|c| yes(c.rows().any(|r| matches!(r, Row::Item { item, .. } if *item == items::FOCUSBAND)), "proc", "none")).r(&[("proc", 1, 10), ("none", 9, 10)]).refs("items.rs:665-667 chance(1,10)", "data/items.ts:2273"));
     // moves with their own draws
     v.push(sc("move_ficklebeam", "move proc").p1(set("garchomp", "roughskin", "", &["ficklebeam"]))
@@ -783,16 +783,16 @@ fn situations() -> Vec<Sc> {
         .cls(|c| c.rows().find_map(|r| if let Row::Boost { p, by_stat, .. } = r { if p.0 == 0 { (0..7).find(|&i| by_stat[i] == 2).map(|i| BOOST_IDS[i].to_string()) } else { None } } else { None }).unwrap_or("none".into()))
         .rr(BOOST_IDS.iter().map(|s| (s.to_string(), Rat::new(1, 7))).collect()).refs("movefx.rs:784-802 sample_str", "data/moves.ts acupressure sample(stats)"));
     v.push(sc("move_sleeptalk", "move pick").p2(set("snorlax", "thickfat", "", &["sleeptalk", "bodyslam", "swordsdance", "curse"])).p1(set("garchomp", "roughskin", "", &["swordsdance"])).setup(|s| {
-        let m = s.sides[1].active_mon_mut();
+        let m = s.sides[1].single_mon_mut();
         m.status = Status::Slp;
         m.status_time = 3;
     })
     .cls(|c| c.rows().find_map(|r| if let Row::Move { p, mv, called_by: Fx::Move(by), .. } = r { if p.0 == 1 && *by == moves::SLEEPTALK { Some(mv.id().to_string()) } else { None } } else { None }).unwrap_or("none".into()))
     .r(&[("bodyslam", 1, 3), ("swordsdance", 1, 3), ("curse", 1, 3)]).refs("movefx.rs:1041-1060 sample_str", "data/moves.ts sleeptalk sample(moves)"));
     v.push(sc("move_shellsidearm", "move tie (category)").p1(set("garchomp", "roughskin", "", &["shellsidearm"])).setup(|s| {
-        let a = s.sides[0].active_mon_mut();
+        let a = s.sides[0].single_mon_mut();
         a.stats[2] = a.stats[0];
-        let t = s.sides[1].active_mon_mut();
+        let t = s.sides[1].single_mon_mut();
         t.stats[3] = t.stats[1];
     })
     .cls(|c| c.ev.iter().find(|e| e.site.key == Key::Proc && e.site.side == Some(0)).map_or("noevent".into(), |e| match e.value { Value::Bool(b) => yes(b, "physical", "special"), _ => "?".into() }))

@@ -15,13 +15,14 @@ pub enum Holder {
     Terrain,
     Pseudo(Cond),
     SideCond(u8, Cond),
-    SlotCond(u8, Cond),
-    Status(u8),
-    Volatile(u8, Cond),
-    Ability(u8),
-    Item(u8),
+    /// the holders below are a side and a position
+    SlotCond(u8, u8, Cond),
+    Status(u8, u8),
+    Volatile(u8, u8, Cond),
+    Ability(u8, u8),
+    Item(u8, u8),
     /// a field condition's onResidual for one active Pokemon (Grassy Terrain's heal)
-    FieldFor(u8),
+    FieldFor(u8, u8),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -93,33 +94,35 @@ pub fn collect(s: &State) -> Vec<Handler> {
         for c in side.conds().iter() {
             out.extend(handler(EffectRef::Cond(c.id), Holder::SideCond(si as u8, c.id), &SIDE, 4.0, 0, c.duration > 0));
         }
-        if !side.has_active {
-            continue;
-        }
-        let m = side.active_mon();
-        let sp = m.speed;
-        // a status is effectType Status: sub-order 0
-        if let Some(c) = status_cond(m.status) {
-            out.extend(handler(EffectRef::Cond(c), Holder::Status(si as u8), &PLAIN, 0.0, sp, false));
-        }
-        for v in side.volatiles() {
-            out.extend(handler(EffectRef::Cond(v.id), Holder::Volatile(si as u8, v.id), &PLAIN, 2.0, sp, v.duration > 0));
-        }
-        out.extend(handler(EffectRef::Ability(m.ability), Holder::Ability(si as u8), &PLAIN, 7.0, sp, false));
-        out.extend(handler(EffectRef::Item(m.item), Holder::Item(si as u8), &PLAIN, 8.0, sp, false));
-        for c in side.slot_conds().iter() {
-            out.extend(handler(EffectRef::Cond(c.id), Holder::SlotCond(si as u8, c.id), &PLAIN, 3.0, sp, c.duration > 0));
-        }
-        // findSideEventHandlers and findFieldEventHandlers with the active Pokemon as holder: plain
-        // onResidual callbacks only, no duration
-        for c in side.conds().iter() {
-            if c.id.data().handlers.contains(&"onResidual") {
-                out.extend(handler(EffectRef::Cond(c.id), Holder::FieldFor(si as u8), &PLAIN, 4.0, sp, false));
+        for pos in 0..MAX_ACTIVE {
+            let Some(slot) = side.slot_at(pos) else { continue };
+            let (sb, pb) = (si as u8, pos as u8);
+            let m = &side.mons[slot];
+            let x = &side.pos[pos];
+            let sp = m.speed;
+            // a status is effectType Status: sub-order 0
+            if let Some(c) = status_cond(m.status) {
+                out.extend(handler(EffectRef::Cond(c), Holder::Status(sb, pb), &PLAIN, 0.0, sp, false));
             }
-        }
-        for c in f.pseudo[..f.npseudo as usize].iter().chain([f.weather, f.terrain].iter()) {
-            if !c.id.is_none() && c.id.data().handlers.contains(&"onResidual") {
-                out.extend(handler(EffectRef::Cond(c.id), Holder::FieldFor(si as u8), &PLAIN, 0.0, sp, false));
+            for v in x.volatiles() {
+                out.extend(handler(EffectRef::Cond(v.id), Holder::Volatile(sb, pb, v.id), &PLAIN, 2.0, sp, v.duration > 0));
+            }
+            out.extend(handler(EffectRef::Ability(m.ability), Holder::Ability(sb, pb), &PLAIN, 7.0, sp, false));
+            out.extend(handler(EffectRef::Item(m.item), Holder::Item(sb, pb), &PLAIN, 8.0, sp, false));
+            for c in x.slot_conds().iter() {
+                out.extend(handler(EffectRef::Cond(c.id), Holder::SlotCond(sb, pb, c.id), &PLAIN, 3.0, sp, c.duration > 0));
+            }
+            // findSideEventHandlers and findFieldEventHandlers with the active Pokemon as holder: plain
+            // onResidual callbacks only, no duration
+            for c in side.conds().iter() {
+                if c.id.data().handlers.contains(&"onResidual") {
+                    out.extend(handler(EffectRef::Cond(c.id), Holder::FieldFor(sb, pb), &PLAIN, 4.0, sp, false));
+                }
+            }
+            for c in f.pseudo[..f.npseudo as usize].iter().chain([f.weather, f.terrain].iter()) {
+                if !c.id.is_none() && c.id.data().handlers.contains(&"onResidual") {
+                    out.extend(handler(EffectRef::Cond(c.id), Holder::FieldFor(sb, pb), &PLAIN, 0.0, sp, false));
+                }
             }
         }
     }
@@ -143,8 +146,17 @@ fn compare(a: &Handler, b: &Handler) -> f64 {
 
 fn holder_side(h: &Holder) -> Option<u8> {
     match *h {
-        Holder::SideCond(s, _) | Holder::SlotCond(s, _) | Holder::Status(s) | Holder::Volatile(s, _) => Some(s),
-        Holder::Ability(s) | Holder::Item(s) | Holder::FieldFor(s) => Some(s),
+        Holder::SideCond(s, _) | Holder::SlotCond(s, _, _) | Holder::Status(s, _) | Holder::Volatile(s, _, _) => Some(s),
+        Holder::Ability(s, _) | Holder::Item(s, _) | Holder::FieldFor(s, _) => Some(s),
+        _ => None,
+    }
+}
+
+/// the side and position of a holder that has one
+fn holder_pos(h: &Holder) -> Option<(usize, usize)> {
+    match *h {
+        Holder::SlotCond(s, p, _) | Holder::Status(s, p) | Holder::Volatile(s, p, _) => Some((s as usize, p as usize)),
+        Holder::Ability(s, p) | Holder::Item(s, p) | Holder::FieldFor(s, p) => Some((s as usize, p as usize)),
         _ => None,
     }
 }
@@ -206,23 +218,21 @@ pub fn sort<O: Outcomes>(sim: &mut Sim<'_, O>, hs: &mut [Handler]) {
 
 /// Runs one handler; returns true when the battle ended.
 pub fn run<O: Outcomes>(sim: &mut Sim<'_, O>, h: &Handler) -> bool {
-    if let Some(side) = holder_side(&h.holder) {
-        let sd = &sim.s.sides[side as usize];
-        if !matches!(h.holder, Holder::SideCond(..)) && sd.has_active && sd.active_mon().fainted
-            && !matches!(h.holder, Holder::SlotCond(..))
-        {
-            return false;
-        }
+    // the Pokémon at the holder's position now
+    let at = holder_pos(&h.holder).and_then(|(s, p)| sim.s.at(s, p));
+    if !matches!(h.holder, Holder::SideCond(..) | Holder::SlotCond(..)) && at.map_or(false, |p| sim.mon_at(p).fainted) {
+        return false;
     }
     // the effect may have been removed by an earlier handler
     match h.holder {
-        Holder::Volatile(s, c) => {
-            if !sim.s.sides[s as usize].has_vol(c) {
+        Holder::Volatile(..) | Holder::Status(..) if at.is_none() => return false,
+        Holder::Volatile(_, _, c) => {
+            if !sim.pos_has_vol(at.unwrap(), c) {
                 return false;
             }
         }
-        Holder::Status(s) => {
-            if status_cond(sim.s.active(s as usize).status) != Some(match h.effect {
+        Holder::Status(..) => {
+            if status_cond(sim.mon_at(at.unwrap()).status) != Some(match h.effect {
                 EffectRef::Cond(c) => c,
                 _ => Cond::NONE,
             }) {
@@ -234,8 +244,8 @@ pub fn run<O: Outcomes>(sim: &mut Sim<'_, O>, h: &Handler) -> bool {
                 return false;
             }
         }
-        Holder::SlotCond(s, c) => {
-            if sim.slot_cond(s as usize, c).is_none() {
+        Holder::SlotCond(s, p, c) => {
+            if sim.slot_cond(s as usize, p as usize, c).is_none() {
                 return false;
             }
         }
@@ -280,15 +290,15 @@ pub fn run<O: Outcomes>(sim: &mut Sim<'_, O>, h: &Handler) -> bool {
                 x.duration -= 1;
                 x.duration
             }
-            Holder::SlotCond(s, c) => {
-                let sd = &mut sim.s.sides[s as usize];
-                let n = sd.nslot_conds as usize;
-                let x = sd.slot_conds[..n].iter_mut().find(|x| x.id == c).unwrap();
+            Holder::SlotCond(s, p, c) => {
+                let x = &mut sim.s.sides[s as usize].pos[p as usize];
+                let n = x.nslot_conds as usize;
+                let x = x.slot_conds[..n].iter_mut().find(|x| x.id == c).unwrap();
                 x.duration -= 1;
                 x.duration
             }
-            Holder::Volatile(s, c) => {
-                let v = sim.s.sides[s as usize].vol_mut(c).unwrap();
+            Holder::Volatile(_, _, c) => {
+                let v = sim.pos_vol_mut(at.unwrap(), c).unwrap();
                 v.duration -= 1;
                 v.duration
             }
@@ -296,9 +306,8 @@ pub fn run<O: Outcomes>(sim: &mut Sim<'_, O>, h: &Handler) -> bool {
         };
         if left <= 0 {
             match h.holder {
-                Holder::Volatile(s, c) => {
-                    let p = (s as usize, sim.s.sides[s as usize].active as usize);
-                    sim.remove_volatile(p, c);
+                Holder::Volatile(_, _, c) => {
+                    sim.remove_volatile(at.unwrap(), c);
                 }
                 Holder::Weather => {
                     sim.clear_weather();
@@ -312,8 +321,8 @@ pub fn run<O: Outcomes>(sim: &mut Sim<'_, O>, h: &Handler) -> bool {
                 Holder::SideCond(s, c) => {
                     sim.remove_side_cond(s as usize, c);
                 }
-                Holder::SlotCond(s, c) => {
-                    sim.remove_slot_cond(s as usize, c);
+                Holder::SlotCond(s, p, c) => {
+                    sim.remove_slot_cond(s as usize, p as usize, c);
                 }
                 _ => sim.note(h.effect, Hook::End),
             }
@@ -322,32 +331,33 @@ pub fn run<O: Outcomes>(sim: &mut Sim<'_, O>, h: &Handler) -> bool {
     }
     if h.callback {
         match (h.holder, h.effect) {
-            (Holder::Volatile(s, c), EffectRef::Cond(_)) if implemented(EffectRef::Cond(c), Hook::Residual) => {
-                let p = (s as usize, sim.s.sides[s as usize].active as usize);
-                sim.cond_residual(p, c);
+            (Holder::Volatile(_, _, c), EffectRef::Cond(_)) if implemented(EffectRef::Cond(c), Hook::Residual) => {
+                sim.cond_residual(at.unwrap(), c);
             }
-            (Holder::Status(s), EffectRef::Cond(c)) if implemented(EffectRef::Cond(c), Hook::Residual) => {
-                let p = (s as usize, sim.s.sides[s as usize].active as usize);
-                sim.cond_residual(p, c);
+            (Holder::Status(..), EffectRef::Cond(c)) if implemented(EffectRef::Cond(c), Hook::Residual) => {
+                sim.cond_residual(at.unwrap(), c);
             }
             (Holder::Weather, EffectRef::Cond(c)) if implemented(EffectRef::Cond(c), Hook::Residual) => {
                 sim.weather_residual(c);
             }
-            (Holder::SlotCond(s, c), _) if implemented(EffectRef::Cond(c), Hook::Residual) => {
-                sim.slot_residual(s as usize, c);
+            (Holder::SlotCond(s, p, c), _) if implemented(EffectRef::Cond(c), Hook::Residual) => {
+                sim.slot_residual(s as usize, p as usize, c);
             }
-            (Holder::FieldFor(s), EffectRef::Cond(c)) if c == conds::GRASSYTERRAIN => {
-                let p = (s as usize, sim.s.sides[s as usize].active as usize);
-                sim.grassy_heal(p);
+            (Holder::FieldFor(..), EffectRef::Cond(c)) if c == conds::GRASSYTERRAIN => {
+                if let Some(p) = at {
+                    sim.grassy_heal(p);
+                }
             }
-            (Holder::Item(s), EffectRef::Item(i)) if super::items::item_implemented(i.data()) => {
-                let p = (s as usize, sim.s.sides[s as usize].active as usize);
-                sim.item_residual(p, i);
+            (Holder::Item(..), EffectRef::Item(i)) if super::items::item_implemented(i.data()) => {
+                if let Some(p) = at {
+                    sim.item_residual(p, i);
+                }
             }
-            (Holder::Ability(s), EffectRef::Ability(a)) if super::abilities::ability_implemented(a) => {
-                let p = (s as usize, sim.s.sides[s as usize].active as usize);
-                if sim.s.sides[s as usize].active_mon().ability == a {
-                    sim.ability_residual(p, a);
+            (Holder::Ability(..), EffectRef::Ability(a)) if super::abilities::ability_implemented(a) => {
+                if let Some(p) = at {
+                    if sim.mon_at(p).ability == a {
+                        sim.ability_residual(p, a);
+                    }
                 }
             }
             _ => sim.note(h.effect, Hook::Residual),

@@ -8,7 +8,7 @@ pub mod view;
 
 use battle::{Body, Builder, Event, Input, Message, Picks, ReqKind, CONTRACT_VERSION};
 use cg_engine::sim::outcome::{Outcomes, Seeded};
-use cg_engine::sim::state::{State, Winner, SIDES};
+use cg_engine::sim::state::{State, Winner, NO_SLOT, SIDES};
 use cg_engine::sim::{Choice, MonSpec, Row};
 pub use view::{Emitter, Names};
 
@@ -114,7 +114,7 @@ impl Seats {
         let n = Names::of(s);
         let mut s0 = *s;
         for side in 0..SIDES {
-            s0.sides[side].has_active = false;
+            s0.sides[side].active[0] = NO_SLOT;
         }
         let ev = self.emitter.events(rows, &s0, s, &n, true);
         self.send(ev);
@@ -232,10 +232,10 @@ impl Seats {
 /// copied (extension: the summary screen), as `screen_offer`.
 pub fn screen_offer(s: &State, side: usize) -> Option<battle::json::Json> {
     let sd = &s.sides[side];
-    if !sd.has_active || !sd.active_mon().transformed {
+    if !sd.single_occupied() || !sd.single_mon().transformed {
         return None;
     }
-    let m = sd.active_mon();
+    let m = sd.single_mon();
     let mut o = battle::json::Json::obj();
     o.set("moves", m.moves[..m.nmoves as usize].iter().map(|x| battle::json::Json::from(x.id.id())).collect::<Vec<_>>());
     o.set("ability", m.ability.id());

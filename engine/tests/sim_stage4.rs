@@ -237,7 +237,7 @@ fn skill_swap_and_gastro_acid() {
     assert_eq!(st.sides[1].mons[0].ability, abilities::MAGICGUARD);
     assert_eq!(st.sides[0].mons[0].base_ability, abilities::MAGICGUARD, "the base ability stays");
     st.step([mvc(1), mvc(0)], &mut o).unwrap();
-    assert!(st.sides[1].has_vol(conds::GASTROACID));
+    assert!(st.vols((1, 0)).iter().any(|v| v.id == conds::GASTROACID));
 }
 
 #[test]

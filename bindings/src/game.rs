@@ -11,7 +11,7 @@ use env::observe::{ObsBatch, ROWS_LEN, ROW_IDS_LEN};
 use env::views::{Source, Tracked, Views};
 use env::{sample_step, EnumOptions, Enumeration, Game, SlotSave};
 use cg_engine::sim::outcome::Seeded;
-use cg_engine::sim::state::{Winner, SIDES, TEAM};
+use cg_engine::sim::state::{Winner, SIDES, SINGLES_TEAM as TEAM};
 use cg_engine::sim::{Choice, Kind, SideOptions};
 use obs::{FIELD, LAST, LAST_IDS, MASK, OPP_ACTIONS};
 use pyo3::prelude::*;
@@ -357,7 +357,7 @@ impl PyGame {
         let active = PyBytes::new_with(py, SIDES, |b| {
             for (k, x) in b.iter_mut().enumerate() {
                 let sd = &st.sides[k];
-                *x = if sd.has_active && !sd.active_mon().fainted { sd.active } else { 0xFF };
+                *x = if sd.single_occupied() && !sd.single_mon().fainted { sd.single_slot() as u8 } else { 0xFF };
             }
             Ok(())
         })?;

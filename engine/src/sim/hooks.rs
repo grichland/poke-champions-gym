@@ -249,10 +249,10 @@ fn quiet(s: &State) -> bool {
         return false;
     }
     s.sides.iter().all(|sd| {
-        sd.nvolatiles == 0
+        !sd.any_vols()
             && sd.nconds == 0
-            && sd.nslot_conds == 0
-            && (!sd.has_active || sd.mons[sd.active as usize].status == Status::None)
+            && !sd.any_slot_conds()
+            && (0..MAX_ACTIVE).all(|i| sd.slot_at(i).map_or(true, |x| sd.mons[x].status == Status::None))
     })
 }
 
@@ -282,19 +282,20 @@ fn in_play_mask(s: &State) -> u128 {
     let (cu, ab, it) = (&m.conds_unimpl[..], &m.abilities_unimpl[..], &m.items_unimpl[..]);
     let mut acc = 0u128;
     for side in &s.sides {
-        if side.has_active {
-            let mon = &side.mons[side.active as usize];
+        for pos in 0..MAX_ACTIVE {
+            let Some(slot) = side.slot_at(pos) else { continue };
+            let mon = &side.mons[slot];
             if !mon.fainted {
                 if let Some(c) = status_cond(mon.status) {
                     acc |= cu[c.0 as usize];
                 }
-                for v in &side.volatiles[..side.nvolatiles as usize] {
+                for v in side.pos[pos].volatiles() {
                     acc |= cu[v.id.0 as usize];
                 }
                 acc |= ab[mon.ability.0 as usize] | it[mon.item.0 as usize];
             }
         }
-        for c in side.conds().iter().chain(side.slot_conds()) {
+        for c in side.conds().iter().chain(side.pos.iter().flat_map(|x| x.slot_conds())) {
             acc |= cu[c.id.0 as usize];
         }
     }
@@ -311,20 +312,21 @@ fn in_play_mask(s: &State) -> u128 {
 fn for_each_effect(s: &State, mut f: impl FnMut(EffectRef, u128)) {
     let m = masks();
     for side in &s.sides {
-        if side.has_active {
-            let mon = side.active_mon();
+        for pos in 0..MAX_ACTIVE {
+            let Some(slot) = side.slot_at(pos) else { continue };
+            let mon = &side.mons[slot];
             if !mon.fainted {
                 if let Some(c) = status_cond(mon.status) {
                     f(EffectRef::Cond(c), m.conds_unimpl[c.0 as usize]);
                 }
-                for v in side.volatiles() {
+                for v in side.pos[pos].volatiles() {
                     f(EffectRef::Cond(v.id), m.conds_unimpl[v.id.0 as usize]);
                 }
                 f(EffectRef::Ability(mon.ability), m.abilities_unimpl[mon.ability.0 as usize]);
                 f(EffectRef::Item(mon.item), m.items_unimpl[mon.item.0 as usize]);
             }
         }
-        for c in side.conds().iter().chain(side.slot_conds()) {
+        for c in side.conds().iter().chain(side.pos.iter().flat_map(|x| x.slot_conds())) {
             f(EffectRef::Cond(c.id), m.conds_unimpl[c.id.0 as usize]);
         }
     }

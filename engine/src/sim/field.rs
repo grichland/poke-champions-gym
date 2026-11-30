@@ -86,19 +86,22 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         self.s.sides[side].conds().iter().find(|x| x.id == c).copied()
     }
 
-    pub fn slot_cond(&self, side: usize, c: Cond) -> Option<SideCond> {
-        self.s.sides[side].slot_conds().iter().find(|x| x.id == c).copied()
+    pub fn slot_cond(&self, side: usize, pos: usize, c: Cond) -> Option<SideCond> {
+        self.s.sides[side].pos[pos].slot_cond(c).copied()
+    }
+
+    /// the position of a Pokémon for its slot conditions (the first position when it is not in play)
+    #[inline]
+    pub fn pos_or_first(&self, p: Pk) -> usize {
+        self.s.pos_of(p).unwrap_or(0)
     }
 
     /// eachEvent('WeatherChange') or eachEvent('TerrainChange'): the speed sort (a tie draws), then the
     /// event on each Pokémon
     pub fn each_change(&mut self, e: Ev) {
-        let (order, n) = self.speed_order();
-        for &side in &order[..n] {
+        for (side, pos) in self.speed_order() {
             super::hooks::run_field_hook(self.s, super::hooks::Hook::Residual);
-            let sd = &self.s.sides[side];
-            if sd.has_active && self.any_handler(e) {
-                let p = (side, sd.active as usize);
+            if let (Some(p), true) = (self.s.at(side, pos), self.any_handler(e)) {
                 let mut ctx = Ctx::new(Some(p), None, Eff::None);
                 self.run_event(e, &mut ctx, R::True);
             }
@@ -202,19 +205,17 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// Gravity's onFieldStart: Pokémon in the air come down
     fn gravity_start(&mut self) {
-        for side in 0..SIDES {
-            let sd = &self.s.sides[side];
-            if !sd.has_active || sd.active_mon().fainted {
+        for p in self.s.all_actives() {
+            if self.mon_at(p).fainted {
                 continue;
             }
-            let p = (side, sd.active as usize);
             let mut applies = false;
             if self.remove_volatile(p, conds::BOUNCE) || self.remove_volatile(p, conds::FLY) {
                 applies = true;
                 self.cancel_move(p);
                 self.remove_volatile(p, conds::TWOTURNMOVE);
             }
-            applies |= self.s.sides[side].delete_vol(conds::MAGNETRISE);
+            applies |= self.delete_vol(p, conds::MAGNETRISE);
             if applies {
                 self.row(Row::Once { p: Some(who(p)), fx: Fx::Cond(conds::GRAVITY), of: None });
             }
@@ -281,8 +282,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             self.row(Row::Side { side: side as u8, c, what: SideWhat::Start, p: None, by: Fx::None });
         }
         // runEvent('SideConditionStart', side, source, condition): Wind Power, Wind Rider
-        if c == conds::TAILWIND && self.s.sides[side].has_active {
-            let p = (side, self.s.sides[side].active as usize);
+        for p in self.s.actives(side) {
             if self.mon_at(p).is_active && !self.mon_at(p).fainted {
                 if self.has_ability(p, abilities::WINDPOWER) {
                     self.add_volatile(p, conds::CHARGE, Some(source), Eff::Ability(abilities::WINDPOWER), false);
@@ -318,14 +318,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         true
     }
 
-    /// side.addSlotCondition for the active position
-    pub fn add_slot_cond(&mut self, side: usize, c: Cond, source: Pk, _eff: Eff) -> R {
-        let sd = &self.s.sides[side];
+    /// side.addSlotCondition for a position
+    pub fn add_slot_cond(&mut self, side: usize, pos: usize, c: Cond, source: Pk, _eff: Eff) -> R {
+        let x = &self.s.sides[side].pos[pos];
         // onRestart of Wish and Future Sight returns false; the others have none
-        if sd.slot_conds().iter().any(|x| x.id == c) {
+        if x.slot_cond(c).is_some() {
             return R::False;
         }
-        if sd.nslot_conds as usize >= MAX_SLOT_CONDS {
+        if x.nslot_conds as usize >= MAX_SLOT_CONDS {
             self.s.unimpl.note(EffectRef::Cond(c), super::hooks::Hook::Start);
             return R::False;
         }
@@ -339,37 +339,27 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             x.turn = turn.wrapping_sub(1).wrapping_add(2);
             x.data = moves::FUTURESIGHT.0 as i16;
         }
-        let sd = &mut self.s.sides[side];
-        sd.slot_conds[sd.nslot_conds as usize] = x;
-        sd.nslot_conds += 1;
+        let at = &mut self.s.sides[side].pos[pos];
+        at.slot_conds[at.nslot_conds as usize] = x;
+        at.nslot_conds += 1;
         R::True
     }
 
     /// side.removeSlotCondition: the End handler, then the removal
-    pub fn remove_slot_cond(&mut self, side: usize, c: Cond) -> bool {
-        let Some(x) = self.slot_cond(side, c) else { return false };
+    pub fn remove_slot_cond(&mut self, side: usize, pos: usize, c: Cond) -> bool {
+        let Some(x) = self.slot_cond(side, pos, c) else { return false };
         if c == conds::WISH {
-            self.wish_end(side, &x);
+            self.wish_end(side, pos, &x);
         } else if c == conds::FUTUREMOVE {
-            self.future_end(side, &x);
+            self.future_end(side, pos, &x);
         }
-        let sd = &mut self.s.sides[side];
-        let n = sd.nslot_conds as usize;
-        if let Some(i) = sd.slot_conds[..n].iter().position(|y| y.id == c) {
-            sd.slot_conds.copy_within(i + 1..n, i);
-            sd.slot_conds[n - 1] = SideCond::default();
-            sd.nslot_conds -= 1;
-        }
+        self.s.sides[side].pos[pos].delete_slot_cond(c);
         true
     }
 
     /// Wish's onEnd: the Pokémon in the slot is healed
-    fn wish_end(&mut self, side: usize, x: &SideCond) {
-        let sd = &self.s.sides[side];
-        if !sd.has_active {
-            return;
-        }
-        let p = (side, sd.active as usize);
+    fn wish_end(&mut self, side: usize, pos: usize, x: &SideCond) {
+        let Some(p) = self.s.at(side, pos) else { return };
         if self.mon_at(p).fainted {
             return;
         }
@@ -377,12 +367,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     }
 
     /// futuremove's onEnd: the attack hits whoever is in the slot, with the user's stats as they are now
-    fn future_end(&mut self, side: usize, x: &SideCond) {
-        let sd = &self.s.sides[side];
-        if !sd.has_active {
-            return;
-        }
-        let t = (side, sd.active as usize);
+    fn future_end(&mut self, side: usize, pos: usize, x: &SideCond) {
+        let Some(t) = self.s.at(side, pos) else { return };
         let Some(src) = pk_of(x.source) else { return };
         if self.mon_at(t).fainted || t == src {
             return;
@@ -578,8 +564,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     }
                 }
                 self.row(Row::Protect { p: who(t), by: c });
-                if self.s.sides[src.0].vol(conds::LOCKEDMOVE).map_or(false, |v| v.duration == 2) {
-                    self.s.sides[src.0].delete_vol(conds::LOCKEDMOVE);
+                if self.pos_vol(src, conds::LOCKEDMOVE).map_or(false, |v| v.duration == 2) {
+                    self.delete_vol(src, conds::LOCKEDMOVE);
                 }
                 R::NotFail
             }
@@ -678,9 +664,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     /// fieldEvent('SwitchIn') of a batch of switch-ins: for each switch-in its status (sub-order 0), its slot's
     /// conditions (3), its side's hazards in creation order (4) and its ability (7), and the onAnySwitchIn
     /// abilities of every active Pokémon, sorted by priority, speed (each Pokémon's speed less its place in
-    /// `order`, Showdown's speedOrder, over two), sub-order and creation order. Returns true when the battle
-    /// ended.
-    pub fn switch_in_handlers(&mut self, switchers: &[Pk], order: [usize; 2]) -> bool {
+    /// `order`, Showdown's speedOrder, over twice the positions per side), sub-order and creation order.
+    /// Returns true when the battle ended.
+    pub fn switch_in_handlers(&mut self, switchers: &[Pk], order: Pks) -> bool {
         #[derive(Clone, Copy, Debug)]
         enum K {
             Tox,
@@ -701,14 +687,16 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 nh += 1;
             }
         };
-        let frac = |side: usize| order.iter().position(|&x| x == side).unwrap_or(0) as f64 / 2.0;
+        // battle.speedOrder: a Pokémon's index in the speed order, as a fraction of a point
+        let per = 2.0 * self.s.active_n as f64;
+        let frac = |q: Pk| order.as_slice().iter().position(|&x| x == q).unwrap_or(0) as f64 / per;
         for &p in switchers {
             let m = *self.mon_at(p);
-            let speed = m.speed as f64 - frac(p.0);
+            let speed = m.speed as f64 - frac(p);
             if m.status == Status::Tox {
                 push((p, K::Tox, 0.0, speed, 0.0, 0));
             }
-            if self.slot_cond(p.0, conds::HEALINGWISH).is_some() {
+            if self.slot_cond(p.0, self.pos_or_first(p), conds::HEALINGWISH).is_some() {
                 push((p, K::HealingWish, 0.0, speed, 3.0, 0));
             }
             for x in self.s.sides[p.0].conds() {
@@ -736,23 +724,18 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
             }
         }
-        for side in 0..SIDES {
-            let sd = &self.s.sides[side];
-            if !sd.has_active {
-                continue;
-            }
-            let p = (side, sd.active as usize);
+        for p in self.s.all_actives() {
             let m = *self.mon_at(p);
             let ab = m.ability;
             if ab.data().handlers.contains(&"onAnySwitchIn") {
                 let pr = ab.data().nums.iter().find(|(k, _)| *k == "onAnySwitchInPriority").map(|(_, v)| *v).unwrap_or(0.0);
-                let speed = m.speed as f64 - frac(side);
+                let speed = m.speed as f64 - frac(p);
                 push((p, K::AnyAbility(ab, m.ab_order), pr, speed, super::events::ability_sub_order(ab), m.ab_order));
             }
             let it = m.item;
             if !it.is_none() && it.data().handlers.contains(&"onAnySwitchIn") {
                 let pr = it.data().nums.iter().find(|(k, _)| *k == "onAnySwitchInPriority").map(|(_, v)| *v).unwrap_or(0.0);
-                let speed = m.speed as f64 - frac(side);
+                let speed = m.speed as f64 - frac(p);
                 push((p, K::AnyItem(it, m.item_order), pr, speed, 8.0, m.item_order));
             }
         }
@@ -781,7 +764,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     }
                 }
                 K::HealingWish => {
-                    if self.slot_cond(p.0, conds::HEALINGWISH).is_some() {
+                    if self.slot_cond(p.0, self.pos_or_first(p), conds::HEALINGWISH).is_some() {
                         self.healing_wish_swap(p);
                     }
                 }
@@ -852,13 +835,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if self.logging() {
             self.row(Row::Hp { p: who(p), before, after: self.mon_at(p).hp, cause: Fx::Cond(conds::HEALINGWISH), of: None });
         }
-        let sd = &mut self.s.sides[p.0];
-        let n = sd.nslot_conds as usize;
-        if let Some(i) = sd.slot_conds[..n].iter().position(|y| y.id == conds::HEALINGWISH) {
-            sd.slot_conds.copy_within(i + 1..n, i);
-            sd.slot_conds[n - 1] = SideCond::default();
-            sd.nslot_conds -= 1;
-        }
+        let pos = self.pos_or_first(p);
+        self.s.sides[p.0].pos[pos].delete_slot_cond(conds::HEALINGWISH);
     }
 
     /// One hazard's onSwitchIn
@@ -890,7 +868,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             } else if self.has_type_pk(p, Type::Steel) {
             } else {
                 let layers = self.side_cond(p.0, c).map_or(1, |x| x.layers);
-                let foe = self.foe_of(p);
+                let foe = self.single_foe(p);
                 let st = if layers >= 2 { Status::Tox } else { Status::Psn };
                 self.try_set_status(p, st, Some(foe), eff);
             }
@@ -898,7 +876,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             if !self.grounded(p) {
                 return;
             }
-            let foe = self.foe_of(p);
+            let foe = self.single_foe(p);
             self.row(Row::Side { side: p.0 as u8, c, what: SideWhat::Acted, p: Some(who(p)), by: Fx::None });
             self.boost(&[(4, -1)], p, Some(foe), Eff::Move(moves::STICKYWEB), false, false);
         }
@@ -923,13 +901,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if checks && self.weather() != w {
             return;
         }
-        let (order, n) = self.speed_order();
-        for &side in &order[..n] {
-            let sd = &self.s.sides[side];
-            if !sd.has_active {
-                continue;
-            }
-            let p = (side, sd.active as usize);
+        for (side, pos) in self.speed_order() {
+            let Some(p) = self.s.at(side, pos) else { continue };
             let mut ctx = Ctx::new(Some(p), None, Eff::Cond(w));
             self.run_event(Ev::Weather, &mut ctx, R::True);
         }
@@ -948,19 +921,19 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     }
 
     /// The onResidual of a slot condition (Wish, Future Sight)
-    pub fn slot_residual(&mut self, side: usize, c: Cond) {
-        let Some(x) = self.slot_cond(side, c) else { return };
+    pub fn slot_residual(&mut self, side: usize, pos: usize, c: Cond) {
+        let Some(x) = self.slot_cond(side, pos, c) else { return };
         let count = overflowed(self.s.turn);
         if c == conds::WISH {
             if count <= x.turn {
                 return;
             }
-            self.remove_slot_cond(side, c);
+            self.remove_slot_cond(side, pos, c);
         } else if c == conds::FUTUREMOVE {
             if count < x.turn {
                 return;
             }
-            self.remove_slot_cond(side, c);
+            self.remove_slot_cond(side, pos, c);
         }
     }
 
@@ -1014,13 +987,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     /// Tidy Up's onHit
     pub fn tidy_up(&mut self, user: Pk) -> R {
         let mut success = false;
-        for side in 0..SIDES {
-            let sd = &self.s.sides[side];
-            if sd.has_active && !sd.active_mon().fainted {
-                let p = (side, sd.active as usize);
-                if self.remove_volatile(p, conds::SUBSTITUTE) {
-                    success = true;
-                }
+        for p in self.s.all_actives() {
+            if !self.mon_at(p).fainted && self.remove_volatile(p, conds::SUBSTITUTE) {
+                success = true;
             }
         }
         for side in [user.0, 1 - user.0] {
@@ -1077,7 +1046,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// Future Sight's onTry: the attack is stored on the target's slot
     pub fn future_sight_try(&mut self, user: Pk, t: Pk) -> R {
-        if !self.add_slot_cond(t.0, conds::FUTUREMOVE, user, Eff::Move(moves::FUTURESIGHT)).truthy() {
+        if !self.add_slot_cond(t.0, self.pos_or_first(t), conds::FUTUREMOVE, user, Eff::Move(moves::FUTURESIGHT)).truthy() {
             return R::False;
         }
         self.row(Row::Once { p: Some(who(user)), fx: Fx::Move(moves::FUTURESIGHT), of: None });
@@ -1103,8 +1072,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         R::True
     }
 
-    /// The Revival Blessing action: a fainted Pokémon of the side comes back with half its HP
-    pub fn revive(&mut self, side: usize, slot: usize) {
+    /// The Revival Blessing action of `user`: a fainted Pokémon of its side comes back with half its HP
+    pub fn revive(&mut self, user: Pk, slot: usize) {
+        let side = user.0;
         let sd = &mut self.s.sides[side];
         sd.pokemon_left += 1;
         let m = &mut sd.mons[slot];
@@ -1113,13 +1083,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         m.status = Status::None;
         m.hp = ((m.maxhp / 2).max(1)).min(m.maxhp);
         self.row(Row::Revive { p: (side as u8, slot as u8) });
-        let sd = &mut self.s.sides[side];
-        let n = sd.nslot_conds as usize;
-        if let Some(i) = sd.slot_conds[..n].iter().position(|y| y.id == conds::REVIVALBLESSING) {
-            sd.slot_conds.copy_within(i + 1..n, i);
-            sd.slot_conds[n - 1] = SideCond::default();
-            sd.nslot_conds -= 1;
-        }
+        let pos = self.pos_or_first(user);
+        self.s.sides[side].pos[pos].delete_slot_cond(conds::REVIVALBLESSING);
     }
 }
 

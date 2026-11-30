@@ -8,7 +8,7 @@ mod common;
 use battle::Side;
 use cg_engine::sim::data::*;
 use cg_engine::sim::outcome::Seeded;
-use cg_engine::sim::state::TEAM;
+use cg_engine::sim::state::SINGLES_TEAM as TEAM;
 use emit::check::Tally;
 use env::teams::{mix, TeamPool};
 use env::{BatchEnv, EnvConfig, RequestKind, TeamMode};
@@ -109,7 +109,7 @@ fn battle_form_is_the_state_form() {
                                 changed += changing(m.species) as u64;
                                 fainted += (m.hp == 0) as u64;
                                 if bf != Some(m.species) {
-                                    let key = format!("{} {} battle {} state {}", if bs == Side::Own { "own" } else { "opp" }, if m.hp == 0 { "fainted" } else if st.sides[side].active as usize == i && st.sides[side].has_active { "active" } else { "bench" }, bf.map_or("?", |x| x.id()), m.species.id());
+                                    let key = format!("{} {} battle {} state {}", if bs == Side::Own { "own" } else { "opp" }, if m.hp == 0 { "fainted" } else if st.sides[side].single_slot() as usize == i && st.sides[side].single_occupied() { "active" } else { "bench" }, bf.map_or("?", |x| x.id()), m.species.id());
                                     t.add(&key, || format!("{} game {} turn {} seat {}", name, g, st.turn, seat));
                                 }
                             }

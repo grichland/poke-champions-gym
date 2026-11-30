@@ -62,8 +62,8 @@ fn battle(seed: u64) -> (State, usize) {
         st.step(ch, &mut rng).unwrap();
         steps += 1;
         assert!(steps < 2000, "battle {} does not end", seed);
-        for side in &st.sides {
-            for m in &side.mons {
+        for side in 0..2 {
+            for m in st.team(side) {
                 assert!(m.hp <= m.maxhp);
                 assert_eq!(m.fainted, m.hp == 0);
             }
@@ -76,7 +76,7 @@ fn battle(seed: u64) -> (State, usize) {
 fn seeded_battles_end_with_a_winner() {
     for seed in 0..300 {
         let (st, _) = battle(seed);
-        let left = |s: usize| st.sides[s].mons.iter().filter(|m| !m.fainted).count();
+        let left = |s: usize| st.team(s).iter().filter(|m| !m.fainted).count();
         match st.winner {
             Winner::Side(w) => assert_eq!(left(1 - w as usize), 0, "seed {}", seed),
             _ => panic!("seed {}: no winner", seed),

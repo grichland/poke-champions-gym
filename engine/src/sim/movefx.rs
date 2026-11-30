@@ -397,10 +397,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             moves::UPROAR => {
                 for side in [t.0, 1 - t.0] {
-                    let sd = &self.s.sides[side];
-                    if sd.has_active && sd.active_mon().status == Status::Slp {
-                        let p = (side, sd.active as usize);
-                        self.cure_status(p);
+                    for p in self.s.actives(side) {
+                        if self.mon_at(p).status == Status::Slp {
+                            self.cure_status(p);
+                        }
                     }
                 }
                 R::Undef
@@ -580,7 +580,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             moves::BEATUP => {
                 let sd = &self.s.sides[user.0];
                 let mut n = 0;
-                for &slot in &sd.order {
+                for &slot in self.s.order(user.0) {
                     let m = &sd.mons[slot as usize];
                     if slot as usize == user.1 || (!m.fainted && m.status == Status::None) {
                         am.allies[n] = (m.set_species.data().base_stats[1] / 10) as u8;
@@ -620,7 +620,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
         let a = self.last_damaged_by(user)?;
         let side = (a.source / 4) as usize;
-        Some((side, self.s.sides[side].active as usize))
+        Some((side, self.s.sides[side].single_slot()))
     }
 
     /// beforeMoveCallback: Focus Punch loses its focus when hit
@@ -642,9 +642,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         match am.id {
             moves::HAZE => {
                 self.row(Row::BoostReset { p: None, what: Reset::Field, of: None, by: Fx::Move(am.id) });
-                for side in 0..SIDES {
-                    if self.s.sides[side].has_active && !self.s.active(side).fainted && self.s.active(side).hp > 0 {
-                        self.s.active_mut(side).boosts = [0; 7];
+                for p in self.s.all_actives() {
+                    let m = self.mon_at_mut(p);
+                    if !m.fainted && m.hp > 0 {
+                        m.boosts = [0; 7];
                     }
                 }
                 Some(R::Undef)
@@ -654,12 +655,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             moves::PERISHSONG => {
                 let mut result = false;
                 let mut message = false;
-                for side in 0..SIDES {
-                    let sd = &self.s.sides[side];
-                    if !sd.has_active || sd.active_mon().hp == 0 {
+                for p in self.s.all_actives() {
+                    if self.mon_at(p).hp == 0 {
                         continue;
                     }
-                    let p = (side, sd.active as usize);
                     let mut ctx = Ctx::with_move(Some(p), Some(user), am);
                     if self.run_event(Ev::Invulnerability, &mut ctx, R::True) == R::False {
                         self.row(Row::Miss { p: who(p), by: who(user) });
@@ -855,9 +854,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 let mx = self.mon_at(user).maxhp as f64;
                 self.direct_damage(mx / 2.0, user, Some(user), eff);
                 // Champions: aimed at the user (it became a Ghost after the target was chosen), the foe is cursed
-                let t = if t.0 == user.0 { self.foe_of(user) } else { t };
+                let t = if t.0 == user.0 { self.single_foe(user) } else { t };
                 if self.is_active_pk(t) {
-                    self.s.sides[t.0].delete_vol(conds::CURSE);
+                    self.delete_vol(t, conds::CURSE);
                 }
                 self.add_volatile(t, conds::CURSE, Some(user), eff, false);
                 R::Undef
@@ -901,8 +900,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.row(Row::Once { p: Some(who(user)), fx: Fx::Move(am.id), of: None });
                 let mut success = false;
                 // in the side's party order, the active Pokémon first
-                let order = self.s.sides[t.0].order;
-                for slot in order {
+                let mut order = [NO_SLOT; MAX_TEAM];
+                let n = self.s.team_n as usize;
+                order[..n].copy_from_slice(self.s.order(t.0));
+                for &slot in &order[..n] {
                     if self.cure_status((t.0, slot as usize)) {
                         success = true;
                     }
@@ -1265,14 +1266,12 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// Teatime's onHitField: every active Pokémon the move reaches eats its berry
     fn teatime(&mut self, user: Pk, am: &mut ActiveMove) -> R {
-        let mut targets = [None; SIDES];
+        let mut targets = [None; SIDES * MAX_ACTIVE];
         let mut n = 0;
-        for side in 0..SIDES {
-            let sd = &self.s.sides[side];
-            if !sd.has_active || sd.active_mon().fainted {
+        for p in self.s.all_actives() {
+            if self.mon_at(p).fainted {
                 continue;
             }
-            let p = (side, sd.active as usize);
             let mut ctx = Ctx::with_move(Some(p), Some(user), am);
             if self.run_event(Ev::Invulnerability, &mut ctx, R::True) == R::False {
                 self.row(Row::Miss { p: who(p), by: who(user) });
@@ -1400,7 +1399,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     return Some(Some(5.0));
                 }
                 let x = am.allies[0];
-                am.allies.copy_within(1..TEAM, 0);
+                am.allies.copy_within(1..MAX_TEAM, 0);
                 am.nallies -= 1;
                 5.0 + x as f64
             }
@@ -1666,12 +1665,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.remove_volatile(user, conds::STOCKPILE);
             }
             moves::SPARKLINGARIA => {
-                let foe = self.foe_of(user);
+                let foe = self.single_foe(user);
                 if self.mon_at(user).fainted || am.hit_targets.is_none() || am.sheer_force {
-                    for side in 0..SIDES {
-                        if self.s.sides[side].has_active {
-                            self.s.sides[side].delete_vol(conds::SPARKLINGARIA);
-                        }
+                    for p in self.s.all_actives() {
+                        self.delete_vol(p, conds::SPARKLINGARIA);
                     }
                     return;
                 }

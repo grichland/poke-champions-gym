@@ -420,7 +420,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// Fills in a volatile's start row from its state after the Start handler.
     pub fn vol_start_detail(&mut self, p: Pk, c: Cond, i: usize) {
-        let Some(v) = self.s.sides[p.0].vol(c).copied() else { return };
+        let Some(v) = self.pos_vol(p, c) else { return };
         let d = match c {
             c if c == conds::DISABLE || c == conds::ENCORE || c == conds::PARTIALLYTRAPPED => Detail::Move(v.mv),
             c if c == conds::STOCKPILE || c == conds::PROTOSYNTHESIS || c == conds::QUARKDRIVE => Detail::Num(v.data),

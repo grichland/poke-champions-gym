@@ -24,7 +24,7 @@ use crate::teams::mix;
 use battle::{legal, Battle, ReqKind, Side, Who};
 use cg_engine::sim::data::*;
 use cg_engine::sim::outcome::Seeded;
-use cg_engine::sim::state::{State, Winner, TEAM};
+use cg_engine::sim::state::{State, Winner, SINGLES_TEAM as TEAM};
 use cg_engine::sim::{Choice, Kind};
 use players::estimate::Estimator;
 use players::fired::Fired;
@@ -149,7 +149,7 @@ fn has_cond(st: &State, side: usize, c: Cond) -> Option<u8> {
 
 /// The speed the active Pokemon of `side` acts at, from the State's numbers (no ability effects).
 fn speed(st: &State, side: usize) -> f64 {
-    let m = st.sides[side].active_mon();
+    let m = st.sides[side].single_mon();
     let mut s = stage(m.stats[4] as u32, m.boosts[4]);
     if m.status == Status::Par {
         s *= 0.5;
@@ -167,7 +167,7 @@ fn side_value(st: &State, side: usize, w: &Weights) -> f64 {
     let sd = &st.sides[side];
     let mut v = 0.0;
     let mut bench = 0.0;
-    for (i, m) in sd.mons.iter().enumerate() {
+    for (i, m) in st.team(side).iter().enumerate() {
         if m.fainted || m.hp == 0 {
             continue;
         }
@@ -183,7 +183,7 @@ fn side_value(st: &State, side: usize, w: &Weights) -> f64 {
             Status::Psn => w.psn,
             Status::Tox => w.tox,
         };
-        if !(sd.has_active && sd.active as usize == i) {
+        if !(sd.single_occupied() && sd.single_slot() as usize == i) {
             bench += 1.0;
         }
     }
@@ -201,8 +201,8 @@ fn side_value(st: &State, side: usize, w: &Weights) -> f64 {
         hz += w.web;
     }
     v -= hz * bench;
-    if sd.has_active {
-        let m = sd.active_mon();
+    if sd.single_occupied() {
+        let m = sd.single_mon();
         if !m.fainted {
             let b = m.boosts;
             let atk = if m.stats[0] >= m.stats[2] { b[0] } else { b[2] };
@@ -225,7 +225,7 @@ pub fn evaluate(st: &State, us: usize, w: &Weights) -> f64 {
         };
     }
     let (a, b) = (&st.sides[us], &st.sides[them]);
-    if a.has_active && b.has_active && !a.active_mon().fainted && !b.active_mon().fainted {
+    if a.single_occupied() && b.single_occupied() && !a.single_mon().fainted && !b.single_mon().fainted {
         let (x, y) = (speed(st, us), speed(st, them));
         let tr = st.field.pseudo[..st.field.npseudo as usize].iter().any(|c| c.id == conds::TRICKROOM);
         let first = if tr { x < y } else { x > y };

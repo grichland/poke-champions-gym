@@ -110,13 +110,13 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 let min = if eff == Eff::Move(moves::AXEKICK) { 3 } else { 2 };
                 let site = Site::new(Key::ConfusionTurns, Some(p.0 as u8));
                 let t = self.o.range(&site, min, 6);
-                self.s.sides[p.0].vol_mut(c).unwrap().data = t as i8;
+                self.pos_vol_mut(p, c).unwrap().data = t as i8;
                 R::Undef
             }
             c if c == conds::PARTIALLYTRAPPED => {
                 let mv = if let Eff::Move(m) = eff { m } else { MoveId::NONE };
                 let bound = if self.has_item(src, items::BINDINGBAND) { 6 } else { 8 };
-                let v = self.s.sides[p.0].vol_mut(c).unwrap();
+                let v = self.pos_vol_mut(p, c).unwrap();
                 v.mv = mv;
                 v.data = bound;
                 R::Undef
@@ -125,14 +125,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 let site = Site::new(Key::LockTurns, Some(p.0 as u8));
                 let t = self.o.range(&site, 2, 4);
                 let mv = if let Eff::Move(m) = eff { m } else { MoveId::NONE };
-                let v = self.s.sides[p.0].vol_mut(c).unwrap();
+                let v = self.pos_vol_mut(p, c).unwrap();
                 v.data = t as i8;
                 v.mv = mv;
                 R::Undef
             }
             c if c == conds::TWOTURNMOVE => {
                 let mv = if let Eff::Move(m) = eff { m } else { MoveId::NONE };
-                self.s.sides[p.0].vol_mut(c).unwrap().mv = mv;
+                self.pos_vol_mut(p, c).unwrap().mv = mv;
                 if let Some(mc) = Cond::from_id(mv.id()) {
                     self.add_volatile(p, mc, Some(src), eff, false);
                 }
@@ -143,14 +143,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::Undef
             }
             c if c == conds::STALL || c == conds::ALLYSWITCH => {
-                self.s.sides[p.0].vol_mut(c).unwrap().counter = 3;
+                self.pos_vol_mut(p, c).unwrap().counter = 3;
                 R::Undef
             }
             c if c == conds::DISABLE => {
                 let will = self.will_move(p).is_some();
                 let acting = self.s.active_pokemon == pk_code(p) && self.active.is_some();
                 if will || acting {
-                    self.s.sides[p.0].vol_mut(c).unwrap().duration -= 1;
+                    self.pos_vol_mut(p, c).unwrap().duration -= 1;
                 }
                 let m = *self.mon_at(p);
                 if m.last_move.is_none() {
@@ -159,19 +159,19 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 if m.moves().iter().any(|ms| ms.id == m.last_move && ms.pp == 0) {
                     return R::False;
                 }
-                self.s.sides[p.0].vol_mut(c).unwrap().mv = m.last_move;
+                self.pos_vol_mut(p, c).unwrap().mv = m.last_move;
                 R::Undef
             }
             c if c == conds::DRAGONCHEER => {
-                if self.s.sides[p.0].has_vol(conds::FOCUSENERGY) {
+                if self.pos_has_vol(p, conds::FOCUSENERGY) {
                     return R::False;
                 }
                 let dragon = self.has_type_pk(p, Type::Dragon);
-                self.s.sides[p.0].vol_mut(c).unwrap().data2 = dragon as i8;
+                self.pos_vol_mut(p, c).unwrap().data2 = dragon as i8;
                 R::Undef
             }
             c if c == conds::FOCUSENERGY => {
-                if self.s.sides[p.0].has_vol(conds::DRAGONCHEER) {
+                if self.pos_has_vol(p, conds::DRAGONCHEER) {
                     return R::False;
                 }
                 R::Undef
@@ -186,9 +186,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 if mv.data().has_flag(flag::FAILENCORE) || slot.map_or(true, |s| s.pp == 0) {
                     return R::False;
                 }
-                self.s.sides[p.0].vol_mut(c).unwrap().mv = mv;
+                self.pos_vol_mut(p, c).unwrap().mv = mv;
                 match self.will_move(p) {
-                    None => self.s.sides[p.0].vol_mut(c).unwrap().duration += 1,
+                    None => self.pos_vol_mut(p, c).unwrap().duration += 1,
                     // Champions: no new action when Mental Herb will cure the Encore first
                     Some(a) if a.mv != mv && !self.has_item(p, items::MENTALHERB) => {
                         self.change_action_move(p, mv);
@@ -216,7 +216,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::Undef
             }
             c if c == conds::COUNTER || c == conds::MIRRORCOAT => {
-                let v = self.s.sides[p.0].vol_mut(c).unwrap();
+                let v = self.pos_vol_mut(p, c).unwrap();
                 v.data = 0;
                 v.hp = 0;
                 R::Undef
@@ -224,7 +224,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             c if c == conds::SMACKDOWN => {
                 let mut applies = self.has_type_pk(p, Type::Flying) || self.has_ability(p, abilities::LEVITATE)
                     || self.has_ability(p, abilities::EELEVATE);
-                if self.has_item(p, items::IRONBALL) || self.s.sides[p.0].has_vol(conds::INGRAIN) || self.gravity() {
+                if self.has_item(p, items::IRONBALL) || self.pos_has_vol(p, conds::INGRAIN) || self.gravity() {
                     applies = false;
                 }
                 let fly = self.remove_volatile(p, conds::FLY);
@@ -234,9 +234,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     self.cancel_move(p);
                     self.remove_volatile(p, conds::TWOTURNMOVE);
                 }
-                if self.s.sides[p.0].has_vol(conds::MAGNETRISE) {
+                if self.pos_has_vol(p, conds::MAGNETRISE) {
                     applies = true;
-                    self.s.sides[p.0].delete_vol(conds::MAGNETRISE);
+                    self.delete_vol(p, conds::MAGNETRISE);
                 }
                 if !applies {
                     return R::False;
@@ -245,7 +245,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             c if c == conds::STOCKPILE => {
                 {
-                    let v = self.s.sides[p.0].vol_mut(c).unwrap();
+                    let v = self.pos_vol_mut(p, c).unwrap();
                     v.data = 1;
                     v.data2 = 0;
                     v.data3 = 0;
@@ -256,13 +256,13 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             c if c == conds::SUBSTITUTE => {
                 // in half points: a Substitute can be left with a half point (Metal Burst's 1.5x)
                 let hp = self.mon_at(p).maxhp / 4;
-                self.s.sides[p.0].vol_mut(c).unwrap().hp = 2 * hp as i16;
-                self.s.sides[p.0].delete_vol(conds::PARTIALLYTRAPPED);
+                self.pos_vol_mut(p, c).unwrap().hp = 2 * hp as i16;
+                self.delete_vol(p, conds::PARTIALLYTRAPPED);
                 R::Undef
             }
             c if c == conds::TAUNT => {
                 if self.mon_at(p).active_turns > 0 && self.will_move(p).is_none() {
-                    self.s.sides[p.0].vol_mut(c).unwrap().duration += 1;
+                    self.pos_vol_mut(p, c).unwrap().duration += 1;
                 }
                 R::Undef
             }
@@ -272,13 +272,13 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             c if c == conds::LEECHSEED => {
                 // the seeder's slot: whoever stands there drains
-                self.s.sides[p.0].vol_mut(c).unwrap().source = pk_code(src);
+                self.pos_vol_mut(p, c).unwrap().source = pk_code(src);
                 R::Undef
             }
             c if c == conds::PROTOSYNTHESIS || c == conds::QUARKDRIVE => {
                 // bestStat with stages, without modifiers
                 let best = self.best_stat(p, false, true);
-                self.s.sides[p.0].vol_mut(c).unwrap().data = best as i8;
+                self.pos_vol_mut(p, c).unwrap().data = best as i8;
                 R::Undef
             }
             c if c == conds::GASTROACID => {
@@ -297,7 +297,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let before = self.mon_at(p).boosts;
         self.boost(&[(1, 1), (3, 1)], p, Some(p), Eff::Cond(conds::STOCKPILE), false, false);
         let after = self.mon_at(p).boosts;
-        let v = self.s.sides[p.0].vol_mut(conds::STOCKPILE).unwrap();
+        let v = self.pos_vol_mut(p, conds::STOCKPILE).unwrap();
         if before[1] != after[1] {
             v.data2 -= 1;
         }
@@ -312,14 +312,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     pub fn cond_restart(&mut self, p: Pk, c: Cond, _src: Pk, eff: Eff) -> R {
         match c {
             c if c == conds::LOCKEDMOVE => {
-                let v = self.s.sides[p.0].vol_mut(c).unwrap();
+                let v = self.pos_vol_mut(p, c).unwrap();
                 if v.data >= 2 {
                     v.duration = 2;
                 }
                 R::True
             }
             c if c == conds::STALL => {
-                let v = self.s.sides[p.0].vol_mut(c).unwrap();
+                let v = self.pos_vol_mut(p, c).unwrap();
                 if v.counter < 729 {
                     v.counter *= 3;
                 }
@@ -327,13 +327,13 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::True
             }
             c if c == conds::ALLYSWITCH => {
-                let counter = self.s.sides[p.0].vol(c).unwrap().counter.max(1) as u32;
+                let counter = self.pos_vol(p, c).unwrap().counter.max(1) as u32;
                 let site = Site { effect: Effect::One(EffectRef::Cond(c)), ..Site::new(Key::Proc, Some(p.0 as u8)) };
                 if !self.chance(site, 1, counter) {
-                    self.s.sides[p.0].delete_vol(c);
+                    self.delete_vol(p, c);
                     return R::False;
                 }
-                let v = self.s.sides[p.0].vol_mut(c).unwrap();
+                let v = self.pos_vol_mut(p, c).unwrap();
                 if v.counter < 729 {
                     v.counter *= 3;
                 }
@@ -356,10 +356,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::True
             }
             c if c == conds::STOCKPILE => {
-                if self.s.sides[p.0].vol(c).unwrap().data >= 3 {
+                if self.pos_vol(p, c).unwrap().data >= 3 {
                     return R::False;
                 }
-                self.s.sides[p.0].vol_mut(c).unwrap().data += 1;
+                self.pos_vol_mut(p, c).unwrap().data += 1;
                 self.stockpile_boost(p);
                 R::True
             }
@@ -457,7 +457,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             Ev::AfterMove => {
                 let am = ctx.am.unwrap();
                 if c == conds::LOCKEDMOVE {
-                    if self.s.sides[p.0].vol(c).map_or(false, |v| v.duration == 1) {
+                    if self.pos_vol(p, c).map_or(false, |v| v.duration == 1) {
                         self.remove_volatile(p, c);
                     }
                 } else if c == conds::CHARGE && am.ty == Type::Electric && am.id != moves::CHARGE {
@@ -581,8 +581,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     }
                 }
                 self.row(Row::Protect { p: who(p), by: c });
-                if self.s.sides[src.0].vol(conds::LOCKEDMOVE).map_or(false, |v| v.duration == 2) {
-                    self.s.sides[src.0].delete_vol(conds::LOCKEDMOVE);
+                if self.pos_vol(src, conds::LOCKEDMOVE).map_or(false, |v| v.duration == 2) {
+                    self.delete_vol(src, conds::LOCKEDMOVE);
                 }
                 if am.has_flag(flag::CONTACT) {
                     if c == conds::KINGSSHIELD {
@@ -604,7 +604,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         self.try_set_status(src, Status::Brn, Some(p), Eff::Cond(c));
                     }
                 } else if c == conds::FOCUSPUNCH && am.category != Category::Status {
-                    if let Some(v) = self.s.sides[p.0].vol_mut(c) {
+                    if let Some(v) = self.pos_vol_mut(p, c) {
                         v.data2 = 1;
                     }
                 }
@@ -773,7 +773,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         let want = if c == conds::COUNTER { Category::Physical } else { Category::Special };
                         if src.0 != p.0 && am.category == want {
                             let d = if let R::Num(x) = relay { x } else { ctx.arg as i32 };
-                            if let Some(v) = self.s.sides[p.0].vol_mut(c) {
+                            if let Some(v) = self.pos_vol_mut(p, c) {
                                 v.data = 1;
                                 v.source = pk_code(src);
                                 v.hp = (2 * d).min(i16::MAX as i32) as i16;
@@ -812,7 +812,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             Ev::Update => {
                 if c == conds::ATTRACT || c == conds::SYRUPBOMB {
                     let src = pk_of(h.state.source);
-                    if src.map_or(false, |s| !self.is_active_pk(s)) && self.s.sides[p.0].has_vol(c) {
+                    if src.map_or(false, |s| !self.is_active_pk(s)) && self.pos_has_vol(p, c) {
                         self.remove_volatile(p, c);
                     }
                 }
@@ -820,11 +820,11 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             Ev::StallMove => {
                 if c == conds::STALL {
-                    let counter = self.s.sides[p.0].vol(c).map_or(1, |v| v.counter.max(1)) as u32;
+                    let counter = self.pos_vol(p, c).map_or(1, |v| v.counter.max(1)) as u32;
                     let site = Site::new(Key::Protect, Some(p.0 as u8));
                     let ok = self.chance(site, 1, counter);
                     if !ok {
-                        self.s.sides[p.0].delete_vol(c);
+                        self.delete_vol(p, c);
                     }
                     return R::of_bool(ok);
                 }
@@ -980,7 +980,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::Undef
             }
             c if c == conds::CONFUSION => {
-                let Some(v) = self.s.sides[p.0].vol_mut(c) else { return R::Undef };
+                let Some(v) = self.pos_vol_mut(p, c) else { return R::Undef };
                 v.data -= 1;
                 if v.data == 0 {
                     self.remove_volatile(p, c);
@@ -1052,16 +1052,16 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 return R::Null;
             }
         };
-        let sub_hp2 = self.s.sides[p.0].vol(conds::SUBSTITUTE).map_or(0, |v| v.hp) as i32;
+        let sub_hp2 = self.pos_vol(p, conds::SUBSTITUTE).map_or(0, |v| v.hp) as i32;
         if damage2 > sub_hp2 {
             damage2 = sub_hp2;
         }
-        if let Some(v) = self.s.sides[p.0].vol_mut(conds::SUBSTITUTE) {
+        if let Some(v) = self.pos_vol_mut(p, conds::SUBSTITUTE) {
             v.hp -= damage2 as i16;
         }
         let damage = damage2 as f64 / 2.0;
         self.mon_at_mut(src).last_damage = damage as u16;
-        if self.s.sides[p.0].vol(conds::SUBSTITUTE).map_or(false, |v| v.hp <= 0) {
+        if self.pos_vol(p, conds::SUBSTITUTE).map_or(false, |v| v.hp <= 0) {
             if am.data().ohko != Ohko::No {
                 self.row(Row::Result { how: How::Ohko, p: Some(who(p)) });
             }
@@ -1109,11 +1109,11 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.damage(per * stage, p, None, eff);
             }
             c if c == conds::PARTIALLYTRAPPED || c == conds::OCTOLOCK => {
-                let v = self.s.sides[p.0].vol(c).copied().unwrap();
+                let v = self.pos_vol(p, c).unwrap();
                 if let Some(src) = pk_of(v.source) {
                     let sm = self.mon_at(src);
                     if !self.is_active_pk(src) || sm.hp == 0 || sm.active_turns == 0 {
-                        self.s.sides[p.0].delete_vol(c);
+                        self.delete_vol(p, c);
                         return;
                     }
                 }
@@ -1126,10 +1126,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             c if c == conds::LOCKEDMOVE => {
                 if m.status == Status::Slp {
-                    self.s.sides[p.0].delete_vol(c);
+                    self.delete_vol(p, c);
                 }
                 // the state object lives on after a delete; only a present lock matters later
-                if let Some(v) = self.s.sides[p.0].vol_mut(c) {
+                if let Some(v) = self.pos_vol_mut(p, c) {
                     v.data -= 1;
                 }
             }
@@ -1137,7 +1137,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.damage(m.base_maxhp as f64 / 4.0, p, None, eff);
             }
             c if c == conds::ENCORE => {
-                let mv = self.s.sides[p.0].vol(c).unwrap().mv;
+                let mv = self.pos_vol(p, c).unwrap().mv;
                 let slot = m.moves().iter().find(|ms| ms.id == mv);
                 if slot.map_or(true, |s| s.pp == 0) {
                     self.remove_volatile(p, c);
@@ -1148,21 +1148,16 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.damage(m.base_maxhp as f64 / d, p, None, eff);
             }
             c if c == conds::SYRUPBOMB => {
-                let src = pk_of(self.s.sides[p.0].vol(c).unwrap().source);
+                let src = pk_of(self.pos_vol(p, c).unwrap().source);
                 self.boost(&[(4, -1)], p, src, eff, false, false);
             }
             c if c == conds::AQUARING || c == conds::INGRAIN => {
                 self.heal(m.base_maxhp as f64 / 16.0, p, None, eff);
             }
             c if c == conds::LEECHSEED => {
-                let src = self.s.sides[p.0].vol(c).unwrap().source;
+                let src = self.pos_vol(p, c).unwrap().source;
                 let Some(sp) = pk_of(src) else { return };
-                let side = sp.0;
-                let sd = &self.s.sides[side];
-                if !sd.has_active {
-                    return;
-                }
-                let target = (side, sd.active as usize);
+                let Some(target) = self.s.single_active(sp.0) else { return };
                 let tm = self.mon_at(target);
                 if tm.fainted || tm.hp == 0 {
                     return;
@@ -1174,16 +1169,16 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
             }
             c if c == conds::PERISHSONG => {
-                let d = self.s.sides[p.0].vol(c).map_or(0, |v| v.duration);
+                let d = self.pos_vol(p, c).map_or(0, |v| v.duration);
                 self.row(Row::Volatile { p: who(p), c, detail: Detail::Num(d), by: Fx::None, of: None });
             }
             c if c == conds::UPROAR => {
-                if self.s.sides[p.0].has_vol(conds::THROATCHOP) {
+                if self.pos_has_vol(p, conds::THROATCHOP) {
                     self.remove_volatile(p, c);
                     return;
                 }
                 if m.last_move == moves::STRUGGLE {
-                    self.s.sides[p.0].delete_vol(c);
+                    self.delete_vol(p, c);
                     return;
                 }
                 self.row(Row::Once { p: Some(who(p)), fx: Fx::Cond(c), of: None });

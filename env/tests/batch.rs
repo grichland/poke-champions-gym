@@ -90,7 +90,7 @@ fn strict_turn_taking() {
                     let o = st.options();
                     // seats the game asks: deciding and not locked into a move
                     let deciders: Vec<usize> =
-                        (0..2).filter(|&x| matches!(o[x].kind, Kind::Turn | Kind::Replace) && !(o[x].kind == Kind::Turn && st.locked_move(x).is_some())).collect();
+                        (0..2).filter(|&x| matches!(o[x].kind, Kind::Turn | Kind::Replace) && !(o[x].kind == Kind::Turn && st.single_locked_move(x).is_some())).collect();
                     if s.game.state == st && now == p && s.episode == ep {
                         // the State refused the order: the same seat is asked again
                         continue;
@@ -126,7 +126,7 @@ fn illegal_action_is_refused_without_change() {
         assert_eq!(env.pending(g).seat, 0);
     }
     // a switch to the active slot is never legal
-    let active = env.slot(0).game.state.sides[0].active as u16;
+    let active = env.slot(0).game.state.sides[0].single_slot() as u16;
     let before = env.slot(0).game.state;
     assert!(env.act(&[8 + active, 0, 0]).is_err());
     assert!(env.slot(0).game.state == before);

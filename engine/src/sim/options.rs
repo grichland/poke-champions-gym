@@ -35,9 +35,9 @@ pub struct SideOptions {
     /// the only choice is a move outside the slots ("recharge", or a locked move the slots lack)
     pub forced: Option<&'static str>,
     pub mega: bool,
-    pub switches: [bool; TEAM],
+    pub switches: [bool; MAX_TEAM],
     /// switches the game's request offers but refuses (a trap by an ability not yet revealed)
-    pub hidden_switches: [bool; TEAM],
+    pub hidden_switches: [bool; MAX_TEAM],
     /// moves the request offers but the game refuses (disabled by Imprison, not yet revealed)
     pub hidden_moves: [bool; 4],
 }
@@ -47,10 +47,10 @@ impl SideOptions {
         (0..4).filter(|&i| self.moves[i as usize]).collect()
     }
     pub fn switch_list(&self) -> Vec<u8> {
-        (0..TEAM as u8).filter(|&i| self.switches[i as usize]).collect()
+        (0..MAX_TEAM as u8).filter(|&i| self.switches[i as usize]).collect()
     }
     pub fn hidden_switch_list(&self) -> Vec<u8> {
-        (0..TEAM as u8).filter(|&i| self.hidden_switches[i as usize]).collect()
+        (0..MAX_TEAM as u8).filter(|&i| self.hidden_switches[i as usize]).collect()
     }
     pub fn hidden_move_list(&self) -> Vec<u8> {
         (0..4).filter(|&i| self.hidden_moves[i as usize]).collect()
@@ -58,7 +58,7 @@ impl SideOptions {
     /// why the game refuses a choice it offers: "trapped" or "disabled"
     pub fn refusal(&self, c: Choice) -> Option<&'static str> {
         match (self.kind, c) {
-            (Kind::Turn, Choice::Switch(s)) if (s as usize) < TEAM && self.hidden_switches[s as usize] => Some("trapped"),
+            (Kind::Turn, Choice::Switch(s)) if (s as usize) < MAX_TEAM && self.hidden_switches[s as usize] => Some("trapped"),
             (Kind::Turn, Choice::Move { index, .. }) if (index as usize) < 4 && self.hidden_moves[index as usize] => Some("disabled"),
             _ => None,
         }
@@ -70,7 +70,7 @@ impl SideOptions {
             (Kind::Turn, Choice::Move { index, mega }) => {
                 (index as usize) < 4 && self.moves[index as usize] && (!mega || self.mega)
             }
-            (Kind::Turn | Kind::Replace, Choice::Switch(s)) => (s as usize) < TEAM && self.switches[s as usize],
+            (Kind::Turn | Kind::Replace, Choice::Switch(s)) => (s as usize) < MAX_TEAM && self.switches[s as usize],
             _ => false,
         }
     }
@@ -129,11 +129,11 @@ impl State {
         out
     }
 
-    fn bench(&self, side: usize) -> [bool; TEAM] {
+    fn bench(&self, side: usize) -> [bool; MAX_TEAM] {
         let sd = &self.sides[side];
-        let mut b = [false; TEAM];
-        for i in 0..TEAM {
-            b[i] = !sd.mons[i].fainted && !(sd.has_active && sd.active as usize == i);
+        let mut b = [false; MAX_TEAM];
+        for i in 0..self.team_n as usize {
+            b[i] = !sd.mons[i].fainted && sd.pos_of_slot(i).is_none();
         }
         b
     }
@@ -147,19 +147,19 @@ impl State {
             Request::Wait | Request::TeamPreview => SideOptions::default(),
             Request::Switch => {
                 // after Revival Blessing the choice names a fainted Pokemon
-                let reviving = sd.slot_conds().iter().any(|c| c.id == conds::REVIVALBLESSING);
+                let reviving = self.single_pos(side).slot_cond(conds::REVIVALBLESSING).is_some();
                 let mut sw = self.bench(side);
                 if reviving {
-                    for i in 0..TEAM {
+                    for i in 0..self.team_n as usize {
                         sw[i] = sd.mons[i].fainted;
                     }
                 }
                 SideOptions { kind: Kind::Replace, switches: sw, ..Default::default() }
             }
             Request::Move => {
-                let m = sd.active_mon();
+                let m = sd.single_mon();
                 let mut o = SideOptions { kind: Kind::Turn, ..Default::default() };
-                match self.locked_move(side) {
+                match self.single_locked_move(side) {
                     Some(mv) if mv.is_none() => o.forced = Some("recharge"),
                     Some(mv) => match m.moves().iter().position(|ms| ms.id == mv) {
                         Some(i) => o.moves[i] = true,
@@ -181,7 +181,7 @@ impl State {
                 }
                 if !m.trapped {
                     o.switches = self.bench(side);
-                } else if m.trap_hidden && sd.revealed & 1 == 0 && self.locked_move(side).is_none() {
+                } else if m.trap_hidden && sd.revealed & 1 == 0 && self.single_locked_move(side).is_none() {
                     o.hidden_switches = self.bench(side);
                 }
                 o
@@ -189,13 +189,14 @@ impl State {
         }
     }
 
+    /// singles: `locked_move` of the Pokémon at a side's one position
+    pub fn single_locked_move(&self, side: usize) -> Option<MoveId> {
+        self.locked_move((side, self.sides[side].single_slot()))
+    }
+
     /// pokemon.getLockedMove: the first volatile with a LockMove handler (Some(NONE) for Recharge)
-    pub fn locked_move(&self, side: usize) -> Option<MoveId> {
-        let sd = &self.sides[side];
-        if !sd.has_active {
-            return None;
-        }
-        for v in sd.volatiles() {
+    pub fn locked_move(&self, p: (usize, usize)) -> Option<MoveId> {
+        for v in self.vols(p) {
             if super::events::has_handler(v.id, super::events::Pre::Own, super::events::Ev::LockMove) {
                 return Some(match v.id {
                     c if c == conds::MUSTRECHARGE => MoveId::NONE,
@@ -216,12 +217,13 @@ impl State {
     }
 
     /// The DisableMove pass of a turn start, without drawing: the slots its handlers disable.
-    fn disable_pass(&self, side: usize) -> [bool; 4] {
-        let sd = &self.sides[side];
-        let m = sd.active_mon();
+    fn disable_pass(&self, p: (usize, usize)) -> [bool; 4] {
+        let m = self.mon(p.0, p.1);
         let n = m.nmoves as usize;
         let mut out = [false; 4];
-        for v in sd.volatiles() {
+        let vols = self.vols(p);
+        let has = |c: Cond| vols.iter().any(|v| v.id == c);
+        for v in vols {
             for i in 0..n {
                 let id = m.moves[i].id;
                 let d = id.data();
@@ -238,9 +240,9 @@ impl State {
             }
         }
         // choicelock: the other moves, while the Choice item acts
-        if let Some(v) = sd.vol(conds::CHOICELOCK) {
+        if let Some(v) = vols.iter().find(|v| v.id == conds::CHOICELOCK) {
             let magic_room = self.field.pseudo[..self.field.npseudo as usize].iter().any(|c| c.id == conds::MAGICROOM);
-            let klutz = m.ability == abilities::KLUTZ && !sd.has_vol(conds::GASTROACID) && !self.neutralizing_gas(side);
+            let klutz = m.ability == abilities::KLUTZ && !has(conds::GASTROACID) && !self.neutralizing_gas(p);
             if m.item.data().is_choice && m.moves[..n].iter().any(|x| x.id == v.mv) && !magic_room && !klutz {
                 for i in 0..n {
                     if m.moves[i].id != v.mv {
@@ -250,17 +252,19 @@ impl State {
             }
         }
         // Gorilla Tactics' choice lock
-        if m.ability == abilities::GORILLATACTICS && m.ab_data != 0 && !sd.has_vol(conds::GASTROACID) {
+        if m.ability == abilities::GORILLATACTICS && m.ab_data != 0 && !has(conds::GASTROACID) {
             for i in 0..n {
                 if m.moves[i].id.0 as i16 != m.ab_data {
                     out[i] = true;
                 }
             }
         }
-        // Imprison on the foe: the moves it knows too
-        let fs = &self.sides[1 - side];
-        if fs.has_active && fs.has_vol(conds::IMPRISON) {
-            let foe = fs.active_mon();
+        // Imprison on a foe: the moves it knows too
+        for f in self.actives(1 - p.0) {
+            if !self.vols(f).iter().any(|v| v.id == conds::IMPRISON) {
+                continue;
+            }
+            let foe = self.mon(f.0, f.1);
             for i in 0..n {
                 let id = m.moves[i].id;
                 if id != moves::STRUGGLE && foe.moves().iter().any(|x| x.id == id) {
@@ -284,18 +288,16 @@ impl State {
         out
     }
 
-    /// An active Neutralizing Gas suppresses the ability of `side`'s active Pokémon (no hasAbility, no Sim here)
-    fn neutralizing_gas(&self, side: usize) -> bool {
-        let me = self.sides[side].active_mon();
+    /// An active Neutralizing Gas suppresses the ability of `p` (no hasAbility, no Sim here)
+    fn neutralizing_gas(&self, p: (usize, usize)) -> bool {
+        let me = self.mon(p.0, p.1);
         if me.ability.data().flags & aflag::CANTSUPPRESS != 0 || me.ability == abilities::NEUTRALIZINGGAS {
             return false;
         }
-        self.sides.iter().any(|sd| {
-            sd.has_active && {
-                let x = sd.active_mon();
-                x.is_active && x.ability == abilities::NEUTRALIZINGGAS && !sd.has_vol(conds::GASTROACID) && !x.transformed
-                    && x.ab_flags & super::abilities::abf::ENDING == 0
-            }
+        self.all_actives().iter().any(|q| {
+            let x = self.mon(q.0, q.1);
+            x.is_active && x.ability == abilities::NEUTRALIZINGGAS && !self.vols(q).iter().any(|v| v.id == conds::GASTROACID)
+                && !x.transformed && x.ab_flags & super::abilities::abf::ENDING == 0
         })
     }
 
@@ -309,7 +311,7 @@ impl State {
             return out;
         }
         let n = m.nmoves as usize;
-        if let Some(mv) = self.locked_move(side) {
+        if let Some(mv) = self.locked_move((side, slot)) {
             for i in 0..n {
                 out[i] = mv.is_none() || m.moves[i].id != mv;
             }
@@ -318,7 +320,7 @@ impl State {
         let dis = if sd.request == Request::Move && !self.ended {
             [m.moves[0].disabled, m.moves[1].disabled, m.moves[2].disabled, m.moves[3].disabled]
         } else {
-            self.disable_pass(side)
+            self.disable_pass((side, slot))
         };
         let usable: Vec<bool> = (0..n).map(|i| !dis[i] && m.moves[i].pp > 0).collect();
         let any = usable.iter().any(|x| *x);
@@ -393,17 +395,19 @@ impl State {
 
     /// A battle at the first decision of turn 1: teams of six, picks (lead first), team preview resolved,
     /// leads in.
-    pub fn start<O: Outcomes>(teams: [&[MonSpec]; SIDES], picks: [[u8; 3]; SIDES], o: &mut O) -> Result<State, String> {
+    pub fn start<O: Outcomes>(teams: [&[MonSpec]; SIDES], picks: [[u8; SINGLES_TEAM]; SIDES], o: &mut O) -> Result<State, String> {
         State::start_with(teams, picks, o, None)
     }
 
     /// `start`, recording the battle log's rows of the leads' entry into `log` (appended).
-    pub fn start_logged<O: Outcomes>(teams: [&[MonSpec]; SIDES], picks: [[u8; 3]; SIDES], o: &mut O, log: &mut Vec<Row>) -> Result<State, String> {
+    pub fn start_logged<O: Outcomes>(teams: [&[MonSpec]; SIDES], picks: [[u8; SINGLES_TEAM]; SIDES], o: &mut O, log: &mut Vec<Row>) -> Result<State, String> {
         State::start_with(teams, picks, o, Some(log))
     }
 
-    fn start_with<O: Outcomes>(teams: [&[MonSpec]; SIDES], picks: [[u8; 3]; SIDES], o: &mut O, log: Option<&mut Vec<Row>>) -> Result<State, String> {
+    fn start_with<O: Outcomes>(teams: [&[MonSpec]; SIDES], picks: [[u8; SINGLES_TEAM]; SIDES], o: &mut O, log: Option<&mut Vec<Row>>) -> Result<State, String> {
         let mut s = State::default();
+        s.active_n = 1;
+        s.team_n = SINGLES_TEAM as u8;
         for side in 0..SIDES {
             let p = picks[side];
             if p.iter().any(|&i| i as usize >= teams[side].len()) || p[0] == p[1] || p[0] == p[2] || p[1] == p[2] {
@@ -412,19 +416,22 @@ impl State {
             for (slot, &i) in p.iter().enumerate() {
                 s.sides[side].mons[slot] = build_mon(&teams[side][i as usize]);
             }
-            s.sides[side].pokemon_left = TEAM as u8;
-            s.sides[side].order = [0, 1, 2];
+            s.sides[side].pokemon_left = s.team_n;
+            for i in 0..s.team_n as usize {
+                s.sides[side].order[i] = i as u8;
+            }
         }
         s.active_pokemon = NO_MON;
         let mk = super::hooks::masks();
-        s.no_holder_fx = s.sides.iter().flat_map(|sd| sd.mons.iter()).all(|m| {
+        let tn = s.team_n as usize;
+        s.no_holder_fx = s.sides.iter().flat_map(|sd| sd.mons[..tn].iter()).all(|m| {
             mk.abilities_unimpl[m.ability.0 as usize] == 0 && mk.items_unimpl[m.item.0 as usize] == 0
         });
         // the abilities this battle can have: the brought Pokémon's, their Mega forms', and the ones Simple
         // Beam and Worry Seed give (set_ability adds any other)
         let mut union = 0u128;
         for side in 0..SIDES {
-            for slot in 0..TEAM {
+            for slot in 0..tn {
                 let m = &s.sides[side].mons[slot];
                 union |= super::events::ability_evmask(m.ability);
                 if let Some(mega) = m.can_mega {
@@ -443,14 +450,14 @@ impl State {
         // the items this battle can have: only the brought Pokémon's ever move between them
         let mut iu = 0u128;
         for sd in &s.sides {
-            for m in &sd.mons {
+            for m in &sd.mons[..tn] {
                 iu |= super::events::item_evmask(m.item);
             }
         }
         s.it_union = iu;
         // an ability or item without an implementation makes the battle inexact from the start
         for side in 0..SIDES {
-            for slot in 0..TEAM {
+            for slot in 0..tn {
                 let a = s.sides[side].mons[slot].ability;
                 if !super::abilities::ability_implemented(a) {
                     s.unimpl.note(super::outcome::EffectRef::Ability(a), super::hooks::Hook::Start);
@@ -464,7 +471,7 @@ impl State {
         let mut sim = Sim::with_log(&mut s, o, log);
         // the team actions of team preview: order 1, priority -index, speed; ties are drawn
         for side in 0..SIDES {
-            for slot in 0..TEAM {
+            for slot in 0..tn {
                 let speed = sim.action_speed(side, slot);
                 sim.s.queue.push(Action {
                     kind: ActionKind::Start,

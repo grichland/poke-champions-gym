@@ -32,7 +32,7 @@ use emit::check::{self, Tally};
 use emit::Seats;
 use cg_engine::sim::battle::STRUGGLE;
 use cg_engine::sim::outcome::Seeded;
-use cg_engine::sim::state::{State, Winner, SIDES, TEAM};
+use cg_engine::sim::state::{State, Winner, SIDES, SINGLES_TEAM as TEAM};
 use cg_engine::sim::{Choice, Kind, SideOptions};
 use std::sync::{Arc, Mutex};
 
@@ -1043,7 +1043,7 @@ impl<R: LegalRule> Ctx<'_, R> {
                 s.state_opts[seat] = s.game.state.options()[seat];
             }
             if s.log.is_some() {
-                let act = [s.game.state.sides[0].active, s.game.state.sides[1].active];
+                let act = [s.game.state.sides[0].single_slot() as u8, s.game.state.sides[1].single_slot() as u8];
                 log(s, Call::Chose(ch, act));
                 log(s, Call::Refuse(ch));
             }
@@ -1210,7 +1210,7 @@ impl<R: LegalRule> Ctx<'_, R> {
         s.seats.step_into(state, rng, ch, &mut s.last_rows)?;
         if s.log.is_some() {
             let rows = s.last_rows.clone();
-            log(s, Call::Step(ch, [s0.sides[0].active, s0.sides[1].active], rows));
+            log(s, Call::Step(ch, [s0.sides[0].single_slot() as u8, s0.sides[1].single_slot() as u8], rows));
         }
         self.c.steps += 1;
         self.c.rows += s.last_rows.len() as u64;
@@ -1290,7 +1290,7 @@ impl<R: LegalRule> Ctx<'_, R> {
         // a seat the game shows no action screen to takes its locked move
         for side in 0..SIDES {
             let o = &s.state_opts[side];
-            if self.cfg.auto_locked && o.kind == Kind::Turn && st.locked_move(side).is_some() {
+            if self.cfg.auto_locked && o.kind == Kind::Turn && st.single_locked_move(side).is_some() {
                 let c = match o.forced {
                     Some(_) => Choice::Move { index: STRUGGLE, mega: false },
                     None => Choice::Move { index: o.moves.iter().position(|x| *x).unwrap_or(0) as u8, mega: false },
@@ -1385,7 +1385,7 @@ fn log(s: &mut Slot, c: Call) {
 pub fn own_order(st: &State, seat: usize, c: Choice) -> battle::Order {
     match c {
         Choice::Move { index, mega } => {
-            let mv = if index == STRUGGLE { st.locked_move(seat).filter(|m| !m.is_none()).unwrap_or(cg_engine::sim::data::moves::STRUGGLE) } else { st.active(seat).moves[index as usize].id };
+            let mv = if index == STRUGGLE { st.single_locked_move(seat).filter(|m| !m.is_none()).unwrap_or(cg_engine::sim::data::moves::STRUGGLE) } else { st.single_mon(seat).moves[index as usize].id };
             battle::Order::Move { mv: mv.id().to_string(), mega }
         }
         Choice::Switch(p) => battle::Order::Switch { mon: st.sides[seat].mons[p as usize % TEAM].set_species.id().to_string() },
