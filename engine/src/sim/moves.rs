@@ -57,6 +57,8 @@ pub struct ActiveMove {
     pub no_self_switch: bool,
     /// moveHitData crit of the current target
     pub crit: bool,
+    /// moveHitData crit per target (bit side * 4 + slot)
+    pub crits: u8,
     /// move.hitTargets: None before trySpreadMoveHit set it, else whether the target was hit
     pub hit_targets: Option<bool>,
     /// Beat Up: the base Attack of each ally still to hit
@@ -137,6 +139,7 @@ impl ActiveMove {
             no_boosts: false,
             no_self_switch: false,
             crit: false,
+            crits: 0,
             hit_targets: None,
             allies: [0; MAX_TEAM],
             nallies: 0,
@@ -2270,6 +2273,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
         }
         am.crit = crit;
+        let bit = 1u8 << (t.0 * 4 + t.1);
+        am.crits = if crit { am.crits | bit } else { am.crits & !bit };
         // BasePower: the conditions' handlers by priority (Charge 9, terrains 6), then the move's own
         // onBasePower (priority 0, the user's speed: after them), one chained modifier
         let mut ctx = Ctx::with_move(Some(user), Some(t), am);

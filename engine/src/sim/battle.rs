@@ -585,7 +585,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let index = self.mon_at(p).moves().iter().position(|ms| ms.id == mv).map(|i| i as u8).unwrap_or(NOSLOT);
         let v = self.action_speed(p.0, p.1);
         self.s.sides[p.0].mons[p.1].speed = v;
-        let tloc = if self.s.active_n > 1 { self.queue_target(p, mv, false) } else { self.action_tloc(p, mv, false) };
+        // doubles: no targetLoc, so resolveAction draws the callbacks' targets first, then the move's
+        let tloc = if self.s.active_n > 1 { 0 } else { self.action_tloc(p, mv, false) };
         let (acts, n) = self.move_actions(p, index, mv, false, tloc);
         // insertChoice splices the resolved actions in together, where the first one sorts
         self.insert_resolved(&acts[..n]);
@@ -665,8 +666,12 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     }
                 };
                 let mega = mega && index != STRUGGLE && index != RECHARGE;
-                // a locked move keeps the last target location
-                let tloc = if lock.is_some() { self.mon_at(p).last_move_tloc } else { target };
+                // a locked move keeps the last target location, or the two-turn move's own targetLoc
+                let tloc = match (lock, self.pos_vol(p, conds::TWOTURNMOVE).map(|v| v.data)) {
+                    (Some(_), Some(tl)) if tl != 0 => tl,
+                    (Some(_), _) => self.mon_at(p).last_move_tloc,
+                    _ => target,
+                };
                 let curse_self = mv == moves::CURSE && !self.has_type_pk(p, Type::Ghost);
                 let (mut acts, n) = self.move_actions(p, index, mv, mega, tloc);
                 for a in acts[..n].iter_mut() {

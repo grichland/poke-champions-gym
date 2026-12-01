@@ -5,7 +5,7 @@ import sys
 
 root = pathlib.Path(__file__).resolve().parents[2]
 src = root / "tools" / "rig" / "data" / "doubles"
-sets = sys.argv[1:] or ["tapes", "tapes-doubles-pool", "tapes-scenarios"]
+sets = sys.argv[1:] or ["tapes", "tapes-doubles-pool", "tapes-scenarios", "heldout-a-ladder", "heldout-a-pool"]
 for name in sets:
     out = root / "target" / ("doubles-" + name)
     out.mkdir(parents=True, exist_ok=True)

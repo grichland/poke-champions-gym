@@ -370,8 +370,25 @@ fn moves_of(log: Option<&Json>) -> Vec<String> {
     out
 }
 
+/// The rows as JSON; an ally's Ability row naming the holder of the next row's block becomes that row's `of`.
 fn rows_json(rows: &[Row]) -> Json {
-    Json::Arr(rows.iter().map(crate::newsim::row_json).collect())
+    use cg_engine::sim::log::Fx;
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < rows.len() {
+        if let (Row::Ability { p: h, ab, of: Some(t) }, Some(Row::Blocked { p: Some(t2), by: Fx::Ability(ab2), .. })) = (rows[i], rows.get(i + 1)) {
+            if t == *t2 && ab == *ab2 {
+                let mut o = crate::newsim::row_json(&rows[i + 1]);
+                o.set("of", Json::Arr(vec![Json::from(h.0 as i64), Json::from(h.1 as i64)]));
+                out.push(o);
+                i += 2;
+                continue;
+            }
+        }
+        out.push(crate::newsim::row_json(&rows[i]));
+        i += 1;
+    }
+    Json::Arr(out)
 }
 
 /// Replays a tape (its records, decompressed) with every event forced and compares options, events and
@@ -384,7 +401,9 @@ pub fn replay_tape(recs: &[Json], want_rows: bool, dump: bool) -> Replay {
     let Some(first) = recs.first() else { return out };
     let req = first.get("request").cloned().unwrap_or(Json::Null);
     let mut rows: Vec<Row> = Vec::new();
-    let started = new_battle_rows(&req, first.get("events"), if want_rows { Some(&mut rows) } else { None });
+    // RIG_DUMP also prints the engine's rows of the first differing step
+    let collect = want_rows || dump;
+    let started = new_battle_rows(&req, first.get("events"), if collect { Some(&mut rows) } else { None });
     let mut st = match started {
         Ok(s) => s,
         Err(e) => {
@@ -430,7 +449,11 @@ pub fn replay_tape(recs: &[Json], want_rows: bool, dump: bool) -> Replay {
         let choices = r.get("choices").cloned().unwrap_or_else(Json::obj);
         let events = r.get("events").cloned().unwrap_or(Json::Arr(vec![]));
         rows.clear();
-        if let Err(e) = step_rows(&mut st, &choices, &events, if want_rows { Some(&mut rows) } else { None }) {
+        let res = step_rows(&mut st, &choices, &events, if collect { Some(&mut rows) } else { None });
+        if dump && (res.is_err() || check(&st, i, &label, &moves).is_some()) {
+            eprintln!("ROWS {}", rows_json(&rows).to_string());
+        }
+        if let Err(e) = res {
             let key = if e.starts_with("tape:") { error_key(&e) } else { format!("error:{}", e.chars().take(48).collect::<String>()) };
             out.fail = Some(Fail { step: label, key, detail: e, moves });
             return out;

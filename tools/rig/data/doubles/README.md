@@ -8,7 +8,9 @@ Tapes of doubles battles played on the Showdown oracle alone (`tools/showdown-or
 |---|---|---|
 | `tapes/` | 200 battles, singles ladder teams (`tools/rig/data/teams.json`), uniform random choices | `doubles_record.py --battles 200 --seed 1` |
 | `tapes-doubles-pool/` | 400 battles, the doubles teams below, weighted random choices | `doubles_record.py --battles 400 --seed 2 --weighted --teams tools/rig/data/doubles/teams.json --out-dir tools/rig/data/doubles/tapes-doubles-pool` |
-| `tapes-scenarios/` | 13 short scripted battles (tie of four, Follow Me vs Rage Powder, Lightning Rod, Ally Switch, Wide Guard, Quick Guard, Instruct, After You, Quash, spread double KO, Symbiosis, Healer, Intimidate vs Substitute and Clear Body) | `tools/rig/gen/doubles_scenarios.py` |
+| `tapes-scenarios/` | 34 short scripted battles: tie of four, Follow Me vs Rage Powder, Lightning Rod (foe's and partner's move), Ally Switch, Wide Guard, Quick Guard, Instruct, After You, Quash, spread double KO, Symbiosis, Healer, Intimidate vs Substitute and Clear Body, Intimidate on two foes with Defiant, Stalwart's recharge turn (target in, target gone), Helping Hand twice, Healing Wish taken by Ally Switch, Aroma Veil, Sweet Veil, Flower Veil, Queenly Majesty and Armor Tail for the partner, Guard Dog, Red Card and Eject Button in a spread hit, Follow Me against Stalwart and Snipe Shot, Perish Song with four in (four faints, both sides replace), setters of equal Speed, Trick Room with four in, Explosion faints, a side with one Pokémon left, a Round pair | `tools/rig/gen/doubles_scenarios.py` |
+| `heldout-a-ladder/` | 500 battles never used to fit the engine (held out), ladder teams, uniform | `doubles_record.py --battles 500 --seed 11 --out-dir tools/rig/data/doubles/heldout-a-ladder` |
+| `heldout-a-pool/` | 500 held-out battles, the doubles teams, weighted | `doubles_record.py --battles 500 --seed 12 --weighted --teams tools/rig/data/doubles/teams.json --out-dir tools/rig/data/doubles/heldout-a-pool` |
 | `teams.json` | 300 legal Reg M-C doubles teams covering every doubles-relevant legal move and ability | `tools/rig/gen/doubles_teams.py --teams 300 --seed 1` |
 
 All commands run from the repository root with `RIG_NODE=<node.exe>` and `SHOWDOWN_DIR=<pokemon-showdown checkout>`
@@ -34,6 +36,10 @@ Each tape is gzipped JSON lines, one record per line:
 
 Events marked `"moot": true` cannot change the battle (contract 11.7); the engine skips them. Logs leave out
 client-only lines (`|uhtml|`, `|uhtmlchange|`, `|t:|`).
+
+A second held-out batch (seeds 21 and 22, the same commands) is not kept; its results and how to make it again are
+in `tools/rig/results/doubles-heldout.md`. Legal Reg M-C has no holder of Costar, Propeller Tail, Storm Drain,
+Dancer, Lunar Dance or Eject Pack, so no scenario has them.
 
 Checks: `python tools/rig/doubles_check.py <set>` replays every tape with its events forced (as recorded, with
 shuffles by order only, and without moot events) and expects identical replies; `--perturb moot` answers every moot

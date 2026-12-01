@@ -421,7 +421,8 @@ def en_items(rows, extra):
             items.append(("blocked", w, what.split(":", 1)[1] if ":" in what else what))
             s = fx_src(what)
             if s:
-                src = (s[0], w, s[1])
+                # an ally's ability: the holder (doubles rows carry it as "of")
+                src = (s[0], w_of(r.get("of")) or w, s[1])
         elif k == "ability":
             items.append(("ability", w, ABILITY_ALIAS.get(r["ability"], r["ability"])))
         elif k == "ability_change":

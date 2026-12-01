@@ -140,7 +140,16 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             c if c == conds::TWOTURNMOVE => {
                 let mv = if let Eff::Move(m) = eff { m } else { MoveId::NONE };
-                self.pos_vol_mut(p, c).unwrap().mv = mv;
+                // doubles targetLoc: lastMoveTargetLoc, or the defender's location for a move called by another move
+                let mut tl = if self.s.active_n > 1 { self.mon_at(p).last_move_tloc } else { 0 };
+                if let Some(am) = self.active.filter(|a| a.id == mv) {
+                    if self.s.active_n > 1 && !am.source_effect.is_none() && !am.locked && mv.data().target != Target::Self_ {
+                        tl = self.s.loc_of(p, src).unwrap_or(tl);
+                    }
+                }
+                let v = self.pos_vol_mut(p, c).unwrap();
+                v.mv = mv;
+                v.data = tl;
                 if let Some(mc) = Cond::from_id(mv.id()) {
                     self.add_volatile(p, mc, Some(src), eff, false);
                 }
@@ -358,7 +367,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             c if c == conds::CHARGE => R::True,
             c if c == conds::HELPINGHAND => {
                 self.pos_vol_mut(p, c).unwrap().data += 1;
-                self.row(Row::Volatile { p: who(p), c, detail: Detail::None, by: Fx::None, of: Some(who(_src)) });
+                // the same "-singleturn" line as its start
+                self.row(Row::Once { p: Some(who(p)), fx: Fx::Cond(c), of: Some(who(_src)) });
                 R::Undef
             }
             c if c == conds::POWERTRICK || c == conds::POWERSHIFT => {
@@ -927,6 +937,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             Ev::TryHeal => {
                 if c == conds::HEALBLOCK {
+                    // Pollen Puff from an ally on a hurt target: the user's "cant" row
+                    if let (Some(src), Eff::Move(moves::POLLENPUFF)) = (ctx.source, ctx.eff) {
+                        let m = self.mon_at(p);
+                        if src != p && m.hp != m.maxhp {
+                            self.row(Row::Cant { p: who(src), why: Fx::Cond(c), mv: moves::POLLENPUFF });
+                            return R::Null;
+                        }
+                    }
                     return R::False;
                 }
                 R::Undef

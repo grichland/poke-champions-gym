@@ -300,6 +300,28 @@ impl State {
     }
 }
 
+/// Why Showdown refuses a choice its request offers at one position: "trapped" (a trap not yet revealed) or
+/// "disabled" (a disabled move not yet revealed); None when it accepts it.
+pub fn pos_refusal(po: &PosOptions, c: PosChoice) -> Option<&'static str> {
+    match c {
+        PosChoice::Switch(s) if (s as usize) < MAX_TEAM && po.hidden_switches[s as usize] && !po.switches[s as usize] => Some("trapped"),
+        PosChoice::Move { index, .. } if (index as usize) < 4 && po.hidden_moves[index as usize] && !po.moves[index as usize] => Some("disabled"),
+        _ => None,
+    }
+}
+
+impl State {
+    /// A side's choices refused as Showdown refuses them (contract 11.8): positions are checked in order and the
+    /// first refused one refuses the whole side, which learns what its request hid: the trap, or every move it
+    /// cannot use. Returns the reason, or None when the choices are accepted (nothing changes then).
+    pub fn refuse_doubles(&mut self, side: usize, cs: &[PosChoice; MAX_ACTIVE]) -> Option<&'static str> {
+        let op = self.doubles_options()[side];
+        let why = (0..self.active_n as usize).find_map(|pos| pos_refusal(&op.pos[pos], cs[pos]))?;
+        self.sides[side].revealed |= if why == "trapped" { 1 } else { 0x1e };
+        Some(why)
+    }
+}
+
 /// The rules of one side's choices (contract 11.3).
 fn check_side(side: usize, op: &DSideOptions, cs: &[PosChoice; MAX_ACTIVE], n: usize) -> Result<(), String> {
     let mut used = [false; MAX_TEAM];
@@ -461,3 +483,53 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         self.turn_loop();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::data::{abilities, nature_from_id, AbilityId, ItemId, MoveId, SpeciesId};
+    use crate::sim::outcome::Seeded;
+
+    fn spec(species: &str, ability: &str, moves: &[&str]) -> MonSpec {
+        let mut m = [MoveId::NONE; 4];
+        for (i, x) in moves.iter().enumerate() {
+            m[i] = MoveId::from_id(x).unwrap();
+        }
+        MonSpec {
+            species: SpeciesId::from_id(species).unwrap(),
+            ability: AbilityId::from_id(ability).unwrap_or(abilities::NOABILITY),
+            item: ItemId::NONE,
+            moves: m,
+            nmoves: moves.len() as u8,
+            nature: nature_from_id("serious").unwrap(),
+            evs: [0; 6],
+            gender: 1,
+        }
+    }
+
+    #[test]
+    fn refusing_a_hidden_trap_reveals_it() {
+        let mine: Vec<MonSpec> = ["garchomp", "dragonite", "metagross", "tyranitar", "snorlax", "salamence"]
+            .iter().map(|s| spec(s, "pressure", &["protect", "bodyslam"])).collect();
+        let mut theirs: Vec<MonSpec> = ["clefable", "gardevoir", "corviknight", "toxapex", "skarmory", "hippowdon"]
+            .iter().map(|s| spec(s, "pressure", &["protect", "bodyslam"])).collect();
+        theirs[0] = spec("gengarmega", "shadowtag", &["protect", "shadowball"]);
+        let mut o = Seeded::new(7);
+        let mut s = State::start_doubles([&mine, &theirs], [[0, 1, 2, 3], [0, 1, 2, 3]], &mut o, None).unwrap();
+        let before = s.doubles_options()[0];
+        // the trap is told at the first position and hidden from the last one in play
+        assert!(before.pos[1].hidden_switches[2] && !before.pos[1].switches[2], "the trap is hidden: {:?}", before.pos[1]);
+        let mut legacy = s.clone();
+        let ok = [PosChoice::Move { index: 0, mega: false, target: 0 }, PosChoice::Move { index: 0, mega: false, target: 0 }];
+        assert_eq!(s.refuse_doubles(0, &ok), None);
+        assert_eq!(s.sides[0].revealed, 0);
+        let cs = [PosChoice::Move { index: 0, mega: false, target: 0 }, PosChoice::Switch(2)];
+        assert_eq!(s.refuse_doubles(0, &cs), Some("trapped"));
+        let after = s.doubles_options()[0];
+        assert!(after.pos[1].trapped && !after.pos[1].hidden_switches[2], "the trap shows: {:?}", after.pos[1]);
+        // the gym's own marking gives the same options
+        legacy.sides[0].revealed |= 1;
+        assert_eq!(legacy.doubles_options()[0], after);
+    }
+}
+

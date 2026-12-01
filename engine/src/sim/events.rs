@@ -899,6 +899,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             if let Some(x) = ctx.am {
                 am.bypass_protect |= x.bypass_protect;
                 am.smart &= x.smart;
+                if x.accuracy == super::data::ACC_ALWAYS {
+                    am.accuracy = x.accuracy;
+                }
             }
             let Some(r) = r else { continue };
             if r != R::Undef && !r.truthy() {

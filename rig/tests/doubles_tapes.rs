@@ -5,7 +5,13 @@
 use rig::doubles::{read_tape, replay_tape, tape_files};
 
 /// (set, tapes identical, steps identical) when every tape of the set replays to its end.
-const EXPECTED: [(&str, usize, usize); 3] = [("tapes", 200, 2584), ("tapes-doubles-pool", 400, 7121), ("tapes-scenarios", 13, 14)];
+const EXPECTED: [(&str, usize, usize); 5] = [
+    ("tapes", 200, 2584),
+    ("tapes-doubles-pool", 400, 7121),
+    ("tapes-scenarios", 34, 59),
+    ("heldout-a-ladder", 500, 7054),
+    ("heldout-a-pool", 500, 8934),
+];
 
 #[test]
 fn doubles_tape_sets_replay_identically() {

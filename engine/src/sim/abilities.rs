@@ -1161,7 +1161,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     if self.mon_at(t).hp == 0 {
                         return R::Undef;
                     }
-                    if ctx.am.map_or(false, |am| am.crit) {
+                    if ctx.am.map_or(false, |am| am.crits & (1 << (t.0 * 4 + t.1)) != 0) {
                         self.boost(&[(0, 12)], t, Some(t), Eff::Ability(ab), false, false);
                     }
                 }
@@ -1582,6 +1582,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             A::FLASHFIRE => {
                 if other && am.ty == Type::Fire {
+                    // move.accuracy = true: the spread move's later targets skip the accuracy check
+                    if let Some(a) = ctx.am.as_mut() {
+                        a.accuracy = ACC_ALWAYS;
+                    }
                     if !self.add_volatile(t, conds::FLASHFIRE, Some(src), eff, false).truthy() {
                         self.ab_immune(t, ab);
                     }
@@ -1952,6 +1956,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
     }
 
+    /// A block row on `t`; an ally's ability first names its holder (Showdown's [of]) with an Ability row.
+    fn block_row(&mut self, t: Pk, holder: Pk, ab: AbilityId, what: Fx) {
+        if holder != t {
+            self.row(Row::Ability { p: who(holder), ab, of: Some(who(t)) });
+        }
+        self.row(Row::Blocked { p: Some(who(t)), by: Fx::Ability(ab), what });
+    }
+
     fn ab_set_status(&mut self, ab: AbilityId, pre: Pre, me: Pk, ctx: &mut Ctx) -> R {
         let r = self.ab_set_status_inner(ab, pre, me, ctx);
         if (r == R::False || r == R::Null) && self.logging() {
@@ -1968,7 +1980,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             };
             if let Some(shown) = block {
                 if shown {
-                    self.row(Row::Blocked { p: Some(who(t)), by: Fx::Ability(ab), what: Fx::Status(status_of(ctx.arg)) });
+                    self.block_row(t, me, ab, Fx::Status(status_of(ctx.arg)));
                 }
             } else if own_status {
                 self.ab_immune(t, ab);
@@ -2026,11 +2038,11 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             match ab {
                 abilities::INNERFOCUS | abilities::OWNTEMPO => {}
                 abilities::SWEETVEIL | abilities::FLOWERVEIL => {
-                    self.row(Row::Blocked { p: Some(who(t)), by: Fx::Ability(ab), what: Fx::Cond(c) });
+                    self.block_row(t, me, ab, Fx::Cond(c));
                 }
                 abilities::AROMAVEIL => {
                     if ctx.eff.is_move() {
-                        self.row(Row::Blocked { p: Some(who(t)), by: Fx::Ability(ab), what: Fx::Cond(c) });
+                        self.block_row(t, me, ab, Fx::Cond(c));
                     }
                 }
                 _ => self.ab_immune(t, ab),
@@ -2079,7 +2091,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 _ => !by_move_sec,
             };
             if shown {
-                self.row(Row::Blocked { p: Some(who(t)), by: Fx::Ability(ab), what: Fx::None });
+                self.block_row(t, me, ab, Fx::None);
             }
         }
     }
