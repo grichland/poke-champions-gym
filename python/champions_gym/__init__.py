@@ -26,6 +26,20 @@ from .env import (
     preview_action,
     preview_picks,
 )
+from .doubles import (
+    DOUBLES_BUILTIN_PLAYERS,
+    DOUBLES_N_ACTIONS,
+    DOUBLES_N_PREVIEW_ACTIONS,
+    DOUBLES_N_TURN_ACTIONS,
+    DOUBLES_TEAMS,
+    DoublesEnv,
+    DoublesResults,
+    doubles_describe_action,
+    doubles_move_action,
+    doubles_preview_action,
+    doubles_preview_picks,
+    doubles_twin_check,
+)
 from .obs import DTYPES, FEATURES, SHAPES, VOCAB, Feature, Tensors, learnset_table, new_tensors, tensors
 from .player import BUILTIN_PLAYERS, Battle, BuiltinPlayer, Player, RandomPlayer, Request, builtin_player
 from .runner import GameRecord, MatchResult, play_games
@@ -37,7 +51,14 @@ __all__ = [
     "BatchEnv",
     "BuiltinPlayer",
     "CGError",
+    "DOUBLES_BUILTIN_PLAYERS",
+    "DOUBLES_N_ACTIONS",
+    "DOUBLES_N_PREVIEW_ACTIONS",
+    "DOUBLES_N_TURN_ACTIONS",
+    "DOUBLES_TEAMS",
     "DTYPES",
+    "DoublesEnv",
+    "DoublesResults",
     "FEATURES",
     "Feature",
     "Game",
@@ -64,6 +85,11 @@ __all__ = [
     "VOCAB",
     "builtin_player",
     "check_teams",
+    "doubles_describe_action",
+    "doubles_move_action",
+    "doubles_preview_action",
+    "doubles_preview_picks",
+    "doubles_twin_check",
     "game_from_battle",
     "game_tensors",
     "learnset_table",

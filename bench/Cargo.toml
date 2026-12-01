@@ -49,3 +49,7 @@ path = "src/lookahead_speed.rs"
 [[bin]]
 name = "pilots_audit"
 path = "src/pilots_audit.rs"
+
+[[bin]]
+name = "doubles_run"
+path = "src/doubles_run.rs"

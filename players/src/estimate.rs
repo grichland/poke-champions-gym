@@ -281,8 +281,21 @@ fn base_power(atk: &Fighter, mv: MoveId, def: &Fighter, field: &FieldView, b: Op
     }
 }
 
+/// Doubles modifiers of the estimate: screens at 2732/4096 instead of a half, and the 0.75 spread modifier
+/// for a move that hits more than one target.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mode {
+    pub doubles: bool,
+    pub spread: bool,
+}
+
 /// The estimate for one (attacker, move, defender). `b` gives the counts some moves read (Last Respects).
 pub fn estimate(field: &FieldView, atk: &Fighter, mv: MoveId, def: &Fighter, b: Option<&Battle>) -> Hit {
+    estimate_mode(field, atk, mv, def, b, Mode::default())
+}
+
+/// `estimate` with the doubles modifiers of `mode`.
+pub fn estimate_mode(field: &FieldView, atk: &Fighter, mv: MoveId, def: &Fighter, b: Option<&Battle>, mode: Mode) -> Hit {
     let d = mv.data();
     if d.category == Category::Status || mv.is_none() {
         return zero(def);
@@ -497,7 +510,7 @@ pub fn estimate(field: &FieldView, atk: &Fighter, mv: MoveId, def: &Fighter, b: 
     let sc = field.screens[def_side];
     let screened = if physical { sc[0] || sc[2] } else { sc[1] || sc[2] };
     if screened && a_ab != "infiltrator" && !matches!(d.id, "brickbreak" | "psychicfangs" | "ragingbull") {
-        f = chain(f, 2048);
+        f = chain(f, if mode.doubles { 2732 } else { 2048 });
     }
     if matches!(def.ab(), "multiscale" | "shadowshield") && def.hp >= 100.0 {
         f = chain(f, 2048);
@@ -537,7 +550,7 @@ pub fn estimate(field: &FieldView, atk: &Fighter, mv: MoveId, def: &Fighter, b: 
         base_power: bp,
         attack,
         defense,
-        spread: false,
+        spread: mode.spread,
         parental_second: false,
         weather,
         crit: false,

@@ -22,6 +22,7 @@ use pyo3::types::PyBytes;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
+mod doubles;
 pub(crate) mod game;
 mod live;
 mod tensors;
@@ -45,7 +46,7 @@ pub(crate) fn err(e: impl std::fmt::Display) -> PyErr {
     CGError::new_err(e.to_string())
 }
 
-fn panic_text(p: Box<dyn std::any::Any + Send>) -> String {
+pub(crate) fn panic_text(p: Box<dyn std::any::Any + Send>) -> String {
     if let Some(s) = p.downcast_ref::<&str>() {
         s.to_string()
     } else if let Some(s) = p.downcast_ref::<String>() {
@@ -64,7 +65,7 @@ pub(crate) fn guarded<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, Str
 }
 
 /// An int buffer (int32 or int64, C-contiguous) as i64 values.
-fn read_ints(py: Python<'_>, obj: &Bound<'_, PyAny>, out: &mut Vec<i64>) -> PyResult<()> {
+pub(crate) fn read_ints(py: Python<'_>, obj: &Bound<'_, PyAny>, out: &mut Vec<i64>) -> PyResult<()> {
     out.clear();
     if let Ok(b) = PyBuffer::<i32>::get(obj) {
         let s = b.as_slice(py).ok_or_else(|| err("actions: buffer is not C-contiguous"))?;
@@ -860,6 +861,7 @@ fn _cg(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tensors::layout_sizes, m)?)?;
     m.add_function(wrap_pyfunction!(tensors::learnset_into, m)?)?;
     game::register(m)?;
+    doubles::register(m)?;
     live::register(m)?;
     m.add("CGError", m.py().get_type::<CGError>())?;
     m.add("N_ACTIONS", N_ACTIONS)?;

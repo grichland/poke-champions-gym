@@ -9,6 +9,7 @@
 pub mod best_matchup;
 pub mod chain;
 pub mod disciplined;
+pub mod doubles;
 pub mod endgame;
 pub mod estimate;
 pub mod fired;
