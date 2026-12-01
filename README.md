@@ -309,10 +309,45 @@ team-preview picks.
 
 ## Doubles
 
-`cg.DoublesEnv(teams=None, games=N, seed=0, threads=1, max_steps=1000)` runs N doubles games of Regulation
-M-C (bring 4 of 6, two leads; `teams` None: `cg.DOUBLES_TEAMS`, 300 legal doubles teams), with the same
-guarantees as `BatchEnv`: one pending decision per game, seeded, the same games for any thread count, a
+`cg.DoublesEnv(teams=None, games=N, seed=0, threads=1, max_steps=1000, ruleset="regmc-doubles")` runs N
+doubles games of Regulation M-C (Showdown `[Gen 9 Champions] VGC 2026 Reg M-C`: bring 4 of 6, two leads,
+level 50, one Mega Evolution per side; `teams` None: `cg.DOUBLES_TEAMS`, 300 legal doubles teams), with the
+same guarantees as `BatchEnv`: one pending decision per game, seeded, the same games for any thread count, a
 finished game reported by `results()` and restarted from the pool.
+
+The built-in tower player against max damage, with the observation a model would read
+(`docs/examples/doubles_quickstart.py`):
+
+```python
+import champions_gym as cg
+
+env = cg.DoublesEnv(games=256, seed=1, threads=4)  # ruleset "regmc-doubles", the shipped 300-team pool
+wins = done = 0
+while done < 1000:
+    seat, kind, pos = env.pending()  # who is asked: seat, 0 preview / 1 turn / 2 replace, 0 left / 1 right
+    masks = env.masks()  # [256, 90] legal actions of each pending decision
+    obs = env.observe()  # what a model would read (contracts/MODEL-DOUBLES.md)
+    tower, max_damage = env.builtin_actions("tower"), env.builtin_actions("max_damage")
+    actions = [tower[g] if seat[g] == 0 else max_damage[g] for g in range(env.games)]
+    assert all(masks[g, actions[g]] for g in range(env.games))
+    env.act(actions)
+    r = env.results()  # games that ended in this act; they restart with new teams
+    for g in range(env.games):
+        if r.done[g]:
+            done += 1
+            wins += r.winner[g] == 0
+print("tower vs max_damage: %d games, tower won %.1f%%" % (done, 100.0 * wins / done))
+```
+
+**Ruleset.** `ruleset` is a built-in name (`regmc-doubles`, compiled into the package) or the path of a ruleset
+file; None only reads the teams. The pool's teams are checked against it (legal species, moves, items and
+abilities, learnsets, clauses, stat points); a team that fails is dropped and listed in `team_errors`
+(`strict_teams=True` refuses the pool instead), and battles start under its PP changes. A singles ruleset is
+refused. A new regulation arrives as data: its ruleset file is generated from the Showdown format and passed
+by path (or compiled in); `data/rulesets/README.md` ("How a new regulation is added") lists the steps and what
+still needs work by hand (new effects, overrides other than PP).
+
+**Decisions and masks.**
 
 - `pending()` gives (seat, kind, position): kind 0 preview, 1 turn, 2 replace; position 0 left, 1 right. A
   seat with two Pokémon to command is asked twice in a row, left first; seat 0's positions come before seat
@@ -320,11 +355,11 @@ finished game reported by `results()` and restarted from the pool.
   the one choice a replace leaves) is filled by the environment.
 - `masks()` is bool[N, 90]. Turn and replace use 45 actions: `m * 5 + t` move slot m at target t (t = 0..4:
   locations -2, -1, 0, +1, +2), 20..39 the same with Mega Evolution, 40..43 switch to brought slot 0..3, 44
-  pass; Struggle or a forced move is action 2. Preview uses all 90: `lead_pair * 6 + back_pair`
-  (`cg.doubles_preview_picks`, `cg.doubles_preview_action`, `cg.doubles_describe_action`). The second
-  position's mask already excludes the same switch target, a second Mega and a wrong number of switches.
-  Masks follow Showdown's request: a hidden trap or Imprison is offered, then refused, and the seat is
-  asked again (`counters()['refusals']`).
+  pass; Struggle or a move outside the slots (recharge) is action 2. Preview uses all 90:
+  `lead_pair * 6 + back_pair` (`cg.doubles_preview_picks`, `cg.doubles_preview_action`,
+  `cg.doubles_describe_action`). The second position's mask already excludes the same switch target, a
+  second Mega and a wrong number of switches. Masks follow Showdown's request: a hidden trap or Imprison is
+  offered, then refused, and the seat is asked again (`counters()['refusals']`).
 - `results()` adds `stop` to the singles fields: why a truncated game stopped (step cap, or an engine panic,
   error or effect not implemented, which end the game instead of the environment; `counters()['problems']`).
 - `view(g, seat)` is what that seat knows, as a dict: its own side in full; the opponent's six species, the
@@ -332,26 +367,56 @@ finished game reported by `results()` and restarted from the pool.
   status, boosts, shown volatiles and positions; field, side and slot conditions with the turn they were
   seen to start; what each Pokémon did last turn. No belief tracking; unknown opposing stats use the fixed
   rule. `cg.doubles_twin_check()` checks it against twins that differ only in what the seat was not shown.
-- `observe()` gives every pending decision's observation as fixed-shape arrays (`contracts/MODEL-DOUBLES.md`):
-  Pokémon rows in roster order, ids, field, positions, last turn, the decision with the left position's
-  choice when the right one is asked, and per-action damage estimates and move facts for the 45 turn
-  actions; `cg.doubles_obs_spec()` names every column. `labels()` gives the decision each `act` answered
-  and whether the game refused it. An opposing Illusion user is shown as the Pokémon it imitates.
-- `builtin_actions(name, seed=None)` for `cg.DOUBLES_BUILTIN_PLAYERS`: `random` and `max_damage` (per
-  position the move and target with the highest estimated damage on the foes, with the doubles screen and
-  spread modifiers; never a damaging move at its ally; Mega when offered; replacement by strongest attack;
-  preview the four with the highest summed scores, the two best leading).
-- `tower` among them: rules in order after the singles tower (`players/src/doubles/tower.rs`, DT-1..DT-15):
-  Fake Out on the first turn out, Protect against expected lethal hits, KOs counting the partner's chosen
-  damage, speed control, redirection, Helping Hand, Wide / Quick Guard, support, status and setup at high
-  HP, else the best attack by expected damage share; preview and replacements by matchup.
-- `snapshot(g)` and `fork(g, seed)` copy a game at its pending decision (any kind, a seat's half-made choice
-  included) as a `cg.DoublesSnapshot`; `restore(slot, game, seed=None)` puts it into a slot whose game has
-  not started, of this or another environment with the same settings and teams. With `seed` None a snapshot
-  plays on exactly as the original game given the same actions; a seed draws all luck from then on from it.
+
+**Observation.** `observe()` gives every pending decision's observation as fixed-shape arrays, defined by
+its own contract, `contracts/MODEL-DOUBLES.md` (separate from the singles `MODEL.md`): Pokémon rows in
+roster order, ids, field, positions, last turn, the decision with the left position's choice when the right
+one is asked (as the engine plays it: a locked move at its slot, recharge as pass), and per-action damage
+estimates and move facts for the 45 turn actions. `cg.doubles_obs_spec()` names every column and gives the
+contract version. `labels()` gives the decision each `act` answered and whether the game refused it. An
+opposing Illusion user is shown as the Pokémon it imitates.
+
+**Built-in players** (`builtin_actions(name, seed=None)`, `cg.DOUBLES_BUILTIN_PLAYERS`), each from its seat's
+view only:
+
+- `random`: uniform over the mask.
+- `max_damage`: per position the move and target with the highest estimated damage on the foes, with the
+  doubles screen and spread modifiers; never a damaging move at its ally; Mega when offered; replacement by
+  strongest attack; preview the four with the highest summed scores, the two best leading.
+- `tower`: rules in order after the singles tower (`players/src/doubles/tower.rs`, DT-1..DT-15): Fake Out on
+  the first turn out, Protect against expected lethal hits, KOs counting the partner's chosen damage, speed
+  control, redirection, Helping Hand, Wide / Quick Guard, support, status and setup at high HP, else the best
+  attack by expected damage share; preview and replacements by matchup.
+
+Measured with `doubles_run` (20,000 games each, seats alternated): tower beats max_damage 57–58% and random
+99%; max_damage beats random 96%.
+
+**Snapshots.** `snapshot(g)` and `fork(g, seed)` copy a game at its pending decision (any kind, a seat's
+half-made choice included) as a `cg.DoublesSnapshot`; `restore(slot, game, seed=None)` puts it into a slot
+whose game has not started, of this or another environment with the same settings and teams. With `seed`
+None a snapshot plays on exactly as the original game given the same actions; a seed draws all luck from
+then on from it.
+
+**Exactness.** The doubles rules were checked against Showdown by replaying recorded Showdown battles with
+every random event forced to Showdown's draw: 4,637 doubles battles replay identically (200 ladder-team and
+400 doubles-pool battles, 37 scripted scenarios, held-out batches of 1,000, 1,000 and 2,000 battles), as
+`tools/rig/results/doubles-heldout.md` records. Five sets (1,637 battles) are kept, compressed, in
+`tools/rig/data/doubles/`; the rest are made again by the commands in that file. To rerun the kept sets:
+`python tools/rig/doubles_unpack.py` (unpacks them into `target/`), then `cargo test --offline --release
+--workspace` (the tape test replays them) or `./target/release/rig_doubles.exe target/doubles-<set> --quiet`
+for one set. Exactness is claimed only for what the tapes cover.
+
+**Not in doubles.**
+
+- No doubles phone or live play: the `Battle`, live session and LIVE contract are singles only.
+- No lookahead, trees, pilots or game views for doubles.
+- No opponent labels in the doubles observation (the singles `opp_action`, `opp_prior` and truth labels).
+- Effects with no legal Reg M-C holder are written after Showdown but not checked by any tape: Costar,
+  Propeller Tail, Storm Drain, Dancer, Lunar Dance, Eject Pack.
 
 `./target/release/doubles_run.exe --a max_damage --b random --games 20000 --threads 16` prints a one-line
-summary (win rates by seat, turns, truncations by cause, refusals, battles/s, decisions/s).
+summary (win rates by seat, turns, truncations by cause, refusals, battles/s, decisions/s); `--ruleset NAME|PATH|none`
+(default `regmc-doubles`) as in Python.
 
 ## Tests
 

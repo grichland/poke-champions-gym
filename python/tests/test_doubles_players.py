@@ -2,6 +2,9 @@
 PYTHONPATH=python python python/tests/test_doubles_players.py
 They need no numpy."""
 
+import os
+import re
+import subprocess
 import sys
 
 import champions_gym as cg
@@ -57,6 +60,21 @@ def test_tower_beats_random_and_max_damage():
     print("tower vs random %.3f, vs max_damage %.3f" % (r, m))
     assert r > 0.93, r
     assert m > 0.52, m
+
+
+def test_quickstart_example_runs():
+    """docs/examples/doubles_quickstart.py (the README's doubles example) runs and prints a sane win rate."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, "..", "..", "docs", "examples", "doubles_quickstart.py")
+    if not os.path.isfile(path):
+        print("skip: no docs/examples next to these tests")
+        return
+    out = subprocess.run([sys.executable, path], capture_output=True, text=True, timeout=600, env=dict(os.environ))
+    assert out.returncode == 0, out.stderr
+    m = re.search(r"tower vs max_damage: (\d+) games, tower won ([\d.]+)%", out.stdout)
+    assert m and int(m.group(1)) >= 1000, out.stdout
+    assert 45.0 < float(m.group(2)) < 75.0, out.stdout
+    print(out.stdout.strip())
 
 
 if __name__ == "__main__":
