@@ -380,8 +380,8 @@ impl DSlot {
         self.rng = Seeded::new(mix(self.episode_seed, 1));
         self.in_preview = false;
         self.steps = 0;
-        let (teams, rng, rows) = (&self.rosters, &mut self.rng, &mut self.rows);
-        let r = catch_unwind(AssertUnwindSafe(|| State::start_doubles([&teams[0][..], &teams[1][..]], picks, rng, Some(rows))));
+        let (teams, rng, rows, ov) = (&self.rosters, &mut self.rng, &mut self.rows, cx.pool.overrides());
+        let r = catch_unwind(AssertUnwindSafe(|| State::start_doubles_under([&teams[0][..], &teams[1][..]], picks, rng, Some(rows), ov)));
         match r {
             Ok(Ok(s)) => self.state = s,
             Ok(Err(e)) => return self.problem(cx, Stop::EngineError, format!("start error: {}", e), "start".into()),

@@ -2,12 +2,14 @@
 //! (`tools/data/gen_sim_data.js`), with lookups by id string both ways.
 
 pub mod generated;
+pub mod overrides;
 pub mod types;
 
 pub use generated::{
     abilities, conds, flag, items, moves, species, ABILITIES, ABILITIES_BY_ID, CONDITIONS, ITEMS, ITEMS_BY_ID, MOVES, MOVES_BY_ID, NATURES,
     PLAIN_MOVES, SHOWDOWN_COMMIT, SPECIES, SPECIES_BY_ID, STAGE2_MOVES, STAGE3_MOVES, TYPE_CHART,
 };
+pub use overrides::{Overrides, NO_OVERRIDES};
 pub use types::*;
 
 /// Showdown's id: lower case letters and digits.
