@@ -71,6 +71,8 @@ pub struct Attack {
     /// damageValue was a number (a hit that dealt damage, 0 included)
     pub numeric: bool,
     pub this_turn: bool,
+    /// the attacker's position when it attacked (the slot of getLastDamagedBy)
+    pub pos: u8,
 }
 
 /// pokemon.moveThisTurnResult: undefined, null, false or true.

@@ -102,6 +102,14 @@ impl State {
         }
     }
 
+    /// battle.validTarget: `target` is a valid target of a move of target type `t` used by `source`.
+    pub fn valid_target(&self, target: (usize, usize), source: (usize, usize), t: Target) -> bool {
+        match (self.loc_of(source, target), self.pos_of(source)) {
+            (Some(loc), Some(pos)) => self.valid_target_loc(pos, loc, t),
+            _ => false,
+        }
+    }
+
     /// The legal choices of each side's positions now (doubles).
     pub fn doubles_options(&self) -> [DSideOptions; SIDES] {
         let mut out = [DSideOptions::default(); SIDES];
@@ -194,7 +202,8 @@ impl State {
                             }
                             for i in 0..m.nmoves as usize {
                                 if po.moves[i] {
-                                    po.targets[i] = self.target_bits(pos, m.moves[i].id, m.has_type(Type::Ghost) || m.added_type == Type::Ghost);
+                                    let hb = sd.pos[pos].has_vol(conds::HEALBLOCK);
+                                    po.targets[i] = self.target_bits(pos, m.moves[i].id, m.has_type(Type::Ghost) || m.added_type == Type::Ghost, hb);
                                 }
                             }
                         }
@@ -223,8 +232,12 @@ impl State {
     }
 
     /// The target locations a move accepts from position `pos`, as `PosOptions::targets` bits.
-    fn target_bits(&self, pos: usize, mv: MoveId, ghost: bool) -> u8 {
-        let t = mv.data().target;
+    fn target_bits(&self, pos: usize, mv: MoveId, ghost: bool, heal_block: bool) -> u8 {
+        let mut t = mv.data().target;
+        // getMoves: under Heal Block, Pollen Puff is offered at foes only
+        if mv == moves::POLLENPUFF && heal_block {
+            t = Target::AdjacentFoe;
+        }
         // Curse's request target: the user's own for a non-Ghost (nonGhostTarget)
         if mv == moves::CURSE && !ghost {
             return 0;

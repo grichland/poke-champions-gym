@@ -87,6 +87,10 @@ fn run_tape(recs: &[Json]) -> (usize, usize, Option<Fail>) {
     let check = |st: &cg_engine::sim::State, i: usize, label: &str, moves: &[String]| -> Option<Fail> {
         if let Some(want) = recs[i].get("state") {
             if let Some((p, a, b)) = first_diff(&snapshot(st), want, "state") {
+                if std::env::var("RIG_DUMP").is_ok() {
+                    eprintln!("ENGINE {}", snapshot(st).to_string());
+                    eprintln!("TAPE   {}", want.to_string());
+                }
                 return Some(Fail { step: label.into(), key: path_key("state", &p), detail: format!("{} engine={} tape={}", p, a, b), moves: moves.to_vec() });
             }
         }

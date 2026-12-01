@@ -728,7 +728,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if self.mega_abilities.iter().any(|&a| tracks(a)) {
             return true;
         }
-        self.s.all_actives().iter().any(|q| tracks(self.mon_at(q).ability))
+        self.s.all_actives().iter().any(|q| !self.mon_at(q).fainted && tracks(self.mon_at(q).ability))
     }
 
     /// battle.getRandomTarget (doubles): the user for its own side's moves, a random adjacent ally for
@@ -1076,10 +1076,15 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
     }
 
-    /// battle.canSwitch: a benched Pokémon that has not fainted
+    /// battle.canSwitch: a benched Pokémon that has not fainted and is not already queued to switch in
     pub fn can_switch(&self, side: usize) -> bool {
         let sd = &self.s.sides[side];
-        sd.pokemon_left > 0 && (0..self.s.team_n as usize).any(|i| sd.pos_of_slot(i).is_none() && !sd.mons[i].fainted)
+        let queued = |i: usize| {
+            self.s.queue.as_slice().iter().any(|a| {
+                matches!(a.kind, ActionKind::Switch | ActionKind::InstaSwitch) && a.side as usize == side && a.target as usize == i
+            })
+        };
+        sd.pokemon_left > 0 && (0..self.s.team_n as usize).any(|i| sd.pos_of_slot(i).is_none() && !sd.mons[i].fainted && !queued(i))
     }
 
     pub fn make_request(&mut self, kind: Request) {
@@ -1320,6 +1325,33 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             });
         }
         self.s.sides[side].mons[slot].hp > 0
+    }
+
+    /// battle.swapPosition (doubles): the Pokémon moves to `new_pos` and the one there to its place. Volatiles
+    /// and the boost view go with the Pokémon, slot conditions stay with the positions.
+    pub fn swap_position(&mut self, p: Pk, new_pos: usize, by: super::log::Fx) {
+        let side = p.0;
+        let Some(pos) = self.s.pos_of(p) else { return };
+        let target = self.s.at(side, new_pos);
+        self.row(Row::Swap { p: super::log::who(p), pos: new_pos as u8, by });
+        let sd = &mut self.s.sides[side];
+        sd.active.swap(pos, new_pos);
+        sd.order.swap(pos, new_pos);
+        let (a, b) = (sd.pos[pos], sd.pos[new_pos]);
+        for (at, from) in [(pos, b), (new_pos, a)] {
+            let x = &mut sd.pos[at];
+            x.volatiles = from.volatiles;
+            x.nvolatiles = from.nvolatiles;
+            x.opp_boosts = from.opp_boosts;
+        }
+        // runEvent('Swap', target, pokemon), then ('Swap', pokemon, target): Healing Wish's onSwap
+        for q in [target, Some(p)].iter().flatten().copied().collect::<Vec<_>>() {
+            if let Some(at) = self.s.pos_of(q) {
+                if self.s.sides[side].pos[at].slot_cond(conds::HEALINGWISH).is_some() {
+                    self.healing_wish_swap(q);
+                }
+            }
+        }
     }
 
     /// battleActions.dragIn: a random benched Pokémon replaces the one at position `pos`

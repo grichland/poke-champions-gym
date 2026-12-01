@@ -161,7 +161,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     R::Undef
                 }
             }
-            moves::FOLLOWME | moves::RAGEPOWDER => R::False,
+            // activePerHalf > 1
+            moves::FOLLOWME | moves::RAGEPOWDER => R::of_bool(self.s.active_n > 1),
             moves::LASTRESORT => {
                 if m.nmoves < 2 {
                     return R::False;
@@ -583,8 +584,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             moves::CURSE => {
                 if !self.has_type_pk(user, Type::Ghost) {
                     am.target = Target::Self_;
-                } else if target.map_or(false, |t| t.0 == user.0) {
-                    // a Ghost's Curse aimed at its own side picks a random foe
+                } else if target.map_or(true, |t| t != user && t.0 == user.0) {
+                    // a Ghost's Curse aimed at its ally picks a random foe (aimed at itself, onHit does)
                     am.target = Target::RandomNormal;
                 }
             }
@@ -630,8 +631,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             return None;
         }
         let a = self.last_damaged_by(user)?;
-        let side = (a.source / 4) as usize;
-        Some((side, self.s.sides[side].single_slot()))
+        // getAtSlot(lastDamagedBy.slot): whoever stands where the attacker stood
+        self.s.at((a.source / 4) as usize, a.pos as usize)
     }
 
     /// beforeMoveCallback: Focus Punch loses its focus when hit
@@ -824,10 +825,36 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.boost(&[(idx[k], 2)], t, Some(user), eff, false, false);
                 R::Undef
             }
-            moves::AFTERYOU | moves::QUASH => R::False,
+            moves::AFTERYOU | moves::QUASH => {
+                if self.s.active_n == 1 {
+                    return Some(R::False);
+                }
+                // queue.willMove(target): its move action moves to the front (order 3) or to the back (201)
+                let Some(i) = self.will_move_index(t) else { return Some(R::False) };
+                let mut a = self.s.queue.list[i];
+                self.s.queue.remove(i);
+                if am.id == moves::AFTERYOU {
+                    a.source_effect = MoveId::NONE;
+                    a.order = 3;
+                    self.s.queue.insert(0, a);
+                } else {
+                    a.order = 201;
+                    self.s.queue.insert(i, a);
+                }
+                self.row(Row::Once { p: Some(who(t)), fx: Fx::Move(am.id), of: None });
+                R::Undef
+            }
             moves::ALLYSWITCH => {
-                self.row(Row::Fail { p: Some(who(user)), why: Fx::Move(am.id) });
-                R::NotFail
+                let n = self.s.active_n as usize;
+                let pos = self.s.pos_of(user).unwrap_or(0);
+                let new_pos = if pos == 0 { n - 1 } else { 0 };
+                let ok = n == 2 && self.s.at(user.0, new_pos).map_or(false, |q| !self.mon_at(q).fainted);
+                if !ok {
+                    self.row(Row::Fail { p: Some(who(user)), why: Fx::Move(am.id) });
+                    return Some(R::NotFail);
+                }
+                self.swap_position(user, new_pos, Fx::Move(am.id));
+                R::Undef
             }
             moves::BATONPASS => {
                 if !self.can_switch(t.0) {
@@ -875,8 +902,15 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
                 let mx = self.mon_at(user).maxhp as f64;
                 self.direct_damage(mx / 2.0, user, Some(user), eff);
-                // Champions: aimed at the user (it became a Ghost after the target was chosen), the foe is cursed
-                let t = if t.0 == user.0 { self.single_foe(user) } else { t };
+                // Champions: aimed at its own side (it became a Ghost after the target was chosen), a random foe
+                let t = if t.0 == user.0 {
+                    match self.random_target(user, moves::CURSE, Target::RandomNormal) {
+                        Some(x) => x,
+                        None => return Some(R::False),
+                    }
+                } else {
+                    t
+                };
                 if self.is_active_pk(t) {
                     self.delete_vol(t, conds::CURSE);
                 }

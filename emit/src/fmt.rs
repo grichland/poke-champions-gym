@@ -126,6 +126,7 @@ pub fn show(r: &Row) -> String {
         Row::Once { p: w, fx: f, of } => format!("once {} {} of {}", op(w), fx(f), op(of)),
         Row::Pp { p: w, mv, lost, by } => format!("pp {} {} {} {}", p(w), mv.id(), lost, fx(by)),
         Row::Revive { p: w } => format!("revive {}", p(w)),
+        Row::Swap { p: w, pos, by } => format!("swap {} {} {}", p(w), pos, fx(by)),
         Row::End { winner } => format!(
             "end {}",
             match winner {

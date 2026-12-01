@@ -195,6 +195,8 @@ pub enum Row {
     Pp { p: Who, mv: MoveId, lost: u8, by: Fx },
     /// revived (Revival Blessing)
     Revive { p: Who },
+    /// doubles: moved to position `pos`, changing places with the Pokémon there (Ally Switch)
+    Swap { p: Who, pos: u8, by: Fx },
     /// the battle ended
     End { winner: Winner },
 }
@@ -239,6 +241,7 @@ impl Row {
             Row::Once { .. } => "once",
             Row::Pp { .. } => "pp",
             Row::Revive { .. } => "revive",
+            Row::Swap { .. } => "swap",
             Row::End { .. } => "end",
         }
     }

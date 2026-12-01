@@ -204,7 +204,10 @@ fn side_json(s: &State, side: usize) -> Json {
                 x.set("wish", w);
             } else if c.id == d::conds::FUTUREMOVE {
                 let mut f = Json::obj();
-                f.set("left", c.duration as i64);
+                // the condition has no duration (it ends by its turn count): Showdown shows none
+                if c.duration > 0 {
+                    f.set("left", c.duration as i64);
+                }
                 f.set("move", d::MoveId(c.data as u16).id());
                 x.set("futuresight", f);
             } else {

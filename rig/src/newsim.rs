@@ -439,6 +439,11 @@ pub fn row_json(r: &Row) -> Json {
             opt_who(&mut o, "of", of);
         }
         Row::Faint { p } | Row::Revive { p } => o.set("p", who_json(p)),
+        Row::Swap { p, pos, by } => {
+            o.set("p", who_json(p));
+            o.set("pos", pos as i64);
+            o.set("by", fx_str(by));
+        }
         Row::Status { p, st, by, of, rest } => {
             o.set("p", who_json(p));
             o.set("status", st.id());
@@ -694,6 +699,7 @@ fn volatile_json(v: &cg_engine::sim::state::Volatile) -> Json {
             x.set("move", v.mv.id());
         }
         id if id == c::CHOICELOCK => x.set("move", v.mv.id()),
+        id if id == c::HELPINGHAND => x.set("multiplier", Json::Num(if v.data >= 2 { 2.25 } else { 1.5 })),
         id if id == c::METRONOME => {
             x.set("lastMove", v.mv.id());
             x.set("numConsecutive", v.data as i64);

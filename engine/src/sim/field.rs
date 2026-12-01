@@ -824,7 +824,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     }
 
     /// Healing Wish's onSwitchIn and onSwap
-    fn healing_wish_swap(&mut self, p: Pk) {
+    pub(crate) fn healing_wish_swap(&mut self, p: Pk) {
         let m = *self.mon_at(p);
         if m.fainted || !(m.hp < m.maxhp || m.status != Status::None) {
             return;

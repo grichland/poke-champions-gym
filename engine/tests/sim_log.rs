@@ -207,6 +207,7 @@ fn show(r: &Row) -> String {
         Row::Once { p, fx: f, .. } => format!("once {} {}", ow(p), fx(f)),
         Row::Pp { p, mv, lost, .. } => format!("pp {} {} {}", w(p), mv.id(), lost),
         Row::Revive { p } => format!("revive {}", w(p)),
+        Row::Swap { p, pos, .. } => format!("swap {} {}", w(p), pos),
         Row::End { winner } => format!("end {}", match winner {
             Winner::Side(s) => s.to_string(),
             Winner::Tie => "tie".into(),
