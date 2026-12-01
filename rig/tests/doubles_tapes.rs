@@ -8,7 +8,7 @@ use rig::doubles::{read_tape, replay_tape, tape_files};
 const EXPECTED: [(&str, usize, usize); 5] = [
     ("tapes", 200, 2584),
     ("tapes-doubles-pool", 400, 7121),
-    ("tapes-scenarios", 34, 59),
+    ("tapes-scenarios", 37, 64),
     ("heldout-a-ladder", 500, 7054),
     ("heldout-a-pool", 500, 8934),
 ];

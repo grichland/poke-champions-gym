@@ -528,7 +528,7 @@ Snapshot after (p1): `"active":[0,1],"megaUsed":true,"slotConditions":[{},{}]`; 
 - `tools/rig/doubles_record.py`: seeded random doubles battles on the oracle alone, one tape per battle, uniform or
   weighted choices (`tools/rig/data/doubles/README.md`). `tools/rig/gen/doubles_teams.py` (with
   `tools/rig/gen/doubles_pool.js`): 300 validated Reg M-C doubles teams covering every doubles-relevant legal move and
-  ability. `tools/rig/gen/doubles_scenarios.py`: 34 scripted scenario tapes. `tools/rig/doubles_summary.py`: coverage
+  ability. `tools/rig/gen/doubles_scenarios.py`: 37 scripted scenario tapes. `tools/rig/doubles_summary.py`: coverage
   of the tape sets (`tools/rig/results/doubles-tapes-summary.md`).
 - `tools/rig/doubles_check.py`: every tape of the three sets (200 ladder, 400 doubles-pool, 13 scenarios) replays
   identically forced as recorded, with shuffles forced by order only, and with all moot events left out.

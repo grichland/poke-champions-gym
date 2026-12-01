@@ -35,6 +35,8 @@ choices on both team pools, to reach rarer moves), not asked for.
 | C pool | 997/1,000 | 17,911/17,932 | 18,910/18,911 | 1,000/1,000, 17,932/17,932, rows 18,932/18,932 |
 | 21 new scenarios | 21/21 | 45/45 | 62/66 | 21/21, 45/45, rows 66/66 |
 
+Three more scenarios pin the batch C fixes (Magnetic Flux, Mean Look on two foes, Curse beside No Guard).
+
 Batch B was measured after the fixes for batch A: nothing differed. Rows "first pass" for A pool counts the steps
 whose rows matched among the steps that replayed (the four tapes that stopped early contribute fewer steps).
 
