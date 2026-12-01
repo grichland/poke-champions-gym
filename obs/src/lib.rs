@@ -5,6 +5,7 @@
 //!
 //! Rows: 0..6 our team, 6..12 the opponent's (`row_order`). Shapes and vocabularies: README.md.
 
+pub mod doubles;
 pub mod layout;
 pub mod learnsets;
 pub mod vocab;

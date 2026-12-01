@@ -141,8 +141,9 @@ class DoublesEnv:
         return self._e.legal_actions(g)
 
     def act(self, actions: Any) -> None:
-        """One action per game; CGError on an illegal one before any game moves."""
-        self._e.act(_as_actions(actions))
+        """One action per game; CGError on an illegal one before any game moves. `labels()` then gives
+        the decision each action answered and whether the game refused it."""
+        self._labels = self._e.act_labelled(_as_actions(actions))
 
     def results(self) -> DoublesResults:
         d, w, t, tr, ep, st = self._e.results()
@@ -204,6 +205,33 @@ class DoublesEnv:
         self._e.restore(slot, game._s, seed)
 
 
+
+    def observe(self, out: Any = None, threads: Optional[int] = None) -> "DoublesObs":
+        """Every game's observation for its pending seat (contracts/MODEL-DOUBLES.md): a `DoublesObs` of
+        [N, ...] arrays. `out`: arrays from `new_doubles_obs(N)` (or an earlier result) to write into
+        instead of new ones. `threads`: None uses the environment's workers, else that many."""
+        if out is None:
+            out = new_doubles_obs(self.games)
+        self._e.observe_into(*out, threads=threads)
+        return out
+
+    def labels(self) -> "DoublesLabels":
+        """The decisions the last `act` answered: per game the decision id (the observation's
+        ``decision``) and whether the game refused the action (the seat is then asked again)."""
+        lab = getattr(self, "_labels", None)
+        if lab is None:
+            raise CGError("labels: no act yet")
+        n = (self.games,)
+        return DoublesLabels(_wrap(lab[0], "q", n), _wrap(lab[1], "B", n))
+
+    @staticmethod
+    def obs_spec() -> dict:
+        """The observation's arrays, columns and vocabularies (`doubles_obs_spec`)."""
+        return doubles_obs_spec()
+
+
+
+
 class DoublesSnapshot:
     """A doubles game at its pending decision (`DoublesEnv.snapshot` / `fork`), for `DoublesEnv.restore`."""
 
@@ -252,6 +280,73 @@ class DoublesSnapshot:
         return repr(self._s)
 
 
+class DoublesObs(NamedTuple):
+    """One observation per game, each array with a leading N (contracts/MODEL-DOUBLES.md)."""
+
+    rows: Any  # float32 [N, 12, R]: Pokémon rows, 0..6 ours, 6..12 theirs, roster order
+    row_ids: Any  # int32 [N, 12, 11]
+    field: Any  # float32 [N, F]
+    positions: Any  # float32 [N, 4, P]: ours left, ours right, theirs left, theirs right
+    pos_rows: Any  # int32 [N, 4]: row at each position, -1 empty
+    last: Any  # float32 [N, 12, L]
+    last_ids: Any  # int32 [N, 12, 2]
+    context: Any  # float32 [N, C]
+    context_ids: Any  # int32 [N, 3]
+    actions: Any  # float32 [N, 45, A]
+    action_ids: Any  # int32 [N, 45]
+    mask: Any  # uint8 [N, 90]
+    seat: Any  # uint8 [N]
+    kind: Any  # uint8 [N]: 0 preview, 1 turn, 2 replace
+    pos: Any  # uint8 [N]: 0 left, 1 right
+    decision: Any  # int64 [N]
+
+
+class DoublesLabels(NamedTuple):
+    decision: Any  # int64 [N]: the decision id the action answered
+    refused: Any  # uint8 [N]: 1 when the game refused the action
+
+
+_SPEC = _cg.doubles_obs_spec()
+_FMT = {"float32": ("f", 4), "int32": ("i", 4), "uint8": ("B", 1), "int64": ("q", 8)}
+_EXTRA = [("seat", (), "uint8"), ("kind", (), "uint8"), ("pos", (), "uint8"), ("decision", (), "int64")]
+
+
+def doubles_obs_spec() -> dict:
+    """The doubles observation's layout: ``arrays`` {name: (shape of one decision, dtype, lo, hi,
+    meaning)} in `DoublesObs` order (seat, kind, pos, decision last), ``columns`` {array: [(name, offset,
+    size, lo, hi, meaning)]} for the float arrays, ``id_columns`` [(array, column, vocabulary, meaning)],
+    ``vocab`` {name: size} and ``volatiles`` (the order of the rows' volatile columns)."""
+    arrays = {a[0]: (tuple(a[1]), a[2], a[3], a[4], a[5]) for a in _SPEC["arrays"]}
+    for name, shape, dtype in _EXTRA:
+        arrays[name] = (shape, dtype, 0, 2**63 - 1 if dtype == "int64" else 255, "")
+    columns: dict = {}
+    for arr, name, off, size, lo, hi, what in _SPEC["columns"]:
+        columns.setdefault(arr, []).append((name, off, size, lo, hi, what))
+    return {
+        "arrays": arrays,
+        "columns": columns,
+        "id_columns": list(_SPEC["id_columns"]),
+        "vocab": dict(_SPEC["vocab"]),
+        "volatiles": list(_SPEC["volatiles"]),
+    }
+
+
+def _zeros(shape: tuple, dtype: str) -> Any:
+    if np is not None:
+        return np.zeros(shape, dtype=dtype)
+    fmt, size = _FMT[dtype]
+    n = 1
+    for d in shape:
+        n *= d
+    return memoryview(bytearray(n * size)).cast(fmt, shape)
+
+
+def new_doubles_obs(games: int) -> DoublesObs:
+    """Arrays for `games` games, to pass as `out=` to `DoublesEnv.observe`."""
+    spec = doubles_obs_spec()["arrays"]
+    return DoublesObs(*(_zeros((games,) + spec[k][0], spec[k][1]) for k in DoublesObs._fields))
+
+
 __all__ = [
     "CGError",
     "DOUBLES_BUILTIN_PLAYERS",
@@ -264,12 +359,16 @@ __all__ = [
     "DOUBLES_TARGET_LOCS",
     "DOUBLES_TEAMS",
     "DoublesEnv",
+    "DoublesLabels",
+    "DoublesObs",
     "DoublesResults",
     "DoublesSnapshot",
     "STOP_NAMES",
     "doubles_describe_action",
     "doubles_move_action",
+    "doubles_obs_spec",
     "doubles_preview_action",
     "doubles_preview_picks",
     "doubles_twin_check",
+    "new_doubles_obs",
 ]
