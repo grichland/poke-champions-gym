@@ -234,6 +234,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 } else {
                     let src = source.unwrap_or(p);
                     self.row(Row::Fail { p: Some(who(src)), why: Fx::None });
+                    self.still();
                 }
             }
             return false;

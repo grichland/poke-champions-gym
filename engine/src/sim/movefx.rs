@@ -129,6 +129,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     R::Undef
                 } else {
                     self.row(Row::Fail { p: Some(who(user)), why: Fx::Move(am.id) });
+                    self.still();
                     R::Null
                 }
             }
@@ -301,6 +302,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
             }
             self.row(Row::Prepare { p: who(user), mv: am.id });
+            self.still();
             if am.id == moves::METEORBEAM || am.id == moves::ELECTROSHOT {
                 self.boost(&[(2, 1)], user, Some(user), Eff::Move(am.id), false, false);
             }
@@ -323,6 +325,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     R::Undef
                 } else {
                     self.row(Row::Fail { p: Some(who(user)), why: Fx::Move(am.id) });
+                    self.still();
                     R::Null
                 }
             }
@@ -331,6 +334,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     R::Undef
                 } else {
                     self.row(Row::Fail { p: Some(who(user)), why: Fx::Move(am.id) });
+                    self.still();
                     R::Null
                 }
             }
@@ -434,6 +438,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             moves::HEALINGWISH => {
                 if !self.can_switch(user.0) {
                     self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+                    self.still();
                     return R::NotFail;
                 }
                 R::Undef
@@ -857,6 +862,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 let ok = n == 2 && self.s.at(user.0, new_pos).map_or(false, |q| !self.mon_at(q).fainted);
                 if !ok {
                     self.row(Row::Fail { p: Some(who(user)), why: Fx::Move(am.id) });
+                    self.still();
                     return Some(R::NotFail);
                 }
                 self.swap_position(user, new_pos, Fx::Move(am.id));
@@ -865,6 +871,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             moves::BATONPASS => {
                 if !self.can_switch(t.0) {
                     self.row(Row::Fail { p: Some(who(t)), why: Fx::None });
+                    self.still();
                     R::NotFail
                 } else {
                     R::Undef
@@ -1348,6 +1355,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         self.row(Row::Once { p: None, fx: Fx::Move(am.id), of: None });
         if n == 0 {
             self.row(Row::Fail { p: Some(who(user)), why: Fx::Move(am.id) });
+            self.still();
             return R::NotFail;
         }
         for p in targets[..n].iter().flatten() {

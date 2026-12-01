@@ -571,6 +571,10 @@ Found while fitting and checking the engine against the tapes; each was checked 
   protect an ally; the engine writes the holder's Ability row (`of` = the protected Pokémon) right before its
   Blocked row, which `rig_doubles --rows` folds into one blocked row with `of`.
 - Helping Hand used again on the same Pokémon (Instruct) writes the same `-singleturn` line as the first.
+- A move line marked `[still]` (`attrLastMove('[still]')`: a failed move, a charge turn, a move blocked by Queenly
+  Majesty, Armor Tail, Dazzling or Damp, a Substitute stopping a status move, Teatime with no Berry eaten) shows no
+  target. In doubles the engine's move row then has no target either (`rig/rows_doubles.py` compares it); singles
+  rows keep it.
 - Magnetic Flux raises every Pokémon of the user's side with Plus or Minus (`side.allies()`), in position order.
 - A trapper (Mean Look, Block) is linked to every Pokémon it traps; each stays trapped until the trapper leaves.
 - The sure-hit check of `hitStepAccuracy` reads the active move's target after ModifyMove: a non-Ghost's Curse is

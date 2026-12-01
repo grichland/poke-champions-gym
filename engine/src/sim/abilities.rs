@@ -462,6 +462,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         if (src.0 == me.0 || am.target == Target::All) && am.priority > 0 {
                             // Showdown's row names the holder
                             self.row(Row::Cant { p: who(me), why: Fx::Ability(ab), mv: am.id });
+                            self.still();
                             return R::False;
                         }
                         R::Undef
@@ -469,6 +470,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     A::DAMP => {
                         if ["explosion", "mindblown", "mistyexplosion", "selfdestruct"].contains(&am.id.id()) {
                             self.row(Row::Cant { p: who(me), why: Fx::Ability(ab), mv: am.id });
+                            self.still();
                             return R::False;
                         }
                         R::Undef

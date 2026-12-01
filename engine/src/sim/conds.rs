@@ -942,6 +942,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         let m = self.mon_at(p);
                         if src != p && m.hp != m.maxhp {
                             self.row(Row::Cant { p: who(src), why: Fx::Cond(c), mv: moves::POLLENPUFF });
+                            self.still();
                             return R::Null;
                         }
                     }
@@ -1129,6 +1130,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             super::moves::Dmg::Hp(x) => am.raw_half.unwrap_or(2 * x) as i32,
             super::moves::Dmg::Fail | super::moves::Dmg::None => {
                 self.row(Row::Fail { p: Some(who(src)), why: Fx::None });
+                self.still();
                 return R::Null;
             }
         };

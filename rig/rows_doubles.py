@@ -7,7 +7,7 @@
 sides to the common form of tools/rig/rows.py (its normalisation, unchanged) and adds what doubles needs on top:
 a move item carries its target ("move" what = "<move>@<side:slot>"), a swap item its new position. It prints the
 steps whose items all match and the most frequent disagreements. A move line marked [still] shows no target in
-the game; its target is not compared (the engine's row still names one).
+the game; the engine's doubles row has none there either.
 """
 
 import json
@@ -35,8 +35,8 @@ def sd_targets(lines, names):
             if "[silent]" in flags:
                 continue
             t = a[2] if len(a) > 2 else ""
-            # [still]: the game shows no target (attrLastMove blanks it); not compared
-            moves.append("~" if "[still]" in flags else (names.who(t) if t.startswith("p") else ""))
+            # [still]: the game shows no target (attrLastMove blanks it); the engine's row has none either
+            moves.append(names.who(t) if t.startswith("p") else "")
         elif k == "swap":
             swaps.append(a[1] if len(a) > 1 else "")
     return moves, swaps
@@ -78,7 +78,6 @@ class Stats(rowcmp.RowStats):
                and any(rowcmp.toid(teams[side][k].get("ability", "")) == "illusion" for k in picks[side])}
         mask = lambda t: t.split(":")[0] + ":*" if ":" in t and t.split(":")[0] in ill else t
         sm, em = [mask(t) for t in sm], [mask(t) for t in em]
-        em = ["~" if i < len(sm) and sm[i] == "~" else t for i, t in enumerate(em)]
         orig_sd, orig_en = rowcmp.sd_items, rowcmp.en_items
         rowcmp.sd_items = lambda ls, nm, sk: decorate(orig_sd(ls, nm, sk), sm, ss)
         rowcmp.en_items = lambda rs, ex: decorate(orig_en(rs, ex), em, es)

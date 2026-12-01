@@ -873,6 +873,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if !r.truthy() && r != R::Undef {
             if r == R::False {
                 self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+                self.still();
             }
             return R::False;
         }
@@ -880,11 +881,13 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if !r.truthy() && r != R::Undef {
             if r == R::False {
                 self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+                self.still();
             }
             return R::False;
         }
         if !self.prepare_hit_event(user, target, am) {
             self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+            self.still();
             return R::False;
         }
         if matches!(am.target, Target::FoeSide | Target::AllySide | Target::AllyTeam) && self.any_handler(Ev::TryHitSide) {
@@ -922,6 +925,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if !(r.truthy() || r == R::Undef) {
             if r == R::False {
                 self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+                self.still();
             }
             return r == R::NotFail;
         }
@@ -945,6 +949,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let mut th = self.run_event(Ev::TryHit, &mut ctx, R::True);
         if th == R::False {
             self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+            self.still();
         }
         if let Some(x) = ctx.am {
             am.bypass_protect |= x.bypass_protect;
@@ -1305,6 +1310,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if !(r.truthy() || r == R::Undef) {
             if r == R::False {
                 self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+                self.still();
             }
             return r == R::NotFail;
         }
@@ -1341,6 +1347,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             run_field_hook(self.s, Hook::TryHit);
             if !res.iter().any(|r| *r == R::True) && res.iter().any(|r| *r == R::False) {
                 self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+                self.still();
             }
             let mut keep = Vec::new();
             for (i, &t) in ts.iter().enumerate() {
@@ -1620,6 +1627,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 if !(r.truthy() || r == R::Undef) {
                     if r == R::False {
                         self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+                        self.still();
                     }
                     damage[i] = R::False;
                     tgt[i] = T::False;
@@ -1794,6 +1802,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             if !(r.truthy() || r == R::Undef) {
                 if r == R::False {
                     self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+                    self.still();
                 }
                 return (R::False, tgt);
             }
@@ -2009,6 +2018,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 let m = self.mon_at(tp);
                 if m.hp >= m.maxhp {
                     self.row(Row::Fail { p: Some(who(tp)), why: Fx::HpFull });
+                    self.still();
                     damage = combine(damage, R::False);
                     return (damage, Some(R::Null));
                 }
@@ -2017,6 +2027,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 if !r.truthy() && r != R::Num(0) {
                     if r != R::Null {
                         self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+                        self.still();
                     }
                     damage = combine(damage, R::False);
                     return (damage, Some(R::Null));
@@ -2112,6 +2123,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             // the move failed because it did nothing
             if !is_self && !secondary && did_anything == R::False && !std::mem::take(&mut self.no_fail_row) {
                 self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+                self.still();
             }
         } else if md == Md::Primary && d.self_switch != SelfSwitch::No && !am.no_self_switch && self.mon_at(user).hp > 0
             && (self.can_switch(user.0) || am.id == moves::REVIVALBLESSING)

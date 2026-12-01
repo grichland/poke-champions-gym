@@ -465,6 +465,18 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
     }
 
+    /// battle.attrLastMove('[still]') in doubles: the last move row shows no target (the game shows none).
+    pub fn still(&mut self) {
+        if self.s.active_n < 2 {
+            return;
+        }
+        if let Some(log) = self.log.as_deref_mut() {
+            if let Some(Row::Move { target, .. }) = log.iter_mut().rev().find(|r| matches!(r, Row::Move { .. })) {
+                *target = None;
+            }
+        }
+    }
+
     /// An ability announced ("Ability:" row) for its holder.
     #[inline]
     pub fn ab_row(&mut self, p: Pk, ab: AbilityId) {
