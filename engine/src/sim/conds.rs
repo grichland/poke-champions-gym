@@ -24,6 +24,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         self.s.queue.as_slice().iter().find(|a| a.kind == ActionKind::Move && a.side as usize == p.0 && a.slot as usize == p.1).copied()
     }
 
+    /// the queue index of queue.willMove(p)
+    pub fn will_move_index(&self, p: Pk) -> Option<usize> {
+        if self.mon_at(p).fainted {
+            return None;
+        }
+        self.s.queue.as_slice().iter().position(|a| a.kind == ActionKind::Move && a.side as usize == p.0 && a.slot as usize == p.1)
+    }
+
     /// queue.willAct()
     pub fn will_act(&self) -> bool {
         self.s.queue.as_slice().iter().any(|a| matches!(a.kind, ActionKind::Move | ActionKind::Switch | ActionKind::InstaSwitch))
@@ -144,6 +152,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             c if c == conds::STALL || c == conds::ALLYSWITCH => {
                 self.pos_vol_mut(p, c).unwrap().counter = 3;
+                R::Undef
+            }
+            c if c == conds::HELPINGHAND => {
+                self.pos_vol_mut(p, c).unwrap().data = 1;
                 R::Undef
             }
             c if c == conds::DISABLE => {
@@ -271,8 +283,11 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::Undef
             }
             c if c == conds::LEECHSEED => {
-                // the seeder's slot: whoever stands there drains
-                self.pos_vol_mut(p, c).unwrap().source = pk_code(src);
+                // sourceSlot: the seeder's position; whoever stands there drains
+                let at = self.s.pos_of(src).unwrap_or(0) as i8;
+                let v = self.pos_vol_mut(p, c).unwrap();
+                v.source = pk_code(src);
+                v.data = at;
                 R::Undef
             }
             c if c == conds::PROTOSYNTHESIS || c == conds::QUARKDRIVE => {
@@ -341,6 +356,11 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::True
             }
             c if c == conds::CHARGE => R::True,
+            c if c == conds::HELPINGHAND => {
+                self.pos_vol_mut(p, c).unwrap().data += 1;
+                self.row(Row::Volatile { p: who(p), c, detail: Detail::None, by: Fx::None, of: Some(who(_src)) });
+                R::Undef
+            }
             c if c == conds::POWERTRICK || c == conds::POWERSHIFT => {
                 self.remove_volatile(p, c);
                 R::True
@@ -580,7 +600,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         return R::Undef;
                     }
                 }
-                self.row(Row::Protect { p: who(p), by: c });
+                // a smart-target move stops splitting without the row (Dragon Darts at a protected target)
+                if am.smart {
+                    if let Some(a) = ctx.am.as_mut() {
+                        a.smart = false;
+                    }
+                } else {
+                    self.row(Row::Protect { p: who(p), by: c });
+                }
                 if self.pos_vol(src, conds::LOCKEDMOVE).map_or(false, |v| v.duration == 2) {
                     self.delete_vol(src, conds::LOCKEDMOVE);
                 }
@@ -679,7 +706,40 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 if c == conds::CHARGE && h.pre == Pre::Own && am.ty == Type::Electric {
                     ctx.chain_modify(2, 1);
                 }
+                // Helping Hand: 1.5, or 2.25 after a restart
+                if c == conds::HELPINGHAND && h.pre == Pre::Own {
+                    if h.state.data >= 2 {
+                        ctx.chain_modify(9, 4);
+                    } else {
+                        ctx.chain_modify(3, 2);
+                    }
+                }
                 R::Undef
+            }
+            // onRedirectTarget of Counter and Mirror Coat: the user's move goes to the last attacker's slot
+            Ev::RedirectTarget if (c == conds::COUNTER || c == conds::MIRRORCOAT) && h.pre == Pre::Own => {
+                if ctx.source != Some(p) || h.state.data == 0 {
+                    return R::Undef;
+                }
+                let Some(a) = pk_of(h.state.source) else { return R::Undef };
+                match self.s.at(a.0, h.state.data as usize - 1) {
+                    Some(x) => R::Num(pk_code(x) as i32),
+                    None => R::Undef,
+                }
+            }
+            // onFoeRedirectTarget of Follow Me and Rage Powder: the move goes to the holder when it may target it
+            Ev::RedirectTarget if (c == conds::FOLLOWME || c == conds::RAGEPOWDER) && h.pre == Pre::Foe => {
+                let (Some(src), Some(am)) = (ctx.source, ctx.am) else { return R::Undef };
+                if c == conds::RAGEPOWDER && !self.run_status_immunity(src, super::status::Imm::Powder) {
+                    return R::Undef;
+                }
+                if !self.s.valid_target(p, src, am.target) {
+                    return R::Undef;
+                }
+                if let Some(a) = ctx.am.as_mut() {
+                    a.smart = false;
+                }
+                R::Num(pk_code(p) as i32)
             }
             Ev::ModifyAtk | Ev::ModifySpA | Ev::ModifyDef | Ev::ModifySpD if h.pre == Pre::Own => {
                 if c == conds::FLASHFIRE {
@@ -773,8 +833,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         let want = if c == conds::COUNTER { Category::Physical } else { Category::Special };
                         if src.0 != p.0 && am.category == want {
                             let d = if let R::Num(x) = relay { x } else { ctx.arg as i32 };
+                            // the attacker's slot (position + 1)
+                            let at = self.s.pos_of(src).unwrap_or(0) as i8 + 1;
                             if let Some(v) = self.pos_vol_mut(p, c) {
-                                v.data = 1;
+                                v.data = at;
                                 v.source = pk_code(src);
                                 v.hp = (2 * d).min(i16::MAX as i32) as i16;
                             }
@@ -1155,9 +1217,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.heal(m.base_maxhp as f64 / 16.0, p, None, eff);
             }
             c if c == conds::LEECHSEED => {
-                let src = self.pos_vol(p, c).unwrap().source;
-                let Some(sp) = pk_of(src) else { return };
-                let Some(target) = self.s.single_active(sp.0) else { return };
+                let v = self.pos_vol(p, c).unwrap();
+                let Some(sp) = pk_of(v.source) else { return };
+                let Some(target) = self.s.at(sp.0, v.data as usize) else { return };
                 let tm = self.mon_at(target);
                 if tm.fainted || tm.hp == 0 {
                     return;

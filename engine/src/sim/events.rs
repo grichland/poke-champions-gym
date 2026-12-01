@@ -793,64 +793,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         self.sort_handlers(&mut hs[..n], ltr, fast);
         let mut relay = relay;
         for h in hs[..n].iter().flatten() {
-            // Air Lock and Cloud Nine: weather handlers and the Weather event do nothing
-            if (h.holder == Holder::Weather || e == Ev::Weather) && self.suppressing_weather() {
-                continue;
-            }
-            let r = match h.holder {
-                Holder::Status(st) => {
-                    let m = &self.s.sides[h.pk.0].mons[h.pk.1];
-                    if m.status as u8 != st {
-                        continue;
-                    }
-                    self.cond_event(e, h, ctx, relay)
-                }
-                Holder::Volatile(_) => self.cond_event(e, h, ctx, relay),
-                Holder::Ability => {
-                    if self.ability_skipped(h.pk, h.ab, e) {
-                        continue;
-                    }
-                    if super::abilities::coverage_on() {
-                        let (before, cb) = (*self.s, *ctx);
-                        let r = self.ability_event(e, h, ctx, relay);
-                        if r != R::Undef || *self.s != before || ctx.modifier != cb.modifier || ctx.boosts != cb.boosts
-                            || ctx.am != cb.am
-                        {
-                            super::abilities::count_trigger(h.ab);
-                        }
-                        r
-                    } else {
-                        self.ability_event(e, h, ctx, relay)
-                    }
-                }
-                Holder::Item => {
-                    // Embargo, Klutz and Magic Room: no item handler runs, except on taking the item
-                    if !matches!(e, Ev::SwitchIn | Ev::TakeItem) && self.ignoring_item(h.pk, false) {
-                        continue;
-                    }
-                    if super::abilities::coverage_on() {
-                        let (before, cb) = (*self.s, *ctx);
-                        let r = self.item_event(e, h, ctx, relay);
-                        if r != R::Undef || *self.s != before || ctx.modifier != cb.modifier || ctx.boosts != cb.boosts
-                            || ctx.am != cb.am
-                        {
-                            super::items::count_trigger(h.item);
-                        }
-                        r
-                    } else {
-                        self.item_event(e, h, ctx, relay)
-                    }
-                }
-                Holder::Pseudo(i) => {
-                    // the handler's state gets its target (resolvePriority reads it for the sub-order)
-                    let f = &mut self.s.field;
-                    if (i as usize) < f.npseudo as usize && f.pseudo[i as usize].id == h.cond {
-                        f.pseudo[i as usize].targeted = true;
-                    }
-                    self.field_cond_event(e, h, ctx, relay)
-                }
-                Holder::Side(..) | Holder::Weather | Holder::Terrain => self.field_cond_event(e, h, ctx, relay),
-            };
+            let Some(r) = self.call_handler(e, h, ctx, relay) else { continue };
             if r != R::Undef {
                 relay = r;
                 if !relay.truthy() || fast {
@@ -859,6 +802,112 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
         }
         relay
+    }
+
+    /// One handler of a runEvent: its result, or None when it does not run (suppressed, status changed).
+    fn call_handler(&mut self, e: Ev, h: &H, ctx: &mut Ctx, relay: R) -> Option<R> {
+        // Air Lock and Cloud Nine: weather handlers and the Weather event do nothing
+        if (h.holder == Holder::Weather || e == Ev::Weather) && self.suppressing_weather() {
+            return None;
+        }
+        let r = match h.holder {
+            Holder::Status(st) => {
+                let m = &self.s.sides[h.pk.0].mons[h.pk.1];
+                if m.status as u8 != st {
+                    return None;
+                }
+                self.cond_event(e, h, ctx, relay)
+            }
+            Holder::Volatile(_) => self.cond_event(e, h, ctx, relay),
+            Holder::Ability => {
+                if self.ability_skipped(h.pk, h.ab, e) {
+                    return None;
+                }
+                if super::abilities::coverage_on() {
+                    let (before, cb) = (*self.s, *ctx);
+                    let r = self.ability_event(e, h, ctx, relay);
+                    if r != R::Undef || *self.s != before || ctx.modifier != cb.modifier || ctx.boosts != cb.boosts
+                        || ctx.am != cb.am
+                    {
+                        super::abilities::count_trigger(h.ab);
+                    }
+                    r
+                } else {
+                    self.ability_event(e, h, ctx, relay)
+                }
+            }
+            Holder::Item => {
+                // Embargo, Klutz and Magic Room: no item handler runs, except on taking the item
+                if !matches!(e, Ev::SwitchIn | Ev::TakeItem) && self.ignoring_item(h.pk, false) {
+                    return None;
+                }
+                if super::abilities::coverage_on() {
+                    let (before, cb) = (*self.s, *ctx);
+                    let r = self.item_event(e, h, ctx, relay);
+                    if r != R::Undef || *self.s != before || ctx.modifier != cb.modifier || ctx.boosts != cb.boosts
+                        || ctx.am != cb.am
+                    {
+                        super::items::count_trigger(h.item);
+                    }
+                    r
+                } else {
+                    self.item_event(e, h, ctx, relay)
+                }
+            }
+            Holder::Pseudo(i) => {
+                // the handler's state gets its target (resolvePriority reads it for the sub-order)
+                let f = &mut self.s.field;
+                if (i as usize) < f.npseudo as usize && f.pseudo[i as usize].id == h.cond {
+                    f.pseudo[i as usize].targeted = true;
+                }
+                self.field_cond_event(e, h, ctx, relay)
+            }
+            Holder::Side(..) | Holder::Weather | Holder::Terrain => self.field_cond_event(e, h, ctx, relay),
+        };
+        Some(r)
+    }
+
+    /// runEvent with several targets (Showdown's array target): every target's handlers sorted together left to
+    /// right (order, priority, target index), each target with its own relay; a falsy result ends that
+    /// target's handlers. `relays` holds the per-target relay values in and out.
+    pub fn run_event_targets(&mut self, e: Ev, targets: &[Pk], source: Option<Pk>, am: &mut super::moves::ActiveMove, relays: &mut [R]) {
+        if self.nothing_in_play() {
+            return;
+        }
+        let mut all: Vec<(usize, H)> = Vec::new();
+        for (i, &t) in targets.iter().enumerate() {
+            let mut hs: [Option<H>; MAX_H] = [None; MAX_H];
+            let n = self.collect(e, Some(t), source, &mut hs);
+            all.extend(hs[..n].iter().flatten().map(|h| (i, *h)));
+        }
+        // compareLeftToRightOrder (a stable sort)
+        all.sort_by(|(ia, a), (ib, b)| {
+            a.order.partial_cmp(&b.order).unwrap().then(b.priority.partial_cmp(&a.priority).unwrap()).then(ia.cmp(ib))
+        });
+        for (i, h) in all {
+            let r0 = relays[i];
+            if !r0.truthy() && !(r0 == R::Num(0) && e == Ev::DamagingHit) {
+                continue;
+            }
+            let mut ctx = Ctx::with_move(Some(targets[i]), source, am);
+            if e == Ev::DamagingHit {
+                if let R::Num(x) = r0 {
+                    ctx.arg = x.max(0) as u16;
+                }
+            }
+            let r = self.call_handler(e, &h, &mut ctx, r0);
+            if let Some(x) = ctx.am {
+                am.bypass_protect |= x.bypass_protect;
+                am.smart &= x.smart;
+            }
+            let Some(r) = r else { continue };
+            if r != R::Undef && !r.truthy() {
+                relays[i] = r;
+                if relays.iter().all(|x| !x.truthy()) {
+                    break;
+                }
+            }
+        }
     }
 
     /// priorityEvent: the first handler that returns anything decides.
@@ -957,4 +1006,43 @@ fn handler_label(h: &H) -> String {
         Holder::Weather | Holder::Terrain | Holder::Pseudo(_) => "field".to_string(),
     };
     format!("{}@{}", h.effect().id(), holder)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An upper bound of findEventHandlers' list for every event with four Pokémon in play: the target's own
+    /// handlers, Ally and Any of the two Pokémon on its side, Foe and Any of the two foes, the source's, both
+    /// sides' conditions and the field. Each Pokémon counts its status, every volatile kind that handles the
+    /// event (at most MAX_VOLATILES), its ability and its item. It must fit MAX_H.
+    #[test]
+    fn handler_list_fits_four_actives() {
+        let t = table();
+        let kinds = |k: u8| CONDITIONS.iter().enumerate().filter(move |(_, c)| c.kind & k != 0).map(|(i, _)| Cond(i as u16));
+        let mut worst = (0usize, "");
+        for (ei, &e) in ALL_EV.iter().enumerate() {
+            let mon = |p: Pre| -> usize {
+                let st = kinds(ckind::STATUS).any(|c| t.at(c, p, e).present) as usize;
+                let vols = kinds(ckind::VOLATILE).filter(|&c| t.at(c, p, e).present).count().min(MAX_VOLATILES);
+                let ab = (0..ABILITIES.len()).any(|a| t.at_ab(AbilityId(a as u16), p, e).present) as usize;
+                let it = (0..ITEMS.len()).any(|i| t.at_it(ItemId(i as u16), p, e).present) as usize;
+                st + vols + ab + it
+            };
+            let side = |p: Pre| kinds(ckind::SIDE).filter(|&c| t.at(c, p, e).present).count().min(MAX_SIDE_CONDS);
+            let field = kinds(ckind::FIELD | ckind::WEATHER | ckind::TERRAIN).filter(|&c| t.at(c, Pre::Own, e).present).count().min(MAX_PSEUDO + 2);
+            let mut n = mon(Pre::Own) + mon(Pre::Source) + field;
+            if prefixed(e) {
+                n += 2 * (mon(Pre::Ally) + mon(Pre::Any)) + 2 * (mon(Pre::Foe) + mon(Pre::Any));
+                n += side(Pre::Own) + side(Pre::Foe) + 2 * side(Pre::Any);
+            } else {
+                n += side(Pre::Own);
+            }
+            if n > worst.0 {
+                worst = (n, EV_NAMES[ei]);
+            }
+        }
+        println!("worst handler list: {} ({})", worst.0, worst.1);
+        assert!(worst.0 <= MAX_H, "{} handlers for {} exceed {}", worst.0, worst.1, MAX_H);
+    }
 }

@@ -195,6 +195,8 @@ pub enum Row {
     Pp { p: Who, mv: MoveId, lost: u8, by: Fx },
     /// revived (Revival Blessing)
     Revive { p: Who },
+    /// doubles: moved to position `pos`, changing places with the Pokémon there (Ally Switch)
+    Swap { p: Who, pos: u8, by: Fx },
     /// the battle ended
     End { winner: Winner },
 }
@@ -239,6 +241,7 @@ impl Row {
             Row::Once { .. } => "once",
             Row::Pp { .. } => "pp",
             Row::Revive { .. } => "revive",
+            Row::Swap { .. } => "swap",
             Row::End { .. } => "end",
         }
     }
@@ -449,6 +452,16 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         match eff {
             Eff::Ability(_) | Eff::Item(_) => (self.fx_of(eff), Some(who(source))),
             _ => (Fx::None, None),
+        }
+    }
+
+    /// battle.retargetLastMove: the user's last move row names `t` as its target.
+    pub fn retarget_last_move(&mut self, user: Pk, t: Pk) {
+        let u = who(user);
+        if let Some(log) = self.log.as_deref_mut() {
+            if let Some(Row::Move { target, .. }) = log.iter_mut().rev().find(|r| matches!(r, Row::Move { p, .. } if *p == u)) {
+                *target = Some(who(t));
+            }
         }
     }
 

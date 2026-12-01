@@ -744,6 +744,8 @@ impl Emitter {
                 cx.fainted[p.0 as usize][p.1 as usize] = false;
                 cx.push(Event::Revive { who: cx.m(p) });
             }
+            // doubles rows: the phone log is singles
+            Row::Swap { .. } => {}
             Row::End { .. } => {}
         }
     }

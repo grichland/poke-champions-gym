@@ -409,6 +409,29 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
             }
             Ev::TryHit => self.ab_try_hit(ab, me, ctx),
+            // onAnyRedirectTarget: Lightning Rod and Storm Drain draw single-target moves of their type
+            Ev::RedirectTarget => {
+                let ty = match ab {
+                    A::LIGHTNINGROD => Type::Electric,
+                    A::STORMDRAIN => Type::Water,
+                    _ => return R::Undef,
+                };
+                let (Some(src), Some(am)) = (ctx.source, ctx.am) else { return R::Undef };
+                if am.ty != ty {
+                    return R::Undef;
+                }
+                let rt = if matches!(am.target, Target::RandomNormal | Target::AdjacentFoe) { Target::Normal } else { am.target };
+                if !self.s.valid_target(me, src, rt) {
+                    return R::Undef;
+                }
+                if let Some(a) = ctx.am.as_mut() {
+                    a.smart = false;
+                }
+                if relay != R::Num(pk_code(me) as i32) {
+                    self.ab_row(me, ab);
+                }
+                R::Num(pk_code(me) as i32)
+            }
             Ev::TryHitSide => {
                 // onAllyTryHitSide: Magic Bounce reflects hazards and other side moves
                 if ab == A::MAGICBOUNCE && h.pre == Pre::Ally {
@@ -584,6 +607,20 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             Ev::AfterUseItem => {
                 if ab == A::UNBURDEN && h.pre == Pre::Own {
                     self.add_volatile(me, conds::UNBURDEN, Some(me), Eff::Ability(ab), false);
+                }
+                // onAllyAfterUseItem: Symbiosis passes its item to the ally that used one
+                if ab == A::SYMBIOSIS && h.pre == Pre::Ally {
+                    let Some(t) = ctx.target else { return R::Undef };
+                    if self.mon_at(t).switch_flag {
+                        return R::Undef;
+                    }
+                    let super::items::Taken::Item(mine) = self.take_item(me, None) else { return R::Undef };
+                    if !self.item_take_single(mine, t) || !self.set_item(t, mine, Some(me), Eff::Ability(ab)) {
+                        self.mon_at_mut(me).item = mine;
+                        return R::Undef;
+                    }
+                    // "-activate|holder|ability: Symbiosis|item|[of] ally": the holder's ability row names the ally
+                    self.row(Row::Ability { p: who(me), ab, of: Some(who(t)) });
                 }
                 R::Undef
             }
@@ -781,7 +818,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     }
                     A::PARENTALBOND => {
                         if am.category == Category::Status || am.multihit.1 > 0 || am.has_flag(flag::NOPARENTALBOND)
-                            || am.has_flag(flag::CHARGE) || am.has_flag(flag::FUTUREMOVE)
+                            || am.has_flag(flag::CHARGE) || am.has_flag(flag::FUTUREMOVE) || am.spread_hit
                         {
                             return R::Undef;
                         }
@@ -848,6 +885,18 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             Ev::Faint => {
                 if ab == A::SOULHEART && h.pre == Pre::Any {
                     self.boost(&[(2, 1)], me, ctx.source, Eff::Ability(ab), false, false);
+                }
+                // onAllyFaint: Receiver and Power of Alchemy take the fallen ally's ability
+                if (ab == A::RECEIVER || ab == A::POWEROFALCHEMY) && h.pre == Pre::Ally {
+                    let Some(t) = ctx.target else { return R::Undef };
+                    if t == me || self.mon_at(me).hp == 0 {
+                        return R::Undef;
+                    }
+                    let a = self.mon_at(t).ability;
+                    if flags(a) & aflag::NORECEIVER != 0 || a == A::NOABILITY {
+                        return R::Undef;
+                    }
+                    self.set_ability_by(me, a, Some(t), Fx::Ability(ab));
                 }
                 R::Undef
             }
@@ -1215,8 +1264,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     }
                 }
                 A::ANALYTIC => {
-                    let foe = self.single_foe(att);
-                    let boosted = !(self.is_active_pk(foe) && self.will_move(foe).is_some());
+                    // no other active Pokémon still to move
+                    let boosted = !self.s.all_actives().iter().any(|q| q != att && self.will_move(q).is_some());
                     if boosted {
                         ctx.chain_modify(5325, 4096);
                     }
@@ -1277,6 +1326,13 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     A::OVERGROW if pinch(Type::Grass) => ctx.chain_modify(3, 2),
                     A::SWARM if pinch(Type::Bug) => ctx.chain_modify(3, 2),
                     A::HUGEPOWER | A::PUREPOWER if !spa => ctx.chain_modify(2, 1),
+                    // Plus and Minus: an ally with either ability
+                    A::PLUS | A::MINUS if spa => {
+                        let pair = self.s.allies(att).iter().any(|q| self.has_ability(q, A::PLUS) || self.has_ability(q, A::MINUS));
+                        if pair {
+                            ctx.chain_modify(3, 2);
+                        }
+                    }
                     A::FIREMANE if am.ty == Type::Fire => ctx.chain_modify(3, 2),
                     A::WATERBUBBLE if am.ty == Type::Water => ctx.chain_modify(2, 1),
                     A::GUTS if !spa && self.mon_at(att).status != Status::None => ctx.chain_modify(3, 2),
@@ -1427,6 +1483,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
                 _ => {}
             },
+            // onAnyModifyDamage: Friend Guard weakens hits on the holder's allies
+            Pre::Any if ab == A::FRIENDGUARD && def != _me && def.0 == _me.0 => ctx.chain_modify(3, 4),
             _ => {}
         }
         R::Undef
@@ -1500,6 +1558,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let bm = self.mon_at(t).base_maxhp as f64;
         let eff = Eff::Ability(ab);
         match ab {
+            // an ally's attacks do not touch it
+            A::TELEPATHY => {
+                if other && t.0 == src.0 && am.category != Category::Status {
+                    self.ab_row(t, ab);
+                    return R::Null;
+                }
+                R::Undef
+            }
             A::VOLTABSORB | A::WATERABSORB | A::DRYSKIN | A::EARTHEATER => {
                 let ty = match ab {
                     A::VOLTABSORB => Type::Electric,
@@ -1575,7 +1641,6 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.ab_immune(t, ab);
                 R::Null
             }
-            A::TELEPATHY => R::Undef,
             A::MAGICBOUNCE => {
                 if !other || am.has_bounced || !am.has_flag(flag::REFLECTABLE) || self.semi_invulnerable(t) {
                     return R::Undef;
@@ -2197,6 +2262,37 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
         let eff = Eff::Ability(ab);
         match ab {
+            A::HOSPITALITY => {
+                for ally in self.s.adjacent_allies(p) {
+                    let a = self.mon_at(ally).base_maxhp as f64 / 4.0;
+                    self.heal(a, ally, Some(p), eff);
+                }
+            }
+            A::CURIOUSMEDICINE => {
+                for ally in self.s.adjacent_allies(p) {
+                    self.ab_row(p, ab);
+                    self.mon_at_mut(ally).boosts = [0; 7];
+                    self.row(Row::BoostReset { p: Some(who(ally)), what: Reset::All, of: Some(who(p)), by: Fx::Ability(ab) });
+                }
+            }
+            A::COSTAR => {
+                let Some(ally) = self.s.allies(p).first() else { return };
+                self.mon_at_mut(p).boosts = self.mon_at(ally).boosts;
+                for c in [conds::DRAGONCHEER, conds::FOCUSENERGY] {
+                    self.remove_volatile(p, c);
+                }
+                for c in [conds::DRAGONCHEER, conds::FOCUSENERGY] {
+                    if let Some(v) = self.pos_vol(ally, c) {
+                        self.add_volatile(p, c, None, eff, false);
+                        if c == conds::DRAGONCHEER {
+                            if let Some(x) = self.pos_vol_mut(p, c) {
+                                x.data2 = v.data2;
+                            }
+                        }
+                    }
+                }
+                self.row(Row::BoostReset { p: Some(who(p)), what: Reset::Copy, of: Some(who(ally)), by: Fx::Ability(ab) });
+            }
             A::INTIMIDATE => {
                 let mut shown = false;
                 for foe in self.s.adjacent_foes(p) {
@@ -2484,8 +2580,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             abilities::IMPOSTER => {
                 // the foe across: foe.active[length - 1 - position]
                 let across = self.s.active_n as usize - 1 - self.s.pos_of(p).unwrap_or(0);
-                let foe = self.s.at(1 - p.0, across).unwrap_or((1 - p.0, self.s.sides[1 - p.0].single_slot()));
-                if self.s.at(foe.0, across).is_some() {
+                if let Some(foe) = self.s.at(1 - p.0, across) {
                     let mark = self.row_mark();
                     self.ab_row(p, ab);
                     if !self.transform_into(p, foe) {
@@ -2755,6 +2850,18 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     if self.chance(site, 33, 100) {
                         self.ab_row(p, ab);
                         self.cure_status(p);
+                    }
+                }
+            }
+            A::HEALER => {
+                // Champions: a half chance per adjacent ally with a status
+                for ally in self.s.adjacent_allies(p) {
+                    if self.mon_at(ally).status != Status::None {
+                        let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..self.ds(Site::new(Key::Proc, Some(p.0 as u8)), p, None) };
+                        if self.chance(site, 1, 2) {
+                            self.ab_row(p, ab);
+                            self.cure_status(ally);
+                        }
                     }
                 }
             }
