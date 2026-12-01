@@ -307,6 +307,39 @@ The action space has 71 actions for every decision: 0-3 a move, 4-7 the same mov
 8-10 a switch to the first, second or third pick (the active one is never legal), 11-70 the 60 ordered
 team-preview picks.
 
+## Doubles
+
+`cg.DoublesEnv(teams=None, games=N, seed=0, threads=1, max_steps=1000)` runs N doubles games of Regulation
+M-C (bring 4 of 6, two leads; `teams` None: `cg.DOUBLES_TEAMS`, 300 legal doubles teams), with the same
+guarantees as `BatchEnv`: one pending decision per game, seeded, the same games for any thread count, a
+finished game reported by `results()` and restarted from the pool.
+
+- `pending()` gives (seat, kind, position): kind 0 preview, 1 turn, 2 replace; position 0 left, 1 right. A
+  seat with two Pokémon to command is asked twice in a row, left first; seat 0's positions come before seat
+  1's. A position with nothing to decide (fainted with no replacement, locked into a move or recharging,
+  the one choice a replace leaves) is filled by the environment.
+- `masks()` is bool[N, 90]. Turn and replace use 45 actions: `m * 5 + t` move slot m at target t (t = 0..4:
+  locations -2, -1, 0, +1, +2), 20..39 the same with Mega Evolution, 40..43 switch to brought slot 0..3, 44
+  pass; Struggle or a forced move is action 2. Preview uses all 90: `lead_pair * 6 + back_pair`
+  (`cg.doubles_preview_picks`, `cg.doubles_preview_action`, `cg.doubles_describe_action`). The second
+  position's mask already excludes the same switch target, a second Mega and a wrong number of switches.
+  Masks follow Showdown's request: a hidden trap or Imprison is offered, then refused, and the seat is
+  asked again (`counters()['refusals']`).
+- `results()` adds `stop` to the singles fields: why a truncated game stopped (step cap, or an engine panic,
+  error or effect not implemented, which end the game instead of the environment; `counters()['problems']`).
+- `view(g, seat)` is what that seat knows, as a dict: its own side in full; the opponent's six species, the
+  Pokémon seen, their moves, items and abilities as far as the game has shown them, form, HP percent,
+  status, boosts, shown volatiles and positions; field, side and slot conditions with the turn they were
+  seen to start; what each Pokémon did last turn. No belief tracking; unknown opposing stats use the fixed
+  rule. `cg.doubles_twin_check()` checks it against twins that differ only in what the seat was not shown.
+- `builtin_actions(name, seed=None)` for `cg.DOUBLES_BUILTIN_PLAYERS`: `random` and `max_damage` (per
+  position the move and target with the highest estimated damage on the foes, with the doubles screen and
+  spread modifiers; never a damaging move at its ally; Mega when offered; replacement by strongest attack;
+  preview the four with the highest summed scores, the two best leading).
+
+`./target/release/doubles_run.exe --a max_damage --b random --games 20000 --threads 16` prints a one-line
+summary (win rates by seat, turns, truncations by cause, refusals, battles/s, decisions/s).
+
 ## Tests
 
 ```
