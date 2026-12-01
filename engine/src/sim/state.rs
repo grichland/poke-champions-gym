@@ -12,8 +12,9 @@ pub const MAX_TEAM: usize = 4;
 pub const SINGLES_TEAM: usize = 3;
 /// an empty position (`Side::active`) or an unused entry of `Side::order`
 pub const NO_SLOT: u8 = 0xFF;
-/// volatile conditions the Pokémon at one position can hold at once
-pub const MAX_VOLATILES: usize = 16;
+/// volatile conditions the Pokémon at one position can hold at once (at most 5 were ever held at once on the
+/// doubles tapes and in the reference runs)
+pub const MAX_VOLATILES: usize = 10;
 pub const MAX_SIDE_CONDS: usize = 12;
 pub const MAX_SLOT_CONDS: usize = 4;
 pub const MAX_PSEUDO: usize = 5;

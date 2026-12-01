@@ -371,6 +371,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let Some(pos) = self.s.pos_of(p) else { return R::False };
         let x = &mut self.s.sides[p.0].pos[pos];
         if x.nvolatiles as usize >= MAX_VOLATILES {
+            debug_assert!(false, "more than MAX_VOLATILES volatiles at one position");
             self.s.unimpl.note(EffectRef::Cond(c), super::hooks::Hook::Start);
             return R::False;
         }
