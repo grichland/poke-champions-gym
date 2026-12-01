@@ -1,4 +1,4 @@
-// Showdown side of tools/rig/gen/doubles_teams.py, for format gen9championsvgc2026regmc.
+// Showdown side of tools/rig/gen/doubles_teams.py, for format gen9championsvgc2026regmc (--format for another).
 //   node doubles_pool.js data       -> JSON on stdout: legal species (abilities, legal move pool, stones), items,
 //                                      moves and abilities that matter in doubles (from Showdown's data), natures
 //   node doubles_pool.js validate   -> reads a JSON list of teams on stdin, writes a list of problems (null = legal)
@@ -10,7 +10,15 @@ const {SIM} = require('../../showdown-oracle/oracle');
 const {Dex} = require(path.join(SIM, 'dex'));
 const {TeamValidator} = require(path.join(SIM, 'team-validator'));
 
-const FORMAT = 'gen9championsvgc2026regmc';
+// `--format <showdown format>` anywhere in the arguments, taken out of them
+function takeFormat(argv, dflt) {
+  const i = argv.indexOf('--format');
+  if (i < 0) return dflt;
+  if (i + 1 >= argv.length) throw new Error('--format needs a value');
+  return argv.splice(i, 2)[1];
+}
+const ARGS = process.argv.slice(2);
+const FORMAT = takeFormat(ARGS, 'gen9championsvgc2026regmc');
 const REPO = path.resolve(__dirname, '..', '..', '..');
 const dex = Dex.forFormat(FORMAT);
 const validator = TeamValidator.get(FORMAT);
@@ -108,13 +116,13 @@ function data() {
   return {format: FORMAT, species, items: stage5.items, moves, abilities, natures};
 }
 
-const mode = process.argv[2];
+const mode = ARGS[0];
 if (mode === 'data') {
   process.stdout.write(JSON.stringify(data()));
 } else if (mode === 'validate') {
   const teams = JSON.parse(fs.readFileSync(0, 'utf8'));
   process.stdout.write(JSON.stringify(teams.map(t => validator.validateTeam(JSON.parse(JSON.stringify(t))))));
 } else {
-  console.error('usage: node doubles_pool.js data|validate');
+  console.error('usage: node doubles_pool.js data|validate [--format <showdown format>]');
   process.exit(2);
 }
