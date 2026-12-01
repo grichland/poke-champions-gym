@@ -194,17 +194,27 @@ impl State {
                             }
                             for i in 0..m.nmoves as usize {
                                 if po.moves[i] {
-                                    po.targets[i] = self.target_bits(pos, m.moves[i].id);
+                                    po.targets[i] = self.target_bits(pos, m.moves[i].id, m.has_type(Type::Ghost) || m.added_type == Type::Ghost);
                                 }
                             }
                         }
                     }
+                    // getMoveRequestData: the trap shows only when a Pokémon could come in; a trap by an ability
+                    // not yet revealed is hidden from the last position in play (its switches are offered)
+                    let can = bench.iter().any(|x| *x);
+                    let hidden = m.trap_hidden && sd.revealed & 1 == 0;
                     if !m.trapped {
                         po.switches = bench;
-                    } else if m.trap_hidden && sd.revealed & 1 == 0 && locked.is_none() && !told {
-                        po.hidden_switches = bench;
+                    }
+                    if locked.is_some() {
+                        po.trapped = m.trapped;
+                    } else if told {
+                        po.trapped = m.trapped && can;
                     } else {
-                        po.trapped = true;
+                        po.trapped = m.trapped && !hidden && can;
+                        if m.trapped && hidden {
+                            po.hidden_switches = bench;
+                        }
                     }
                 }
                 o
@@ -213,11 +223,11 @@ impl State {
     }
 
     /// The target locations a move accepts from position `pos`, as `PosOptions::targets` bits.
-    fn target_bits(&self, pos: usize, mv: MoveId) -> u8 {
-        let mut t = mv.data().target;
-        if mv == moves::CURSE {
-            // the request shows Curse as the user's (Ghost) or as a self move; Showdown's own data is "randomNormal"
-            t = Target::RandomNormal;
+    fn target_bits(&self, pos: usize, mv: MoveId, ghost: bool) -> u8 {
+        let t = mv.data().target;
+        // Curse's request target: the user's own for a non-Ghost (nonGhostTarget)
+        if mv == moves::CURSE && !ghost {
+            return 0;
         }
         if !chooses_target(t) {
             return 0;

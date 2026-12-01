@@ -2482,8 +2482,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.ability_start(p, ab)
             }
             abilities::IMPOSTER => {
-                let foe = self.single_foe(p);
-                if self.s.single_active(foe.0).is_some() {
+                // the foe across: foe.active[length - 1 - position]
+                let across = self.s.active_n as usize - 1 - self.s.pos_of(p).unwrap_or(0);
+                let foe = self.s.at(1 - p.0, across).unwrap_or((1 - p.0, self.s.sides[1 - p.0].single_slot()));
+                if self.s.at(foe.0, across).is_some() {
                     let mark = self.row_mark();
                     self.ab_row(p, ab);
                     if !self.transform_into(p, foe) {

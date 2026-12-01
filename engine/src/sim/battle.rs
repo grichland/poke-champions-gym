@@ -525,6 +525,16 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let mut out = [Action::default(); 4];
         let mut n = 0;
         let h = mv.data().handlers;
+        let doubles = self.s.active_n > 1 && index != RECHARGE;
+        let mut tloc = tloc;
+        // doubles: resolveAction of the turn-start callbacks draws their own random target (Counter's when no
+        // location was chosen, Focus Punch's and Beak Blast's always)
+        if doubles && h.contains(&"beforeTurnCallback") && tloc == 0 {
+            self.queue_target(p, mv, false);
+        }
+        if doubles && h.contains(&"priorityChargeCallback") {
+            self.queue_target(p, mv, false);
+        }
         if h.contains(&"priorityChargeCallback") {
             let mut x = Action { kind: ActionKind::PriorityChargeMove, order: order::PRIORITY_CHARGE, mv, ..base };
             self.resolve_speed(&mut x);
@@ -556,6 +566,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 frac = x as i8;
             }
         }
+        if doubles && tloc == 0 {
+            tloc = self.queue_target(p, mv, false);
+        }
         // originalTarget: the Pokémon at targetLoc now
         let orig_target = if self.s.active_n > 1 {
             self.s.at_loc((side, slot as usize), tloc).map(pk_code).unwrap_or(NO_MON)
@@ -580,7 +593,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let index = self.mon_at(p).moves().iter().position(|ms| ms.id == mv).map(|i| i as u8).unwrap_or(NOSLOT);
         let v = self.action_speed(p.0, p.1);
         self.s.sides[p.0].mons[p.1].speed = v;
-        let tloc = self.action_tloc(p, mv, false);
+        let tloc = if self.s.active_n > 1 { self.queue_target(p, mv, false) } else { self.action_tloc(p, mv, false) };
         let (acts, n) = self.move_actions(p, index, mv, false, tloc);
         // insertChoice splices the resolved actions in together, where the first one sorts
         self.insert_resolved(&acts[..n]);
@@ -661,27 +674,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 };
                 let mega = mega && index != STRUGGLE && index != RECHARGE;
                 // a locked move keeps the last target location
-                let mut tloc = if lock.is_some() { self.mon_at(p).last_move_tloc } else { target };
+                let tloc = if lock.is_some() { self.mon_at(p).last_move_tloc } else { target };
                 let curse_self = mv == moves::CURSE && !self.has_type_pk(p, Type::Ghost);
-                if index != RECHARGE {
-                    let mut t = mv.data().target;
-                    if curse_self {
-                        t = Target::Self_;
-                    }
-                    if tloc == 0 {
-                        // moot (contract 11.7): a target type that draws again at use, while no tracking
-                        let redraws = matches!(t, Target::RandomNormal | Target::AllAdjacent | Target::AllAdjacentFoes | Target::FoeSide | Target::Allies);
-                        let pick = if redraws && !mv.data().tracks_target && !self.stalwart_in_play() {
-                            let f = self.s.foes(p, false);
-                            if t == Target::Allies || f.is_empty() { Some(p) } else { f.first() }
-                        } else {
-                            self.get_random_target_d(p, mv, t)
-                        };
-                        if let Some(x) = pick {
-                            tloc = self.s.loc_of(p, x).unwrap_or(0);
-                        }
-                    }
-                }
                 let (mut acts, n) = self.move_actions(p, index, mv, mega, tloc);
                 for a in acts[..n].iter_mut() {
                     a.curse_self = curse_self && a.kind == ActionKind::Move;
@@ -709,6 +703,23 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.s.queue.push(a);
             }
         }
+    }
+
+    /// resolveAction's getRandomTarget for a move action without a location (doubles): its location. A pick
+    /// that is drawn again at use and read by no one is moot (contract 11.7) and not drawn; `real` forces it.
+    fn queue_target(&mut self, p: Pk, mv: MoveId, real: bool) -> i8 {
+        let mut t = mv.data().target;
+        if mv == moves::CURSE && !self.has_type_pk(p, Type::Ghost) {
+            t = Target::Self_;
+        }
+        let redraws = matches!(t, Target::RandomNormal | Target::AllAdjacent | Target::AllAdjacentFoes | Target::FoeSide | Target::Allies);
+        let pick = if !real && redraws && !mv.data().tracks_target && !self.stalwart_in_play() {
+            let f = self.s.foes(p, false);
+            if t == Target::Allies || f.is_empty() { Some(p) } else { f.first() }
+        } else {
+            self.get_random_target_d(p, mv, t)
+        };
+        pick.and_then(|x| self.s.loc_of(p, x)).unwrap_or(0)
     }
 
     /// A Pokémon on the field has Stalwart or Propeller Tail, or the Mega form `extra` (a choice this turn) has.
@@ -745,7 +756,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             0 => None,
             1 => c.first(),
             _ => {
-                let site = Site { mv: Some(mv), slot: Some(user.1 as u8), ..Site::new(Key::Target, Some(user.0 as u8)) };
+                // a recharge turn's target is drawn under the name Showdown gives the turn
+                let (m, name) = if mv.is_none() { (None, Some("recharge")) } else { (Some(mv), None) };
+                let site = Site { mv: m, mv_name: name, slot: Some(user.1 as u8), ..Site::new(Key::Target, Some(user.0 as u8)) };
                 let cands: Vec<(u8, u8)> = c.iter().map(|(a, b)| (a as u8, b as u8)).collect();
                 let i = self.o.target(&site, &cands);
                 Some(c.as_slice()[i])
@@ -1337,6 +1350,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             Effect::One(EffectRef::Move(eff))
         };
         let site = Site { effect, ..Site::new(Key::Pick, Some(side as u8)) };
+        let site = match self.s.at(side, pos) {
+            Some(q) => self.ds(site, q, None),
+            None => site,
+        };
         let pick = if n == 1 { cand[0] } else { self.o.sample(&site, &cand[..n]) } as usize;
         let Some(oldp) = self.s.at(side, pos) else { return };
         if self.mon_at(oldp).hp == 0 {

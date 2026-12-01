@@ -575,6 +575,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             moves::CURSE => {
                 if !self.has_type_pk(user, Type::Ghost) {
                     am.target = Target::Self_;
+                } else if target.map_or(false, |t| t.0 == user.0) {
+                    // a Ghost's Curse aimed at its own side picks a random foe
+                    am.target = Target::RandomNormal;
                 }
             }
             moves::BEATUP => {
