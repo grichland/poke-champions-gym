@@ -251,14 +251,17 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     // ------------------------------------------------------------------------------------------ helpers
 
-    /// singles: the foe at the foe side's one position, when it is not fainted and has HP left
-    fn single_foe_active(&self, p: Pk) -> Option<Pk> {
-        let f = self.s.single_active(1 - p.0)?;
-        let m = self.mon_at(f);
-        if !m.fainted && m.hp > 0 {
-            Some(f)
-        } else {
-            None
+    /// battle.sample of Pokémon by an effect: a `pick` with a Pokémon id when two or more
+    pub fn pick_mon(&mut self, holder: Pk, effect: Effect, c: Pks) -> Option<Pk> {
+        match c.len() {
+            0 => None,
+            1 => c.first(),
+            _ => {
+                let site = self.ds(Site { effect, ..Site::new(Key::Pick, Some(holder.0 as u8)) }, holder, None);
+                let cands: Vec<(u8, u8)> = c.iter().map(|(a, b)| (a as u8, b as u8)).collect();
+                let i = self.o.target(&site, &cands);
+                Some(c.as_slice()[i])
+            }
         }
     }
 
@@ -392,7 +395,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 match ab {
                     A::QUICKDRAW => {
                         if am.category != Category::Status {
-                            let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..Site::new(Key::Proc, Some(me.0 as u8)) };
+                            let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..self.ds(Site::new(Key::Proc, Some(me.0 as u8)), me, None) };
                             if self.chance(site, 3, 10) {
                                 self.ab_row(me, ab);
                                 return R::Num(1);
@@ -1611,7 +1614,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         return R::Undef;
                     }
                     if contact {
-                        let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..Site::new(Key::Proc, Some(me.0 as u8)) };
+                        let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..self.ds(Site::new(Key::Proc, Some(me.0 as u8)), me, None) };
                         if self.chance(site, 3, 10) {
                             self.try_set_status(t, Status::Psn, Some(src), eff);
                         }
@@ -1621,7 +1624,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     if self.has_ability(t, A::SHIELDDUST) {
                         return R::Undef;
                     }
-                    let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..Site::new(Key::Proc, Some(me.0 as u8)) };
+                    let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..self.ds(Site::new(Key::Proc, Some(me.0 as u8)), me, None) };
                     if self.chance(site, 3, 10) {
                         self.try_set_status(t, Status::Tox, Some(src), eff);
                     }
@@ -1634,7 +1637,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             return R::Undef;
         }
         let proc = |s: &mut Self| {
-            let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..Site::new(Key::Proc, Some(me.0 as u8)) };
+            let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..s.ds(Site::new(Key::Proc, Some(me.0 as u8)), me, None) };
             s.chance(site, 3, 10)
         };
         match ab {
@@ -1661,7 +1664,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             A::EFFECTSPORE => {
                 if contact && self.run_status_immunity(src, Imm::Powder) {
-                    let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..Site::new(Key::Pick, Some(me.0 as u8)) };
+                    let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..self.ds(Site::new(Key::Pick, Some(me.0 as u8)), me, None) };
                     // random(100) in buckets: 11 sleep, 10 paralysis, 9 poison, 70 nothing
                     let v = self.o.sample_str(&site, &EFFECT_SPORE);
                     let st = match EFFECT_SPORE[v] {
@@ -2162,11 +2165,15 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if self.mon_at(me).ab_flags & abf::SEEK == 0 {
             return;
         }
-        let Some(foe) = self.single_foe_active(me) else { return };
-        let fa = self.mon_at(foe).ability;
-        if flags(fa) & aflag::NOTRACE != 0 || fa == abilities::NOABILITY {
-            return;
+        let mut c = Pks::default();
+        for f in self.s.adjacent_foes(me) {
+            let fa = self.mon_at(f).ability;
+            if flags(fa) & aflag::NOTRACE == 0 && fa != abilities::NOABILITY {
+                c.push(f);
+            }
         }
+        let Some(foe) = self.pick_mon(me, Effect::One(EffectRef::Ability(abilities::TRACE)), c) else { return };
+        let fa = self.mon_at(foe).ability;
         self.set_ability_by(me, fa, Some(foe), Fx::Ability(abilities::TRACE));
     }
 
@@ -2191,8 +2198,12 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let eff = Eff::Ability(ab);
         match ab {
             A::INTIMIDATE => {
-                if let Some(foe) = self.single_foe_active(p) {
-                    self.ab_row(p, ab);
+                let mut shown = false;
+                for foe in self.s.adjacent_foes(p) {
+                    if !shown {
+                        self.ab_row(p, ab);
+                        shown = true;
+                    }
                     if !self.has_vol(foe, conds::SUBSTITUTE) {
                         self.boost(&[(0, -1)], foe, Some(p), eff, true, false);
                     } else {
@@ -2206,7 +2217,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
                 self.mon_at_mut(p).ab_battle |= abb::SYRUP;
                 self.ab_row(p, ab);
-                if let Some(foe) = self.single_foe_active(p) {
+                for foe in self.s.adjacent_foes(p) {
                     if !self.has_vol(foe, conds::SUBSTITUTE) {
                         self.boost(&[(B_EVA, -1)], foe, Some(p), eff, true, false);
                     } else {
@@ -2260,8 +2271,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
             }
             A::TRACE => {
-                let foe = self.single_foe_active(p);
-                let seek = !foe.map_or(false, |f| self.mon_at(f).ability == A::NOABILITY);
+                let seek = !self.s.adjacent_foes(p).iter().any(|f| self.mon_at(f).ability == A::NOABILITY);
                 if seek {
                     self.mon_at_mut(p).ab_flags |= abf::SEEK;
                     self.trace_update(p);
@@ -2272,7 +2282,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             A::DOWNLOAD => {
                 let mut tdef = 0u32;
                 let mut tspd = 0u32;
-                if let Some(foe) = self.single_foe_active(p) {
+                for foe in self.s.foes(p, false) {
                     tdef += self.get_stat(foe.0, foe.1, Stat::Def, false, true);
                     tspd += self.get_stat(foe.0, foe.1, Stat::Spd, false, true);
                 }
@@ -2372,7 +2382,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
             }
             A::FRISK => {
-                if let Some(foe) = self.single_foe_active(p) {
+                for foe in self.s.foes(p, false) {
                     let item = self.mon_at(foe).item;
                     if !item.is_none() {
                         self.row(Row::Item { p: who(foe), item, what: ItemWhat::Found, of: Some(who(p)), by: Fx::Ability(ab) });
@@ -2386,8 +2396,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// Anticipation's check: a foe's move that is super effective on the holder, or an OHKO move
     fn anticipates(&self, p: Pk) -> bool {
-        let Some(foe) = self.single_foe_active(p) else { return false };
         let types = self.get_types(p, false);
+        for foe in self.s.foes(p, false) {
         for ms in self.mon_at(foe).moves() {
             let d = ms.id.data();
             if d.category == Category::Status {
@@ -2399,15 +2409,16 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 return true;
             }
         }
+        }
         false
     }
 
     /// Forewarn's onStart: one draw among the foe's strongest moves
     fn forewarn(&mut self, p: Pk) {
-        let Some(foe) = self.single_foe_active(p) else { return };
-        let m = *self.mon_at(foe);
-        let mut best: Vec<&'static str> = Vec::new();
+        let mut best: Vec<(&'static str, Pk)> = Vec::new();
         let mut bp_best = 1;
+        for foe in self.s.foes(p, false) {
+        let m = *self.mon_at(foe);
         for ms in m.moves() {
             let d = ms.id.data();
             let mut bp = d.base_power as i32;
@@ -2425,19 +2436,21 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             if bp > bp_best {
                 best.clear();
-                best.push(d.id);
+                best.push((d.id, foe));
                 bp_best = bp;
             } else if bp == bp_best {
-                best.push(d.id);
+                best.push((d.id, foe));
             }
         }
+        }
+        let mut k = 0;
         if best.len() > 1 {
             // the oracle reports the index of the [move, target] pair drawn
             let idx: Vec<i32> = (0..best.len() as i32).collect();
-            let site = Site { effect: Effect::One(EffectRef::Ability(abilities::FOREWARN)), ..Site::new(Key::Pick, Some(p.0 as u8)) };
-            self.o.sample(&site, &idx);
+            let site = Site { effect: Effect::One(EffectRef::Ability(abilities::FOREWARN)), ..self.ds(Site::new(Key::Pick, Some(p.0 as u8)), p, None) };
+            k = self.o.sample(&site, &idx) as usize;
         }
-        if !best.is_empty() {
+        if let Some(&(_, foe)) = best.get(k) {
             self.row(Row::Ability { p: who(p), ab: abilities::FOREWARN, of: Some(who(foe)) });
         }
     }
@@ -2650,7 +2663,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 let b = self.mon_at(p).boosts;
                 let names = ["atk", "def", "spa", "spd", "spe"];
                 let up: Vec<usize> = (0..5).filter(|&i| b[i] < 6).collect();
-                let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..Site::new(Key::Pick, Some(p.0 as u8)) };
+                let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..self.ds(Site::new(Key::Pick, Some(p.0 as u8)), p, None) };
                 let plus = if up.is_empty() {
                     None
                 } else if up.len() == 1 {
@@ -2679,7 +2692,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             A::HARVEST => {
                 let go = self.weather_is(&[conds::SUNNYDAY, conds::DESOLATELAND]) || {
-                    let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..Site::new(Key::Proc, Some(p.0 as u8)) };
+                    let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..self.ds(Site::new(Key::Proc, Some(p.0 as u8)), p, None) };
                     self.chance(site, 1, 2)
                 };
                 let m = *self.mon_at(p);
@@ -2693,12 +2706,19 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 if !self.mon_at(p).item.is_none() {
                     return;
                 }
-                // the adjacent active Pokémon that used an item this turn: in singles the foe
-                let Some(foe) = self.single_foe_active(p) else { return };
-                let fm = *self.mon_at(foe);
-                if self.mon_at(p).fainted || fm.last_item.is_none() || !fm.used_item_this_turn {
+                // an adjacent active Pokémon that used an item this turn
+                if self.mon_at(p).fainted {
                     return;
                 }
+                let mut c = Pks::default();
+                for q in self.s.all_actives() {
+                    let m = self.mon_at(q);
+                    if self.s.adjacent(p, q) && !m.last_item.is_none() && m.used_item_this_turn && m.hp > 0 {
+                        c.push(q);
+                    }
+                }
+                let Some(foe) = self.pick_mon(p, Effect::One(EffectRef::Ability(ab)), c) else { return };
+                let fm = *self.mon_at(foe);
                 let item = fm.last_item;
                 self.mon_at_mut(foe).last_item = ItemId::NONE;
                 // the row before setItem, as for Recycle
@@ -2729,7 +2749,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             A::SHEDSKIN => {
                 let m = self.mon_at(p);
                 if m.hp > 0 && m.status != Status::None {
-                    let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..Site::new(Key::Proc, Some(p.0 as u8)) };
+                    let site = Site { effect: Effect::One(EffectRef::Ability(ab)), ..self.ds(Site::new(Key::Proc, Some(p.0 as u8)), p, None) };
                     if self.chance(site, 33, 100) {
                         self.ab_row(p, ab);
                         self.cure_status(p);
@@ -2746,7 +2766,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 if self.mon_at(p).hp == 0 {
                     return;
                 }
-                if let Some(foe) = self.single_foe_active(p) {
+                for foe in self.s.foes(p, false) {
                     if self.mon_at(foe).status == Status::Slp || self.has_ability(foe, A::COMATOSE) {
                         let a = self.mon_at(foe).base_maxhp as f64 / 8.0;
                         self.damage(a, foe, Some(p), eff);
@@ -2859,7 +2879,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// eachEvent('WeatherChange', effect)
     pub fn each_weather_change(&mut self, _eff: Eff) {
-        for (side, pos) in self.speed_order() {
+        for (side, pos) in self.speed_order_for(Some(Ev::WeatherChange)) {
             let Some(p) = self.s.at(side, pos) else { continue };
             if self.any_handler(Ev::WeatherChange) {
                 let mut ctx = Ctx::new(Some(p), None, Eff::None);

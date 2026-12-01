@@ -600,7 +600,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 let physical = (lvl * 90 * atk / def) / 50;
                 let special = (lvl * 90 * spa / spd) / 50;
                 let phys = physical > special || (physical == special && {
-                    let site = Site { effect: Effect::One(EffectRef::Move(am.id)), ..Site::new(Key::Proc, Some(user.0 as u8)) };
+                    let site = Site { effect: Effect::One(EffectRef::Move(am.id)), ..self.ds(Site::new(Key::Proc, Some(user.0 as u8)), user, None) };
                     self.chance(site, 1, 2)
                 });
                 if phys {
@@ -713,7 +713,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             moves::DIRECLAW | moves::TRIATTACK => {
                 let vals: [&'static str; 3] = if am.id == moves::DIRECLAW { ["psn", "par", "slp"] } else { ["brn", "par", "frz"] };
-                let site = Site { effect: Effect::One(EffectRef::Move(am.id)), ..Site::new(Key::Pick, Some(user.0 as u8)) };
+                let site = Site { effect: Effect::One(EffectRef::Move(am.id)), ..self.ds(Site::new(Key::Pick, Some(user.0 as u8)), user, None) };
                 let i = self.o.sample_str(&site, &vals);
                 let st = match vals[i] {
                     "psn" => Status::Psn,
@@ -797,7 +797,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 if n == 0 {
                     return Some(R::False);
                 }
-                let site = Site { effect: Effect::One(EffectRef::Move(am.id)), ..Site::new(Key::Pick, Some(user.0 as u8)) };
+                let site = Site { effect: Effect::One(EffectRef::Move(am.id)), ..self.ds(Site::new(Key::Pick, Some(user.0 as u8)), user, None) };
                 let k = if n == 1 { 0 } else { self.o.sample_str(&site, &names[..n]) };
                 self.boost(&[(idx[k], 2)], t, Some(user), eff, false, false);
                 R::Undef
@@ -1057,7 +1057,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 if n == 0 {
                     return Some(R::False);
                 }
-                let site = Site { effect: Effect::One(EffectRef::Move(am.id)), ..Site::new(Key::Pick, Some(user.0 as u8)) };
+                let site = Site { effect: Effect::One(EffectRef::Move(am.id)), ..self.ds(Site::new(Key::Pick, Some(user.0 as u8)), user, None) };
                 let k = if names[..n].iter().all(|x| *x == names[0]) { 0 } else { self.o.sample_str(&site, &names[..n]) };
                 self.use_move(user, ids[k], Tgt::Unset, am.id, false, MoveId::NONE);
                 R::Undef
@@ -1608,7 +1608,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
             }
             moves::FICKLEBEAM => {
-                let site = Site { effect: Effect::One(EffectRef::Move(am.id)), ..Site::new(Key::Proc, Some(user.0 as u8)) };
+                let site = Site { effect: Effect::One(EffectRef::Move(am.id)), ..self.ds(Site::new(Key::Proc, Some(user.0 as u8)), user, None) };
                 if self.chance(site, 3, 10) {
                     self.row(Row::Once { p: Some(who(user)), fx: Fx::Move(am.id), of: None });
                     ctx.chain_modify(2, 1);
@@ -1669,6 +1669,17 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 if self.mon_at(user).fainted || am.hit_targets.is_none() || am.sheer_force {
                     for p in self.s.all_actives() {
                         self.delete_vol(p, conds::SPARKLINGARIA);
+                    }
+                    return;
+                }
+                if self.s.active_n > 1 {
+                    let n = am.hit_list.len();
+                    for t in am.hit_list {
+                        if t != user && self.is_active_pk(t) && (self.remove_volatile(t, conds::SPARKLINGARIA) || n > 1)
+                            && self.mon_at(t).status == Status::Brn
+                        {
+                            self.cure_status(t);
+                        }
                     }
                     return;
                 }
@@ -1786,10 +1797,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         match am.id {
             moves::RAPIDSPIN | moves::MORTALSPIN => self.spin_clear(user),
             moves::CEASELESSEDGE => {
-                self.add_side_cond(t.0, conds::SPIKES, t, Eff::Move(am.id));
+                self.add_side_cond(1 - user.0, conds::SPIKES, t, Eff::Move(am.id));
             }
             moves::STONEAXE => {
-                self.add_side_cond(t.0, conds::STEALTHROCK, t, Eff::Move(am.id));
+                self.add_side_cond(1 - user.0, conds::STEALTHROCK, t, Eff::Move(am.id));
             }
             moves::ICESPINNER => {
                 self.clear_terrain();
@@ -1804,10 +1815,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         match am.id {
             moves::RAPIDSPIN | moves::MORTALSPIN if alive => self.spin_clear(user),
             moves::CEASELESSEDGE if alive => {
-                self.add_side_cond(t.0, conds::SPIKES, t, Eff::Move(am.id));
+                self.add_side_cond(1 - user.0, conds::SPIKES, t, Eff::Move(am.id));
             }
             moves::STONEAXE if alive => {
-                self.add_side_cond(t.0, conds::STEALTHROCK, t, Eff::Move(am.id));
+                self.add_side_cond(1 - user.0, conds::STEALTHROCK, t, Eff::Move(am.id));
             }
             moves::ICESPINNER if alive => {
                 self.clear_terrain();

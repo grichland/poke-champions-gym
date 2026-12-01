@@ -91,7 +91,12 @@ pub fn tape_of(events: &[Event]) -> Vec<TapeEvent> {
                 Value::Side(s) => TapeValue::Str(if s == 0 { "p1" } else { "p2" }.into()),
                 Value::Effect(x) => TapeValue::Str(x.id().into()),
                 Value::Str(s) => TapeValue::Str(s.into()),
+                Value::Mon(a, b) => TapeValue::Str(cg_engine::sim::outcome::mon_id(a, b)),
+                Value::Order => TapeValue::List(e.extra.as_ref().map(|x| x.order.clone()).unwrap_or_default()),
             },
+            slot: e.site.slot.map(|x| x as i64),
+            target: e.site.target.map(|(a, b)| cg_engine::sim::outcome::mon_id(a, b)),
+            ..TapeEvent::default()
         })
         .collect()
 }

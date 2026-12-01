@@ -183,7 +183,15 @@ pub fn sort<O: Outcomes>(sim: &mut Sim<'_, O>, hs: &mut [Handler]) {
                 hs.swap(sorted + k, idx);
             }
         }
-        if next.len() == 2 {
+        if next.len() > 1 && sim.s.active_n > 1 {
+            let items: Vec<String> = hs[sorted..sorted + next.len()].iter().map(|h| residual_label(sim.s, h)).collect();
+            let site = Site::new(Key::Shuffle, None);
+            let perm = sim.o.shuffle(&site, "handler", &items);
+            let old: Vec<Handler> = hs[sorted..sorted + next.len()].to_vec();
+            for (k, &i) in perm.iter().enumerate() {
+                hs[sorted + k] = old[i];
+            }
+        } else if next.len() == 2 {
             let (a, b) = (hs[sorted], hs[sorted + 1]);
             let site = Site { effect: Effect::Pair(a.effect, b.effect), ..Site::new(Key::SpeedTie, None) };
             let (sa, sb) = (holder_side(&a.holder), holder_side(&b.holder));
@@ -365,4 +373,17 @@ pub fn run<O: Outcomes>(sim: &mut Sim<'_, O>, h: &Handler) -> bool {
     }
     sim.resolve_faints(false, false, true);
     sim.s.ended
+}
+
+/// A residual handler as the contract names it: "<effect id>@<holder>".
+fn residual_label(s: &State, h: &Handler) -> String {
+    let holder = match (h.holder, holder_pos(&h.holder)) {
+        (Holder::SideCond(side, _), _) => super::outcome::side_name(Some(side)).to_string(),
+        (_, Some((side, pos))) => match s.at(side, pos) {
+            Some(p) => super::outcome::mon_id(p.0 as u8, p.1 as u8),
+            None => super::outcome::side_name(Some(side as u8)).to_string(),
+        },
+        _ => "field".to_string(),
+    };
+    format!("{}@{}", h.effect.id(), holder)
 }

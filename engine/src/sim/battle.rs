@@ -39,6 +39,10 @@ pub struct Sim<'a, O: Outcomes> {
     pub status_null: bool,
     /// the move's own "But it failed!" row is not written (its handler returned null in Showdown)
     pub no_fail_row: bool,
+    /// doubles: the abilities of the Mega forms chosen this turn, by side * 2 + position
+    pub mega_abilities: [AbilityId; SIDES * MAX_ACTIVE],
+    /// doubles: the event an eachEvent speed sort is for (its moot ties are not drawn)
+    pub moot_ev: Option<Option<Ev>>,
 }
 
 pub const NO_SIDE: u8 = 0xFF;
@@ -85,7 +89,7 @@ fn compare(a: &Action, b: &Action) -> i64 {
 
 impl<'a, O: Outcomes> Sim<'a, O> {
     pub fn new(s: &'a mut State, o: &'a mut O) -> Sim<'a, O> {
-        Sim { s, o, active: None, bounce_next: false, external_next: false, curse_self_next: false, log: None, withdraw_next: None, hp_cause: None, fainting: false, status_null: false, no_fail_row: false }
+        Sim { s, o, active: None, bounce_next: false, external_next: false, curse_self_next: false, log: None, withdraw_next: None, hp_cause: None, fainting: false, status_null: false, no_fail_row: false, mega_abilities: [AbilityId::NONE; SIDES * MAX_ACTIVE], moot_ev: None }
     }
 
     /// A context that records the battle log's rows into `log`.
@@ -200,6 +204,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             run_field_hook(self.s, Hook::ModifyPriority);
             a.priority = pr * 10 + a.frac as i16;
+            // getActionSpeed's getTarget draws in doubles only for ModifyPriority handlers that never read it:
+            // a moot draw (contract 11.7), not made
         }
         a.speed = if a.has_pokemon() { self.action_speed(a.side as usize, a.slot as usize) } else { 1 };
     }
@@ -233,9 +239,24 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
             }
             if nn > 1 {
-                self.shuffle_actions(sorted, sorted + nn);
+                if self.s.active_n > 1 {
+                    self.shuffle_queue(sorted, sorted + nn);
+                } else {
+                    self.shuffle_actions(sorted, sorted + nn);
+                }
             }
             sorted += nn;
+        }
+    }
+
+    /// Doubles: PRNG.shuffle of tied queue entries, drawn as one `shuffle` event.
+    fn shuffle_queue(&mut self, start: usize, end: usize) {
+        let items: Vec<String> = self.s.queue.list[start..end].iter().map(super::doubles::action_label).collect();
+        let site = Site::new(Key::Shuffle, None);
+        let perm = self.o.shuffle(&site, "action", &items);
+        let old: Vec<Action> = self.s.queue.list[start..end].to_vec();
+        for (k, &i) in perm.iter().enumerate() {
+            self.s.queue.list[start + k] = old[i];
         }
     }
 
@@ -257,9 +278,13 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// Showdown's speedSort of a list of entries with speeds (eachEvent, runSwitch), in place. Two entries
     /// of different sides that tie draw a `speedtie`; any other tie is not played yet.
-    fn speed_sort(&mut self, v: &mut Pks, speed: &[i32]) {
+    fn speed_sort(&mut self, v: &mut Pks, speed: &[i32], spots: bool) {
         let n = v.len();
         if n < 2 {
+            return;
+        }
+        if self.s.active_n > 1 {
+            self.speed_sort_doubles(v, speed, spots);
             return;
         }
         if n == 2 {
@@ -293,6 +318,64 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
     }
 
+    /// Doubles speedSort of Pokémon: selection sort by speed, every tie a `shuffle` of the tied Pokémon. With
+    /// `spots`, the entries are (side, position).
+    fn speed_sort_doubles(&mut self, v: &mut Pks, speed: &[i32], spots: bool) {
+        let n = v.len();
+        let mut sp: Vec<i32> = speed.to_vec();
+        let mut sorted = 0;
+        while sorted + 1 < n {
+            let mut next = vec![sorted];
+            for i in sorted + 1..n {
+                let d = sp[i] - sp[next[0]];
+                if d < 0 {
+                    continue;
+                }
+                if d > 0 {
+                    next = vec![i];
+                } else {
+                    next.push(i);
+                }
+            }
+            for (k, &idx) in next.iter().enumerate() {
+                if idx != sorted + k {
+                    v.as_mut_slice().swap(sorted + k, idx);
+                    sp.swap(sorted + k, idx);
+                }
+            }
+            let moot = match self.moot_ev {
+                Some(ev) if spots => {
+                    let with = v.as_slice()[sorted..sorted + next.len()]
+                        .iter()
+                        .filter(|&&(s, x)| match (ev, self.s.at(s, x)) {
+                            (Some(e), Some(q)) => self.has_event_handlers(e, q),
+                            _ => false,
+                        })
+                        .count();
+                    with <= 1
+                }
+                _ => false,
+            };
+            if next.len() > 1 && !moot {
+                let end = sorted + next.len();
+                let items: Vec<String> = v.as_slice()[sorted..end]
+                    .iter()
+                    .map(|&(s, x)| {
+                        let slot = if spots { self.s.sides[s].slot_at(x).unwrap_or(0) } else { x };
+                        mon_id(s as u8, slot as u8)
+                    })
+                    .collect();
+                let site = Site::new(Key::Shuffle, None);
+                let perm = self.o.shuffle(&site, "pokemon", &items);
+                let old: Vec<(usize, usize)> = v.as_slice()[sorted..end].to_vec();
+                for (k, &i) in perm.iter().enumerate() {
+                    v.as_mut_slice()[sorted + k] = old[i];
+                }
+            }
+            sorted += next.len();
+        }
+    }
+
     /// The active Pokémon, fainted ones included, in battle.speedOrder (runSwitch).
     fn switch_speed_order(&mut self) -> Pks {
         let mut v = self.s.all_actives();
@@ -301,12 +384,20 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             sp[k] = self.mon_at(p).speed;
         }
         let n = v.len();
-        self.speed_sort(&mut v, &sp[..n]);
+        self.speed_sort(&mut v, &sp[..n], false);
         v
     }
 
     /// The positions of the active, non-fainted Pokémon in eachEvent's speed order (a tie draws), as
-    /// (side, position): a caller reads who stands there when it gets to it.
+    /// (side, position): a caller reads who stands there when it gets to it. In doubles a tie in which at
+    /// most one Pokémon has a handler for `ev` is moot and not drawn (contract 11.7).
+    pub fn speed_order_for(&mut self, ev: Option<Ev>) -> Pks {
+        self.moot_ev = Some(ev);
+        let v = self.speed_order();
+        self.moot_ev = None;
+        v
+    }
+
     pub fn speed_order(&mut self) -> Pks {
         let mut v = Pks::default();
         let mut sp = [0i32; SIDES * MAX_ACTIVE];
@@ -321,13 +412,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
         }
         let n = v.len();
-        self.speed_sort(&mut v, &sp[..n]);
+        self.speed_sort(&mut v, &sp[..n], true);
         v
     }
 
     /// eachEvent: runs a hook on each active Pokémon in speed order.
     pub fn each_event(&mut self, hook: Hook) {
-        for (side, pos) in self.speed_order() {
+        let ev = if hook == Hook::Update { Some(Ev::Update) } else { None };
+        for (side, pos) in self.speed_order_for(ev) {
             run_field_hook(self.s, hook);
             if hook == Hook::Update && self.any_handler(Ev::Update) {
                 let Some(p) = self.s.at(side, pos) else { continue };
@@ -369,6 +461,11 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 let l = last.unwrap_or(self.s.queue.len as usize);
                 if f == l {
                     f
+                } else if self.s.active_n > 1 {
+                    // insertChoice's random(first, last + 1): how many tied actions it goes after
+                    let among: Vec<String> = self.s.queue.list[f..l].iter().map(super::doubles::action_label).collect();
+                    let site = Site::new(Key::Insert, None);
+                    f + self.o.insert(&site, &super::doubles::action_label(&a), &among)
                 } else if l + 1 - f == 2 && a.side != self.s.queue.list[f].side && a.side != NO_SIDE {
                     let site = Site { effect: Effect::Insert, ..Site::new(Key::SpeedTie, None) };
                     let mine = a.side;
@@ -422,7 +519,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// The actions resolveAction makes of a move choice: the turn-start callbacks of the move, the Mega
     /// Evolution, then the move.
-    fn move_actions(&mut self, p: Pk, index: u8, mv: MoveId, mega: bool, tloc: i8) -> ([Action; 4], usize) {
+    pub(crate) fn move_actions(&mut self, p: Pk, index: u8, mv: MoveId, mega: bool, tloc: i8) -> ([Action; 4], usize) {
         let (side, slot) = (p.0, p.1 as u8);
         let base = Action { side: side as u8, slot, ..Default::default() };
         let mut out = [Action::default(); 4];
@@ -460,10 +557,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
         }
         // originalTarget: the Pokémon at targetLoc now
-        let orig_target = match tloc {
-            1 => pk_code(self.single_foe((side, slot as usize))),
-            -1 => pk_code((side, slot as usize)),
-            _ => NO_MON,
+        let orig_target = if self.s.active_n > 1 {
+            self.s.at_loc((side, slot as usize), tloc).map(pk_code).unwrap_or(NO_MON)
+        } else {
+            match tloc {
+                1 => pk_code(self.single_foe((side, slot as usize))),
+                -1 => pk_code((side, slot as usize)),
+                _ => NO_MON,
+            }
         };
         let curse_self = mv == moves::CURSE && !self.has_type_pk((side, slot as usize), Type::Ghost);
         let mut a = Action { kind: ActionKind::Move, order: order::MOVE, move_index: index, mv, mega, frac, tloc, orig_target, curse_self, ..base };
@@ -499,6 +600,202 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     }
 
     // ------------------------------------------------------------------------------------------ choices
+
+    /// battle.commitChoices with a choice per position (doubles).
+    pub fn commit_positions(&mut self, choices: [Option<[super::doubles::PosChoice; MAX_ACTIVE]>; SIDES]) {
+        self.update_speed();
+        // the Mega forms chosen this turn count for the moot rule of queue-time targets (contract 11.7)
+        self.mega_abilities = [AbilityId::NONE; SIDES * MAX_ACTIVE];
+        for side in 0..SIDES {
+            if let Some(cs) = choices[side] {
+                for pos in 0..self.s.active_n as usize {
+                    if let (super::doubles::PosChoice::Move { mega: true, .. }, Some(slot)) = (cs[pos], self.s.sides[side].slot_at(pos)) {
+                        if let Some(f) = self.s.sides[side].mons[slot].can_mega {
+                            self.mega_abilities[side * MAX_ACTIVE + pos] = f.data().abilities[0];
+                        }
+                    }
+                }
+            }
+        }
+        let old = self.s.queue;
+        self.s.queue.clear();
+        for side in 0..SIDES {
+            if let Some(cs) = choices[side] {
+                for pos in 0..self.s.active_n as usize {
+                    self.add_pos_choice(side, pos, cs[pos]);
+                }
+            }
+        }
+        self.s.request = Request::Wait;
+        for side in &mut self.s.sides {
+            side.request = Request::Wait;
+        }
+        self.sort_queue();
+        for a in old.as_slice() {
+            self.s.queue.push(*a);
+        }
+        self.turn_loop();
+    }
+
+    /// side.choice.actions -> queue.addChoice for one position (resolveAction), doubles.
+    fn add_pos_choice(&mut self, side: usize, pos: usize, c: super::doubles::PosChoice) {
+        use super::doubles::PosChoice;
+        let Some(slot) = self.s.sides[side].slot_at(pos) else { return };
+        let p = (side, slot);
+        let base = Action { side: side as u8, slot: slot as u8, ..Default::default() };
+        match c {
+            PosChoice::Pass => {}
+            PosChoice::Move { index, mega, target } => {
+                let lock = self.locked_move(p);
+                let (index, mv) = match lock {
+                    Some(m) if m.is_none() => (RECHARGE, MoveId::NONE),
+                    Some(m) => {
+                        let i = self.mon_at(p).moves().iter().position(|ms| ms.id == m).map(|i| i as u8).unwrap_or(NOSLOT);
+                        (i, m)
+                    }
+                    None => {
+                        let mon = self.mon_at(p);
+                        let mv = if index == STRUGGLE { moves::STRUGGLE } else { mon.moves[index as usize].id };
+                        (index, mv)
+                    }
+                };
+                let mega = mega && index != STRUGGLE && index != RECHARGE;
+                // a locked move keeps the last target location
+                let mut tloc = if lock.is_some() { self.mon_at(p).last_move_tloc } else { target };
+                let curse_self = mv == moves::CURSE && !self.has_type_pk(p, Type::Ghost);
+                if index != RECHARGE {
+                    let mut t = mv.data().target;
+                    if curse_self {
+                        t = Target::Self_;
+                    }
+                    if tloc == 0 {
+                        // moot (contract 11.7): a target type that draws again at use, while no tracking
+                        let redraws = matches!(t, Target::RandomNormal | Target::AllAdjacent | Target::AllAdjacentFoes | Target::FoeSide | Target::Allies);
+                        let pick = if redraws && !mv.data().tracks_target && !self.stalwart_in_play() {
+                            let f = self.s.foes(p, false);
+                            if t == Target::Allies || f.is_empty() { Some(p) } else { f.first() }
+                        } else {
+                            self.get_random_target_d(p, mv, t)
+                        };
+                        if let Some(x) = pick {
+                            tloc = self.s.loc_of(p, x).unwrap_or(0);
+                        }
+                    }
+                }
+                let (mut acts, n) = self.move_actions(p, index, mv, mega, tloc);
+                for a in acts[..n].iter_mut() {
+                    a.curse_self = curse_self && a.kind == ActionKind::Move;
+                }
+                for a in &acts[..n] {
+                    self.s.queue.push(*a);
+                }
+            }
+            PosChoice::Switch(target) if self.s.request == Request::Switch && self.slot_cond(side, pos, conds::REVIVALBLESSING).is_some() => {
+                self.mon_at_mut(p).switch_flag = false;
+                let mut a = Action { kind: ActionKind::RevivalBlessing, order: order::REVIVAL_BLESSING, target, ..base };
+                self.resolve_speed(&mut a);
+                self.s.queue.push(a);
+            }
+            PosChoice::Switch(target) => {
+                let insta = self.s.request == Request::Switch;
+                let kind = if insta { ActionKind::InstaSwitch } else { ActionKind::Switch };
+                let ord = if insta { order::INSTASWITCH } else { order::SWITCH };
+                let m = self.mon_at_mut(p);
+                let src = if m.switch_flag { m.switch_flag_move } else { MoveId::NONE };
+                m.switch_flag = false;
+                m.switch_flag_move = MoveId::NONE;
+                let mut a = Action { kind, order: ord, target, source_effect: src, ..base };
+                self.resolve_speed(&mut a);
+                self.s.queue.push(a);
+            }
+        }
+    }
+
+    /// A Pokémon on the field has Stalwart or Propeller Tail, or the Mega form `extra` (a choice this turn) has.
+    fn stalwart_in_play(&self) -> bool {
+        let tracks = |a: AbilityId| a == abilities::STALWART || a == abilities::PROPELLERTAIL;
+        if self.mega_abilities.iter().any(|&a| tracks(a)) {
+            return true;
+        }
+        self.s.all_actives().iter().any(|q| tracks(self.mon_at(q).ability))
+    }
+
+    /// battle.getRandomTarget (doubles): the user for its own side's moves, a random adjacent ally for
+    /// adjacentAlly, else a random foe with HP left. A pick among two or more draws `target`.
+    pub fn get_random_target_d(&mut self, user: Pk, mv: MoveId, t: Target) -> Option<Pk> {
+        match t {
+            Target::Self_ | Target::All | Target::AllySide | Target::AllyTeam | Target::AdjacentAllyOrSelf => Some(user),
+            Target::AdjacentAlly => {
+                let c = self.s.adjacent_allies(user);
+                self.pick_target(user, mv, c)
+            }
+            _ => {
+                let c = self.s.foes(user, false);
+                if c.is_empty() {
+                    // randomFoe() || foe.active[0]
+                    return self.s.at(1 - user.0, 0);
+                }
+                self.pick_target(user, mv, c)
+            }
+        }
+    }
+
+    fn pick_target(&mut self, user: Pk, mv: MoveId, c: Pks) -> Option<Pk> {
+        match c.len() {
+            0 => None,
+            1 => c.first(),
+            _ => {
+                let site = Site { mv: Some(mv), slot: Some(user.1 as u8), ..Site::new(Key::Target, Some(user.0 as u8)) };
+                let cands: Vec<(u8, u8)> = c.iter().map(|(a, b)| (a as u8, b as u8)).collect();
+                let i = self.o.target(&site, &cands);
+                Some(c.as_slice()[i])
+            }
+        }
+    }
+
+    /// battle.getTarget (doubles): the Pokémon at the chosen location while it fits the move and has not
+    /// fainted, else a random target.
+    pub fn get_target_d(&mut self, user: Pk, mv: MoveId, t: Target, loc: i8, orig: Option<Pk>) -> Option<Pk> {
+        let d = mv.data();
+        let tracks = d.tracks_target || self.has_ability(user, abilities::STALWART) || self.has_ability(user, abilities::PROPELLERTAIL);
+        if tracks {
+            if let Some(o) = orig {
+                if self.mon_at(o).is_active {
+                    return Some(o);
+                }
+            }
+        }
+        if d.smart_target {
+            if let Some(c) = self.s.at_loc(user, loc) {
+                if !self.mon_at(c).fainted {
+                    return Some(c);
+                }
+            }
+            return self.get_random_target_d(user, mv, t);
+        }
+        let self_loc = self.s.loc_of(user, user).unwrap_or(-1);
+        if matches!(t, Target::AdjacentAlly | Target::Any | Target::Normal) && loc == self_loc
+            && !self.has_vol(user, conds::TWOTURNMOVE)
+        {
+            return if d.has_flag(flag::FUTUREMOVE) { Some(user) } else { None };
+        }
+        let pos = self.s.pos_of(user).unwrap_or(0);
+        if t != Target::RandomNormal && self.s.valid_target_loc(pos, loc, t) {
+            if let Some(x) = self.s.at_loc(user, loc) {
+                if self.mon_at(x).fainted {
+                    if x.0 == user.0 {
+                        if t == Target::AdjacentAllyOrSelf {
+                            return Some(user);
+                        }
+                        return Some(x);
+                    }
+                } else {
+                    return Some(x);
+                }
+            }
+        }
+        self.get_random_target_d(user, mv, t)
+    }
 
     /// battle.commitChoices: the new actions are sorted and run before what was left of the turn.
     pub fn commit(&mut self, choices: [Option<super::options::Choice>; 2]) {

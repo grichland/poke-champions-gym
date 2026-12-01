@@ -616,6 +616,12 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         n
     }
 
+    /// Whether any handler reaches Pokémon `p` for event `e` (findEventHandlers is not empty).
+    pub fn has_event_handlers(&mut self, e: Ev, p: Pk) -> bool {
+        let mut hs: [Option<H>; MAX_H] = [None; MAX_H];
+        self.collect(e, Some(p), None, &mut hs) > 0
+    }
+
     /// speedSort of handlers with Showdown's comparePriority; a tie of two draws a `speedtie`.
     fn sort_handlers(&mut self, hs: &mut [Option<H>], left_to_right: bool, fast_exit: bool) {
         let n = hs.len();
@@ -685,7 +691,16 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     hs.swap(sorted + k, idx);
                 }
             }
-            if nn == 2 {
+            if nn > 1 && self.s.active_n > 1 {
+                // doubles: every tie is one `shuffle` of the tied handlers
+                let items: Vec<String> = hs[sorted..sorted + nn].iter().map(|h| handler_label(h.as_ref().unwrap())).collect();
+                let site = Site::new(Key::Shuffle, None);
+                let perm = self.o.shuffle(&site, "handler", &items);
+                let old: Vec<Option<H>> = hs[sorted..sorted + nn].to_vec();
+                for (k, &i) in perm.iter().enumerate() {
+                    hs[sorted + k] = old[i];
+                }
+            } else if nn == 2 {
                 let a = hs[sorted].unwrap();
                 let b = hs[sorted + 1].unwrap();
                 let ea = a.effect();
@@ -932,4 +947,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 #[allow(dead_code)]
 fn ev_of(name: &str) -> Option<Ev> {
     EV_NAMES.iter().position(|x| *x == name).map(|i| ALL_EV[i])
+}
+
+/// A handler as the contract names it: "<effect id>@<holder>".
+fn handler_label(h: &H) -> String {
+    let holder = match h.holder {
+        Holder::Status(_) | Holder::Volatile(_) | Holder::Ability | Holder::Item => super::outcome::mon_id(h.pk.0 as u8, h.pk.1 as u8),
+        Holder::Side(s, _) => super::outcome::side_name(Some(s)).to_string(),
+        Holder::Weather | Holder::Terrain | Holder::Pseudo(_) => "field".to_string(),
+    };
+    format!("{}@{}", h.effect().id(), holder)
 }

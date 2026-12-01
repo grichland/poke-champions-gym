@@ -1,0 +1,269 @@
+//! Doubles behind the contract (section 11): the battle from a tape's `new` request, choices per position,
+//! the doubles options and snapshot, and the tape replay that compares them with Showdown's.
+
+use crate::json::Json;
+use crate::newsim::{mon_spec, tape, SIDE_IDS};
+use cg_engine::sim::data::{self as d, BOOST_IDS};
+use cg_engine::sim::doubles::{PosChoice, PosKind, DOUBLES_TEAM};
+use cg_engine::sim::outcome::{Forced, Recording};
+use cg_engine::sim::state::{State, Winner, MAX_ACTIVE, SIDES};
+use cg_engine::sim::{Kind, MonSpec};
+
+fn picks4(picks: &Json, side: &str) -> Result<[u8; DOUBLES_TEAM], String> {
+    let a = picks.get(side).and_then(Json::as_arr).ok_or_else(|| format!("no picks for {}", side))?;
+    if a.len() != DOUBLES_TEAM {
+        return Err(format!("bad picks for {}", side));
+    }
+    let mut p = [0u8; DOUBLES_TEAM];
+    for (i, x) in a.iter().enumerate() {
+        p[i] = x.as_i64().filter(|v| (0..6).contains(v)).ok_or_else(|| format!("bad picks for {}", side))? as u8;
+    }
+    Ok(p)
+}
+
+/// One position's choice string: `move N T [mega]`, `move <id> 0`, `switch S`, `pass`.
+pub fn parse_pos_choice(c: &str) -> Result<PosChoice, String> {
+    let parts: Vec<&str> = c.split_whitespace().collect();
+    let bad = || format!("bad choice {}", c);
+    match parts.as_slice() {
+        ["pass"] => Ok(PosChoice::Pass),
+        ["switch", n] => Ok(PosChoice::Switch(n.parse().map_err(|_| bad())?)),
+        ["move", n, rest @ ..] => {
+            let index = match n.parse::<u8>() {
+                Ok(i) => i,
+                Err(_) => cg_engine::sim::battle::STRUGGLE,
+            };
+            let mut target = 0i8;
+            let mut mega = false;
+            for r in rest {
+                if *r == "mega" {
+                    mega = true;
+                } else {
+                    target = r.trim_start_matches('+').parse().map_err(|_| bad())?;
+                }
+            }
+            Ok(PosChoice::Move { index, mega, target })
+        }
+        _ => Err(bad()),
+    }
+}
+
+fn side_choices(v: &Json) -> Result<[PosChoice; MAX_ACTIVE], String> {
+    let list: Vec<String> = match v {
+        Json::Arr(a) => a.iter().map(|x| x.as_str().unwrap_or("").to_string()).collect(),
+        Json::Str(s) => s.split(',').map(|x| x.trim().to_string()).collect(),
+        _ => return Err("bad choices".into()),
+    };
+    let mut out = [PosChoice::Pass; MAX_ACTIVE];
+    for (i, c) in list.iter().enumerate().take(MAX_ACTIVE) {
+        out[i] = parse_pos_choice(c)?;
+    }
+    Ok(out)
+}
+
+/// A doubles battle from a `new` request, with its events forced from `force` when given.
+pub fn new_battle(req: &Json, force: Option<&Json>) -> Result<State, String> {
+    let teams = req.get("teams").ok_or("new: no teams")?;
+    let picks = req.get("picks").ok_or("new: no picks")?;
+    let mut specs: [Vec<MonSpec>; 2] = [vec![], vec![]];
+    let mut pk = [[0u8; DOUBLES_TEAM]; 2];
+    for (i, sid) in SIDE_IDS.iter().enumerate() {
+        let t = teams.get(sid).and_then(Json::as_arr).ok_or_else(|| format!("{} needs 6 sets", sid))?;
+        for set in t {
+            specs[i].push(mon_spec(set)?);
+        }
+        pk[i] = picks4(picks, sid)?;
+    }
+    let mut src = Recording::new(Forced::new(tape(force.unwrap_or(&Json::Arr(vec![])))?));
+    let st = State::start_doubles([&specs[0], &specs[1]], pk, &mut src, None)?;
+    src.inner.finish().map_err(|e| format!("tape:{}", e))?;
+    Ok(st)
+}
+
+/// One step with the choices of a `step` request and its events forced.
+pub fn step(st: &mut State, choices: &Json, force: &Json) -> Result<(), String> {
+    let mut cs: [Option<[PosChoice; MAX_ACTIVE]>; SIDES] = [None; SIDES];
+    for (i, sid) in SIDE_IDS.iter().enumerate() {
+        if let Some(v) = choices.get(sid) {
+            cs[i] = Some(side_choices(v)?);
+        }
+    }
+    let mut src = Recording::new(Forced::new(tape(force)?));
+    let mut next = *st;
+    next.step_doubles(cs, &mut src, None)?;
+    *st = next;
+    src.inner.finish().map_err(|e| format!("tape:{}", e))
+}
+
+// --------------------------------------------------------------------------------------------- export
+
+fn ints(v: impl Iterator<Item = i64>) -> Json {
+    Json::Arr(v.map(Json::from).collect())
+}
+
+pub fn options_json(s: &State) -> Json {
+    let mut out = Json::obj();
+    for (i, o) in s.doubles_options().iter().enumerate() {
+        let mut j = Json::obj();
+        match o.kind {
+            Kind::Wait => j.set("kind", "wait"),
+            Kind::Done => j.set("kind", "done"),
+            Kind::Turn | Kind::Replace => {
+                j.set("kind", if o.kind == Kind::Turn { "turn" } else { "replace" });
+                if o.kind == Kind::Replace {
+                    j.set("need", o.need as i64);
+                }
+                let mut act = Vec::new();
+                for pos in 0..s.active_n as usize {
+                    let po = &o.pos[pos];
+                    let mut p = Json::obj();
+                    let sw = || ints((0..4).filter(|&k| po.switches[k]).map(|k| k as i64));
+                    match po.kind {
+                        PosKind::Pass => p.set("kind", "pass"),
+                        PosKind::Switch => {
+                            p.set("kind", "switch");
+                            p.set("switches", sw());
+                            if po.pass {
+                                p.set("pass", true);
+                            }
+                        }
+                        PosKind::Move => {
+                            p.set("kind", "move");
+                            let mut mv = Vec::new();
+                            let mut tg = Vec::new();
+                            if let Some(f) = po.forced {
+                                mv.push(Json::from(f));
+                                tg.push(ints([0i64].into_iter()));
+                            } else if po.struggle {
+                                mv.push(Json::from("struggle"));
+                                tg.push(ints([0i64].into_iter()));
+                            } else {
+                                for k in 0..4 {
+                                    if po.moves[k] {
+                                        mv.push(Json::from(k as i64));
+                                        tg.push(ints(po.target_list(k).into_iter().map(|x| x as i64)));
+                                    }
+                                }
+                            }
+                            p.set("moves", Json::Arr(mv));
+                            p.set("targets", Json::Arr(tg));
+                            p.set("mega", po.mega);
+                            p.set("switches", sw());
+                            p.set("trapped", po.trapped);
+                            if po.hidden_switches.iter().any(|x| *x) || po.hidden_moves.iter().any(|x| *x) {
+                                let mut h = Json::obj();
+                                h.set("switches", ints((0..4).filter(|&k| po.hidden_switches[k]).map(|k| k as i64)));
+                                h.set("moves", ints((0..4).filter(|&k| po.hidden_moves[k]).map(|k| k as i64)));
+                                p.set("hidden", h);
+                            }
+                        }
+                    }
+                    act.push(p);
+                }
+                j.set("active", Json::Arr(act));
+            }
+        }
+        out.set(SIDE_IDS[i], j);
+    }
+    out
+}
+
+pub fn snapshot(s: &State) -> Json {
+    let mut o = crate::newsim::snapshot(s);
+    let mut sides = Json::obj();
+    for side in 0..SIDES {
+        sides.set(SIDE_IDS[side], side_json(s, side));
+    }
+    o.set("sides", sides);
+    o
+}
+
+fn side_json(s: &State, side: usize) -> Json {
+    let sd = &s.sides[side];
+    let mut o = Json::obj();
+    let act: Vec<Json> = (0..s.active_n as usize).map(|i| sd.slot_at(i).map_or(Json::Null, |x| Json::from(x as i64))).collect();
+    o.set("active", Json::Arr(act));
+    o.set("megaUsed", sd.mega_used());
+    let mut conds = Json::obj();
+    for c in sd.conds() {
+        let hazard = ["stealthrock", "spikes", "toxicspikes", "stickyweb"].contains(&c.id.id());
+        let v = if hazard { c.layers.max(1) as i64 } else if c.duration > 0 { c.duration as i64 } else { c.layers.max(1) as i64 };
+        conds.set(c.id.id(), v);
+    }
+    o.set("conditions", conds);
+    let mut slots = Vec::new();
+    for pos in 0..s.active_n as usize {
+        let mut x = Json::obj();
+        for c in sd.pos[pos].slot_conds() {
+            if c.id == d::conds::WISH {
+                let pending = s.queue.as_slice().iter().any(|a| a.kind == cg_engine::sim::state::ActionKind::Residual);
+                let next = s.turn as i64 + if s.mid_turn && !pending { 1 } else { 0 };
+                let mut w = Json::obj();
+                w.set("left", c.turn as i64 + 3 - next);
+                w.set("hp", c.data.max(1) as i64);
+                x.set("wish", w);
+            } else if c.id == d::conds::FUTUREMOVE {
+                let mut f = Json::obj();
+                f.set("left", c.duration as i64);
+                f.set("move", d::MoveId(c.data as u16).id());
+                x.set("futuresight", f);
+            } else {
+                x.set(c.id.id(), if c.duration > 0 { c.duration as i64 } else { 1 });
+            }
+        }
+        slots.push(x);
+    }
+    o.set("slotConditions", Json::Arr(slots));
+    let mons: Vec<Json> = (0..s.team_n as usize).map(|i| crate::newsim::mon_json(s, side, i)).collect();
+    o.set("pokemon", Json::Arr(mons));
+    let _ = BOOST_IDS;
+    let _ = Winner::None;
+    o
+}
+
+// --------------------------------------------------------------------------------------------- compare
+
+/// The first path where two JSON values differ, with both values (short).
+pub fn first_diff(a: &Json, b: &Json, path: &str) -> Option<(String, String, String)> {
+    let short = |j: &Json| {
+        let s = j.to_string();
+        if s.len() > 160 {
+            format!("{}...", &s[..160])
+        } else {
+            s
+        }
+    };
+    match (a, b) {
+        (Json::Obj(x), Json::Obj(y)) => {
+            let mut keys: Vec<&String> = x.keys().chain(y.keys()).collect();
+            keys.sort();
+            keys.dedup();
+            for k in keys {
+                let p = format!("{}.{}", path, k);
+                match (x.get(k), y.get(k)) {
+                    (Some(u), Some(v)) => {
+                        if let Some(d) = first_diff(u, v, &p) {
+                            return Some(d);
+                        }
+                    }
+                    (u, v) => return Some((p, u.map_or("absent".into(), short), v.map_or("absent".into(), short))),
+                }
+            }
+            None
+        }
+        (Json::Arr(x), Json::Arr(y)) => {
+            if x.len() != y.len() {
+                return Some((format!("{}.len", path), short(a), short(b)));
+            }
+            for (i, (u, v)) in x.iter().zip(y).enumerate() {
+                if let Some(d) = first_diff(u, v, &format!("{}[{}]", path, i)) {
+                    return Some(d);
+                }
+            }
+            None
+        }
+        (Json::Num(x), Json::Num(y)) if x == y => None,
+        _ if a.to_string() == b.to_string() => None,
+        _ => Some((path.to_string(), short(a), short(b))),
+    }
+}

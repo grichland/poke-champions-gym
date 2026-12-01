@@ -28,9 +28,15 @@ pub enum Key {
     Pick,
     /// a draw the oracle reports unclassified: here only the shuffle of three or more tied handlers
     Raw,
+    /// doubles: tied entries put in a new order (`PRNG.shuffle`)
+    Shuffle,
+    /// doubles: an action inserted among actions it ties with
+    Insert,
+    /// doubles: a random target
+    Target,
 }
 
-pub const KEY_NAMES: [&str; 17] = [
+pub const KEY_NAMES: [&str; 20] = [
     "speedtie",
     "accuracy",
     "crit",
@@ -48,6 +54,9 @@ pub const KEY_NAMES: [&str; 17] = [
     "proc",
     "pick",
     "raw",
+    "shuffle",
+    "insert",
+    "target",
 ];
 
 impl Key {
@@ -59,7 +68,7 @@ impl Key {
     }
 }
 
-const ALL_KEYS: [Key; 17] = [
+const ALL_KEYS: [Key; 20] = [
     Key::SpeedTie,
     Key::Accuracy,
     Key::Crit,
@@ -77,6 +86,9 @@ const ALL_KEYS: [Key; 17] = [
     Key::Proc,
     Key::Pick,
     Key::Raw,
+    Key::Shuffle,
+    Key::Insert,
+    Key::Target,
 ];
 
 /// The effect an event belongs to (the contract's `effect` field).
@@ -134,15 +146,24 @@ pub struct Site {
     pub hit: Option<u8>,
     pub index: Option<SecIndex>,
     pub effect: Effect,
+    /// doubles: the brought slot of the Pokémon the event belongs to
+    pub slot: Option<u8>,
+    /// doubles: the target (side, slot) of a per-target draw
+    pub target: Option<(u8, u8)>,
 }
 
 impl Site {
     pub fn new(key: Key, side: Option<u8>) -> Site {
-        Site { key, side, mv: None, mv_name: None, args: None, hit: None, index: None, effect: Effect::None }
+        Site { key, side, mv: None, mv_name: None, args: None, hit: None, index: None, effect: Effect::None, slot: None, target: None }
     }
     pub fn of_move(key: Key, side: u8, mv: MoveId, hit: u8) -> Site {
-        Site { key, side: Some(side), mv: Some(mv), mv_name: None, args: None, hit: Some(hit), index: None, effect: Effect::None }
+        Site { mv: Some(mv), hit: Some(hit), ..Site::new(key, Some(side)) }
     }
+}
+
+/// A Pokémon id in doubles events: "p1:0".
+pub fn mon_id(side: u8, slot: u8) -> String {
+    format!("{}:{}", side_name(Some(side)), slot)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,13 +176,27 @@ pub enum Value {
     Effect(EffectRef),
     /// a named choice (a stat, a status, a move id)
     Str(&'static str),
+    /// a Pokémon (side, slot): a random target
+    Mon(u8, u8),
+    /// a shuffle: the order is in the event's `extra`
+    Order,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// What a shuffle or an insert names: the tied entries before and after.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct EventExtra {
+    pub what: &'static str,
+    pub items: Vec<String>,
+    pub order: Vec<String>,
+    pub draws: Vec<i32>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Event {
     pub site: Site,
     pub value: Value,
     pub p: f64,
+    pub extra: Option<Box<EventExtra>>,
 }
 
 /// The one door for randomness. Implementations decide each event; `Forced` may fail, which it records
@@ -182,6 +217,25 @@ pub trait Outcomes {
     /// The first tape error, if this source can fail.
     fn error(&self) -> Option<&str> {
         None
+    }
+    /// PRNG.shuffle of `items` (n >= 2 tied entries, labelled as the contract names them). Returns the new
+    /// order as indices into `items`. Draw k is in k..n and swaps entries k and draw k.
+    fn shuffle(&mut self, site: &Site, _what: &'static str, items: &[String]) -> Vec<usize> {
+        let n = items.len();
+        let mut v: Vec<usize> = (0..n).collect();
+        for k in 0..n.saturating_sub(1) {
+            let r = self.range(site, k as i32, n as i32) as usize;
+            v.swap(k, r);
+        }
+        v
+    }
+    /// queue.insertChoice among `among` tied actions: how many of them it goes after (0..=n).
+    fn insert(&mut self, site: &Site, _item: &str, among: &[String]) -> usize {
+        self.range(site, 0, among.len() as i32 + 1) as usize
+    }
+    /// A random target among `cands` (two or more): its index.
+    fn target(&mut self, site: &Site, cands: &[(u8, u8)]) -> usize {
+        self.range(site, 0, cands.len() as i32) as usize
     }
 }
 
@@ -279,6 +333,36 @@ pub struct TapeEvent {
     pub index: Option<String>,
     pub effect: Option<String>,
     pub value: TapeValue,
+    /// doubles fields (contract 11.6)
+    pub slot: Option<i64>,
+    pub target: Option<String>,
+    pub what: Option<String>,
+    pub items: Option<Vec<String>>,
+    pub item: Option<String>,
+    pub among: Option<Vec<String>>,
+    /// a draw that cannot change the battle: the engine does not make it
+    pub moot: bool,
+}
+
+impl Default for TapeEvent {
+    fn default() -> TapeEvent {
+        TapeEvent {
+            key: Key::Raw,
+            side: None,
+            mv: None,
+            hit: None,
+            index: None,
+            effect: None,
+            value: TapeValue::Bool(false),
+            slot: None,
+            target: None,
+            what: None,
+            items: None,
+            item: None,
+            among: None,
+            moot: false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -286,6 +370,7 @@ pub enum TapeValue {
     Bool(bool),
     Int(i64),
     Str(String),
+    List(Vec<String>),
 }
 
 /// Answers every event from a tape, in order per (key, side). Records the first mismatch, missing or
@@ -329,7 +414,7 @@ pub fn index_string(i: &Option<SecIndex>) -> Option<String> {
 impl Forced {
     pub fn new(tape: Vec<TapeEvent>) -> Forced {
         let mut f = Forced::default();
-        for ev in tape {
+        for ev in tape.into_iter().filter(|e| !e.moot) {
             let k = (ev.key, ev.side);
             match f.queues.iter_mut().find(|(q, _)| *q == k) {
                 Some((_, q)) => q.push_back(ev),
@@ -369,7 +454,9 @@ impl Forced {
         let ok = (ev.mv.is_none() || ev.mv == mv)
             && (ev.hit.is_none() || ev.hit == site.hit.map(|h| h as i64))
             && (ev.index.is_none() || ev.index == index_string(&site.index))
-            && (ev.effect.is_none() || ev.effect == effect_string(&site.effect));
+            && (ev.effect.is_none() || ev.effect == effect_string(&site.effect))
+            && (ev.slot.is_none() || ev.slot == site.slot.map(|x| x as i64))
+            && (ev.target.is_none() || ev.target == site.target.map(|(a, b)| mon_id(a, b)));
         if !ok {
             self.fail(format!("event {:?} does not match needed {}", ev, describe(site)));
             return None;
@@ -393,6 +480,12 @@ pub fn describe(site: &Site) -> String {
     }
     if let Some(e) = effect_string(&site.effect) {
         s += &format!(", effect:{}", e);
+    }
+    if let Some(x) = site.slot {
+        s += &format!(", slot:{}", x);
+    }
+    if let Some((a, b)) = site.target {
+        s += &format!(", target:{}", mon_id(a, b));
     }
     s + "}"
 }
@@ -463,6 +556,81 @@ impl Outcomes for Forced {
     fn error(&self) -> Option<&str> {
         self.err.as_deref()
     }
+    fn shuffle(&mut self, site: &Site, what: &'static str, items: &[String]) -> Vec<usize> {
+        let ident: Vec<usize> = (0..items.len()).collect();
+        let k = (site.key, site.side);
+        let ev = self.queues.iter_mut().find(|(q, _)| *q == k).and_then(|(_, q)| q.pop_front());
+        let Some(ev) = ev else {
+            self.fail(format!("missing event shuffle what:{} items:{:?}", what, items));
+            return ident;
+        };
+        let mut a: Vec<&String> = items.iter().collect();
+        let mut b: Vec<&String> = ev.items.iter().flatten().collect();
+        a.sort();
+        b.sort();
+        if ev.what.as_deref().map_or(false, |w| w != what) || (ev.items.is_some() && a != b) {
+            self.fail(format!("event shuffle what:{:?} items:{:?} does not match needed what:{} items:{:?}", ev.what, ev.items, what, items));
+            return ident;
+        }
+        let TapeValue::List(order) = &ev.value else {
+            self.fail(format!("impossible value {:?} for shuffle", ev.value));
+            return ident;
+        };
+        let mut out = Vec::with_capacity(items.len());
+        for x in order {
+            match items.iter().position(|y| y == x) {
+                Some(i) if !out.contains(&i) => out.push(i),
+                _ => {
+                    self.fail(format!("shuffle value {:?} does not fit items {:?}", order, items));
+                    return ident;
+                }
+            }
+        }
+        if out.len() != items.len() {
+            self.fail(format!("shuffle value {:?} does not fit items {:?}", order, items));
+            return ident;
+        }
+        out
+    }
+    fn insert(&mut self, site: &Site, item: &str, among: &[String]) -> usize {
+        let k = (site.key, site.side);
+        let ev = self.queues.iter_mut().find(|(q, _)| *q == k).and_then(|(_, q)| q.pop_front());
+        let Some(ev) = ev else {
+            self.fail(format!("missing event insert item:{} among:{:?}", item, among));
+            return 0;
+        };
+        let mut a: Vec<&String> = among.iter().collect();
+        let mut b: Vec<&String> = ev.among.iter().flatten().collect();
+        a.sort();
+        b.sort();
+        if ev.item.as_deref().map_or(false, |x| x != item) || (ev.among.is_some() && a != b) {
+            self.fail(format!("event insert item:{:?} among:{:?} does not match needed item:{} among:{:?}", ev.item, ev.among, item, among));
+            return 0;
+        }
+        match ev.value {
+            TapeValue::Int(v) if v >= 0 && v as usize <= among.len() => v as usize,
+            v => {
+                self.fail(format!("impossible value {:?} for insert", v));
+                0
+            }
+        }
+    }
+    fn target(&mut self, site: &Site, cands: &[(u8, u8)]) -> usize {
+        match self.take(site) {
+            Some(TapeValue::Str(s)) => match cands.iter().position(|&(a, b)| mon_id(a, b) == s) {
+                Some(i) => i,
+                None => {
+                    self.fail(format!("impossible value {} for {}", s, describe(site)));
+                    0
+                }
+            },
+            Some(v) => {
+                self.fail(format!("impossible value {:?} for {}", v, describe(site)));
+                0
+            }
+            None => 0,
+        }
+    }
 }
 
 // --------------------------------------------------------------------------------------------- recording
@@ -484,38 +652,67 @@ impl<O: Outcomes> Outcomes for Recording<O> {
     fn chance(&mut self, site: &Site, num: u32, den: u32) -> bool {
         let v = self.inner.chance(site, num, den);
         let t = num as f64 / den as f64;
-        self.events.push(Event { site: *site, value: Value::Bool(v), p: if v { t } else { 1.0 - t } });
+        self.events.push(Event { site: *site, value: Value::Bool(v), p: if v { t } else { 1.0 - t }, extra: None });
         v
     }
     fn range(&mut self, site: &Site, lo: i32, hi: i32) -> i32 {
         let v = self.inner.range(site, lo, hi);
-        self.events.push(Event { site: *site, value: Value::Int(v), p: 1.0 / (hi - lo) as f64 });
+        self.events.push(Event { site: *site, value: Value::Int(v), p: 1.0 / (hi - lo) as f64, extra: None });
         v
     }
     fn sample(&mut self, site: &Site, values: &[i32]) -> i32 {
         let v = self.inner.sample(site, values);
         let n = values.iter().filter(|x| **x == v).count();
-        self.events.push(Event { site: *site, value: Value::Int(v), p: n as f64 / values.len() as f64 });
+        self.events.push(Event { site: *site, value: Value::Int(v), p: n as f64 / values.len() as f64, extra: None });
         v
     }
     fn tie(&mut self, site: &Site, a: u8, b: u8) -> u8 {
         let v = self.inner.tie(site, a, b);
-        self.events.push(Event { site: *site, value: Value::Side(v), p: 0.5 });
+        self.events.push(Event { site: *site, value: Value::Side(v), p: 0.5, extra: None });
         v
     }
     fn tie_effects(&mut self, site: &Site, a: EffectRef, b: EffectRef) -> bool {
         let v = self.inner.tie_effects(site, a, b);
-        self.events.push(Event { site: *site, value: Value::Effect(if v { a } else { b }), p: 0.5 });
+        self.events.push(Event { site: *site, value: Value::Effect(if v { a } else { b }), p: 0.5, extra: None });
         v
     }
     fn sample_str(&mut self, site: &Site, values: &[&'static str]) -> usize {
         let i = self.inner.sample_str(site, values);
         let n = values.iter().filter(|x| **x == values[i]).count();
-        self.events.push(Event { site: *site, value: Value::Str(values[i]), p: n as f64 / values.len() as f64 });
+        self.events.push(Event { site: *site, value: Value::Str(values[i]), p: n as f64 / values.len() as f64, extra: None });
         i
     }
     fn error(&self) -> Option<&str> {
         self.inner.error()
+    }
+    fn shuffle(&mut self, site: &Site, what: &'static str, items: &[String]) -> Vec<usize> {
+        let v = self.inner.shuffle(site, what, items);
+        let order: Vec<String> = v.iter().map(|&i| items[i].clone()).collect();
+        // the Fisher-Yates draws that give this order
+        let mut cur: Vec<usize> = (0..items.len()).collect();
+        let mut draws = Vec::new();
+        for k in 0..items.len().saturating_sub(1) {
+            let j = cur.iter().position(|&x| x == v[k]).unwrap();
+            draws.push(j as i32);
+            cur.swap(k, j);
+        }
+        let n = items.len();
+        let p = 1.0 / (1..=n).map(|x| x as f64).product::<f64>();
+        let extra = EventExtra { what, items: items.to_vec(), order, draws };
+        self.events.push(Event { site: *site, value: Value::Order, p, extra: Some(Box::new(extra)) });
+        v
+    }
+    fn insert(&mut self, site: &Site, item: &str, among: &[String]) -> usize {
+        let v = self.inner.insert(site, item, among);
+        let extra = EventExtra { what: "", items: among.to_vec(), order: vec![item.to_string()], draws: vec![] };
+        self.events.push(Event { site: *site, value: Value::Int(v as i32), p: 1.0 / (among.len() + 1) as f64, extra: Some(Box::new(extra)) });
+        v
+    }
+    fn target(&mut self, site: &Site, cands: &[(u8, u8)]) -> usize {
+        let i = self.inner.target(site, cands);
+        let (a, b) = cands[i];
+        self.events.push(Event { site: *site, value: Value::Mon(a, b), p: 1.0 / cands.len() as f64, extra: None });
+        i
     }
 }
 
@@ -543,8 +740,8 @@ mod tests {
     #[test]
     fn forced_matches_and_reports_leftovers() {
         let tape = vec![
-            TapeEvent { key: Key::Roll, side: Some(0), mv: None, hit: Some(0), index: None, effect: None, value: TapeValue::Int(3) },
-            TapeEvent { key: Key::Crit, side: Some(1), mv: None, hit: None, index: None, effect: None, value: TapeValue::Bool(true) },
+            TapeEvent { key: Key::Roll, side: Some(0), hit: Some(0), value: TapeValue::Int(3), ..TapeEvent::default() },
+            TapeEvent { key: Key::Crit, side: Some(1), value: TapeValue::Bool(true), ..TapeEvent::default() },
         ];
         let roll = Site { hit: Some(0), ..Site::new(Key::Roll, Some(0)) };
         let mut f = Forced::new(tape.clone());

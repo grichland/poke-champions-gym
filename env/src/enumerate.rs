@@ -64,7 +64,7 @@ impl Replay {
     fn note(&mut self, site: &Site, value: Value, p: f64) {
         self.p *= p;
         if self.keep_events {
-            self.events.push(Event { site: *site, value, p });
+            self.events.push(Event { site: *site, value, p, extra: None });
         }
     }
 }

@@ -134,7 +134,9 @@ fn recorded_tape_replays_forced() {
                     Value::Side(s) => TapeValue::Str(["p1", "p2"][s as usize].to_string()),
                     Value::Effect(x) => TapeValue::Str(x.id().to_string()),
                     Value::Str(x) => TapeValue::Str(x.to_string()),
+                    _ => TapeValue::Bool(false),
                 },
+                ..TapeEvent::default()
             })
             .collect();
         let mut f = Forced::new(tape);

@@ -108,10 +108,12 @@ pub fn tape(force: &Json) -> Result<Vec<TapeEvent>, String> {
             Some("p2") => Some(1),
             _ => None,
         };
+        let strs = |k: &str| ev.get(k).and_then(Json::as_arr).map(|a| a.iter().map(|x| x.as_str().unwrap_or("").to_string()).collect::<Vec<String>>());
         let value = match ev.get("value") {
             Some(Json::Bool(b)) => TapeValue::Bool(*b),
             Some(Json::Num(n)) => TapeValue::Int(*n as i64),
             Some(Json::Str(s)) => TapeValue::Str(s.clone()),
+            Some(Json::Arr(_)) => TapeValue::List(strs("value").unwrap_or_default()),
             v => return Err(format!("tape: bad value {:?}", v)),
         };
         let index = match ev.get("index") {
@@ -127,6 +129,13 @@ pub fn tape(force: &Json) -> Result<Vec<TapeEvent>, String> {
             index,
             effect: ev.get("effect").and_then(Json::as_str).map(String::from),
             value,
+            slot: ev.get("slot").and_then(Json::as_i64),
+            target: ev.get("target").and_then(Json::as_str).map(String::from),
+            what: ev.get("what").and_then(Json::as_str).map(String::from),
+            items: strs("items"),
+            item: ev.get("item").and_then(Json::as_str).map(String::from),
+            among: strs("among"),
+            moot: ev.get("moot").and_then(Json::as_bool).unwrap_or(false),
         });
     }
     Ok(out)
@@ -165,6 +174,20 @@ pub fn event_json(e: &Event) -> Json {
         Value::Side(s) => o.set("value", SIDE_IDS[s as usize]),
         Value::Effect(e) => o.set("value", e.id()),
         Value::Str(x) => o.set("value", x),
+        Value::Mon(a, b) => o.set("value", oc::mon_id(a, b)),
+        Value::Order => {
+            if let Some(x) = &e.extra {
+                o.set("what", x.what);
+                o.set("items", Json::Arr(x.items.iter().map(|s| Json::from(s.as_str())).collect()));
+                o.set("value", Json::Arr(x.order.iter().map(|s| Json::from(s.as_str())).collect()));
+            }
+        }
+    }
+    if let Some(s) = e.site.slot {
+        o.set("slot", s as i64);
+    }
+    if let Some((a, b)) = e.site.target {
+        o.set("target", oc::mon_id(a, b));
     }
     o.set("p", e.p);
     o
@@ -763,7 +786,7 @@ fn side_json(s: &State, side: usize) -> Json {
     o
 }
 
-fn mon_json(s: &State, side: usize, slot: usize) -> Json {
+pub fn mon_json(s: &State, side: usize, slot: usize) -> Json {
     let sd = &s.sides[side];
     let m = &sd.mons[slot];
     let active = m.is_active;

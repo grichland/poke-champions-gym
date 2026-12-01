@@ -99,7 +99,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     /// eachEvent('WeatherChange') or eachEvent('TerrainChange'): the speed sort (a tie draws), then the
     /// event on each Pokémon
     pub fn each_change(&mut self, e: Ev) {
-        for (side, pos) in self.speed_order() {
+        for (side, pos) in self.speed_order_for(Some(e)) {
             super::hooks::run_field_hook(self.s, super::hooks::Hook::Residual);
             if let (Some(p), true) = (self.s.at(side, pos), self.any_handler(e)) {
                 let mut ctx = Ctx::new(Some(p), None, Eff::None);
@@ -428,7 +428,11 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     false
                 };
                 if applies && !am.crit && !am.infiltrates {
-                    ctx.chain_modify(1, 2);
+                    if self.s.active_n > 1 {
+                        ctx.chain_modify(2732, 4096);
+                    } else {
+                        ctx.chain_modify(1, 2);
+                    }
                 }
                 R::Undef
             }
@@ -901,7 +905,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if checks && self.weather() != w {
             return;
         }
-        for (side, pos) in self.speed_order() {
+        for (side, pos) in self.speed_order_for(Some(Ev::Weather)) {
             let Some(p) = self.s.at(side, pos) else { continue };
             let mut ctx = Ctx::new(Some(p), None, Eff::Cond(w));
             self.run_event(Ev::Weather, &mut ctx, R::True);

@@ -17,6 +17,7 @@ pub mod battle;
 pub mod calc;
 pub mod conds;
 pub mod data;
+pub mod doubles;
 pub mod events;
 pub mod field;
 pub mod hooks;

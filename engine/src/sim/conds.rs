@@ -87,7 +87,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             c if c == conds::PARTIALLYTRAPPED => {
                 // (Grip Claw is not legal in Champions)
                 let _ = src;
-                let site = Site::new(Key::TrapTurns, Some(p.0 as u8));
+                let site = self.ds(Site::new(Key::TrapTurns, Some(p.0 as u8)), p, None);
                 Some(self.o.range(&site, 5, 7) as i8)
             }
             c if c == conds::HEALBLOCK => {
@@ -108,7 +108,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         match c {
             c if c == conds::CONFUSION => {
                 let min = if eff == Eff::Move(moves::AXEKICK) { 3 } else { 2 };
-                let site = Site::new(Key::ConfusionTurns, Some(p.0 as u8));
+                let site = self.ds(Site::new(Key::ConfusionTurns, Some(p.0 as u8)), p, None);
                 let t = self.o.range(&site, min, 6);
                 self.pos_vol_mut(p, c).unwrap().data = t as i8;
                 R::Undef
@@ -122,7 +122,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::Undef
             }
             c if c == conds::LOCKEDMOVE => {
-                let site = Site::new(Key::LockTurns, Some(p.0 as u8));
+                let site = self.ds(Site::new(Key::LockTurns, Some(p.0 as u8)), p, None);
                 let t = self.o.range(&site, 2, 4);
                 let mv = if let Eff::Move(m) = eff { m } else { MoveId::NONE };
                 let v = self.pos_vol_mut(p, c).unwrap();
@@ -328,7 +328,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             c if c == conds::ALLYSWITCH => {
                 let counter = self.pos_vol(p, c).unwrap().counter.max(1) as u32;
-                let site = Site { effect: Effect::One(EffectRef::Cond(c)), ..Site::new(Key::Proc, Some(p.0 as u8)) };
+                let site = Site { effect: Effect::One(EffectRef::Cond(c)), ..self.ds(Site::new(Key::Proc, Some(p.0 as u8)), p, None) };
                 if !self.chance(site, 1, counter) {
                     self.delete_vol(p, c);
                     return R::False;
@@ -821,7 +821,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             Ev::StallMove => {
                 if c == conds::STALL {
                     let counter = self.pos_vol(p, c).map_or(1, |v| v.counter.max(1)) as u32;
-                    let site = Site::new(Key::Protect, Some(p.0 as u8));
+                    let site = self.ds(Site::new(Key::Protect, Some(p.0 as u8)), p, None);
                     let ok = self.chance(site, 1, counter);
                     if !ok {
                         self.delete_vol(p, c);
@@ -922,7 +922,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.mon_at_mut(p).status_time -= 1;
                 let t = self.mon_at(p).status_time;
                 let thaw = t <= 0 || {
-                    let site = Site::new(Key::Thaw, Some(p.0 as u8));
+                    let site = self.ds(Site::new(Key::Thaw, Some(p.0 as u8)), p, None);
                     self.chance(site, 1, 4)
                 };
                 if thaw {
@@ -987,7 +987,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     return R::Undef;
                 }
                 self.row(Row::VolatileActed { p: who(p), c, detail: Detail::None, of: None });
-                let site = Site::new(Key::ConfusionHit, Some(p.0 as u8));
+                let site = self.ds(Site::new(Key::ConfusionHit, Some(p.0 as u8)), p, None);
                 if !self.chance(site, 33, 100) {
                     return R::Undef;
                 }
@@ -999,7 +999,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             c if c == conds::ATTRACT => {
                 let of = pk_of(h.state.source).map(who);
                 self.row(Row::VolatileActed { p: who(p), c, detail: Detail::None, of });
-                let site = Site { effect: Effect::One(EffectRef::Cond(c)), ..Site::new(Key::Proc, Some(p.0 as u8)) };
+                let site = Site { effect: Effect::One(EffectRef::Cond(c)), ..self.ds(Site::new(Key::Proc, Some(p.0 as u8)), p, None) };
                 if self.chance(site, 1, 2) {
                     self.row(Row::Cant { p: who(p), why: Fx::Cond(c), mv: MoveId::NONE });
                     return R::False;
@@ -1007,7 +1007,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::Undef
             }
             c if c == conds::PAR => {
-                let site = Site::new(Key::FullPara, Some(p.0 as u8));
+                let site = self.ds(Site::new(Key::FullPara, Some(p.0 as u8)), p, None);
                 if self.chance(site, 1, 8) {
                     self.row(Row::Cant { p: who(p), why: Fx::Status(Status::Par), mv: MoveId::NONE });
                     return R::False;

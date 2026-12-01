@@ -112,6 +112,15 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     pub fn delete_vol(&mut self, p: Pk, c: Cond) -> bool {
         self.s.position_mut(p).map_or(false, |x| x.delete_vol(c))
     }
+    /// A draw's site with the doubles fields: the slot of the Pokémon it belongs to and its target.
+    #[inline]
+    pub fn ds(&self, mut site: Site, holder: Pk, target: Option<Pk>) -> Site {
+        if self.s.active_n > 1 {
+            site.slot = Some(holder.1 as u8);
+            site.target = target.map(|t| (t.0 as u8, t.1 as u8));
+        }
+        site
+    }
     /// singles: the foe side's Pokémon at its one position (slot 0 before any is in)
     #[inline]
     pub fn single_foe(&self, p: Pk) -> Pk {
@@ -264,7 +273,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         match st {
             Status::Slp => {
                 // champions slp onStart: 1/3 chance to wake on the second attempt
-                let site = Site::new(Key::SleepTurns, Some(p.0 as u8));
+                let site = self.ds(Site::new(Key::SleepTurns, Some(p.0 as u8)), p, None);
                 let t = self.o.sample(&site, &[2, 3, 3]);
                 self.mon_at_mut(p).status_time = t as i8;
             }

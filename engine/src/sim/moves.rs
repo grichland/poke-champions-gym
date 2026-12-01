@@ -42,6 +42,10 @@ pub struct ActiveMove {
     pub hit: u8,
     pub total_damage: u32,
     pub self_dropped: bool,
+    /// hit more than one target (doubles): the damage is three quarters
+    pub spread_hit: bool,
+    /// doubles: move.hitTargets, the targets left after the hit steps
+    pub hit_list: Pks,
     pub infiltrates: bool,
     /// the move that called this one (Sleep Talk, Copycat) or Round when prioritized
     pub source_effect: MoveId,
@@ -123,6 +127,8 @@ impl ActiveMove {
             hit: 0,
             total_damage: 0,
             self_dropped: false,
+            spread_hit: false,
+            hit_list: Pks::default(),
             infiltrates: false,
             source_effect: MoveId::NONE,
             locked: false,
@@ -323,8 +329,12 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
     }
 
-    /// battle.getRandomTarget in singles
-    pub fn random_target(&self, user: Pk, t: Target) -> Option<Pk> {
+    /// battle.getRandomTarget (singles: no draw; doubles: `get_random_target_d`)
+    pub fn random_target(&mut self, user: Pk, t: Target) -> Option<Pk> {
+        if self.s.active_n > 1 {
+            let mv = self.active.map(|a| a.id).unwrap_or(MoveId::NONE);
+            return self.get_random_target_d(user, mv, t);
+        }
         self.get_target(user, t)
     }
 
@@ -345,10 +355,15 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         // the action's priority as getActionSpeed set it (Grassy Glide, Prankster), without the fraction
         am.priority = ((a.priority - a.frac as i16) / 10) as i8;
         am.prankster = a.prankster;
-        let mut target = self.get_target(user, am.target);
+        let mut target = if self.s.active_n > 1 {
+            let t = if a.curse_self { Target::Self_ } else { am.target };
+            self.get_target_d(user, mv, t, a.tloc, pk_of(a.orig_target))
+        } else {
+            self.get_target(user, am.target)
+        };
         // getTarget with tracksTarget (Stalwart): the Pokémon the action was aimed at, while it is in
         if let Some(o) = pk_of(a.orig_target) {
-            if self.is_active_pk(o) && self.has_ability(user, abilities::STALWART) {
+            if self.s.active_n == 1 && self.is_active_pk(o) && self.has_ability(user, abilities::STALWART) {
                 target = Some(o);
             }
         }
@@ -564,12 +579,24 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
             return R::False;
         };
-        let targets = self.move_targets(user, &mut am, target);
+        let list = if self.s.active_n > 1 { self.move_targets_d(user, &mut am, target) } else { Pks::default() };
+        let targets = if self.s.active_n > 1 { list.first() } else { self.move_targets(user, &mut am, target) };
         let tgt0 = targets.unwrap_or(target);
         // Pressure: runEvent('DeductPP') on each pressure target; a locked or bounced move pays nothing
         if !locked && !by_ability && self.any_handler(Ev::DeductPP) {
             let mut extra = 0u8;
-            for pt in self.pressure_targets(user, &am, targets) {
+            let pts = if self.s.active_n > 1 {
+                if am.has_flag(flag::MUSTPRESSURE) {
+                    self.s.foes(user, false).as_slice().to_vec()
+                } else if am.target == Target::FoeSide {
+                    vec![]
+                } else {
+                    list.as_slice().to_vec()
+                }
+            } else {
+                self.pressure_targets(user, &am, targets)
+            };
+            for pt in pts {
                 let mut ctx = Ctx::with_move(Some(pt), Some(user), &am);
                 if let R::Num(x) = self.run_event_chain(Ev::DeductPP, &mut ctx, R::True) {
                     extra = extra.saturating_add(x.max(0) as u8);
@@ -610,7 +637,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.sync_active(&am);
                 return R::False;
             };
-            move_result = self.try_spread_move_hit(user, t, &mut am);
+            move_result = if list.len() > 1 { self.try_spread_move_hit_multi(user, list, &mut am) } else { self.try_spread_move_hit(user, t, &mut am) };
         }
         if am.data().self_boost.is_some() && move_result {
             self.move_hit(T::P(user), user, &mut am, Md::SelfBoost, false, true);
@@ -702,6 +729,63 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 Some(t)
             }
         }
+    }
+
+    /// pokemon.getMoveTargets (doubles): the targets in Showdown's order (allies then foes, by position).
+    pub fn move_targets_d(&mut self, user: Pk, am: &mut ActiveMove, target: Pk) -> Pks {
+        let mut out = Pks::default();
+        match am.target {
+            Target::All | Target::FoeSide | Target::AllySide | Target::AllyTeam => {
+                let t = am.target;
+                if !matches!(t, Target::FoeSide) {
+                    for q in self.s.side_allies(user.0, false) {
+                        out.push(q);
+                    }
+                }
+                if !matches!(t, Target::AllySide | Target::AllyTeam) {
+                    for q in self.s.foes(user, true) {
+                        out.push(q);
+                    }
+                }
+            }
+            Target::AllAdjacent | Target::AllAdjacentFoes => {
+                if am.target == Target::AllAdjacent {
+                    for q in self.s.adjacent_allies(user) {
+                        out.push(q);
+                    }
+                }
+                for q in self.s.adjacent_foes(user) {
+                    out.push(q);
+                }
+            }
+            Target::Allies => {
+                for q in self.s.side_allies(user.0, false) {
+                    out.push(q);
+                }
+            }
+            _ => {
+                let mut t = target;
+                if self.mon_at(t).fainted && t.0 != user.0 {
+                    match self.random_target(user, am.target) {
+                        Some(x) => t = x,
+                        None => return out,
+                    }
+                }
+                if !am.data().tracks_target && self.any_handler(Ev::RedirectTarget) {
+                    let mut ctx = Ctx::with_move(Some(user), Some(user), am);
+                    if let R::Num(c) = self.run_event(Ev::RedirectTarget, &mut ctx, R::Num(pk_code(t) as i32)) {
+                        if let Some(x) = pk_of(c as u8) {
+                            t = x;
+                        }
+                    }
+                }
+                if self.mon_at(t).fainted && !am.has_flag(flag::FUTUREMOVE) {
+                    return out;
+                }
+                out.push(t);
+            }
+        }
+        out
     }
 
     /// battleActions.tryMoveHit (moves on the field or a side)
@@ -847,6 +931,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         // 7. the hits
         let d = self.hit_loop(user, t, am);
         let hit = d.truthy() || d == R::Num(0);
+        if hit {
+            am.hit_list = Pks::default();
+            am.hit_list.push(t);
+        }
         if !hit && d == R::False {
             failure = true;
         }
@@ -956,7 +1044,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             run_field_hook(self.s, Hook::Accuracy);
         }
         if let Some(a) = acc {
-            let site = Site::of_move(Key::Accuracy, user.0 as u8, am.id, 0);
+            let site = self.ds(Site::of_move(Key::Accuracy, user.0 as u8, am.id, 0), user, Some(t));
             if !self.chance(site, a, 100) {
                 self.row(Row::Miss { p: who(t), by: who(user) });
                 return false;
@@ -1003,7 +1091,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             return true;
         }
         // randomChance(accuracy, 100) with a fractional accuracy: Showdown compares random(100) < accuracy
-        let site = Site::of_move(Key::Accuracy, user.0 as u8, am.id, am.hit.saturating_sub(1));
+        let site = self.ds(Site::of_move(Key::Accuracy, user.0 as u8, am.id, am.hit.saturating_sub(1)), user, Some(t));
         let a = if let R::Num(x) = r { if x as f64 == acc.ceil() { acc } else { x as f64 } } else { acc };
         let n = a.ceil() as u32;
         self.chance(site, n, 100)
@@ -1019,7 +1107,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             if am.multihit.0 == am.multihit.1 {
                 target_hits = am.multihit.0 as i32;
             } else {
-                let site = Site { mv: Some(am.id), ..Site::new(Key::Hits, Some(user.0 as u8)) };
+                let site = Site { mv: Some(am.id), ..self.ds(Site::new(Key::Hits, Some(user.0 as u8)), user, None) };
                 if am.multihit == (2, 5) {
                     target_hits = self.o.sample(&site, &[2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 5, 5, 5]);
                 } else {
@@ -1112,6 +1200,366 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
         }
         damage
+    }
+
+    // ------------------------------------------------------------------------------------------ spread (doubles)
+
+    /// battleActions.trySpreadMoveHit for two or more targets: each hit step runs over every target before the
+    /// next step (accuracy of every target first), then one hit on the targets left.
+    pub fn try_spread_move_hit_multi(&mut self, user: Pk, targets: Pks, am: &mut ActiveMove) -> bool {
+        if targets.len() > 1 && !am.data().smart_target {
+            am.spread_hit = true;
+        }
+        let t0 = targets.first().unwrap();
+        self.set_active(am, user, Some(t0));
+        let r = self.move_try(user, t0, am);
+        let r = if r.truthy() || r == R::Undef { self.move_prepare_hit(user, t0, am) } else { r };
+        let r = if r.truthy() || r == R::Undef { R::of_bool(self.prepare_hit_event(user, t0, am)) } else { r };
+        if !(r.truthy() || r == R::Undef) {
+            if r == R::False {
+                self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+            }
+            return r == R::NotFail;
+        }
+        run_field_hook(self.s, Hook::PrepareHit);
+        let mut ts: Vec<Pk> = targets.as_slice().to_vec();
+        let mut failure = false;
+        // 0. semi-invulnerability
+        let mut keep = Vec::new();
+        for &t in &ts {
+            let inv = if am.id == moves::HELPINGHAND || (am.id == moves::TOXIC && self.has_type_pk(user, Type::Poison)) {
+                R::True
+            } else {
+                let mut ctx = Ctx::with_move(Some(t), Some(user), am);
+                self.run_event(Ev::Invulnerability, &mut ctx, R::True)
+            };
+            if inv == R::False {
+                self.row(Row::Miss { p: who(t), by: who(user) });
+                failure = true;
+            } else {
+                keep.push(t);
+            }
+        }
+        ts = keep;
+        // 1. TryHit (Protect): one "But it failed!" when no target was hit and one failed
+        if !ts.is_empty() {
+            let mut res = Vec::new();
+            for &t in &ts {
+                let mut ctx = Ctx::with_move(Some(t), Some(user), am);
+                let th = self.run_event(Ev::TryHit, &mut ctx, R::True);
+                if let Some(x) = ctx.am {
+                    am.bypass_protect |= x.bypass_protect;
+                }
+                res.push(th);
+            }
+            self.sync_active(am);
+            run_field_hook(self.s, Hook::TryHit);
+            if !res.iter().any(|r| *r == R::True) && res.iter().any(|r| *r == R::False) {
+                self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+            }
+            let mut keep = Vec::new();
+            for (i, &t) in ts.iter().enumerate() {
+                let th = if res[i] != R::NotFail && !res[i].truthy() { R::False } else { res[i] };
+                if th == R::False {
+                    failure = true;
+                }
+                if th.truthy() || th == R::Num(0) {
+                    keep.push(t);
+                }
+            }
+            ts = keep;
+        }
+        // 2-3. immunities
+        let mut keep = Vec::new();
+        for &t in &ts {
+            if !self.run_immunity(t, am) {
+                if self.logging() {
+                    self.immune_rows(t, am);
+                }
+                failure = true;
+                continue;
+            }
+            if am.has_flag(flag::POWDER) && t != user && !self.type_immunity(t, super::status::Imm::Powder) {
+                self.row(Row::Result { how: How::Immune, p: Some(who(t)) });
+                failure = true;
+                continue;
+            }
+            keep.push(t);
+        }
+        ts = keep;
+        let mut keep = Vec::new();
+        for &t in &ts {
+            if !self.move_try_immunity(user, t, am) {
+                self.row(Row::Result { how: How::Immune, p: Some(who(t)) });
+                failure = true;
+                continue;
+            }
+            if am.prankster && self.has_ability(user, abilities::PRANKSTER) && t.0 != user.0 && self.has_type_pk(t, Type::Dark) {
+                self.row(Row::Result { how: How::Immune, p: Some(who(t)) });
+                failure = true;
+                continue;
+            }
+            keep.push(t);
+        }
+        ts = keep;
+        // 4. accuracy of every target
+        let mut keep = Vec::new();
+        for &t in &ts {
+            if self.hit_step_accuracy(user, t, am) {
+                keep.push(t);
+            } else {
+                failure = true;
+            }
+        }
+        ts = keep;
+        // 5. break protection
+        if am.data().breaks_protect {
+            for &t in &ts {
+                let mut broke = false;
+                for c in [conds::BANEFULBUNKER, conds::KINGSSHIELD, conds::PROTECT, conds::SPIKYSHIELD] {
+                    if self.remove_volatile(t, c) {
+                        broke = true;
+                    }
+                }
+                for c in [conds::QUICKGUARD, conds::WIDEGUARD] {
+                    if self.remove_side_cond(t.0, c) {
+                        broke = true;
+                    }
+                }
+                if broke {
+                    self.row(Row::Once { p: Some(who(t)), fx: Fx::Move(am.id), of: None });
+                    self.delete_vol(t, conds::STALL);
+                }
+            }
+        }
+        if ts.is_empty() {
+            if !failure {
+                self.mon_at_mut(user).move_this_turn_result = MoveResult::Null;
+            }
+            return false;
+        }
+        // 7. the hit
+        let d = self.hit_loop_multi(user, &ts, am);
+        let hit = d.iter().any(|x| x.truthy() || *x == R::Num(0));
+        am.hit_list = Pks::default();
+        for (i, &t) in ts.iter().enumerate() {
+            if d[i].truthy() || d[i] == R::Num(0) {
+                am.hit_list.push(t);
+            }
+        }
+        am.hit_targets = Some(hit);
+        self.sync_active(am);
+        hit
+    }
+
+    /// hitStepMoveHitLoop for a spread move (one hit): the damage per target.
+    fn hit_loop_multi(&mut self, user: Pk, ts: &[Pk], am: &mut ActiveMove) -> Vec<R> {
+        let n = ts.len();
+        am.total_damage = 0;
+        self.mon_at_mut(user).last_damage = 0;
+        if ts.iter().all(|&t| self.mon_at(t).hp == 0) {
+            return vec![R::False; n];
+        }
+        am.hit = 1;
+        let (md, tcopy) = self.spread_move_hit_multi(ts, user, am);
+        if !md.iter().any(|x| *x != R::False) {
+            return vec![R::False; n];
+        }
+        let mut damage = vec![R::Num(0); n];
+        for (i, x) in md.iter().enumerate() {
+            damage[i] = match x {
+                R::Num(v) => R::Num(*v),
+                _ => R::Num(0),
+            };
+            if let R::Num(v) = damage[i] {
+                am.total_damage += v.max(0) as u32;
+            }
+        }
+        self.each_event(Hook::Update);
+        let user_out = self.mon_at(user).hp == 0;
+        self.resolve_faints(false, false, user_out);
+        if am.total_damage > 0 {
+            self.apply_recoil(user, am.total_damage as f64, am);
+        }
+        for (i, t) in tcopy.iter().enumerate() {
+            if let T::P(tp) = t {
+                if *tp != user {
+                    let numeric = matches!(md[i], R::Num(_));
+                    self.got_attacked(*tp, user, if let R::Num(x) = md[i] { x.max(0) as u32 } else { 0 }, numeric);
+                    if numeric {
+                        let m = self.mon_at_mut(*tp);
+                        m.times_attacked = m.times_attacked.saturating_add(1);
+                    }
+                }
+            }
+        }
+        self.each_event(Hook::Update);
+        for t in tcopy.iter() {
+            if let T::P(tp) = t {
+                let mut ctx = Ctx::with_move(Some(*tp), Some(user), am);
+                self.run_event(Ev::AfterMoveSecondary, &mut ctx, R::True);
+            }
+        }
+        run_field_hook(self.s, Hook::AfterMoveSecondary);
+        run_field_hook(self.s, Hook::EmergencyExit);
+        for (i, &t) in ts.iter().enumerate() {
+            if let R::Num(x) = damage[i] {
+                if self.mon_at(t).hp > 0 {
+                    let before = self.mon_at(t).hurt_this_turn.unwrap_or(0) as u32 + x.max(0) as u32;
+                    self.emergency_exit(t, Some(user), before.min(u16::MAX as u32) as u16);
+                }
+            }
+        }
+        damage
+    }
+
+    /// Champions spreadMoveHit of a move's primary hit on several targets, step by step over all of them.
+    fn spread_move_hit_multi(&mut self, ts: &[Pk], user: Pk, am: &mut ActiveMove) -> (Vec<R>, Vec<T>) {
+        let n = ts.len();
+        let mut damage = vec![R::True; n];
+        let mut tgt: Vec<T> = ts.iter().map(|&t| T::P(t)).collect();
+        let md = Md::Primary;
+        let d = am.data();
+        // the move's own TryHit
+        for i in 0..n {
+            if let T::P(tp) = tgt[i] {
+                let r = self.move_try_hit(tp, user, am);
+                if !(r.truthy() || r == R::Undef) {
+                    if r == R::False {
+                        self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+                    }
+                    damage[i] = R::False;
+                    tgt[i] = T::False;
+                }
+            }
+        }
+        // 0. Substitute
+        for i in 0..n {
+            if let T::P(tp) = tgt[i] {
+                let mut ctx = Ctx::with_move(Some(tp), Some(user), am);
+                damage[i] = self.run_event(Ev::TryPrimaryHit, &mut ctx, R::True);
+                if let Some(x) = ctx.am {
+                    *am = x;
+                }
+                run_field_hook(self.s, Hook::TryPrimaryHit);
+                if damage[i] == R::Num(0) {
+                    damage[i] = R::True;
+                    tgt[i] = T::Null;
+                }
+                if !damage[i].truthy() {
+                    tgt[i] = T::False;
+                }
+            }
+        }
+        // 1. getDamage of every target
+        for i in 0..n {
+            if let T::P(tp) = tgt[i] {
+                self.s.active_target = pk_code(tp);
+                damage[i] = match self.get_damage_md(user, tp, am, md) {
+                    Dmg::Hp(x) => R::Num(x as i32),
+                    Dmg::None => R::Undef,
+                    Dmg::Fail => R::False,
+                };
+                if damage[i] == R::False {
+                    tgt[i] = T::False;
+                }
+            }
+        }
+        // 2. spreadDamage
+        for i in 0..n {
+            if damage[i].truthy() || damage[i] == R::Num(0) {
+                damage[i] = match tgt[i] {
+                    T::P(tp) => {
+                        let amount = if let R::Num(x) = damage[i] { x } else { 1 };
+                        if self.mon_at(tp).hp == 0 {
+                            R::Num(0)
+                        } else if !self.mon_at(tp).is_active {
+                            R::False
+                        } else if damage[i] == R::True {
+                            R::Num(0)
+                        } else {
+                            run_field_hook(self.s, Hook::Damage);
+                            match self.damage(amount as f64, tp, Some(user), Eff::Move(am.id)) {
+                                Some(x) => R::Num(x as i32),
+                                None => R::False,
+                            }
+                        }
+                    }
+                    _ => R::Num(0),
+                };
+                if damage[i] == R::False {
+                    tgt[i] = T::False;
+                }
+            }
+        }
+        // 3. the move's effects on each target
+        for i in 0..n {
+            damage[i] = self.run_move_effects(damage[i], tgt[i], user, am, md, false, false);
+            if !(damage[i].truthy() || damage[i] == R::Num(0)) {
+                tgt[i] = T::False;
+            }
+        }
+        let active_target = self.s.active_target;
+        // 4. self effects (once)
+        for i in 0..n {
+            if tgt[i] != T::False && self.md_has_self(am, md) && !am.self_dropped {
+                self.self_drops(tgt[i], user, am, md, false);
+            }
+        }
+        // 5. secondaries per target
+        if am.has_secondaries() {
+            for i in 0..n {
+                self.secondaries(tgt[i], user, am, false);
+            }
+        }
+        self.s.active_target = active_target;
+        // 6. forced switch
+        if d.force_switch {
+            for i in 0..n {
+                if let T::P(tp) = tgt[i] {
+                    if self.mon_at(tp).hp > 0 && self.mon_at(user).hp > 0 && self.can_switch(tp.0) {
+                        let mut ctx = Ctx::with_move(Some(tp), Some(user), am);
+                        let r = self.run_event(Ev::DragOut, &mut ctx, R::True);
+                        run_field_hook(self.s, Hook::DragOut);
+                        if r.truthy() {
+                            self.mon_at_mut(tp).force_switch_flag = true;
+                        } else if r == R::False && am.category == Category::Status {
+                            self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+                            damage[i] = R::False;
+                        }
+                    }
+                }
+            }
+        }
+        for i in 0..n {
+            if !(damage[i].truthy() || damage[i] == R::Num(0)) {
+                tgt[i] = T::False;
+            }
+        }
+        // DamagingHit on the damaged targets, AfterHit, then the user's Emergency Exit
+        let orig = self.mon_at(user).hp;
+        let mut any = false;
+        for i in 0..n {
+            if let (R::Num(x), T::P(tp)) = (damage[i], tgt[i]) {
+                any = true;
+                let mut ctx = Ctx::with_move(Some(tp), Some(user), am);
+                ctx.arg = x.max(0) as u16;
+                self.run_event(Ev::DamagingHit, &mut ctx, R::Num(x));
+                run_field_hook(self.s, Hook::DamagingHit);
+            }
+        }
+        if any {
+            if run_move_hook(self.s, am.id, Hook::AfterHit) {
+                for i in 0..n {
+                    if let (R::Num(_), T::P(tp)) = (damage[i], tgt[i]) {
+                        self.move_after_hit(tp, user, am);
+                    }
+                }
+            }
+            run_field_hook(self.s, Hook::EmergencyExit);
+            self.emergency_exit(user, None, orig);
+        }
+        (damage, tgt)
     }
 
     /// pokemon.gotAttacked: a new attackedBy entry
@@ -1511,7 +1959,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 Some(c) => {
                     let site = Site {
                         index: Some(SecIndex::At(i as u8)),
-                        ..Site::of_move(Key::Secondary, user.0 as u8, am.id, am.hit.saturating_sub(1))
+                        ..self.ds(Site::of_move(Key::Secondary, user.0 as u8, am.id, am.hit.saturating_sub(1)), user, if let T::P(tp) = tgt { Some(tp) } else { None })
                     };
                     self.chance(site, c, 100)
                 }
@@ -1598,7 +2046,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let ratio = if let R::Num(x) = r { x.clamp(0, 4) as usize } else { 0 };
         let mut crit = d.will_crit.unwrap_or(false);
         if d.will_crit.is_none() && ratio > 0 {
-            let site = Site::of_move(Key::Crit, side as u8, am.id, am.hit.saturating_sub(1));
+            let site = self.ds(Site::of_move(Key::Crit, side as u8, am.id, am.hit.saturating_sub(1)), user, Some(t));
             crit = self.chance(site, 1, [0, 24, 8, 2, 1][ratio]);
         }
         if crit {
@@ -1624,7 +2072,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if bp == 0 {
             return Dmg::Hp(0);
         }
-        let roll_site = Site::of_move(Key::Roll, side as u8, am.id, am.hit.saturating_sub(1));
+        let roll_site = self.ds(Site::of_move(Key::Roll, side as u8, am.id, am.hit.saturating_sub(1)), user, Some(t));
         let mut draws = HitDraws { crit, roll: 0 };
         let input = self.hit_input_bp(user, t, am, &draws, bp);
         am.type_mod = input.type_mod.clamp(-6, 6) as i8;
@@ -1735,7 +2183,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             base_power: bp,
             attack,
             defense,
-            spread: false,
+            spread: am.spread_hit,
             parental_second: (d.multihit_parental_bond || am.parental_bond) && am.hit > 1,
             weather,
             crit: draws.crit,
@@ -1838,7 +2286,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let l = (2 * m.level as u64 / 5 + 2) as u64;
         let base = tr(tr(tr(l * 40 * attack) / defense) / 50) + 2;
         let dmg = base % 65536;
-        let site = Site { mv_name: Some("confusion"), hit: Some(0), ..Site::new(Key::Roll, Some(p.0 as u8)) };
+        let site = Site { mv_name: Some("confusion"), hit: Some(0), ..self.ds(Site::new(Key::Roll, Some(p.0 as u8)), p, Some(p)) };
         let roll = self.o.range(&site, 0, 16) as u64;
         let dmg = tr(tr(dmg * (100 - roll)) / 100);
         dmg.max(1) as u32

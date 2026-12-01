@@ -630,7 +630,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     return R::Undef;
                 }
                 if pr <= 0 {
-                    let site = Site { effect: Effect::One(EffectRef::Item(it)), ..Site::new(Key::Proc, Some(me.0 as u8)) };
+                    let site = Site { effect: Effect::One(EffectRef::Item(it)), ..self.ds(Site::new(Key::Proc, Some(me.0 as u8)), me, None) };
                     if self.chance(site, 1, 5) {
                         self.row(Row::Item { p: who(me), item: it, what: ItemWhat::Activated, of: None, by: Fx::None });
                         return R::Num(1);
@@ -663,7 +663,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         R::Undef
                     }
                     I::FOCUSBAND => {
-                        let site = Site { effect: Effect::One(EffectRef::Item(it)), ..Site::new(Key::Proc, Some(t.0 as u8)) };
+                        let site = Site { effect: Effect::One(EffectRef::Item(it)), ..self.ds(Site::new(Key::Proc, Some(t.0 as u8)), t, None) };
                         if self.chance(site, 1, 10) && d >= self.mon_at(t).hp as i32 && ctx.eff.is_move() {
                             self.row(Row::Item { p: who(t), item: it, what: ItemWhat::Activated, of: None, by: Fx::None });
                             return R::Num(self.mon_at(t).hp as i32 - 1);
