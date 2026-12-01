@@ -570,15 +570,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             tloc = self.queue_target(p, mv, false);
         }
         // originalTarget: the Pokémon at targetLoc now
-        let orig_target = if self.s.active_n > 1 {
-            self.s.at_loc((side, slot as usize), tloc).map(pk_code).unwrap_or(NO_MON)
-        } else {
-            match tloc {
-                1 => pk_code(self.single_foe((side, slot as usize))),
-                -1 => pk_code((side, slot as usize)),
-                _ => NO_MON,
-            }
-        };
+        let orig_target = self.s.at_loc((side, slot as usize), tloc).map(pk_code).unwrap_or(NO_MON);
         let curse_self = mv == moves::CURSE && !self.has_type_pk((side, slot as usize), Type::Ghost);
         let mut a = Action { kind: ActionKind::Move, order: order::MOVE, move_index: index, mv, mega, frac, tloc, orig_target, curse_self, ..base };
         self.resolve_speed(&mut a);

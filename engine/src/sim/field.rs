@@ -872,17 +872,18 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             } else if self.has_type_pk(p, Type::Steel) {
             } else {
                 let layers = self.side_cond(p.0, c).map_or(1, |x| x.layers);
-                let foe = self.single_foe(p);
+                // the source is pokemon.side.foe.active[0]
+                let foe = self.s.at(1 - p.0, 0);
                 let st = if layers >= 2 { Status::Tox } else { Status::Psn };
-                self.try_set_status(p, st, Some(foe), eff);
+                self.try_set_status(p, st, foe, eff);
             }
         } else if c == conds::STICKYWEB {
             if !self.grounded(p) {
                 return;
             }
-            let foe = self.single_foe(p);
+            let foe = self.s.at(1 - p.0, 0);
             self.row(Row::Side { side: p.0 as u8, c, what: SideWhat::Acted, p: Some(who(p)), by: Fx::None });
-            self.boost(&[(4, -1)], p, Some(foe), Eff::Move(moves::STICKYWEB), false, false);
+            self.boost(&[(4, -1)], p, foe, Eff::Move(moves::STICKYWEB), false, false);
         }
     }
 

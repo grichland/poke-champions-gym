@@ -7,6 +7,7 @@ use cg_engine::sim::data::{self as d, BOOST_IDS};
 use cg_engine::sim::doubles::{PosChoice, PosKind, DOUBLES_TEAM};
 use cg_engine::sim::outcome::{Forced, Recording};
 use cg_engine::sim::state::{State, Winner, MAX_ACTIVE, SIDES};
+use cg_engine::sim::log::Row;
 use cg_engine::sim::{Kind, MonSpec};
 
 fn picks4(picks: &Json, side: &str) -> Result<[u8; DOUBLES_TEAM], String> {
@@ -63,6 +64,11 @@ fn side_choices(v: &Json) -> Result<[PosChoice; MAX_ACTIVE], String> {
 
 /// A doubles battle from a `new` request, with its events forced from `force` when given.
 pub fn new_battle(req: &Json, force: Option<&Json>) -> Result<State, String> {
+    new_battle_rows(req, force, None)
+}
+
+/// `new_battle` that records the battle log's rows into `rows` when given.
+pub fn new_battle_rows(req: &Json, force: Option<&Json>, rows: Option<&mut Vec<Row>>) -> Result<State, String> {
     let teams = req.get("teams").ok_or("new: no teams")?;
     let picks = req.get("picks").ok_or("new: no picks")?;
     let mut specs: [Vec<MonSpec>; 2] = [vec![], vec![]];
@@ -75,13 +81,18 @@ pub fn new_battle(req: &Json, force: Option<&Json>) -> Result<State, String> {
         pk[i] = picks4(picks, sid)?;
     }
     let mut src = Recording::new(Forced::new(tape(force.unwrap_or(&Json::Arr(vec![])))?));
-    let st = State::start_doubles([&specs[0], &specs[1]], pk, &mut src, None)?;
+    let st = State::start_doubles([&specs[0], &specs[1]], pk, &mut src, rows)?;
     src.inner.finish().map_err(|e| format!("tape:{}", e))?;
     Ok(st)
 }
 
 /// One step with the choices of a `step` request and its events forced.
 pub fn step(st: &mut State, choices: &Json, force: &Json) -> Result<(), String> {
+    step_rows(st, choices, force, None)
+}
+
+/// `step` that records the battle log's rows into `rows` when given.
+pub fn step_rows(st: &mut State, choices: &Json, force: &Json, rows: Option<&mut Vec<Row>>) -> Result<(), String> {
     let mut cs: [Option<[PosChoice; MAX_ACTIVE]>; SIDES] = [None; SIDES];
     for (i, sid) in SIDE_IDS.iter().enumerate() {
         if let Some(v) = choices.get(sid) {
@@ -90,7 +101,7 @@ pub fn step(st: &mut State, choices: &Json, force: &Json) -> Result<(), String> 
     }
     let mut src = Recording::new(Forced::new(tape(force)?));
     let mut next = *st;
-    next.step_doubles(cs, &mut src, None)?;
+    next.step_doubles(cs, &mut src, rows)?;
     *st = next;
     src.inner.finish().map_err(|e| format!("tape:{}", e))
 }
@@ -269,4 +280,185 @@ pub fn first_diff(a: &Json, b: &Json, path: &str) -> Option<(String, String, Str
         _ if a.to_string() == b.to_string() => None,
         _ => Some((path.to_string(), short(a), short(b))),
     }
+}
+
+// --------------------------------------------------------------------------------------------- replay
+
+/// Where a tape first differs from the engine.
+pub struct Fail {
+    pub step: String,
+    /// a short cause: the kind and the path with indices folded, or the tape error's kind, key and move
+    pub key: String,
+    pub detail: String,
+    /// the moves used in the failing step (Showdown's log)
+    pub moves: Vec<String>,
+}
+
+/// The replay of one tape: steps identical, steps in all, the first difference, and (when asked) the engine's
+/// rows of every identical step as ("new" or the step number, rows).
+pub struct Replay {
+    pub ok: usize,
+    pub steps: usize,
+    pub fail: Option<Fail>,
+    pub rows: Vec<(String, Json)>,
+}
+
+fn path_key(kind: &str, path: &str) -> String {
+    let mut out = String::new();
+    let mut skip = false;
+    for ch in path.chars() {
+        if ch == '[' {
+            out.push_str("[#]");
+            skip = true;
+        } else if ch == ']' {
+            skip = false;
+        } else if !skip {
+            out.push(ch);
+        }
+    }
+    format!("{}:{}", kind, out)
+}
+
+fn field(msg: &str, name: &str) -> Option<String> {
+    let i = msg.find(&format!("{}:", name))?;
+    let rest = &msg[i + name.len() + 1..];
+    let end = rest.find(|c: char| c == ',' || c == '}' || c == ' ').unwrap_or(rest.len());
+    Some(rest[..end].trim_matches('"').to_string())
+}
+
+fn error_key(msg: &str) -> String {
+    let what = if msg.contains("missing event") {
+        "missing"
+    } else if msg.contains("unused event") {
+        "unused"
+    } else if msg.contains("does not match") {
+        "mismatch"
+    } else if msg.contains("impossible value") {
+        "value"
+    } else if msg.contains("does not fit") {
+        "order"
+    } else if msg.starts_with("tape:") {
+        "tape"
+    } else {
+        let s: String = msg.chars().take(48).collect();
+        return format!("error:{}", s);
+    };
+    // the engine's needed event (after "needed"), else the tape's
+    let tail = msg.split("needed").nth(1).unwrap_or(msg);
+    let named = if msg.contains("shuffle") {
+        Some("shuffle".to_string())
+    } else if msg.contains("insert") {
+        Some("insert".to_string())
+    } else {
+        None
+    };
+    let key = field(tail, "key").or_else(|| field(msg, "key")).or(named).unwrap_or_default();
+    let mv = field(tail, "move").or_else(|| field(tail, "effect")).or_else(|| field(tail, "what")).unwrap_or_default();
+    format!("events:{} {} {}", what, key, mv)
+}
+
+fn moves_of(log: Option<&Json>) -> Vec<String> {
+    let mut out = Vec::new();
+    for l in log.and_then(Json::as_arr).into_iter().flatten() {
+        let s = l.as_str().unwrap_or("");
+        if let Some(rest) = s.strip_prefix("|move|") {
+            if let Some(m) = rest.split('|').nth(1) {
+                out.push(m.to_string());
+            }
+        }
+    }
+    out
+}
+
+fn rows_json(rows: &[Row]) -> Json {
+    Json::Arr(rows.iter().map(crate::newsim::row_json).collect())
+}
+
+/// Replays a tape (its records, decompressed) with every event forced and compares options, events and
+/// snapshots step by step, up to the first difference. With `dump`, the first differing snapshots of engine
+/// and tape go to stderr.
+pub fn replay_tape(recs: &[Json], want_rows: bool, dump: bool) -> Replay {
+    let n_steps = recs.iter().filter(|r| r.get("type").and_then(Json::as_str) == Some("step")).count();
+    let mut out = Replay { ok: 0, steps: n_steps, fail: None, rows: vec![] };
+    let options_after = |i: usize| -> Option<&Json> { recs.get(i + 1).and_then(|r| r.get("options")) };
+    let Some(first) = recs.first() else { return out };
+    let req = first.get("request").cloned().unwrap_or(Json::Null);
+    let mut rows: Vec<Row> = Vec::new();
+    let started = new_battle_rows(&req, first.get("events"), if want_rows { Some(&mut rows) } else { None });
+    let mut st = match started {
+        Ok(s) => s,
+        Err(e) => {
+            let key = if e.starts_with("tape:") { error_key(&e) } else { format!("new:{}", e.chars().take(48).collect::<String>()) };
+            out.fail = Some(Fail { step: "new".into(), key, detail: e, moves: vec![] });
+            return out;
+        }
+    };
+    let check = |st: &State, i: usize, label: &str, moves: &[String]| -> Option<Fail> {
+        if let Some(want) = recs[i].get("state") {
+            let got = snapshot(st);
+            if let Some((p, a, b)) = first_diff(&got, want, "state") {
+                if dump {
+                    eprintln!("ENGINE {}", got.to_string());
+                    eprintln!("TAPE   {}", want.to_string());
+                }
+                let detail = format!("{} engine={} tape={}", p, a, b);
+                return Some(Fail { step: label.into(), key: path_key("state", &p), detail, moves: moves.to_vec() });
+            }
+        }
+        if let Some(want) = options_after(i) {
+            if let Some((p, a, b)) = first_diff(&options_json(st), want, "options") {
+                let detail = format!("{} engine={} tape={}", p, a, b);
+                return Some(Fail { step: label.into(), key: path_key("options", &p), detail, moves: moves.to_vec() });
+            }
+        }
+        None
+    };
+    if let Some(f) = check(&st, 0, "new", &[]) {
+        out.fail = Some(f);
+        return out;
+    }
+    if want_rows {
+        out.rows.push(("new".into(), rows_json(&rows)));
+    }
+    for i in 1..recs.len() {
+        let r = &recs[i];
+        if r.get("type").and_then(Json::as_str) != Some("step") {
+            continue;
+        }
+        let label = format!("{}", r.get("step").and_then(Json::as_i64).unwrap_or(i as i64 - 1));
+        let moves = moves_of(r.get("log"));
+        let choices = r.get("choices").cloned().unwrap_or_else(Json::obj);
+        let events = r.get("events").cloned().unwrap_or(Json::Arr(vec![]));
+        rows.clear();
+        if let Err(e) = step_rows(&mut st, &choices, &events, if want_rows { Some(&mut rows) } else { None }) {
+            let key = if e.starts_with("tape:") { error_key(&e) } else { format!("error:{}", e.chars().take(48).collect::<String>()) };
+            out.fail = Some(Fail { step: label, key, detail: e, moves });
+            return out;
+        }
+        if let Some(f) = check(&st, i, &label, &moves) {
+            out.fail = Some(f);
+            return out;
+        }
+        if want_rows {
+            out.rows.push((label, rows_json(&rows)));
+        }
+        out.ok += 1;
+    }
+    out
+}
+
+/// The tape files (decompressed `.jsonl`) of a directory, sorted; none when it does not exist.
+pub fn tape_files(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut files: Vec<_> = match std::fs::read_dir(dir) {
+        Ok(d) => d.flatten().map(|e| e.path()).filter(|p| p.extension().map_or(false, |x| x == "jsonl")).collect(),
+        Err(_) => vec![],
+    };
+    files.sort();
+    files
+}
+
+/// A tape's records.
+pub fn read_tape(path: &std::path::Path) -> Vec<Json> {
+    let text = std::fs::read_to_string(path).expect("tape");
+    text.lines().filter(|l| !l.trim().is_empty()).map(|l| Json::parse(l).expect("json")).collect()
 }

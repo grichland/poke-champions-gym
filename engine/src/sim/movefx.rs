@@ -341,6 +341,13 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     /// the move's onTryHit (singleEvent 'TryHit' with the target and the user)
     pub fn move_try_hit(&mut self, t: Pk, user: Pk, am: &mut ActiveMove) -> R {
         match am.id {
+            // fails on an ally that has already moved (and did not just come in)
+            moves::HELPINGHAND => {
+                if !self.mon_at(t).newly_switched && self.will_move(t).is_none() {
+                    return R::False;
+                }
+                R::Undef
+            }
             moves::POLLENPUFF => {
                 // on an ally: no damage, a heal
                 if t.0 == user.0 {
@@ -795,7 +802,6 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             let a = (self.mon_at(t).base_maxhp / 2) as f64;
             if !self.heal(a, t, Some(user), eff).truthy() {
-                self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
                 return Some(R::NotFail);
             }
             return Some(R::Undef);
@@ -1721,28 +1727,20 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.remove_volatile(user, conds::STOCKPILE);
             }
             moves::SPARKLINGARIA => {
-                let foe = self.single_foe(user);
                 if self.mon_at(user).fainted || am.hit_targets.is_none() || am.sheer_force {
                     for p in self.s.all_actives() {
                         self.delete_vol(p, conds::SPARKLINGARIA);
                     }
                     return;
                 }
-                if self.s.active_n > 1 {
-                    let n = am.hit_list.len();
-                    for t in am.hit_list {
-                        if t != user && self.is_active_pk(t) && (self.remove_volatile(t, conds::SPARKLINGARIA) || n > 1)
-                            && self.mon_at(t).status == Status::Brn
-                        {
-                            self.cure_status(t);
-                        }
+                // move.hitTargets: hitting several cures burns past Shield Dust
+                let n = am.hit_list.len();
+                for t in am.hit_list {
+                    if t != user && self.is_active_pk(t) && (self.remove_volatile(t, conds::SPARKLINGARIA) || n > 1)
+                        && self.mon_at(t).status == Status::Brn
+                    {
+                        self.cure_status(t);
                     }
-                    return;
-                }
-                if am.hit_targets == Some(true) && foe != user && self.is_active_pk(foe) && self.remove_volatile(foe, conds::SPARKLINGARIA)
-                    && self.mon_at(foe).status == Status::Brn
-                {
-                    self.cure_status(foe);
                 }
             }
             _ => {}

@@ -619,7 +619,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         self.mon_at_mut(me).item = mine;
                         return R::Undef;
                     }
-                    self.row(Row::Item { p: who(t), item: mine, what: ItemWhat::Received, of: Some(who(me)), by: Fx::Ability(ab) });
+                    // "-activate|holder|ability: Symbiosis|item|[of] ally": the holder's ability row names the ally
+                    self.row(Row::Ability { p: who(me), ab, of: Some(who(t)) });
                 }
                 R::Undef
             }
@@ -2269,6 +2270,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             A::CURIOUSMEDICINE => {
                 for ally in self.s.adjacent_allies(p) {
+                    self.ab_row(p, ab);
                     self.mon_at_mut(ally).boosts = [0; 7];
                     self.row(Row::BoostReset { p: Some(who(ally)), what: Reset::All, of: Some(who(p)), by: Fx::Ability(ab) });
                 }

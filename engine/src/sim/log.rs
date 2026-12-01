@@ -455,6 +455,16 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
     }
 
+    /// battle.retargetLastMove: the user's last move row names `t` as its target.
+    pub fn retarget_last_move(&mut self, user: Pk, t: Pk) {
+        let u = who(user);
+        if let Some(log) = self.log.as_deref_mut() {
+            if let Some(Row::Move { target, .. }) = log.iter_mut().rev().find(|r| matches!(r, Row::Move { p, .. } if *p == u)) {
+                *target = Some(who(t));
+            }
+        }
+    }
+
     /// An ability announced ("Ability:" row) for its holder.
     #[inline]
     pub fn ab_row(&mut self, p: Pk, ab: AbilityId) {

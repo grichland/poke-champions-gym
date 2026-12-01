@@ -600,7 +600,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         return R::Undef;
                     }
                 }
-                self.row(Row::Protect { p: who(p), by: c });
+                // a smart-target move stops splitting without the row (Dragon Darts at a protected target)
+                if am.smart {
+                    if let Some(a) = ctx.am.as_mut() {
+                        a.smart = false;
+                    }
+                } else {
+                    self.row(Row::Protect { p: who(p), by: c });
+                }
                 if self.pos_vol(src, conds::LOCKEDMOVE).map_or(false, |v| v.duration == 2) {
                     self.delete_vol(src, conds::LOCKEDMOVE);
                 }
