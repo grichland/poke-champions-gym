@@ -83,6 +83,9 @@ class DoublesEnv:
     pool (`teams`: a teams.json path; None: `DOUBLES_TEAMS`). A game the engine cannot play on (a panic,
     an error, an effect reported as not implemented when `stop_on_unimplemented`) ends as truncated; the
     cause is in `results().stop` and `counters()['problems']`.
+
+    `ruleset` (default "regmc-doubles"): a ruleset name or file path the teams must pass (None: only read);
+    a singles ruleset is refused. Moves whose PP the ruleset changes start with its PP.
     """
 
     def __init__(
@@ -94,9 +97,11 @@ class DoublesEnv:
         max_steps: int = 1000,
         strict_teams: bool = False,
         stop_on_unimplemented: bool = True,
+        ruleset: Optional[str] = "regmc-doubles",
     ):
         path = str(DOUBLES_TEAMS if teams is None else teams)
-        self._e = _cg.DoublesEnv(path, games, seed, threads, max_steps, strict_teams, bool(stop_on_unimplemented))
+        rs = None if ruleset is None else str(ruleset)
+        self._e = _cg.DoublesEnv(path, games, seed, threads, max_steps, strict_teams, bool(stop_on_unimplemented), rs)
         self.games = games
         self.seed = seed
 
@@ -107,6 +112,14 @@ class DoublesEnv:
     @property
     def team_count(self) -> int:
         return self._e.team_count
+
+    @property
+    def ruleset(self) -> Optional[str]:
+        return self._e.ruleset
+
+    @property
+    def team_warnings(self) -> list:
+        return self._e.team_warnings
 
     @property
     def threads(self) -> int:

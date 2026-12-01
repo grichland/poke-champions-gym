@@ -297,10 +297,20 @@ def game_tensors(games: Sequence[Game], seats: Sequence[int], out: Any = None, t
     return out
 
 
-def check_teams(path_or_text: str) -> Tuple[int, list]:
+RULESETS: list = list(_cg.RULESETS)
+
+
+def check_teams(path_or_text: str, ruleset: Optional[str] = "regmc-singles") -> Tuple[int, list]:
     """Reads a teams file without building an environment: ``(accepted, [(index in the file, reason), ...])``.
-    `path_or_text` is a path, or the JSON text itself when it starts with ``[``."""
-    return _cg.check_teams(str(path_or_text))
+    `path_or_text` is a path, or the JSON text itself when it starts with ``[``. Teams are checked against
+    `ruleset` (a name in `RULESETS` or a ruleset file's path; None: only read)."""
+    return _cg.check_teams(str(path_or_text), None if ruleset is None else str(ruleset))
+
+
+def team_problems(path_or_text: str, ruleset: str) -> list:
+    """Every problem of each team under `ruleset`, as tools/data/check_team.py reports them: one list of
+    ``(kind, what)`` per team; kinds starting with "warning" do not reject the team."""
+    return _cg.team_problems(str(path_or_text), str(ruleset))
 
 
 def _is_seq(x: Any) -> bool:
@@ -330,8 +340,12 @@ class BatchEnv:
     into a move is not asked; an order the State refuses is refused and the seat asked again) or "state"
     (the State's options, every deciding seat asked; for comparison).
 
-    Teams that cannot be read (not six valid sets) are dropped with one `warnings.warn`; `team_errors`
-    lists them as (index in the file, reason). `strict_teams=True` raises ValueError instead.
+    `ruleset` (default "regmc-singles"): a name in `RULESETS` or a ruleset file's path (data/rulesets/); a
+    team must pass it (legal species, moves, items and abilities, learnsets, Species and Item Clause, stat
+    points) to be used. None only reads the teams. A doubles ruleset is refused.
+
+    Teams that cannot be read (not six valid sets) or fail the ruleset are dropped with one `warnings.warn`;
+    `team_errors` lists them as (index in the file, reason). `strict_teams=True` raises ValueError instead.
     Pool indices (`team_ids`) number the accepted teams 0..team_count-1; `team_file_index[i]` is pool
     team i's index in the file.
 
@@ -368,11 +382,23 @@ class BatchEnv:
         team_weights: Any = None,
         agent_seat: Any = 0,
         replace_before_rows: bool = True,
+        ruleset: Optional[str] = "regmc-singles",
     ):
         path = str(TEAMS if teams is None else teams)
         seats = [int(x) for x in agent_seat] if _is_seq(agent_seat) else [int(agent_seat)] * games
         self._e = _cg.BatchEnv(
-            path, games, seed, team_mode, max_steps, rule, threads, strict_teams, _team_weights(team_weights), seats, bool(replace_before_rows)
+            path,
+            games,
+            seed,
+            team_mode,
+            max_steps,
+            rule,
+            threads,
+            strict_teams,
+            _team_weights(team_weights),
+            seats,
+            bool(replace_before_rows),
+            None if ruleset is None else str(ruleset),
         )
         self.games = games
         self.rule = rule
@@ -394,6 +420,16 @@ class BatchEnv:
     def team_count(self) -> int:
         """Teams accepted; pool indices are 0..team_count-1."""
         return self._e.team_count
+
+    @property
+    def ruleset(self) -> Optional[str]:
+        """The name of the ruleset the teams were checked against (None: not checked)."""
+        return self._e.ruleset
+
+    @property
+    def team_warnings(self) -> list:
+        """Accepted teams with a warning of the ruleset check: [(index in the file, warning)]."""
+        return self._e.team_warnings
 
     @property
     def team_file_count(self) -> int:
