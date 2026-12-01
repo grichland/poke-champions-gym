@@ -372,31 +372,70 @@ the tapes every `insert` is a `runSwitch` after replacements (20 of them).
 `target`: `{"key":"target","side":"p1","move":"earthquake","slot":0,"value":"p2:1","p":0.5}`. Candidates: the
 living foes for a foe-side draw (`randomFoe`), the adjacent allies for `adjacentAlly` moves.
 
+`moot`: a `target` or `shuffle` event whose value cannot change anything carries `"moot": true` (rule in 11.7).
+The engine does not draw it and skips it when forced.
+
 Force mode as in section 2: one queue per key and side (`shuffle` and `insert` have side `null`), and every other
-field the oracle sets must match.
+field the oracle sets must match. Moot events are optional in the list: when the oracle meets a moot draw it takes
+the next event of that key and side only if that event is moot, and otherwise answers the draw itself (a `target`
+with the first candidate, a `shuffle` with no swaps). A list without its moot events (what the engine produces)
+therefore forces the oracle to the same log, snapshots, options and real events. A moot event left unused is still a
+tape error.
 
-### 11.7 Where Showdown draws in doubles (verified on the tapes and by stack traces)
+### 11.7 Where Showdown draws in doubles, and which draws are moot
 
-1. **Random targets at choice time.** When the choices are committed, every move action whose choice has no target
-   location (location 0) gets one from `getRandomTarget` in `BattleQueue.resolveAction`. `getRandomTarget` returns
-   the user without a draw for `self`, `all`, `allySide`, `allyTeam`, `adjacentAllyOrSelf`; for every other target
-   type, spread (`allAdjacent`, `allAdjacentFoes`) and `foeSide` (Stealth Rock) included, it draws a living foe
-   (`Side.randomFoe`). The drawn location only shows in the log's move line (`|move|...|Earthquake|p2b: X|[spread]
-   ...`) and in `originalTarget`.
-2. **Random targets again in `getActionSpeed`.** `getActionSpeed` calls `getTarget` (for Grassy Glide's priority).
-   For a spread or side move the stored location is not a valid target of that type, so `getTarget` draws again.
-   This happens at commit (right after 1) and, in Gen 9, for every queued move action after every action of the turn
-   (`runAction` recomputes all queued actions' speed and re-sorts the queue). So a spread move chosen by a slow
-   Pokémon can draw `target` four or five times in one turn.
-3. **Again at use**: `runMove` calls `getTarget`, which draws once more for the same reason, then `getMoveTargets`.
+Verified on the tapes and by stack traces:
+
+1. **Random targets at queue time.** When the choices are committed, every move action whose choice has no target
+   location (location 0) gets one from `getRandomTarget` in `BattleQueue.resolveAction`; so does an action queued
+   mid-turn without one (Encore replacing the queued move goes through `insertChoice` -> `resolveAction`).
+   `getRandomTarget` returns the user without a draw for `self`, `all`, `allySide`, `allyTeam`,
+   `adjacentAllyOrSelf`; `adjacentAlly` samples the allies (one in doubles: no event); every other target type
+   draws a living foe (`Side.randomFoe`), spread (`allAdjacent`, `allAdjacentFoes`), `foeSide` (Stealth Rock),
+   `allies` and `randomNormal` included. The location is stored in the action (`targetLoc`, `originalTarget`).
+2. **Random targets again in `getActionSpeed`.** `getActionSpeed` calls `getTarget` and passes the result only to
+   the ModifyPriority handlers (Grassy Glide, Prankster, Gale Wings, Triage), none of which reads it. For a move whose
+   stored location is not a valid target of its type, `getTarget` draws again. This happens at queue time (right
+   after 1) and, in Gen 9, for every queued move action after every action of the turn (`runAction` recomputes all
+   queued actions' speed and re-sorts the queue).
+3. **At use.** `runMove` calls `getTarget(targetLoc, originalTarget)`: with a valid stored location it uses it; with
+   Stalwart, Propeller Tail or a `tracksTarget` move it uses `originalTarget` (the queue-time pick) when that
+   Pokémon is still active; otherwise (`randomNormal` always, spread and side moves, a fainted foe, a location the
+   move cannot target) it draws. Encore overriding the move draws again. The result is the move's target, or for a
+   spread or side move the target the log's move line names (`|move|p1a: X|Earthquake|p2b: Y|[spread] p2a,p2b`).
+   `getMoveTargets` draws when the target fainted; Dragon Darts draws when its chosen target fainted.
 4. **Turn order is re-drawn after every action.** After each action the queue is re-sorted (`queue.sort` ->
    `speedSort`): two tied Pokémon get a fresh `shuffle` each time, so their relative order can flip mid-turn.
 5. **`Update` after every action and every hit** (`eachEvent('Update')` in `runAction` and in
    `hitStepMoveHitLoop`) sorts the active Pokémon by speed: any speed tie among them draws a `shuffle` (`what:
-   "pokemon"`) each time, even when no Update handler does anything. Same for weather start and residual
-   `eachEvent`s.
+   "pokemon"`) each time. Same for weather start and residual `eachEvent`s.
 6. Protect-family moves: the user's `stall` volatile and the move's own handler can tie (`shuffle` of
    `stall@p1:0`, `protect@p1:0`).
+
+**The moot rule** (what the engine implements; everything not listed is real and must be drawn):
+
+| Draw | Moot when |
+|---|---|
+| `target` in `getActionSpeed` (2) | always |
+| `target` at queue time (1) | the move's target type is `randomNormal`, `allAdjacent`, `allAdjacentFoes`, `foeSide` or `allies`, the move does not track its target, and no Pokémon on the field, nor the Mega form of any Pokémon whose choice this turn Mega Evolves, has Stalwart or Propeller Tail |
+| `shuffle` of `what: "pokemon"` from `eachEvent(E)` (5) | at most one of the tied Pokémon has a handler for E (Showdown's `findEventHandlers(pokemon, E)` is empty for all but one: its status, volatiles, ability, item, species, slot, side and field conditions, and the `onAlly`/`onFoe`/`onAny`/`onSource` handlers that reach it) |
+
+Real, so the engine draws them: every `target` at use (3), including the move line's target of spread and side
+moves; a queue-time `target` for `normal`, `any`, `adjacentFoe`, `scripted` (Counter, Mirror Coat, Metal Burst)
+moves and for Encore's replacement, and any queue-time draw while a Stalwart or Propeller Tail Pokémon is on the
+field (or about to Mega Evolve into one); `target` draws by effects (`Side.randomFoe` outside a move); every
+`shuffle` of actions and handlers, and of Pokémon outside `eachEvent` (`runSwitch`) or with two or more handlers;
+every `insert`.
+
+The Stalwart part is deliberately wider than needed: the queue-time pick is read only if the user tracks targets when
+it moves, and an ability can be gained in between (Mega Evolution, Skill Swap, Role Play, Doodle, Entrainment,
+Trace, Receiver, Wandering Spirit), always from a Pokémon on the field or Mega Evolving that turn. A Stalwart
+Pokémon arriving mid-turn and passing its ability on in the same turn is not covered (not seen on any tape).
+
+**The experiment** (`tools/rig/doubles_check.py --perturb moot`): every step of every tape that has moot events is
+replayed from the tape's own state with each moot `target` answered by the other candidate and each moot `shuffle`
+with its first draw changed; log, snapshot, options and the real events must stay identical.
+`--perturb real` does the converse for real `target` draws. Results are in 11.10.
 
 ### 11.8 Requests and refusals in doubles
 
@@ -432,26 +471,26 @@ p2: Sylveon uses Yawn on p1's position 0 (+1); Baxcalibur uses Glaive Rush on p1
 
 Events, in order (with where each comes from):
 ```
-{"key":"target","side":"p1","move":"sparklingaria","slot":0,"value":"p2:0","p":0.5}        resolveAction
-{"key":"target","side":"p1","move":"sparklingaria","slot":0,"value":"p2:0","p":0.5}        getActionSpeed at commit
+{"key":"target","side":"p1","move":"sparklingaria","slot":0,"value":"p2:0","p":0.5,"moot":true}   resolveAction (spread: moot)
+{"key":"target","side":"p1","move":"sparklingaria","slot":0,"value":"p2:0","p":0.5,"moot":true}   getActionSpeed at commit
 {"key":"shuffle","side":null,"what":"action","items":["p2:0:move","p1:0:move"],"draws":[1],"value":["p1:0:move","p2:0:move"],"p":0.5}
-{"key":"shuffle","side":null,"what":"pokemon","items":["p2:0","p1:0"],"draws":[1],"value":["p1:0","p2:0"],"p":0.5}   x4: eachEvent sorts (Update, weather) around the Mega Evolution
-{"key":"target","side":"p1","move":"sparklingaria","slot":0,"value":"p2:1","p":0.5}        speeds recomputed after the Mega action
+{"key":"shuffle","side":null,"what":"pokemon","items":["p2:0","p1:0"],"draws":[1],"value":["p1:0","p2:0"],"p":0.5,"moot":true}   x4: eachEvent sorts (Update, weather) around the Mega Evolution
+{"key":"target","side":"p1","move":"sparklingaria","slot":0,"value":"p2:1","p":0.5,"moot":true}   speeds recomputed after the Mega action
 {"key":"shuffle","side":null,"what":"action","items":["p1:0:move","p2:0:move"],"draws":[1],"value":["p2:0:move","p1:0:move"],"p":0.5}   queue re-sorted
 {"key":"crit","side":"p1","move":"flamethrower","hit":0,"slot":1,"target":"p1:0","value":false,"p":0.9583333333333334}
 {"key":"roll","side":"p1","move":"flamethrower","hit":0,"slot":1,"target":"p1:0","value":8,"p":0.0625}
 {"key":"secondary","side":"p1","move":"flamethrower","hit":0,"index":0,"slot":1,"target":"p1:0","value":false,"p":0.9}
-... three "pokemon" shuffles (Updates after the hit and the action), a target draw and an action shuffle again,
-    Glaive Rush's crit and roll on p1:1, three "pokemon" shuffles, a target draw and an action shuffle (Primarina
-    now first), then Sparkling Aria:
-{"key":"target","side":"p1","move":"sparklingaria","slot":0,"value":"p2:0","p":0.5}        runMove -> getTarget
+... three moot "pokemon" shuffles (Updates after the hit and the action), a moot target draw and an action shuffle
+    again, Glaive Rush's crit and roll on p1:1, three moot "pokemon" shuffles, a moot target draw and an action
+    shuffle (Primarina now first), then Sparkling Aria:
+{"key":"target","side":"p1","move":"sparklingaria","slot":0,"value":"p2:0","p":0.5}        runMove -> getTarget (real: the move line names it)
 {"key":"crit","side":"p1","move":"sparklingaria","hit":0,"slot":0,"target":"p2:0","value":false,"p":0.9583333333333334}
 {"key":"roll","side":"p1","move":"sparklingaria","hit":0,"slot":0,"target":"p2:0","value":13,"p":0.0625}
 {"key":"crit","side":"p1","move":"sparklingaria","hit":0,"slot":0,"target":"p2:1","value":false,"p":0.9583333333333334}
 {"key":"roll","side":"p1","move":"sparklingaria","hit":0,"slot":0,"target":"p2:1","value":14,"p":0.0625}
-... nine "pokemon" shuffles (Update after each action and hit, end-of-turn eachEvents)
+... nine moot "pokemon" shuffles (Update after each action and hit, end-of-turn eachEvents)
 ```
-(38 events in all; the tape has the full list.) Log:
+(38 events in all, 24 of them moot: the engine draws the other 14. The tape has the full list.) Log:
 ```
 |detailschange|p1b: Charizard|Charizard-Mega-Y, L50, M
 |-mega|p1b: Charizard|Charizard|Charizardite Y
@@ -479,12 +518,23 @@ Snapshot after (p1): `"active":[0,1],"megaUsed":true,"slotConditions":[{},{}]`; 
 
 ### 11.10 Tools and what was checked
 
-- `tools/rig/doubles_record.py`: seeded random doubles battles on the oracle alone, one tape per battle
-  (`tools/rig/data/doubles/README.md`). `tools/rig/doubles_check.py`: replays tapes with every step forced (by
-  `draws`, and again by shuffle `value` only); all 200 tapes come back identical in events, log, snapshot and
-  options. `tools/rig/doubles_summary.py`: coverage (`tools/rig/results/doubles-tapes-summary.md`).
-- `tools/rig/oracle_same.py`: singles replies of two oracle builds compared line by line.
+- `tools/rig/doubles_record.py`: seeded random doubles battles on the oracle alone, one tape per battle, uniform or
+  weighted choices (`tools/rig/data/doubles/README.md`). `tools/rig/gen/doubles_teams.py` (with
+  `tools/rig/gen/doubles_pool.js`): 300 validated Reg M-C doubles teams covering every doubles-relevant legal move and
+  ability. `tools/rig/gen/doubles_scenarios.py`: 13 scripted scenario tapes. `tools/rig/doubles_summary.py`: coverage
+  of the tape sets (`tools/rig/results/doubles-tapes-summary.md`).
+- `tools/rig/doubles_check.py`: every tape of the three sets (200 ladder, 400 doubles-pool, 13 scenarios) replays
+  identically forced as recorded, with shuffles forced by order only, and with all moot events left out.
+- Moot experiment (`--perturb moot`), every step that has moot events: ladder 550 steps (1,586 moot `target`, 1,751
+  moot `shuffle`), pool 3,353 steps (18,546 / 2,794), scenarios 11 steps (25 / 73); 0 steps changed. Two earlier,
+  narrower rules failed it and were widened: Encore re-queuing a single-target move (its queue-time draw is real),
+  and Skarmory Mega Evolving into Stalwart after its spread move was queued (hence the Mega form check).
+- Converse (`--perturb real`, all real `target` draws of a step at once): every such step changed (ladder 303 of
+  303, pool 3,098 of 3,098, scenarios 3 of 3). This shows the real draws matter step by step, not that each single
+  real draw does.
+- `tools/rig/oracle_same.py`: singles replies of two oracle builds compared line by line (the oracle before doubles
+  against this one: 10,024 of 10,024 identical).
 - Checked by hand only (no tape): refusals of a hidden trap (Shadow Tag) and of Imprison's hidden disables.
-- Not checked: Commander (no Tatsugiri in the teams), Revival Blessing beyond its 2 uses on the tapes, 4-way ties
-  (3-way ties seen: 23, of which 4 among actions; 4-way: 0), `target` draws by an effect outside a move (none on the
-  tapes).
+- Not on any tape: Commander, Spotlight and Storm Drain (no legal Reg M-C holder), 4-way ties among handlers, a
+  Stalwart Pokémon arriving mid-turn and passing its ability on in the same turn, `target` draws by an effect
+  outside a move.

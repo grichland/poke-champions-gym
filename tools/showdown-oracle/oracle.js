@@ -62,11 +62,23 @@ function bucketCodec(d, cuts, values) {
 }
 function sampleCodec(vals) {
   return {
-    certain: vals.every(v => v === vals[0]), fixed: 0,
+    vals, certain: vals.every(v => v === vals[0]), fixed: 0,
     decode: r => vals[r], encode: v => { const i = vals.indexOf(v); return i < 0 ? undefined : i; },
     p: v => vals.filter(x => x === v).length / vals.length,
   };
 }
+
+// another legal value than v (a sample's other candidate), or v when there is none
+function otherValue(c, v) {
+  if (!c.vals) return v;
+  const o = c.vals.find(x => x !== v);
+  return o === undefined ? v : o;
+}
+
+// move target types whose location drawn at queue time is never read (contract 11.7)
+const QUEUE_MOOT_TARGETS = new Set(['randomNormal', 'allAdjacent', 'allAdjacentFoes', 'foeSide', 'allies']);
+// abilities that make a move keep the target chosen (or drawn) when it was queued
+const TRACKERS = ['stalwart', 'propellertail'];
 
 function sideOf(x) {
   if (!x) return null;
@@ -92,9 +104,12 @@ class Controller {
     this.doubles = false;
   }
 
-  begin(force) {
+  begin(force, perturb) {
     this.events = [];
     this.raws = [];
+    // doubles_check.py only: "moot" answers moot draws with another value than the list's, "real" does that for
+    // real `target` draws
+    this.perturb = perturb || null;
     if (force) {
       this.mode = 'force';
       this.queues = new Map();
@@ -135,32 +150,52 @@ class Controller {
     if (!site) site = this.classify(kind, args);
     const c = site.codec;
     let r;
+    const moot = site.moot ? {moot: true} : {};
     if (this.mode === 'record') {
       r = this.realDraw(kind, args);
       if (!c.certain) {
         const value = c.decode(r);
         const p = c.p(value);
-        this.events.push(Object.assign({}, site.ev, {value, p}));
+        this.events.push(Object.assign({}, site.ev, {value, p}, moot));
       }
     } else if (c.certain) {
       r = c.fixed;
+    } else if (site.moot) {
+      // a moot draw (contract 11.7): from the list when the list has it there, else answered here
+      const q = this.queues.get(site.ev.key + '|' + (site.ev.side || null));
+      let value;
+      if (q && q.length && q[0].moot) {
+        const ev = q.shift();
+        this.matchEv(ev, site);
+        value = this.perturb === 'moot' ? otherValue(c, ev.value) : ev.value;
+      } else {
+        value = c.decode(c.fixed);
+      }
+      r = c.encode(value);
+      if (r === undefined) throw new TapeError(`impossible moot value ${JSON.stringify(value)} for ${JSON.stringify(site.ev)}`);
+      this.events.push(Object.assign({}, site.ev, {value, p: c.p(value)}, moot));
     } else {
       const k = site.ev.key + '|' + (site.ev.side || null);
       const q = this.queues.get(k);
-      if (!q || !q.length) throw new TapeError(`missing event ${JSON.stringify(site.ev)}`);
+      if (!q || !q.length || q[0].moot) throw new TapeError(`missing event ${JSON.stringify(site.ev)}`);
       const ev = q.shift();
-      for (const f of Object.keys(site.ev)) {
-        if (f === 'key' || f === 'side' || !(f in ev)) continue;
-        if (JSON.stringify(ev[f]) !== JSON.stringify(site.ev[f])) {
-          throw new TapeError(`event ${JSON.stringify(ev)} does not match needed ${JSON.stringify(site.ev)}`);
-        }
-      }
-      r = c.encode(ev.value);
+      this.matchEv(ev, site);
+      const value = this.perturb === 'real' && site.ev.key === 'target' ? otherValue(c, ev.value) : ev.value;
+      r = c.encode(value);
       if (r === undefined) throw new TapeError(`impossible value in ${JSON.stringify(ev)}`);
-      this.events.push(Object.assign({}, site.ev, {value: ev.value, p: c.p(ev.value)}));
+      this.events.push(Object.assign({}, site.ev, {value, p: c.p(value)}));
     }
     this.raws.push(r);
     return r;
+  }
+
+  matchEv(ev, site) {
+    for (const f of Object.keys(site.ev)) {
+      if (f === 'key' || f === 'side' || !(f in ev)) continue;
+      if (JSON.stringify(ev[f]) !== JSON.stringify(site.ev[f])) {
+        throw new TapeError(`event ${JSON.stringify(ev)} does not match needed ${JSON.stringify(site.ev)}`);
+      }
+    }
   }
 
   // ----- classification from the battle's state at the moment of the call
@@ -199,6 +234,28 @@ class Controller {
     if (x instanceof Pokemon) return 'pokemon';
     if (x.choice) return 'action';
     return 'handler';
+  }
+
+  // Contract 11.7: a target drawn while an action's speed is computed is never read. One drawn when an action is
+  // queued (location 0) is read later only if it is a valid location for the move's target type, or the user
+  // tracks its target when it moves (Stalwart, Propeller Tail, tracksTarget moves). An ability can be gained in
+  // between (Mega Evolution, Skill Swap, Trace...), so any Pokemon on the field, or any Mega form chosen this
+  // turn, with such an ability makes the draw real.
+  targetMoot(user, mv) {
+    if (this.markerOf('getActionSpeed')) return true;
+    if (!this.markerOf('resolveAction')) return false;
+    const b = this.battle;
+    const move = b.dex.moves.get(typeof mv === 'string' ? mv : mv && mv.id);
+    if (move.tracksTarget || !QUEUE_MOOT_TARGETS.has(move.target)) return false;
+    if (b.getAllActive().some(p => p.hasAbility(TRACKERS))) return false;
+    for (const side of b.sides) {
+      for (const a of side.choice.actions) {
+        if (!a.mega || !a.pokemon || typeof a.pokemon.canMegaEvo !== 'string') continue;
+        const abilities = Object.values(b.dex.species.get(a.pokemon.canMegaEvo).abilities).map(toID);
+        if (abilities.some(x => TRACKERS.includes(x))) return false;
+      }
+    }
+    return true;
   }
 
   // the innermost running marker of a function
@@ -311,7 +368,7 @@ class Controller {
         const user = top.args[0];
         const mv = top.args[1];
         return {ev: {key: 'target', side: sideOf(user), move: toID(typeof mv === 'string' ? mv : mv && mv.id)},
-          codec: sampleCodec(args[0].map(p => this.pid(p))), mon: user};
+          codec: sampleCodec(args[0].map(p => this.pid(p))), mon: user, moot: this.targetMoot(user, mv)};
       }
       break;
     case 'randomFoe':
@@ -321,7 +378,7 @@ class Controller {
           const user = rt.args[0];
           const mv = rt.args[1];
           return {ev: {key: 'target', side: sideOf(user), move: toID(typeof mv === 'string' ? mv : mv && mv.id)},
-            codec: sampleCodec(args[0].map(p => this.pid(p))), mon: user};
+            codec: sampleCodec(args[0].map(p => this.pid(p))), mon: user, moot: this.targetMoot(user, mv)};
         }
         // a random foe for an effect (not a move's target)
         const user = b.activePokemon && b.activePokemon.side === top.side ? b.activePokemon : null;
@@ -509,6 +566,7 @@ class Controller {
   // Doubles: one `shuffle` event per PRNG.shuffle call, any number tied. `items` are the tied entries in
   // Showdown's list order before the shuffle, `draws` the Fisher-Yates draws relative to the first tied
   // entry (draw k is in [k, n)), `value` the order after. Forced by `draws`, or by `value` when absent.
+  // Moot (contract 11.7): Pokemon ordered by eachEvent(E) when at most one of the tied has a handler for E.
   shuffleDoubles(items, start, end) {
     const n = end - start;
     if (n < 2) return;
@@ -517,8 +575,12 @@ class Controller {
       for (let k = start; k < end - 1; k++) swap(k, this.draw('random', [k, end]));
       return;
     }
-    const before = items.slice(start, end).map(x => this.partId(x));
+    const tied = items.slice(start, end);
+    const before = tied.map(x => this.partId(x));
     const ev = {key: 'shuffle', side: null, what: this.partKind(items[start]), items: before};
+    const top = this.markers[this.markers.length - 1];
+    const moot = !!(ev.what === 'pokemon' && top && top.fn === 'eachEvent' &&
+      tied.filter(p => this.battle.findEventHandlers(p, top.args[0]).length).length <= 1);
     let draws;
     if (this.mode === 'record') {
       draws = [];
@@ -530,14 +592,19 @@ class Controller {
       }
     } else {
       const q = this.queues.get('shuffle|null');
-      if (!q || !q.length) throw new TapeError(`missing event ${JSON.stringify(ev)}`);
-      const got = q.shift();
-      for (const f of ['what', 'items']) {
-        if (f in got && JSON.stringify(got[f]) !== JSON.stringify(ev[f])) {
-          throw new TapeError(`event ${JSON.stringify(got)} does not match needed ${JSON.stringify(ev)}`);
+      let got = null;
+      if (q && q.length && !!q[0].moot === moot) got = q.shift();
+      else if (!moot) throw new TapeError(`missing event ${JSON.stringify(ev)}`);
+      if (got) {
+        for (const f of ['what', 'items']) {
+          if (f in got && JSON.stringify(got[f]) !== JSON.stringify(ev[f])) {
+            throw new TapeError(`event ${JSON.stringify(got)} does not match needed ${JSON.stringify(ev)}`);
+          }
         }
       }
-      if (Array.isArray(got.draws)) {
+      if (!got) {
+        draws = before.slice(0, n - 1).map((x, k) => k);  // a moot shuffle not in the list: no swaps
+      } else if (Array.isArray(got.draws)) {
         draws = got.draws.slice();
       } else if (Array.isArray(got.value)) {
         const cur = before.slice();
@@ -554,11 +621,15 @@ class Controller {
       if (draws.length !== n - 1 || draws.some((d, k) => !(Number.isInteger(d) && d >= k && d < n))) {
         throw new TapeError(`impossible draws in ${JSON.stringify(got)}`);
       }
+      // doubles_check.py: another order for a moot shuffle (the first draw changed)
+      if (moot && got && this.perturb === 'moot') draws[0] = draws[0] === 0 ? 1 : 0;
       draws.forEach((d, k) => { this.raws.push(start + d); swap(start + k, start + d); });
     }
     let perms = 1;
     for (let i = 2; i <= n; i++) perms *= i;
-    this.events.push(Object.assign(ev, {draws, value: items.slice(start, end).map(x => this.partId(x)), p: 1 / perms}));
+    Object.assign(ev, {draws, value: items.slice(start, end).map(x => this.partId(x)), p: 1 / perms});
+    if (moot) ev.moot = true;
+    this.events.push(ev);
   }
 }
 
@@ -625,7 +696,12 @@ function instrument(battle, ctl) {
   }
   marker(ctl, battle, 'randomizer');
   marker(ctl, battle.queue, 'insertChoice');
-  if (ctl.doubles) marker(ctl, battle, 'getRandomTarget');
+  if (ctl.doubles) {
+    marker(ctl, battle, 'getRandomTarget');
+    marker(ctl, battle, 'getActionSpeed');
+    marker(ctl, battle, 'eachEvent');
+    marker(ctl, battle.queue, 'resolveAction');
+  }
   const runEvent = battle.runEvent;
   battle.runEvent = function (eventid, target, source, effect, relayVar, onEffect, fastExit) {
     const r = runEvent.call(this, eventid, target, source, effect, relayVar, onEffect, fastExit);
@@ -683,7 +759,7 @@ function opNew(req) {
   }
   const ctl = new Controller(spec.seed);
   ctl.doubles = !!spec.doubles;
-  ctl.begin(req.force);
+  ctl.begin(req.force, req.perturb);
   const names = slotNamesOf(spec);
   ctl.slotNames = names;
   const battle = build(spec, ctl);
@@ -815,7 +891,7 @@ function opStep(req) {
     }
   }
   const ctl = h.ctl;
-  ctl.begin(req.force);
+  ctl.begin(req.force, req.perturb);
   const logPos = h.battle.log.length;
   try {
     for (const sid of ['p1', 'p2']) {

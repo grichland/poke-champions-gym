@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Records seeded random doubles battles on the Showdown oracle alone (CONTRACT.md section 11).
 
-Each battle: two teams from tools/rig/data/teams.json (six each, legal in Reg M-C), four of six brought at random
-(the first two lead), then uniformly random legal choices per position until the battle ends. One gzipped
-JSON-lines tape per battle; the format is in tools/rig/data/doubles/README.md. Same --seed, same tapes.
+Each battle: two teams from tools/rig/data/teams.json (six each, legal in Reg M-C; --teams for another file such
+as tools/rig/data/doubles/teams.json), four of six brought at random (the first two lead), then uniformly random
+legal choices per position until the battle ends. --weighted still draws legal choices at random but favours the
+moves that matter in doubles (tools/rig/gen/doubles_pool.js) and sensible targets: support moves, spread attacks,
+helping moves on the ally, attacks on foes, Follow Me / Helping Hand when the partner attacks. One gzipped JSON-lines
+tape per battle; the format is in tools/rig/data/doubles/README.md. Same arguments, same tapes.
 
     RIG_NODE=<node.exe> SHOWDOWN_DIR=<pokemon-showdown checkout> \\
         python tools/rig/doubles_record.py --battles 200 --seed 1 --out-dir tools/rig/data/doubles/tapes
+        python tools/rig/doubles_record.py --battles 400 --seed 2 --weighted \\
+            --teams tools/rig/data/doubles/teams.json --out-dir tools/rig/data/doubles/tapes-doubles-pool
 """
 import argparse
 import gzip
@@ -14,6 +19,7 @@ import itertools
 import json
 import os
 import random
+import subprocess
 import sys
 import time
 
@@ -58,8 +64,59 @@ def legal_combo(combo, need):
     return need is None or len(sw) == need
 
 
-def choose_side(rng, o):
-    """Uniformly random per position, left first; the right position's draw excludes what the left ruled out."""
+# status moves that help the ally they target
+ALLY_GOOD = {"healpulse", "instruct", "afteryou", "decorate", "pollenpuff", "floralhealing", "acupressure", "coaching",
+             "aromaticmist", "dragoncheer", "helpinghand", "skillswap", "lifedew", "howl"}
+# moves worth more when the partner attacks this turn
+PARTNER_ATTACKS = {"followme", "ragepowder", "spotlight", "helpinghand"}
+
+
+class Weigher:
+    """Weights of one position's candidate choices (--weighted)."""
+
+    def __init__(self):
+        pool = os.path.join(REPO, "tools", "rig", "gen", "doubles_pool.js")
+        r = subprocess.run([driver.NODE, pool, "data"], capture_output=True, text=True, encoding="utf-8", check=True)
+        self.moves = json.loads(r.stdout)["moves"]
+
+    def move_id(self, state, side, pos, m):
+        if isinstance(m, str):
+            return m
+        slot = state["sides"][side]["active"][pos]
+        return state["sides"][side]["pokemon"][slot]["moves"][m]["id"]
+
+    def is_attack(self, state, side, pos, choice):
+        if not choice.startswith("move "):
+            return False
+        m = choice.split()[1]
+        mid = self.move_id(state, side, pos, int(m) if m.isdigit() else m)
+        return self.moves.get(mid, {}).get("category", "Status") != "Status"
+
+    def __call__(self, state, side, pos, cand, before):
+        if not cand.startswith("move "):
+            return 1.0
+        parts = cand.split()
+        m = parts[1]
+        mid = self.move_id(state, side, pos, int(m) if m.isdigit() else m)
+        info = self.moves.get(mid, {"why": [], "category": "Status", "target": "self"})
+        t = int(parts[2]) if len(parts) > 2 and parts[2] != "mega" else 0
+        status = info["category"] == "Status"
+        w = 8.0 if info["why"] and status else 3.0 if info["why"] else 2.0 if not status else 1.0
+        if t < 0:
+            if not status and mid != "pollenpuff":
+                w *= 0.1
+            elif info["target"] in ("normal", "any"):
+                w *= 3.0 if mid in ALLY_GOOD else 0.3
+        elif t > 0 and mid in ALLY_GOOD:
+            w *= 0.3
+        if mid in PARTNER_ATTACKS and pos == 1 and before and self.is_attack(state, side, 0, before[0]):
+            w *= 3.0
+        return w
+
+
+def choose_side(rng, o, weigh=None):
+    """Random per position, left first; the right position's draw excludes what the left ruled out. Uniform, or
+    by `weigh(pos, candidate, choices so far)`."""
     replace = o["kind"] == "replace"
     need = o.get("need") if replace else None
     cands = [position_candidates(po, replace) for po in o["active"]]
@@ -72,18 +129,21 @@ def choose_side(rng, o):
         for c in combos:
             if c[i] not in firsts:
                 firsts.append(c[i])
-        pick = rng.choice(firsts)
+        pick = rng.choices(firsts, [weigh(i, c, out) for c in firsts])[0] if weigh else rng.choice(firsts)
         out.append(pick)
         combos = [c for c in combos if c[i] == pick]
     return out
 
 
-def choose(rng, opts):
+def choose(rng, opts, state=None, weigher=None):
     out = {}
     for s in driver.SIDES:
         o = opts.get(s, {})
         if o.get("kind") in ("turn", "replace"):
-            out[s] = choose_side(rng, o)
+            weigh = None
+            if weigher and o["kind"] == "turn":
+                weigh = (lambda side: lambda i, c, before: weigher(state, side, i, c, before))(s)
+            out[s] = choose_side(rng, o, weigh)
     return out
 
 
@@ -102,7 +162,7 @@ class Tape:
         self.raw.close()
 
 
-def record(oracle, teams_pool, run_seed, bi, out_dir):
+def record(oracle, teams_pool, run_seed, bi, out_dir, weigher=None):
     rng = random.Random(f"doubles:{run_seed}:{bi}")
     ti = rng.sample(range(len(teams_pool)), 2)
     teams = {"p1": teams_pool[ti[0]], "p2": teams_pool[ti[1]]}
@@ -125,7 +185,7 @@ def record(oracle, teams_pool, run_seed, bi, out_dir):
             if state.get("ended") or all(opts.get(s, {}).get("kind") == "done" for s in driver.SIDES):
                 break
             sd_req = oracle.ask({"op": "requests", "id": bid}).get("requests")
-            choices = choose(rng, opts)
+            choices = choose(rng, opts, state, weigher)
             req = {"op": "step", "id": bid, "choices": choices}
             r = oracle.ask(req)
             if not r.get("ok"):
@@ -155,15 +215,18 @@ def main():
     ap.add_argument("--out-dir", default=os.path.join(REPO, "tools", "rig", "data", "doubles", "tapes"))
     ap.add_argument("--timeout", type=float, default=driver.TIMEOUT)
     ap.add_argument("--progress", type=int, default=0, help="print progress every N battles")
+    ap.add_argument("--teams", default=driver.TEAMS, help="team file (a list of six-set teams)")
+    ap.add_argument("--weighted", action="store_true", help="favour doubles moves and sensible targets")
     args = ap.parse_args()
     os.makedirs(args.out_dir, exist_ok=True)
-    with open(driver.TEAMS, encoding="utf-8") as f:
+    with open(args.teams, encoding="utf-8") as f:
         teams_pool = json.load(f)
+    weigher = Weigher() if args.weighted else None
     oracle = driver.Proc("oracle", [driver.NODE, driver.ORACLE], args.timeout)
     t0 = time.time()
     tot = {"battles": 0, "ended": 0, "errors": 0, "steps": 0}
     for bi in range(args.start, args.start + args.battles):
-        st = record(oracle, teams_pool, args.seed, bi, args.out_dir)
+        st = record(oracle, teams_pool, args.seed, bi, args.out_dir, weigher)
         tot["battles"] += 1
         tot["ended"] += st["ended"]
         tot["steps"] += st["steps"]
