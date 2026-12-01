@@ -44,6 +44,11 @@ position in play; choosing one is refused, as the game refuses it. The seat then
 and is asked again from its left position: both of its choices of that turn are made again. The label of a
 refused decision says so (section 5).
 
+The game's own request tells every other position the truth: the mask of a position that is not the side's
+last in play leaves out the switches a foe's not-yet-shown trapping ability forbids and the moves a
+not-yet-shown Imprison disables, exactly as Showdown's request does. So a mask can reveal a hidden trap or
+Imprison before the game shows it; this is the one exception to "no hidden information" (section 6).
+
 **What a replace request shows.** A replace decision comes after the rows that led to it: the view
 includes the turn so far (damage, faints, Mega Evolutions, switches). The Pokémon being replaced still
 stands at its position: its row has `on_field` set and `pos_rows` points to it; if it fainted, its row
@@ -94,6 +99,23 @@ says.
   Theirs: moves as shown, in the order they were first shown, so their slot numbers are not their real
   slots.
 
+- **At a preview decision** (`kind` 0): `rows` and `row_ids` hold both rosters as preview shows them (ours
+  in full with `brought` unknown; theirs species, form, types, base stats, possible abilities, 100% HP,
+  whether a Mega is possible); `field` has only `alive`; `positions` is zeros and `pos_rows` all −1; `last`
+  says nothing shown and `last_ids` is (0, −1); `context` has only `kind`, `context_ids` is (−1, 0, −1);
+  `actions` and `action_ids` are zeros; `mask` is all 90 ones.
+
+**Target locations and positions.** Location +1 is the foe's position 0 and +2 the foe's position 1, in
+the foe's own order (the `positions` rows "theirs left" and "theirs right" use the same order: row 2 is
+their position 0, row 3 their position 1). −1 is our position 0 (left), −2 our position 1 (right). The
+two sides face each other mirrored: their position 0 stands across from our right position, their
+position 1 across from our left. In doubles every foe is adjacent to both of our positions.
+
+```
+            their position 1 (+2)    their position 0 (+1)      <- "theirs right", "theirs left"
+            our position 0 (−1)      our position 1 (−2)        <- "ours left", "ours right"
+```
+
 ### 2.2 Per-action features
 
 `actions[a]` describes turn action `a` (section 4) for the Pokémon at the asked position; a row of zeros
@@ -125,7 +147,10 @@ Python, `obs::vocab` in Rust. They are the singles contract's vocabularies (same
 | moves | 516 | empty / none / unknown |
 
 A later regulation appends rows to these tables (DD10): old ids keep their meaning, sizes grow. Build
-embedding tables from the sizes the environment reports, and check them at load time.
+embedding tables from the sizes the environment reports, and check them at load time. A trained model
+then needs its embedding tables extended with the new rows (old rows kept); retraining on the old sizes is
+not enough, and `champions_gym.neural` refuses a model whose vocabulary sizes differ from CG's. The singles
+`learnset` table (`cg.learnset_table()`), if used, is the base regulation's table, one for all rulesets.
 
 ### 2.4 The exact column list
 
@@ -340,8 +365,10 @@ is in `env.results()` (done, winner, turns, truncated), not here.
 
 ## 6. What the model must not assume
 
-- No hidden information is present. The opponent's stats, unshown moves, item and ability are unknown until
-  shown; their HP has the resolution of a whole percent; their stat columns are 0.
+- No hidden information is present, with one exception: the mask of a position that is not the side's last
+  in play tells the truth about a foe's not-yet-shown trapping ability or Imprison, as the game's own
+  request does (section 1). The opponent's stats, unshown moves, item and ability are unknown until shown;
+  their HP has the resolution of a whole percent; their stat columns are 0.
 - Unknown is not zero-valued information: use `brought`, the `known` columns, id 0 and the move slots'
   `known` flag to tell "unknown" from "none".
 - Damage, speed and switch features are estimates under the fixed rule for what is unknown (neutral

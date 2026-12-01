@@ -57,7 +57,8 @@ Per decision, six arrays. In a batch each gains a leading dimension N.
 Plus, with the request: `kind` (uint8, section 1) and `preview_mask` [60] uint8 for a preview request.
 
 One fixed table, not per decision: `learnset` [393, 516] uint8, species id × move id, 1 = can learn. It may
-be used as a constant buffer (for example to mask a prediction of the opponent's unseen moves).
+be used as a constant buffer (for example to mask a prediction of the opponent's unseen moves). It is the
+base regulation's table, one for all rulesets.
 
 All float values are finite and inside the range stated for their feature (mostly 0 to 1; stat stages and a
 few others −1 to 1). No further normalisation is needed.
@@ -103,7 +104,8 @@ and that row's four move ids line up by slot.
 
 Every vocabulary reserves 0. Use these sizes for embedding tables. They follow the engine's tables (ids of
 `data/ids.json`, which a later regulation only appends to), so they grow when ids are added; existing ids keep
-their meaning.
+their meaning. A trained model then needs its embedding tables extended with the new rows (retraining on the
+old sizes is not enough); `champions_gym.neural` refuses a model whose vocabulary sizes differ from CG's.
 
 | Vocabulary | Size | 0 means | Used in |
 |---|---|---|---|
