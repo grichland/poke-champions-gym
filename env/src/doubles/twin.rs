@@ -1,6 +1,6 @@
 //! The hidden-information twin check of the doubles view (DD6). A game is played with random choices;
 //! a twin is then built in which the opponent of the checked seat differs only in what that seat has not
-//! been shown: its two Pokémon left at preview (moves, item, ability, nature, stat points), the moves of
+//! been shown (also in games with Illusion, Imposter and moves that call or copy other moves): its two Pokémon left at preview (moves, item, ability, nature, stat points), the moves of
 //! brought Pokémon that were never chosen nor shown, an item or ability never shown, and the stat points
 //! and nature of the brought ones (games i % 4 == 0 change only the two left at preview, 1 also the brought
 //! ones' hidden moves, item and ability, 2 and 3 their stat points and nature too). Both games are replayed with the same choices and
@@ -21,7 +21,7 @@ use cg_engine::sim::Row;
 use emit::check::Tally;
 use obs::doubles::DObs;
 use players::doubles::layout::{decode, TurnAction};
-use players::doubles::view::{DView, ItemSeen};
+use players::doubles::view::{disguised_as, DView, ItemSeen};
 use players::Rng;
 
 /// What the twin check found.
@@ -30,6 +30,8 @@ pub struct TwinReport {
     pub games: u64,
     /// games whose twin differs in something
     pub changed: u64,
+    /// games with Illusion, Imposter or a move that calls or copies other moves on either team
+    pub special: u64,
     /// decisions and steps compared while the rows were the same
     pub decisions: u64,
     /// decisions of the checked seat whose observation arrays were compared
@@ -50,8 +52,8 @@ const FRESH_MOVES: [&str; 16] = [
 const FRESH_ITEMS: [&str; 12] =
     ["destinyknot", "bindingband", "smoothrock", "heatrock", "damprock", "icyrock", "lightclay", "laggingtail", "shedshell", "everstone", "luckypunch", "metronome"];
 const INERT_ABILITIES: [&str; 4] = ["ballfetch", "honeygather", "illuminate", "runaway"];
-/// Moves whose use reads or calls other moves: their games keep every move as it is.
-const READS_MOVES: [&str; 10] = ["metronome", "assist", "copycat", "sleeptalk", "mefirst", "mirrormove", "naturepower", "mimic", "transform", "sketch"];
+/// Abilities and moves that show or copy other Pokémon's identity or moves (counted in `special`).
+const SPECIAL: [&str; 12] = ["illusion", "imposter", "metronome", "assist", "copycat", "sleeptalk", "mefirst", "mirrormove", "naturepower", "mimic", "transform", "sketch"];
 
 fn ids_of<T>(names: &[&str], f: impl Fn(&str) -> Option<T>) -> Vec<T> {
     names.iter().filter_map(|n| f(n)).collect()
@@ -103,7 +105,6 @@ fn seat_mon_slot(s: &DSlot, seat: usize, pos: usize) -> Option<usize> {
 fn twin_teams(teams: &[Team; 2], o: usize, picks: [u8; 4], fin: &DView, chosen: &[[bool; 4]; 6], brought_too: bool, stats_too: bool) -> Option<[Team; 2]> {
     let mut tw = *teams;
     let all_moves: Vec<MoveId> = teams.iter().flat_map(|t| t.iter().flat_map(|m| m.moves[..m.nmoves as usize].to_vec())).collect();
-    let reads = all_moves.iter().any(|m| READS_MOVES.contains(&m.id())) || teams.iter().flatten().any(|m| m.ability.id() == "imposter" || m.ability.id() == "illusion");
     let mut fresh_moves: Vec<MoveId> = ids_of(&FRESH_MOVES, MoveId::from_id).into_iter().filter(|m| !all_moves.contains(m)).collect();
     let held: Vec<ItemId> = teams.iter().flatten().map(|m| m.item).collect();
     let mut fresh_items: Vec<ItemId> = ids_of(&FRESH_ITEMS, ItemId::from_id).into_iter().filter(|i| !held.contains(i)).collect();
@@ -116,14 +117,12 @@ fn twin_teams(teams: &[Team; 2], o: usize, picks: [u8; 4], fin: &DView, chosen: 
         }
         let seen = &fin.sides[1].mons[r];
         let m = &mut tw[o][r];
-        if !reads {
-            for k in 0..m.nmoves as usize {
-                let hidden = !brought || (!chosen[r][k] && !seen.moves().contains(&m.moves[k]));
-                if hidden {
-                    if let Some(f) = fresh_moves.pop() {
-                        m.moves[k] = f;
-                        changed = true;
-                    }
+        for k in 0..m.nmoves as usize {
+            let hidden = !brought || (!chosen[r][k] && !seen.moves().contains(&m.moves[k]));
+            if hidden {
+                if let Some(f) = fresh_moves.pop() {
+                    m.moves[k] = f;
+                    changed = true;
                 }
             }
         }
@@ -133,7 +132,7 @@ fn twin_teams(teams: &[Team; 2], o: usize, picks: [u8; 4], fin: &DView, chosen: 
                 changed = true;
             }
         }
-        if (!brought || seen.ability.is_none()) && !reads {
+        if !brought || seen.ability.is_none() {
             if let Some(&a) = inert.iter().find(|&&a| a != m.ability) {
                 m.ability = a;
                 changed = true;
@@ -156,6 +155,8 @@ pub fn twin_check(pool: &TeamPool, games: usize, seed: u64, max_steps: u32) -> T
         rep.games += 1;
         let mut draw = Seeded::new(mix(seed, i as u64));
         let (ids, teams) = pool.draw(&mut draw, TeamMode::AsGiven);
+        let special = teams.iter().flatten().any(|m| SPECIAL.contains(&m.ability.id()) || m.moves[..m.nmoves as usize].iter().any(|x| SPECIAL.contains(&x.id())));
+        rep.special += special as u64;
         let c = i % 2;
         let o = 1 - c;
         let ep_seed = mix(seed ^ 0x7717, i as u64);
@@ -192,8 +193,13 @@ pub fn twin_check(pool: &TeamPool, games: usize, seed: u64, max_steps: u32) -> T
         let ctx = |k: usize, s: &DSlot| format!("seed {} game {} decision {} turn {}", seed, i, k, s.state.turn);
         let (mut ox, mut oy) = (Box::<DObs>::default(), Box::<DObs>::default());
         for (k, &act) in acts.iter().enumerate() {
+            if cx.refusals != cy.refusals {
+                // the game refused a choice in one twin only: it showed a hidden trap or Imprison
+                rep.shown += 1;
+                break;
+            }
             if x.pending != y.pending {
-                rep.mismatches.add("pending", || ctx(k, &x));
+                rep.mismatches.add("pending", || format!("{}: {:?} / {:?}; last rows {:?}", ctx(k, &x), x.pending, y.pending, x.act_rows));
                 break;
             }
             if x.views[c] != y.views[c] {
@@ -230,14 +236,24 @@ pub fn twin_check(pool: &TeamPool, games: usize, seed: u64, max_steps: u32) -> T
             }
             let dx = x.act(&mut DCtx { cfg: &cfg, pool, c: &mut cx }, act);
             let dy = y.act(&mut DCtx { cfg: &cfg, pool, c: &mut cy }, act);
-            // what the game shows beyond the rows: the HP a Pokémon comes in with (Regenerator's unseen heal),
-            // the abilities Skill Swap between foes names
+            // what the game shows beyond the rows: the HP a Pokémon comes in with (Regenerator's unseen heal)
+            // and whom an Illusion user enters as, the abilities Skill Swap between foes names, and what a
+            // Transform copies (the transformed side's request shows its moves and stats)
             let shown_more = |s: &DSlot| -> Vec<u16> {
                 let mon = |w: (u8, u8)| &s.state.sides[w.0 as usize].mons[w.1 as usize];
                 let mut v = Vec::new();
                 for r in &s.act_rows {
                     match *r {
-                        Row::Enter { p, .. } => v.push(mon(p).hp),
+                        Row::Enter { p, .. } => {
+                            v.push(mon(p).hp);
+                            v.push(disguised_as(&s.state, p.0 as usize, p.1 as usize, &s.act_rows).map_or(99, |t| t as u16));
+                        }
+                        Row::Transform { p, .. } => {
+                            let m = mon(p);
+                            v.extend(m.moves.iter().map(|x| x.id.0));
+                            v.extend(m.stats.iter().copied());
+                            v.push(m.ability.0);
+                        }
                         Row::Once { p: Some(u), fx: Fx::Move(mv), of: Some(t) } if mv == moves::SKILLSWAP && u.0 != t.0 => {
                             v.push(mon(u).ability.0);
                             v.push(mon(t).ability.0);
@@ -272,9 +288,9 @@ mod tests {
     fn twins_see_the_same() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/rig/data/doubles/teams.json");
         let pool = TeamPool::from_file(path).unwrap();
-        let r = twin_check(&pool, 120, 5, 300);
+        let r = twin_check(&pool, 600, 5, 300);
         println!("{:?}", r);
-        assert!(r.changed > 100 && r.decisions > 1000, "{:?}", r);
+        assert!(r.changed > 500 && r.decisions > 5000 && r.observations > 2500 && r.special > 50, "{:?}", r);
         assert_eq!(r.mismatches.unexplained(), 0, "{:?}", r.mismatches);
     }
 

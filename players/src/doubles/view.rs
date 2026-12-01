@@ -5,7 +5,11 @@
 //! from the State (what the game shows of it at any time) and the log rows of each step. No belief
 //! tracking: unknown opposing stats follow the singles players' fixed rule (neutral nature, no stat points).
 //!
-//! Not modelled yet: Illusion's disguise (a disguised Pokémon is shown as itself).
+//! Illusion: an opposing Pokémon that enters disguised (`disguised_as`) is shown as the Pokémon it imitates
+//! (that one's row: seen, on the field, with the HP, status and boosts the game shows); what it shows while
+//! disguised goes to that row. When the disguise breaks, that row is put back as it was and the Illusion
+//! user becomes seen, with what it showed while disguised. A disguised Pokémon that faints is shown as the
+//! one it imitated fainting.
 
 use crate::view::{build_stats, neutral_stats};
 use cg_engine::sim::battle::STRUGGLE;
@@ -195,6 +199,36 @@ pub struct DView {
     /// what each Pokémon did in the turn being played, by side and roster index
     cur: [[Did; ROSTER]; 2],
     cur_mega: [[bool; ROSTER]; 2],
+    /// opposing Pokémon on the field under Illusion, by engine slot
+    disguise: [Disguise; MAX_TEAM],
+}
+
+/// An opposing Illusion user shown as another: that one's roster index and its row before the disguise.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Disguise {
+    on: bool,
+    as_roster: u8,
+    before: DMon,
+}
+
+/// The engine slot the Pokémon of `side` at engine slot `slot`, which entered during the step that wrote
+/// `rows`, is shown as under Illusion: the last Pokémon after it in its side's party order that has not
+/// fainted (Showdown's onBeforeSwitchIn), read from the State after the step. Only while the disguise was
+/// up: it still is, the rows end it, or it fainted; and only when that Pokémon is not on the field itself.
+pub fn disguised_as(s: &State, side: usize, slot: usize, rows: &[Row]) -> Option<usize> {
+    let sd = &s.sides[side];
+    let m = &sd.mons[slot];
+    if m.base_ability != abilities::ILLUSION || sd.pos_of_slot(slot).is_none() {
+        return None;
+    }
+    let ended = |r: &Row| matches!(*r, Row::VolatileEnd { p, by: Fx::Ability(a), .. } if a == abilities::ILLUSION && p == (side as u8, slot as u8));
+    if !(m.illusion || m.fainted || rows.iter().any(ended)) {
+        return None;
+    }
+    let order = s.order(side);
+    let i = order.iter().position(|&x| x as usize == slot)?;
+    let t = order[i + 1..].iter().rev().map(|&x| x as usize).find(|&x| !sd.mons[x].fainted)?;
+    sd.pos_of_slot(t).is_none().then_some(t)
 }
 
 /// The opponent's HP as the game shows it: a whole percent, rounded up, 0 only when fainted and 100 only
@@ -266,10 +300,14 @@ impl DView {
         (side != self.seat) as usize
     }
 
-    /// The roster index of a Pokémon a row names; an opposing one becomes seen.
+    /// The roster index of a Pokémon a row names (under Illusion, the one it is shown as); an opposing one
+    /// becomes seen.
     fn roster(&mut self, w: Who, opp_picks: &[u8; 4]) -> (usize, usize) {
         let rel = self.rel(w.0);
         let slot = w.1 as usize % MAX_TEAM;
+        if rel == 1 && self.disguise[slot].on {
+            return (1, self.disguise[slot].as_roster as usize);
+        }
         if self.roster_of[rel][slot] < 0 {
             // only the opponent's: own slots are known from the start
             let r = opp_picks[slot];
@@ -325,12 +363,12 @@ impl DView {
     pub fn update(&mut self, s: &State, opp_picks: [u8; 4], rows: &[Row]) {
         let op = &opp_picks;
         for r in rows {
-            self.row(s, r, op);
+            self.row(s, r, op, rows);
         }
         self.refresh(s);
     }
 
-    fn row(&mut self, s: &State, r: &Row, op: &[u8; 4]) {
+    fn row(&mut self, s: &State, r: &Row, op: &[u8; 4], rows: &[Row]) {
         let t = self.turn;
         match *r {
             Row::Turn(n) => {
@@ -345,6 +383,9 @@ impl DView {
             Row::Enter { p, forced } => {
                 let rel = self.rel(p.0);
                 self.transformed[rel][p.1 as usize % MAX_TEAM] = false;
+                if rel == 1 {
+                    self.disguise_on(s, p, op, rows);
+                }
                 if !forced {
                     self.did(p, Did::Switch, op);
                 } else {
@@ -354,6 +395,22 @@ impl DView {
             Row::Withdraw { p, .. } => {
                 let rel = self.rel(p.0);
                 self.transformed[rel][p.1 as usize % MAX_TEAM] = false;
+                let d = &mut self.disguise[p.1 as usize % MAX_TEAM];
+                if rel == 1 && d.on {
+                    // it leaves as what it was shown as
+                    d.on = false;
+                    let m = &mut self.sides[1].mons[d.as_roster as usize];
+                    m.position = -1;
+                    m.nvols = 0;
+                    m.boosts = [0; 7];
+                    m.types = form_types(m.form);
+                }
+            }
+            Row::VolatileEnd { p, by: Fx::Ability(a), .. } if a == abilities::ILLUSION => {
+                if self.rel(p.0) == 1 {
+                    self.disguise_off(p, op);
+                }
+                self.set_ability(p, a, op);
             }
             Row::Move { p, mv, target, called_by, .. } => {
                 if called_by == Fx::None {
@@ -481,13 +538,20 @@ impl DView {
         for side in 0..2usize {
             let rel = self.rel(side as u8);
             let sd = &s.sides[side];
+            let shown_as = |d: &Disguise| d.on.then_some(d.as_roster as i8);
+            let claimed: [Option<i8>; MAX_TEAM] = std::array::from_fn(|k| if rel == 1 { shown_as(&self.disguise[k]) } else { None });
             for slot in 0..s.team_n as usize {
-                let r = self.roster_of[rel][slot];
-                if r < 0 {
+                let disguised = claimed[slot];
+                let r = disguised.unwrap_or(self.roster_of[rel][slot]);
+                if r < 0 || (disguised.is_none() && claimed.contains(&Some(r))) {
                     continue;
                 }
                 let m = &sd.mons[slot];
                 let pos = sd.pos_of_slot(slot);
+                if disguised.is_some() && pos.is_none() {
+                    // off the field: shown leaving (or fainted) as what it imitated
+                    self.disguise[slot].on = false;
+                }
                 let v = &mut self.sides[rel].mons[r as usize];
                 v.position = pos.map_or(-1, |p| p as i8);
                 // an opposing Pokémon off the field shows what it showed when it left (Regenerator heals
@@ -500,7 +564,9 @@ impl DView {
                 }
                 v.fainted = m.fainted;
                 v.status = m.status;
-                v.form = m.species;
+                if disguised.is_none() {
+                    v.form = m.species;
+                }
                 if rel == 0 {
                     v.hp = m.hp;
                     v.maxhp = m.maxhp;
@@ -516,7 +582,7 @@ impl DView {
                     v.mega = m.species.data().is_mega;
                 } else {
                     v.hp_pct = opp_pct(m.hp, m.maxhp);
-                    v.stats = neutral_stats(m.species);
+                    v.stats = neutral_stats(v.form);
                 }
                 v.nvols = 0;
                 match pos {
@@ -524,7 +590,7 @@ impl DView {
                         v.boosts = m.boosts;
                         let mut ty = [Type::Typeless; 2];
                         ty[..m.ntypes as usize].copy_from_slice(&m.types[..m.ntypes as usize]);
-                        v.types = ty;
+                        v.types = if disguised.is_some() { form_types(v.form) } else { ty };
                         for x in sd.pos[p].volatiles() {
                             if vol_start_show(x.id) != VolShow::Silent && (v.nvols as usize) < MAX_VOLS {
                                 v.vols[v.nvols as usize] = x.id;
@@ -534,7 +600,7 @@ impl DView {
                     }
                     None => {
                         v.boosts = [0; 7];
-                        v.types = form_types(m.species);
+                        v.types = form_types(v.form);
                     }
                 }
             }
@@ -596,6 +662,54 @@ impl DView {
         }
         for k in self.nrooms as usize..5 {
             self.rooms[k] = CondSeen::default();
+        }
+    }
+
+    /// An opposing Pokémon enters: under Illusion it is shown as the Pokémon it imitates.
+    fn disguise_on(&mut self, s: &State, p: Who, op: &[u8; 4], rows: &[Row]) {
+        let slot = p.1 as usize % MAX_TEAM;
+        self.disguise[slot].on = false;
+        // the imitated Pokémon itself comes in: the one already on the field under its name is found out
+        for k in 0..MAX_TEAM {
+            if self.disguise[k].on && self.disguise[k].as_roster == op[slot] {
+                self.disguise_off((p.0, k as u8), op);
+            }
+        }
+        let Some(t) = disguised_as(s, p.0 as usize, slot, rows) else { return };
+        let r = op[t] as usize;
+        self.disguise[slot] = Disguise { on: true, as_roster: r as u8, before: self.sides[1].mons[r] };
+        self.sides[1].mons[r].brought = true;
+    }
+
+    /// The disguise breaks: the imitated Pokémon's row is put back, and what was shown under its name goes
+    /// to the Illusion user, now seen.
+    fn disguise_off(&mut self, p: Who, op: &[u8; 4]) {
+        let slot = p.1 as usize % MAX_TEAM;
+        let d = self.disguise[slot];
+        if !d.on {
+            return;
+        }
+        self.disguise[slot].on = false;
+        let x = d.as_roster as usize;
+        let shown = self.sides[1].mons[x];
+        self.sides[1].mons[x] = d.before;
+        let (_, z) = self.roster(p, op);
+        let zm = &mut self.sides[1].mons[z];
+        for &mv in shown.moves() {
+            if !d.before.moves().contains(&mv) {
+                zm.reveal_move(mv);
+            }
+        }
+        if shown.item != d.before.item {
+            zm.item = shown.item;
+        }
+        if shown.ability != d.before.ability {
+            zm.ability = shown.ability;
+        }
+        zm.status = shown.status;
+        if self.cur[1][x] != Did::Nothing {
+            self.cur[1][z] = self.cur[1][x];
+            self.cur[1][x] = Did::Nothing;
         }
     }
 

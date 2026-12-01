@@ -347,6 +347,11 @@ is in `env.results()` (done, winner, turns, truncated), not here.
 - Rows of Pokémon not brought (ours) or not seen (theirs) exist; theirs hold only what preview shows.
 - `last` is per Pokémon, its target given as a row (not a location): the target's position may have
   changed since.
+- An opposing Illusion user is shown as the Pokémon it imitates (that row is marked brought and on the field,
+  with the HP, status and boosts the game shows; its own row stays as before) until the disguise breaks or
+  the imitated Pokémon comes in itself. Then the imitated row is put back as it was, and the Illusion
+  user's row is seen, with the moves, item and ability it showed meanwhile. A disguised Pokémon that faints
+  is shown as the imitated one fainting.
 
 ## 7. Versions
 
@@ -371,3 +376,7 @@ A change to the column tables changes widths or meanings and bumps this contract
 4. The damage features leave out what section 6 lists.
 5. Replace timing differs from singles 0.6 (section 1).
 6. The column tables are a first proposal and will change with use.
+7. Illusion: whom the Illusion user imitates is read from the party order after the step it came in, not
+   at the moment it came in; the two differ only when both of that side's positions switch in that step
+   and the second switch reorders the party behind it. When the Pokémon it would imitate stands on the
+   field, it is shown as itself (Showdown would show two of the same Pokémon).

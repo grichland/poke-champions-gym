@@ -508,7 +508,7 @@ fn py_twin_check<'py>(py: Python<'py>, teams: &str, games: usize, seed: u64, max
     let path = teams.to_string();
     let r = py.detach(|| guarded(|| Ok(twin_check(&TeamPool::from_file(&path)?, games, seed, max_steps)))).map_err(err)?;
     let d = PyDict::new(py);
-    for (k, v) in [("games", r.games), ("changed", r.changed), ("decisions", r.decisions), ("observations", r.observations), ("steps", r.steps), ("shown", r.shown), ("twin_illegal", r.twin_illegal)] {
+    for (k, v) in [("games", r.games), ("changed", r.changed), ("special", r.special), ("decisions", r.decisions), ("observations", r.observations), ("steps", r.steps), ("shown", r.shown), ("twin_illegal", r.twin_illegal)] {
         d.set_item(k, v)?;
     }
     let m = PyDict::new(py);

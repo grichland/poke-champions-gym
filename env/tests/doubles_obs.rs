@@ -193,3 +193,62 @@ fn same_arrays_at_one_and_eight_threads() {
     assert_eq!(a, b);
     println!("observation hash {:x}, refusals {}", a.0, a.1);
 }
+
+/// An opposing Illusion user on the field is shown as the Pokémon it imitated when it came in (the last one
+/// behind it in the party order then) until the disguise breaks, then as itself; every other opposing
+/// Pokémon on the field as itself. When the imitated Pokémon comes in while the disguise holds, the Illusion
+/// user is found out and shown as itself.
+#[test]
+fn illusion_is_shown_as_its_disguise() {
+    let mut p = TeamPool::from_file(concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/rig/data/doubles/teams.json")).unwrap();
+    let illusion = |t: &env::teams::Team| t.iter().any(|m| m.ability.id() == "illusion");
+    let keep: Vec<usize> = (0..p.teams.len()).filter(|&i| illusion(&p.teams[i]) || i % 50 == 0).collect();
+    p.teams = keep.iter().map(|&i| p.teams[i]).collect();
+    p.file_index = keep.clone();
+    assert!(p.teams.iter().filter(|t| illusion(t)).count() >= 2);
+    let mut e = DoublesEnv::new(Arc::new(p), DConfig { games: 256, seed: 21, max_steps: 300, stop_on_unimplemented: true });
+    let mut acts = vec![0u16; 256];
+    let (mut disguised, mut plain) = (0u64, 0u64);
+    // by game, side and engine slot: whom it came in as
+    let mut entered: std::collections::HashMap<(usize, usize, usize), Option<usize>> = Default::default();
+    for i in 0..400u64 {
+        for g in 0..256 {
+            let s = e.slot(g);
+            if s.in_preview {
+                continue;
+            }
+            for c in 0..2usize {
+                let o = 1 - c;
+                let Some(picks) = s.picks[o] else { continue };
+                for slot in 0..4usize {
+                    let m = &s.state.sides[o].mons[slot];
+                    let Some(pos) = s.state.sides[o].pos_of_slot(slot).filter(|_| !m.fainted && m.illusion) else {
+                        entered.remove(&(g * 1000 + s.episode as usize, o, slot));
+                        if let Some(pos) = s.state.sides[o].pos_of_slot(slot).filter(|_| !m.fainted) {
+                            plain += 1;
+                            assert_eq!(s.views[c].sides[1].at(pos), Some(picks[slot] as usize), "game {} seat {} turn {}", g, c, s.state.turn);
+                        }
+                        continue;
+                    };
+                    let shown = s.views[c].sides[1].at(pos);
+                    disguised += 1;
+                    let ep = s.episode as usize;
+                    // no disguise the view can show (the imitated one on the field): itself
+                    let at_entry = players::doubles::view::disguised_as(&s.state, o, slot, &[]).map_or(picks[slot], |t| picks[t]) as usize;
+                    let e = entered.entry((g * 1000 + ep, o, slot)).or_insert(Some(at_entry));
+                    // the imitated Pokémon on the field itself: the Illusion user is found out
+                    let imitated_out = e.map_or(false, |x| (0..4).any(|t| picks[t] as usize == x && s.state.sides[o].pos_of_slot(t).is_some()));
+                    if imitated_out {
+                        *e = Some(picks[slot] as usize);
+                    }
+                    let want = *e;
+                    assert_eq!(shown, want, "game {} seat {} position {} turn {} illusion {}", g, c, pos, s.state.turn, m.illusion);
+                }
+            }
+        }
+        e.builtin_actions("random", mix(5, i), &mut acts).unwrap();
+        e.act(&acts).unwrap();
+    }
+    println!("opposing Pokémon on the field checked: {} disguised, {} as themselves", disguised, plain);
+    assert!(disguised > 100);
+}
