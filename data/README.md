@@ -1,0 +1,28 @@
+# data/
+
+**Ids are append-only.** `ids.json` gives every species, move, item and ability CG knows a number (its row in the
+engine tables, its id in the observation vocabularies, learnset tables, team tensors and trained models). A number,
+once given, always means the same Showdown id: never renumbered, never reused, never removed. An id that stops
+being legal keeps its number and its table row; legality per regulation lives in `rulesets/`. New ids are appended
+at the end of their table (sorted by id among the ids added in the same run). Moves, items and abilities keep 0 for
+"none" (`""`); species have no "none" row.
+
+| File | What | Written by |
+|---|---|---|
+| `ids.json` | the id registry: per table, Showdown id -> number | the generators below (they append, never edit) |
+| `species.json`, `moves.json`, `natures.json`, `SOURCE.json` | species, PP and natures of every table row | `tools/data/gen_data.js` |
+| `rulesets/<name>.json` | one regulation and game type: sizes, level, clauses, legal ids, learnsets, data overrides | `tools/data/gen_ruleset.js` |
+
+The engine tables (`engine/src/sim/data/generated.rs`) come from `tools/data/gen_sim_data.js` and use the same
+registry. Every generator takes `--format <Showdown format id>` (default `gen9championsbssregmc`; the mod is the
+format's) and `--ids <path>` (default `data/ids.json`), and reads Showdown from `$SHOWDOWN_DIR`.
+
+A table holds every row of the format's mod that has no `isNonstandard` (plus Struggle and No Ability) and every
+row already in the registry. Legal is narrower: what Showdown's team validator accepts under the format (for
+Reg M-C, 10 battle-only rows such as Cramorant-Gulping and Meloetta-Pirouette are in the tables but never legal,
+and No Ability is not legal).
+
+Checking teams against a ruleset: `python tools/data/check_team.py <teams.json> --ruleset regmc-singles`.
+
+Line endings: the committed `species.json`, `moves.json`, `natures.json` and `SOURCE.json` are stored with CRLF;
+the generator writes LF. The content is otherwise identical.

@@ -1,18 +1,18 @@
 // Damage of one hit computed by Showdown, for the new resolver's damage test (engine/tests/sim_damage.rs).
 // Random legal species (Megas included) with No Ability and no item, random natures, stat points, stat
 // stages and burn, every plain move, a forced crit and roll; Showdown's getDamage gives the expected value.
-// usage: node tools/data/damage_fixture.js [out.tsv]   (Showdown from $SHOWDOWN_DIR, default below)
+// usage: node tools/data/damage_fixture.js [out.tsv] [--format <showdown format>]   (Showdown from $SHOWDOWN_DIR)
 'use strict';
 const path = require('path');
 const fs = require('fs');
+const C = require('./common');
 
-const SD = process.env.SHOWDOWN_DIR ||
-  'C:\\Users\\user\\Code\\pokemon_champions\\pcsa\\.tools\\vendor\\pokemon-showdown';
-const REPO = path.join(__dirname, '..', '..');
-const OUT = process.argv[2] || path.join(REPO, 'engine', 'tests', 'data', 'sim_damage.tsv');
-const FORMAT = 'gen9championsbssregmc';
-const {Dex, Battle} = require(path.join(SD, 'dist', 'sim'));
-const dex = Dex.mod('champions');
+const REPO = C.REPO;
+const {opts, pos} = C.parseArgs(process.argv.slice(2), ['format']);
+const OUT = pos[0] || path.join(REPO, 'engine', 'tests', 'data', 'sim_damage.tsv');
+const {Dex, Battle} = C.showdown();
+const FORMAT = C.resolveFormat(Dex, opts.format || C.DEFAULT_FORMAT).id;
+const dex = Dex.mod(C.resolveFormat(Dex, FORMAT).mod);
 const plain = JSON.parse(fs.readFileSync(path.join(REPO, 'tools', 'rig', 'data', 'plain_moves.json'), 'utf8')).moves;
 
 let seed = 20261117;
