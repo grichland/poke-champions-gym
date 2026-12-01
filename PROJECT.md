@@ -333,12 +333,15 @@ Pokémon and changes moves; it must arrive as data, not as engine work.
 
 | Step | What | Status |
 |---|---|---|
-| DS1 | Engine state by position, singles identical | |
-| DS2 | Showdown oracle and rig for doubles | |
-| DS3 | Doubles start, choices, requests, order of four, replacements | |
+| DS1 | Engine state by position, singles identical | done (88a24e3): 431 tests, reference lines identical; State 2,608 -> 3,600 bytes |
+| DS2 | Showdown oracle and rig for doubles | done: contract section 11, tapes (200 ladder, 400 doubles pool, 13 scenarios), moot draws, `rig_doubles` harness |
+| DS3 | Doubles start, choices, requests, order of four, replacements | done (6cbce45): ladder tapes 195/200 identical to the end |
 | DS4 | Targets, spread moves, screens, redirection | |
 | DS5 | Doubles-only moves and abilities | |
 | DS6 | Exactness against Showdown on random doubles battles | |
 | DS7 | Doubles view, players, batched environment, observation, Python | |
-| DS8 | Ruleset as data (DD10) | |
+| DS8 | Ruleset as data (DD10) | generators, `data/ids.json`, `data/rulesets/` done (1129305); Rust and Python do not read rulesets yet (work list in `data/rulesets/README.md`) |
 | DS9 | Docs, contract, wheel | |
+
+Tape harness: `python tools/rig/doubles_unpack.py`, then `./target/release/rig_doubles.exe target/doubles-<set> --quiet`.
+When a later regulation arrives it becomes the base table and older regulations carry the differences.
