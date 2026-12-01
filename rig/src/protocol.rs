@@ -122,7 +122,7 @@ impl Rig {
                 // ability handlers that changed something, since the process started
                 let mut c = Json::obj();
                 for (i, a) in cg_engine::sim::data::ABILITIES.iter().enumerate() {
-                    let n = cg_engine::sim::abilities::TRIGGERS[i.min(319)].load(std::sync::atomic::Ordering::Relaxed);
+                    let n = cg_engine::sim::abilities::TRIGGERS[i].load(std::sync::atomic::Ordering::Relaxed);
                     if !a.id.is_empty() {
                         c.set(a.id, n as i64);
                     }

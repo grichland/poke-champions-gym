@@ -39,16 +39,20 @@ Showdown keeps the current regulation in mod `champions` and freezes older ones 
 2. If the new regulation should be the base (recommended: the newest one), set `DEFAULT_FORMAT` in
    `tools/data/common.js` to its singles format id.
 3. `node tools/data/gen_sim_data.js --format <new singles format>`: appends the new ids to `data/ids.json`,
-   rewrites `engine/src/sim/data/generated.rs` (new rows at the end) and `tools/rig/data/{plain,stage2,stage3}_moves.json`.
+   rewrites `engine/src/sim/data/generated.rs` (new rows at the end, and the `*_BY_ID` sorted indexes the id
+   lookups use) and `tools/rig/data/{plain,stage2,stage3}_moves.json`.
 4. `node tools/data/gen_data.js --format <new singles format>`: `data/species.json`, `moves.json`, `SOURCE.json`.
 5. `node tools/data/gen_ruleset.js --format <new singles format>` and `--format <new doubles format>`, then
    rerun it for every older ruleset kept (`--format gen9championsbssregmc`, `--format gen9championsvgc2026regmc`)
    so their `overrides` are against the new base. Check each file's `overrides`, `structure_differences` and
    `overrides_base.tables_match_committed` (true when the base tables equal the committed `generated.rs`).
-6. `python tools/obs/gen_learnsets.py`: `obs/src/learnsets.rs` (it reads `data/mods/champions/learnsets.ts`).
+6. `python tools/obs/gen_learnsets.py [--mod <mod>]`: `obs/src/learnsets.rs` (it reads
+   `data/mods/<mod>/learnsets.ts`, default `champions`).
 7. `node tools/data/damage_fixture.js` when the plain move pool or the mod's damage changed.
-8. `python tools/data/check_team.py <each team pool> --ruleset <name>`.
-9. Engine side (another step, see the work list): cargo tests, observation vocab sizes, the rig.
+8. `python tools/data/check_team.py <each team pool> --ruleset <name>`; the gym's checker must agree
+   (`CG_EXTRA_RULESETS=<folder of the new files> python python/tests/test_rulesets.py`).
+9. Try it: `DoublesEnv(..., ruleset="path/to/regmd-doubles.json")`. To build it into the wheel, add the file to
+   `EMBEDDED` in `env/src/ruleset.rs` (then `ruleset="regmd-doubles"`). Then cargo tests and the rig.
 
 What changes in the repo: `data/ids.json` grows (appended lines only; a diff that changes an existing line is
 wrong), new `data/rulesets/*.json`, `generated.rs` tables grow at the end (existing rows can change when the new
@@ -100,35 +104,51 @@ which do not run the validator, play the ability as written before Mega Evolutio
 
 ## What reads a ruleset today, and what does not
 
-Nothing in Rust or the Python gym reads these files yet. The engine has one global table set and no legal mask;
-teams are accepted when their ids exist. Work list for wiring (found by reading, nothing edited):
+The gym reads rulesets when a team pool loads and when a battle starts, never per turn.
 
-1. **Id lookup.** `engine/src/sim/data/mod.rs` `find` binary-searches the tables, which assumes rows sorted by id.
-   Appended rows break `SpeciesId::from_id` and the others (the test `lookups_both_ways` catches it). Generate a
-   sorted index per table (`gen_sim_data.js`) or build a map once.
-2. **Ruleset value.** A Rust `Ruleset` read from `data/rulesets/*.json` (or generated): legal bitsets over table
-   ids, team and bring sizes, active per side, clauses, stat point limits, max moves, learnsets, overrides.
-3. **Team loading.** `env/src/teams.rs` `mon_spec` / `read_team`: legality, learnsets, Species and Item Clause,
-   duplicate moves, the ability being one of the species' abilities, stat points (it accepts 0..255 per stat
-   today; the rule is at most 32 per stat and 66 in total), team size (6 is hard-coded, `Team = [MonSpec; 6]`).
-   Python `check_teams` (`python/champions_gym/env.py`) should take the ruleset.
-4. **Start.** `engine/src/sim/options.rs` `start` (bring `SINGLES_TEAM` = 3, `state.rs`) and
-   `engine/src/sim/doubles.rs` `start_doubles` (`DOUBLES_TEAM` = 4): bring size and positions from the ruleset.
-   PP overrides apply where PP enters the State: `options.rs` (`mv.data().max_pp` into `MoveSlot`) and
-   `movefx.rs` (move slots built in battle). Other overridden fields are read from the static tables where used,
-   so they need either one generated table set per mod selected per battle, or an override layer.
-5. **Gym arguments.** `BatchEnv` (`python/champions_gym/env.py`, `bindings/src/lib.rs` `new`) and the doubles
-   environment: a `ruleset` argument (default `regmc-singles` / `regmc-doubles`); the team pool checked against it.
-6. **Observation.** `obs/src/vocab.rs` sizes follow the table lengths (they grow with appended ids);
-   `contracts/MODEL.md`, `obs/README.md` and `obs/tests/groups.rs` hard-code 393/516/168/319. The learnset table
-   `obs/src/learnsets.rs` (`tools/obs/gen_learnsets.py`, reads `data/mods/champions/learnsets.ts`) is one table for
-   all rulesets; per-ruleset learnsets are in the ruleset files.
-7. **Generated teams and pools.** `players/src/gen.rs` draws from all `SPECIES` (including the 10 never-legal
-   rows); `bench/src/sim_play.rs` uses all moves and items. Pools: `python/champions_gym/data/teams.json`,
-   `tools/rig/data/teams.json`, `tools/rig/data/doubles/teams.json` belong to one ruleset each.
-8. **Hard-coded counts.** `engine/src/sim/abilities.rs` (`TRIGGERS: [AtomicU32; 320]`, `.min(319)`) and
-   `rig/src/protocol.rs` (`i.min(319)`) hard-code the ability count.
-9. **Hard-coded formats.** `tools/prob/sd_prob.js`, `tools/prob/sd_tables.js`, `tools/showdown-oracle/oracle.js`
-   (singles and doubles; `make_teams.js` takes it from there), `tools/rig/doubles_record.py`,
-   `tools/rig/gen/doubles_pool.js`, `tools/obs/gen_learnsets.py` (mod path), and the dumps under
-   `docs/investigation/`. They should take `--format` like the generators here.
+1. **Id lookup.** `SpeciesId::from_id` and the others binary-search a sorted index per table (`SPECIES_BY_ID`,
+   ... in `generated.rs`), so rows appended at the end are found. Conditions and natures are generated sorted.
+2. **Ruleset value.** `env/src/ruleset.rs` `Ruleset`: name, format, game type, active per side, team and bring
+   sizes, max moves, level range, stat points (66 total, 32 per stat), Species, Item and Nickname Clause,
+   duplicate moves, legal species / team species / moves / items / abilities as bitsets over table ids,
+   learnsets, required items, overrides. `regmc-singles` and `regmc-doubles` are built in (`EMBEDDED`); any other
+   ruleset loads from a JSON path. A ruleset the engine cannot play is refused with an error naming the field:
+   an override other than move `pp` / `max_pp`, a `pp` override that changes Transform's min(pp, 5), an override
+   whose `base` differs from the engine's table, `structure_differences`, ids beyond the tables, a level other
+   than 50, Terastallization, not one Mega per side, the sleep/freeze/OHKO/evasion/endless clauses, rosters
+   other than six.
+3. **Team check.** `Ruleset::check_team` mirrors `tools/data/check_team.py` (same problem kinds; warnings do
+   not reject). `TeamPool::read_under` reads each team's sets, then checks it; failing teams go to `errors`
+   (the gym's `team_errors` / `strict_teams`), warned ones to `warnings` (the 25 Mega-ability teams). Python:
+   `check_teams(path, ruleset=...)` (default None: only read), `team_problems(path, ruleset)`; `python/tests/test_rulesets.py` compares
+   both checkers team by team on the three pools, on broken teams and on extra ruleset files.
+4. **Start.** Move `max_pp` overrides enter the State at the start (`State::start_under`,
+   `State::start_doubles_under`, `build_mon_under`); `DoublesEnv` starts its battles under its pool's
+   ruleset. Bring size and active count are checked against the engine (`Ruleset::require`: singles brings 3
+   with one active, doubles 4 with two); a ruleset of the other game type is refused. The singles `BatchEnv`
+   refuses a ruleset with overrides: its Battle (each seat's view) and the observation read PP from the tables.
+5. **Gym arguments.** `BatchEnv(..., ruleset=...)` defaults to None (no ruleset check, as before: synthetic
+   pools and probe teams keep working); `ruleset="regmc-singles"` checks the pool. `DoublesEnv(...,
+   ruleset="regmc-doubles")` checks by default. A built-in name or a file path; None only reads the teams.
+   `RULESETS` lists the built-in names.
+6. **Observation.** Vocabulary sizes and the coverage counters (`abilities.rs` `TRIGGERS`, the rig's coverage
+   reply) follow the table lengths. `obs/src/learnsets.rs` stays one table for all rulesets; per-ruleset
+   learnsets are in the ruleset files and the team check.
+7. **Generated teams.** `players::gen::random_battle_in(rng, preview, &ruleset.allowed())` and
+   `sim_play --ruleset <name or path>` draw only from a ruleset's legal sets; without them the draws are the
+   same as before (all table rows).
+8. **Formats in tools.** `sd_prob.js`, `sd_tables.js`, `doubles_pool.js` and `doubles_record.py` take
+   `--format` (default today's), `gen_learnsets.py` takes `--mod`. `tools/showdown-oracle/oracle.js` and the
+   dumps under `docs/investigation/` still name Reg M-C.
+
+What a new regulation still needs by hand:
+
+- When it becomes the base table, every field it changes becomes an override of the older rulesets. Only move
+  `pp` / `max_pp` can be applied, so keeping an older regulation playable after another field changes (base
+  power, a species' stats, an ability's text) needs an override layer or a second generated table set in the
+  engine; until then CG refuses that older ruleset by name of the field.
+- New moves, abilities and items get table rows, but their effects are engine code: a row without an
+  implementation makes battles inexact (`s.unimpl`), as today.
+- Singles under a ruleset with overrides needs the Battle and the observation to read the ruleset's PP.
+- Bring sizes and active counts other than 3/1 and 4/2, rosters other than six, other levels: engine work.
+- Models: vocabulary sizes grow with appended ids (embedding tables gain rows; `neural.py` checks the sizes).

@@ -1,7 +1,8 @@
 //! `DoublesEnv` for Python: N doubles games, one pending decision each (seat, kind, position), actions in
 //! the doubles layout (`players::doubles::layout`): turn and replace 0..45, preview 0..90, masks of 90.
 
-use crate::{err, guarded, panic_text, read_ints, tensors};
+use crate::{err, guarded, panic_text, read_ints, ruleset_arg, tensors};
+use env::ruleset::GameType;
 use env::doubles::twin::twin_check;
 use env::doubles::{describe, preview_action, preview_picks, DConfig, DKind, DoublesEnv, N_ACTIONS, N_PREVIEW, N_TURN};
 use env::teams::{read_file, TeamPool};
@@ -150,13 +151,15 @@ impl PyDoublesEnv {
 #[pymethods]
 impl PyDoublesEnv {
     #[new]
-    #[pyo3(signature = (teams, games, seed = 0, threads = 1, max_steps = 1000, strict_teams = false, stop_on_unimplemented = true))]
-    fn new(py: Python<'_>, teams: &str, games: usize, seed: u64, threads: usize, max_steps: u32, strict_teams: bool, stop_on_unimplemented: bool) -> PyResult<Self> {
+    #[pyo3(signature = (teams, games, seed = 0, threads = 1, max_steps = 1000, strict_teams = false, stop_on_unimplemented = true, ruleset = Some("regmc-doubles")))]
+    #[allow(clippy::too_many_arguments)]
+    fn new(py: Python<'_>, teams: &str, games: usize, seed: u64, threads: usize, max_steps: u32, strict_teams: bool, stop_on_unimplemented: bool, ruleset: Option<&str>) -> PyResult<Self> {
         if games == 0 {
             return Err(err("games must be at least 1"));
         }
         let path = teams.to_string();
-        let pool = py.detach(|| guarded(|| TeamPool::read(&read_file(&path)?))).map_err(err)?;
+        let rs = ruleset_arg(ruleset, Some(GameType::Doubles))?;
+        let pool = py.detach(|| guarded(|| TeamPool::read_under(&read_file(&path)?, rs))).map_err(err)?;
         if strict_teams && !pool.errors.is_empty() {
             return Err(PyValueError::new_err(format!("{}: {}", path, pool.dropped_message())));
         }
@@ -181,6 +184,16 @@ impl PyDoublesEnv {
     #[getter]
     fn team_count(&self) -> usize {
         self.env.pool().teams.len()
+    }
+
+    #[getter]
+    fn ruleset(&self) -> Option<String> {
+        self.env.pool().ruleset.as_ref().map(|r| r.name.clone())
+    }
+
+    #[getter]
+    fn team_warnings(&self) -> Vec<(usize, String)> {
+        self.env.pool().warnings.clone()
     }
 
     #[getter]

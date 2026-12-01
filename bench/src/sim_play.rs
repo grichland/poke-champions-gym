@@ -9,7 +9,8 @@
 //! stage-3 pool and keeps each set's own ability when it is implemented. --stage5 keeps the abilities, gives
 //! each Pokémon a random legal item (its Mega stone half the time when it has one; no item twice on a team) and
 //! four moves from the whole legal pool. --real plays the sets exactly as written. Each step every deciding side
-//! takes a uniformly random legal choice. Prints one JSON line.
+//! takes a uniformly random legal choice. Prints one JSON line. `--ruleset NAME_OR_PATH` draws the --stage5
+//! moves and items only from that ruleset's legal sets (default: every table row).
 
 use cg_engine::sim::data::{abilities, moves, ItemId, MoveId, ITEMS, MOVES, PLAIN_MOVES, STAGE2_MOVES, STAGE3_MOVES};
 use cg_engine::sim::outcome::Seeded;
@@ -39,9 +40,16 @@ fn main() {
     // record the battle log's rows (State::step_logged), a buffer reused across steps
     let log = args.iter().any(|a| a == "--log");
     let stage3 = stage4 || args.iter().any(|a| a == "--stage3");
+    let ruleset = args.iter().position(|a| a == "--ruleset").map(|i| {
+        let name = args.get(i + 1).cloned().unwrap_or_default();
+        args.drain(i..(i + 2).min(args.len()));
+        env::ruleset::Ruleset::load(&name).unwrap_or_else(|e| panic!("{}", e))
+    });
     args.retain(|a| a != "--stage2" && a != "--stage3" && a != "--stage4" && a != "--stage5" && a != "--real" && a != "--log");
-    let full: Vec<MoveId> = (1..MOVES.len() as u16).map(MoveId).filter(|m| *m != moves::STRUGGLE).collect();
-    let held: Vec<ItemId> = (1..ITEMS.len() as u16).map(ItemId).filter(|i| i.data().mega_stone.is_empty()).collect();
+    let legal_move = |m: &MoveId| ruleset.as_ref().map_or(true, |r| r.moves.has(m.0 as usize));
+    let legal_item = |i: &ItemId| ruleset.as_ref().map_or(true, |r| r.items.has(i.0 as usize));
+    let full: Vec<MoveId> = (1..MOVES.len() as u16).map(MoveId).filter(|m| *m != moves::STRUGGLE).filter(legal_move).collect();
+    let held: Vec<ItemId> = (1..ITEMS.len() as u16).map(ItemId).filter(|i| i.data().mega_stone.is_empty()).filter(legal_item).collect();
     let pool: &[MoveId] = if stage5 {
         &full
     } else if stage3 {

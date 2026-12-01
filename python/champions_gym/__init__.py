@@ -18,6 +18,7 @@ from .env import (
     Outcome,
     Outcomes,
     Readout,
+    RULESETS,
     Results,
     check_teams,
     game_from_battle,
@@ -25,6 +26,7 @@ from .env import (
     mix_seed,
     preview_action,
     preview_picks,
+    team_problems,
 )
 from .doubles import (
     DOUBLES_BUILTIN_PLAYERS,
@@ -80,6 +82,7 @@ __all__ = [
     "Player",
     "RandomPlayer",
     "Request",
+    "RULESETS",
     "Readout",
     "Results",
     "SHAPES",
@@ -101,6 +104,7 @@ __all__ = [
     "play_games",
     "preview_action",
     "preview_picks",
+    "team_problems",
     "tensors",
 ]
 

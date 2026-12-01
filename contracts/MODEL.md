@@ -101,7 +101,9 @@ and that row's four move ids line up by slot.
 
 ### Ids and vocabularies
 
-Every vocabulary reserves 0. Use these sizes for embedding tables.
+Every vocabulary reserves 0. Use these sizes for embedding tables. They follow the engine's tables (ids of
+`data/ids.json`, which a later regulation only appends to), so they grow when ids are added; existing ids keep
+their meaning.
 
 | Vocabulary | Size | 0 means | Used in |
 |---|---|---|---|
