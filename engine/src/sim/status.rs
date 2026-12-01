@@ -400,9 +400,15 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 if self.is_active_pk(sp) && !self.pos_has_vol(sp, conds::TRAPPER) {
                     self.add_volatile(sp, conds::TRAPPER, Some(p), eff, false);
                 }
+                // doubles: the trapper's linkedPokemon, every Pokémon it traps (bit side * 4 + slot); singles
+                // links the one in `source`
+                let doubles = self.s.active_n > 1;
                 if let Some(v) = self.pos_vol_mut(sp, conds::TRAPPER) {
                     v.linked = true;
                     v.source = pk_code(p);
+                    if doubles {
+                        v.data = ((v.data as u8) | (1 << pk_code(p))) as i8;
+                    }
                 }
                 if let Some(v) = self.pos_vol_mut(p, c) {
                     v.linked = true;
@@ -433,16 +439,34 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         true
     }
 
-    /// removeLinkedVolatiles: the counterpart on the linked Pokémon goes when its last link does
-    fn remove_linked(&mut self, p: Pk, v: &Volatile) {
-        let Some(other) = pk_of(v.source) else { return };
-        let counterpart = if v.id == conds::TRAPPED { conds::TRAPPER } else { conds::TRAPPED };
-        if !self.is_active_pk(other) {
-            return;
-        }
-        let linked_here = self.pos_vol(other, counterpart).map_or(false, |x| x.linked && x.source == pk_code(p));
-        if linked_here {
-            self.remove_volatile(other, counterpart);
+    /// removeLinkedVolatiles: the counterpart on each linked Pokémon loses this link and goes with its last one
+    pub(crate) fn remove_linked(&mut self, p: Pk, v: &Volatile) {
+        let me = pk_code(p);
+        if v.id == conds::TRAPPED {
+            let Some(other) = pk_of(v.source) else { return };
+            if !self.is_active_pk(other) {
+                return;
+            }
+            let Some(t) = self.pos_vol_mut(other, conds::TRAPPER) else { return };
+            let links = trapper_links(t);
+            if !t.linked || links & (1 << me) == 0 {
+                return;
+            }
+            t.data = (links & !(1 << me)) as i8;
+            if t.data == 0 {
+                self.remove_volatile(other, conds::TRAPPER);
+            }
+        } else {
+            let links = trapper_links(v);
+            for code in 0..8u8 {
+                if links & (1 << code) == 0 {
+                    continue;
+                }
+                let Some(other) = pk_of(code) else { continue };
+                if self.is_active_pk(other) && self.pos_vol(other, conds::TRAPPED).map_or(false, |x| x.linked && x.source == me) {
+                    self.remove_volatile(other, conds::TRAPPED);
+                }
+            }
         }
     }
 
@@ -680,5 +704,16 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             d = 1;
         }
         m.hp = d.min(m.maxhp as i64) as u16;
+    }
+}
+
+/// The Pokémon a trapper volatile is linked to (bits side * 4 + slot): its mask, or its one source.
+fn trapper_links(v: &Volatile) -> u8 {
+    if v.data != 0 {
+        v.data as u8
+    } else if (v.source as usize) < 8 {
+        1 << v.source
+    } else {
+        0
     }
 }

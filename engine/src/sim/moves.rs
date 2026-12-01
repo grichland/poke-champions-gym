@@ -1105,7 +1105,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
         }
         let always = (am.id == moves::TOXIC && self.has_type_pk(user, Type::Poison))
-            || (d.target == Target::Self_ && d.category == Category::Status && !self.semi_invulnerable(t));
+            || (am.target == Target::Self_ && am.category == Category::Status && !self.semi_invulnerable(t));
         if always {
             acc = None;
         } else {
@@ -1527,9 +1527,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             return out;
         }
         self.each_event(Hook::Update);
-        for &t in ts {
-            let mut ctx = Ctx::with_move(Some(t), Some(user), am);
-            self.run_event(Ev::AfterMoveSecondary, &mut ctx, R::True);
+        // runEvent('AfterMoveSecondary', targets, ...): one left-to-right order over the targets
+        if self.any_handler(Ev::AfterMoveSecondary) {
+            let mut res = vec![R::True; ts.len()];
+            self.run_event_targets(Ev::AfterMoveSecondary, ts, Some(user), am, &mut res);
         }
         run_field_hook(self.s, Hook::AfterMoveSecondary);
         run_field_hook(self.s, Hook::EmergencyExit);
@@ -1586,11 +1587,11 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
         }
         self.each_event(Hook::Update);
-        for t in tcopy.iter() {
-            if let T::P(tp) = t {
-                let mut ctx = Ctx::with_move(Some(*tp), Some(user), am);
-                self.run_event(Ev::AfterMoveSecondary, &mut ctx, R::True);
-            }
+        // runEvent('AfterMoveSecondary', targets, ...): one left-to-right order over the targets still hit
+        if self.any_handler(Ev::AfterMoveSecondary) {
+            let hit: Vec<Pk> = tcopy.iter().filter_map(|t| if let T::P(tp) = t { Some(*tp) } else { None }).collect();
+            let mut res = vec![R::True; hit.len()];
+            self.run_event_targets(Ev::AfterMoveSecondary, &hit, Some(user), am, &mut res);
         }
         run_field_hook(self.s, Hook::AfterMoveSecondary);
         run_field_hook(self.s, Hook::EmergencyExit);

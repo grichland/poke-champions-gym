@@ -1809,13 +1809,18 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.add_volatile(user, conds::STALL, Some(user), Eff::Move(am.id), false);
                 Some(R::Undef)
             }
-            // the side's Pokémon with Plus or Minus: in singles only the user
+            // side.allies() with Plus or Minus (the user included), each raised in position order
             moves::MAGNETICFLUX => {
-                if !(self.has_ability(user, abilities::PLUS) || self.has_ability(user, abilities::MINUS)) {
+                let targets: Vec<Pk> = self.s.side_allies(user.0, false).iter()
+                    .filter(|&q| self.has_ability(q, abilities::PLUS) || self.has_ability(q, abilities::MINUS)).collect();
+                if targets.is_empty() {
                     return Some(R::False);
                 }
-                let r = self.boost(&[(1, 1), (3, 1)], user, Some(user), Eff::Move(am.id), false, true);
-                Some(R::of_bool(r.truthy()))
+                let mut did = false;
+                for t in targets {
+                    did = self.boost(&[(1, 1), (3, 1)], t, Some(user), Eff::Move(am.id), false, true).truthy() || did;
+                }
+                Some(R::of_bool(did))
             }
             _ => None,
         }

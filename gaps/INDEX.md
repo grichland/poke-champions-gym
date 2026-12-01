@@ -1051,3 +1051,42 @@ the audit marked as matching.
 probability was compared with Showdown's, damage rolls aside: 1,973 of 2,352 steps agree and 379 do not.
 Most of the 379 are outcomes the engine merges into one; 7 steps where Showdown had no random event at all
 have an engine probability of 0.667, which is unexplained. Closed by W1, when every event is drawn singly.
+
+### Showdown quirks the engine copies in doubles (30 Nov)
+
+Not gaps: places where Showdown's doubles code does something odd and the engine does the same on purpose, so that
+battles stay identical. Each was found on the doubles tapes (`tools/rig/data/doubles/`) and read in Showdown's source.
+They are listed so that nobody "fixes" them in the engine.
+
+**N15. Dragon Darts' damage list.** Showdown rebuilds the damage list on each hit of a smart-target move, so after
+the split the first target's entry is undefined: it is not in `hitTargets` for what reads it afterwards.
+
+**N16. Falsy per-target results.** In a runEvent over several targets (TryHit, DamagingHit of a spread move) a
+falsy result for one target (0, null, false, "") ends that target's handlers only; the other targets go on. A 0
+from DamagingHit still runs.
+
+**N17. Protect drops a Dragon Darts split without a row.** When a Protect-family move stops a smart-target hit, the
+split ends without the Protect line Showdown writes for other moves.
+
+**N18. Pollen Puff on a full-HP ally writes no failure line.** The heal fails, `onHit` returns NOT_FAIL, so no
+"But it failed!".
+
+**N19. A smart-target move's first miss ends the split without a row.** No `-miss` line for that target.
+
+**N20. One failure row for a whole spread move.** `runMoveEffects` runs once over all targets; "But it failed!"
+appears at most once, not per target.
+
+**N21. Toxic Spikes and Sticky Web take `foe.active[0]` as their source,** whichever foe set them.
+
+**N22. A Ghost's Curse aimed at its ally picks a random foe;** aimed at itself the move keeps the user as target and
+its hit picks a random foe (a real draw).
+
+**N23. Flash Fire makes a spread move sure to hit.** Taking a Fire move sets `move.accuracy = true`, so the move's
+later targets skip the accuracy check.
+
+**N24. Encore's replacement action draws twice.** `changeAction` resolves the new move without a location, so the
+turn-start callback's action (Counter, Mirror Coat) draws a target before the move's own action draws one.
+
+**N25. Heal Block against an ally's Pollen Puff** shows `cant` with the move (Showdown's own FIXME: wrong message)
+and turns the move line `[still]`.
+

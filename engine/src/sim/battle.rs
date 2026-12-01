@@ -1489,14 +1489,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     fn unlink_all(&mut self, side: usize, slot: usize) {
         let vols: Vec<Volatile> = self.s.vols((side, slot)).iter().filter(|v| v.linked).copied().collect();
         for v in vols {
-            let Some(other) = pk_of(v.source) else { continue };
-            let counterpart = if v.id == conds::TRAPPED { conds::TRAPPER } else { conds::TRAPPED };
-            if self.is_active_pk(other) {
-                let linked = self.pos_vol(other, counterpart).map_or(false, |x| x.linked && x.source == pk_code((side, slot)));
-                if linked {
-                    self.remove_volatile(other, counterpart);
-                }
-            }
+            self.remove_linked((side, slot), &v);
         }
     }
 

@@ -423,7 +423,9 @@ Verified on the tapes and by stack traces:
 Real, so the engine draws them: every `target` at use (3), including the move line's target of spread and side
 moves; a queue-time `target` for `normal`, `any`, `adjacentFoe`, `scripted` (Counter, Mirror Coat, Metal Burst)
 moves and for Encore's replacement, and any queue-time draw while a Stalwart or Propeller Tail Pokémon is on the
-field (or about to Mega Evolve into one); `target` draws by effects (`Side.randomFoe` outside a move); every
+field (or about to Mega Evolve into one); the hit of a Ghost's Curse aimed at the user (the move keeps the user as
+its target, `onHit` picks a random foe); the recharge turn's random foe (none when the user has Stalwart and its
+original target is still in); `target` draws by effects (`Side.randomFoe` outside a move); every
 `shuffle` of actions and handlers, and of Pokémon outside `eachEvent` (`runSwitch`) or with two or more handlers;
 every `insert`.
 
@@ -446,6 +448,11 @@ with its first draw changed; log, snapshot, options and the real events must sta
   `disabled` in the request, `hidden.moves` empties); a refused switch reveals the trap (`trapped: true`).
 - The locked move's request entry has no target type; the location given is ignored by Showdown and must be 0.
 - `{"op":"requests","id":"d1"}` returns Showdown's own request per side (without the team list), for debugging.
+
+- `trapped` in a request is also cleared when no Pokémon could switch in; a Pokémon already queued to switch in does
+  not count for `canSwitch`.
+- The engine's `refuse_doubles` marks what a refusal reveals (the trap, or every move the Pokémon cannot use) in
+  `sides[seat].revealed`, as the gym did by hand; the plain refusal is unchanged.
 
 ### 11.9 Worked example: one turn
 
@@ -521,7 +528,7 @@ Snapshot after (p1): `"active":[0,1],"megaUsed":true,"slotConditions":[{},{}]`; 
 - `tools/rig/doubles_record.py`: seeded random doubles battles on the oracle alone, one tape per battle, uniform or
   weighted choices (`tools/rig/data/doubles/README.md`). `tools/rig/gen/doubles_teams.py` (with
   `tools/rig/gen/doubles_pool.js`): 300 validated Reg M-C doubles teams covering every doubles-relevant legal move and
-  ability. `tools/rig/gen/doubles_scenarios.py`: 13 scripted scenario tapes. `tools/rig/doubles_summary.py`: coverage
+  ability. `tools/rig/gen/doubles_scenarios.py`: 34 scripted scenario tapes. `tools/rig/doubles_summary.py`: coverage
   of the tape sets (`tools/rig/results/doubles-tapes-summary.md`).
 - `tools/rig/doubles_check.py`: every tape of the three sets (200 ladder, 400 doubles-pool, 13 scenarios) replays
   identically forced as recorded, with shuffles forced by order only, and with all moot events left out.
@@ -534,7 +541,41 @@ Snapshot after (p1): `"active":[0,1],"megaUsed":true,"slotConditions":[{},{}]`; 
   real draw does.
 - `tools/rig/oracle_same.py`: singles replies of two oracle builds compared line by line (the oracle before doubles
   against this one: 10,024 of 10,024 identical).
+- Held-out batches (battles the engine was not fitted to): `tools/rig/results/doubles-heldout.md`.
 - Checked by hand only (no tape): refusals of a hidden trap (Shadow Tag) and of Imprison's hidden disables.
-- Not on any tape: Commander, Spotlight and Storm Drain (no legal Reg M-C holder), 4-way ties among handlers, a
+- Not on any tape: Commander, Spotlight, Storm Drain, Costar, Propeller Tail, Dancer, Lunar Dance and Eject Pack (no
+  legal Reg M-C holder), 4-way ties among handlers, a
   Stalwart Pokémon arriving mid-turn and passing its ability on in the same turn, `target` draws by an effect
   outside a move.
+
+### 11.11 Notes from the doubles passes
+
+Found while fitting and checking the engine against the tapes; each was checked on Showdown's source.
+
+- Future Sight's slot condition has no `left` in the snapshot.
+- A Ghost's Curse aimed at the user keeps the user as the move's target; its hit picks a random foe (a real draw,
+  11.7).
+- The recharge turn has no move: `getTarget` draws a random foe at use, except when the user has Stalwart (or
+  Propeller Tail) and the original target is still in.
+- Counter's and Mirror Coat's redirect to the last attacker's slot runs after Follow Me and Rage Powder.
+- Encore changing a queued move (`queue.changeAction` -> `resolveAction` with no location): the turn-start
+  callback's action draws its own target first (Counter, Mirror Coat), then the move's action draws.
+- A two-turn move called by another move (Copycat) keeps the defender's location in its volatile (`targetLoc`); the
+  second turn uses it with no draw.
+- Flash Fire sets `move.accuracy = true` when it takes a Fire move: the later targets of that spread move skip the
+  accuracy check (no `accuracy` event).
+- Anger Point reads the crit of its own target (`getMoveHitData(target).crit`), not the last hit's.
+- Heal Block on the target of an ally's Pollen Puff: the user gets `cant|...|move: Heal Block|Pollen Puff` (Showdown
+  marks the wrong message FIXME) and the move line becomes `[still]`.
+- The veil abilities (Aroma Veil, Sweet Veil, Flower Veil, Pastel Veil) name their holder with `[of]` when they
+  protect an ally; the engine writes the holder's Ability row (`of` = the protected Pokémon) right before its
+  Blocked row, which `rig_doubles --rows` folds into one blocked row with `of`.
+- Helping Hand used again on the same Pokémon (Instruct) writes the same `-singleturn` line as the first.
+- Magnetic Flux raises every Pokémon of the user's side with Plus or Minus (`side.allies()`), in position order.
+- A trapper (Mean Look, Block) is linked to every Pokémon it traps; each stays trapped until the trapper leaves.
+- The sure-hit check of `hitStepAccuracy` reads the active move's target after ModifyMove: a non-Ghost's Curse is
+  `self` there and runs no Accuracy event.
+- `AfterMoveSecondary` after a spread hit is one runEvent over all targets: their handlers in one order by
+  priority (Eject Button's 2 before Berserk's 0).
+- Legal Reg M-C has no holder of Costar, Propeller Tail, Storm Drain, Dancer, Lunar Dance or Eject Pack.
+
