@@ -8,7 +8,8 @@
 //! view, pending decision and mask must be identical in both.
 //!
 //! Showdown's request itself tells a side's first position the truth about a trap or Imprison (contract
-//! 11.4): a mask difference there is counted as `explained:`.
+//! 11.4): a mask difference there is counted as `explained:`. At the checked seat's decisions the
+//! observation arrays (`obs::doubles`) must be identical too.
 
 use super::{DConfig, DCounters, DCtx, DKind, DSlot};
 use crate::teams::{mix, Team, TeamMode, TeamPool};
@@ -18,6 +19,7 @@ use cg_engine::sim::state::MAX_ACTIVE;
 use cg_engine::sim::log::Fx;
 use cg_engine::sim::Row;
 use emit::check::Tally;
+use obs::doubles::DObs;
 use players::doubles::layout::{decode, TurnAction};
 use players::doubles::view::{DView, ItemSeen};
 use players::Rng;
@@ -30,6 +32,8 @@ pub struct TwinReport {
     pub changed: u64,
     /// decisions and steps compared while the rows were the same
     pub decisions: u64,
+    /// decisions of the checked seat whose observation arrays were compared
+    pub observations: u64,
     pub steps: u64,
     /// games whose rows came to differ (a changed fact was shown)
     pub shown: u64,
@@ -186,6 +190,7 @@ pub fn twin_check(pool: &TeamPool, games: usize, seed: u64, max_steps: u32) -> T
         y.keep_end = true;
         let (mut cx, mut cy) = (DCounters::default(), DCounters::default());
         let ctx = |k: usize, s: &DSlot| format!("seed {} game {} decision {} turn {}", seed, i, k, s.state.turn);
+        let (mut ox, mut oy) = (Box::<DObs>::default(), Box::<DObs>::default());
         for (k, &act) in acts.iter().enumerate() {
             if x.pending != y.pending {
                 rep.mismatches.add("pending", || ctx(k, &x));
@@ -208,6 +213,15 @@ pub fn twin_check(pool: &TeamPool, games: usize, seed: u64, max_steps: u32) -> T
                 let told = hid(&x) || hid(&y);
                 rep.mismatches.add(if told { "explained:mask_told_by_request" } else { "mask" }, || ctx(k, &x));
                 break;
+            }
+            if x.pending.seat as usize == c {
+                x.observe_into(ox.out());
+                y.observe_into(oy.out());
+                if ox != oy {
+                    rep.mismatches.add("observation", || ctx(k, &x));
+                    break;
+                }
+                rep.observations += 1;
             }
             rep.decisions += 1;
             if !y.mask[act as usize] {

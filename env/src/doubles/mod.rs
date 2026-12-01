@@ -19,6 +19,7 @@
 //! Games are independent and step on a persistent worker pool (`set_threads`) with results identical to
 //! one thread for the same seed. Action layout: `players::doubles::layout`.
 
+pub mod observe;
 pub mod twin;
 
 use crate::pool::{Chunks, Pool, Shards};

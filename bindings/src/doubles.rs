@@ -393,6 +393,89 @@ impl PyDoublesEnv {
         d.set_item("problems", p)?;
         Ok(d)
     }
+
+    /// Every game's observation for its pending seat (contracts/MODEL-DOUBLES.md), written into sixteen
+    /// writable C-contiguous buffers: the twelve arrays of `doubles_obs_spec()` with a leading N, then
+    /// seat u8[N], kind u8[N], position u8[N], decision i64[N]. Runs without the GIL on the environment's
+    /// workers (`threads` None: all of them); the same for any thread count.
+    #[pyo3(signature = (rows, row_ids, field, positions, pos_rows, last, last_ids, context, context_ids, actions, action_ids, mask, seat, kind, pos, decision, threads = None))]
+    #[allow(clippy::too_many_arguments)]
+    fn observe_into(
+        &self,
+        py: Python<'_>,
+        rows: &Bound<'_, PyAny>,
+        row_ids: &Bound<'_, PyAny>,
+        field: &Bound<'_, PyAny>,
+        positions: &Bound<'_, PyAny>,
+        pos_rows: &Bound<'_, PyAny>,
+        last: &Bound<'_, PyAny>,
+        last_ids: &Bound<'_, PyAny>,
+        context: &Bound<'_, PyAny>,
+        context_ids: &Bound<'_, PyAny>,
+        actions: &Bound<'_, PyAny>,
+        action_ids: &Bound<'_, PyAny>,
+        mask: &Bound<'_, PyAny>,
+        seat: &Bound<'_, PyAny>,
+        kind: &Bound<'_, PyAny>,
+        pos: &Bound<'_, PyAny>,
+        decision: &Bound<'_, PyAny>,
+        threads: Option<usize>,
+    ) -> PyResult<()> {
+        self.check()?;
+        let bufs = obs_bufs::DBufs::get(self.env.len(), [rows, row_ids, field, positions, pos_rows, last, last_ids, context, context_ids, actions, action_ids, mask, seat, kind, pos, decision])?;
+        // the buffers stay held by `bufs` for the whole call and were checked disjoint
+        let out = unsafe { bufs.out() };
+        let env = &self.env;
+        py.detach(move || guarded(|| env.observe_batch(out, threads))).map_err(err)
+    }
+
+    /// `act`, returning per game the decision id the action answered (int64[N]) and whether the game
+    /// refused it (uint8[N]; the seat is asked again from its left position), as bytes.
+    fn act_labelled<'py>(&mut self, py: Python<'py>, actions: &Bound<'_, PyAny>) -> PyResult<(Bound<'py, PyBytes>, Bound<'py, PyBytes>)> {
+        self.check()?;
+        let mut ints = std::mem::take(&mut self.ints);
+        read_ints(py, actions, &mut ints)?;
+        let n = self.env.len();
+        let bad = if ints.len() != n {
+            Some(format!("act: {} actions for {} games", ints.len(), n))
+        } else {
+            ints.iter().position(|a| !(0..N_ACTIONS as i64).contains(a)).map(|g| format!("act: game {}: action {} outside 0..{}", g, ints[g], N_ACTIONS))
+        };
+        if let Some(m) = bad {
+            self.ints = ints;
+            return Err(err(m));
+        }
+        for (g, &a) in ints.iter().enumerate() {
+            self.acts[g] = a as u16;
+        }
+        self.ints = ints;
+        let mut labels = vec![env::doubles::observe::DLabel::default(); n];
+        let env = &mut self.env;
+        let acts = &self.acts;
+        let r = py.detach(|| match catch_unwind(AssertUnwindSafe(|| env.act_labelled(acts, &mut labels))) {
+            Ok(r) => r.map_err(|e| (e, false)),
+            Err(p) => Err((format!("panic: {}", panic_text(p)), true)),
+        });
+        if let Err((e, panicked)) = r {
+            if panicked {
+                self.broken = Some(e.clone());
+            }
+            return Err(err(e));
+        }
+        let d = PyBytes::new_with(py, n * 8, |b| {
+            for (x, l) in b.chunks_exact_mut(8).zip(&labels) {
+                x.copy_from_slice(&(l.decision as i64).to_le_bytes());
+            }
+            Ok(())
+        })?;
+        let f = PyBytes::new_with(py, n, |b| {
+            for (x, l) in b.iter_mut().zip(&labels) {
+                *x = l.refused as u8;
+            }
+            Ok(())
+        })?;
+        Ok((d, f))
+    }
 }
 
 /// Picks (two leads, then two in the back; roster indices) of a doubles preview action 0..90.
@@ -425,7 +508,7 @@ fn py_twin_check<'py>(py: Python<'py>, teams: &str, games: usize, seed: u64, max
     let path = teams.to_string();
     let r = py.detach(|| guarded(|| Ok(twin_check(&TeamPool::from_file(&path)?, games, seed, max_steps)))).map_err(err)?;
     let d = PyDict::new(py);
-    for (k, v) in [("games", r.games), ("changed", r.changed), ("decisions", r.decisions), ("steps", r.steps), ("shown", r.shown), ("twin_illegal", r.twin_illegal)] {
+    for (k, v) in [("games", r.games), ("changed", r.changed), ("decisions", r.decisions), ("observations", r.observations), ("steps", r.steps), ("shown", r.shown), ("twin_illegal", r.twin_illegal)] {
         d.set_item(k, v)?;
     }
     let m = PyDict::new(py);
@@ -450,5 +533,108 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("DOUBLES_SWITCH0", SWITCH0)?;
     m.add("DOUBLES_PASS", PASS)?;
     m.add("DOUBLES_TARGET_LOCS", TARGET_LOCS.to_vec())?;
+    obs_bufs::register(m)?;
     Ok(())
+}
+
+/// The doubles observation's buffers and layout for Python.
+mod obs_bufs {
+    use crate::tensors::{disjoint, slice_mut, span, writable};
+    use env::doubles::observe::DObsBatch;
+    use obs::doubles::layout::{all_tables, ARRAYS, ID_COLS, VOL_NAMES};
+    use obs::doubles::LENS;
+    use obs::vocab;
+    use pyo3::buffer::PyBuffer;
+    use pyo3::prelude::*;
+    use pyo3::types::PyDict;
+
+    /// The sixteen batch buffers, checked.
+    pub struct DBufs {
+        f: [PyBuffer<f32>; 6],
+        i: [PyBuffer<i32>; 5],
+        u: [PyBuffer<u8>; 4],
+        decision: PyBuffer<i64>,
+    }
+
+    impl DBufs {
+        pub fn get(n: usize, a: [&Bound<'_, PyAny>; 16]) -> PyResult<DBufs> {
+            let name = |k: usize| ARRAYS[k].name;
+            let b = DBufs {
+                f: [
+                    writable(a[0], name(0), n * LENS[0])?,
+                    writable(a[2], name(2), n * LENS[2])?,
+                    writable(a[3], name(3), n * LENS[3])?,
+                    writable(a[5], name(5), n * LENS[5])?,
+                    writable(a[7], name(7), n * LENS[7])?,
+                    writable(a[9], name(9), n * LENS[9])?,
+                ],
+                i: [
+                    writable(a[1], name(1), n * LENS[1])?,
+                    writable(a[4], name(4), n * LENS[4])?,
+                    writable(a[6], name(6), n * LENS[6])?,
+                    writable(a[8], name(8), n * LENS[8])?,
+                    writable(a[10], name(10), n * LENS[10])?,
+                ],
+                u: [writable(a[11], name(11), n * LENS[11])?, writable(a[12], "seat", n)?, writable(a[13], "kind", n)?, writable(a[14], "pos", n)?],
+                decision: writable(a[15], "decision", n)?,
+            };
+            let mut spans = Vec::with_capacity(16);
+            spans.extend(b.f.iter().map(|x| span("a float array", x)));
+            spans.extend(b.i.iter().map(|x| span("an int32 array", x)));
+            spans.extend(b.u.iter().map(|x| span("a uint8 array", x)));
+            spans.push(span("decision", &b.decision));
+            disjoint(&spans)?;
+            Ok(b)
+        }
+
+        /// # Safety
+        /// As `slice_mut`: the buffers are held by `self` and were checked disjoint.
+        pub unsafe fn out(&self) -> DObsBatch<'_> {
+            DObsBatch {
+                rows: slice_mut(&self.f[0]),
+                row_ids: slice_mut(&self.i[0]),
+                field: slice_mut(&self.f[1]),
+                positions: slice_mut(&self.f[2]),
+                pos_rows: slice_mut(&self.i[1]),
+                last: slice_mut(&self.f[3]),
+                last_ids: slice_mut(&self.i[2]),
+                context: slice_mut(&self.f[4]),
+                context_ids: slice_mut(&self.i[3]),
+                actions: slice_mut(&self.f[5]),
+                action_ids: slice_mut(&self.i[4]),
+                mask: slice_mut(&self.u[0]),
+                seat: slice_mut(&self.u[1]),
+                kind: slice_mut(&self.u[2]),
+                pos: slice_mut(&self.u[3]),
+                decision: slice_mut(&self.decision),
+            }
+        }
+    }
+
+    /// The doubles observation's layout: arrays (name, shape, dtype, lo, hi, meaning), float columns
+    /// (array, name, offset, size, lo, hi, meaning), id columns (array, column, vocabulary, meaning),
+    /// vocabulary sizes and the volatile order.
+    #[pyfunction]
+    fn doubles_obs_spec<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let d = PyDict::new(py);
+        let arrays: Vec<_> = ARRAYS.iter().map(|a| (a.name, a.shape.to_vec(), a.dtype, a.lo, a.hi, a.what)).collect();
+        d.set_item("arrays", arrays)?;
+        let mut cols = Vec::new();
+        for (name, t) in all_tables() {
+            for c in t {
+                cols.push((name, c.name, c.offset, c.size, c.lo, c.hi, c.what));
+            }
+        }
+        d.set_item("columns", cols)?;
+        d.set_item("id_columns", ID_COLS.to_vec())?;
+        d.set_item("vocab", vec![("species", vocab::SPECIES_VOCAB), ("moves", vocab::MOVE_VOCAB), ("items", vocab::ITEM_VOCAB), ("abilities", vocab::ABILITY_VOCAB)])?;
+        d.set_item("volatiles", VOL_NAMES.to_vec())?;
+        d.set_item("markdown", obs::doubles::layout::columns_markdown())?;
+        Ok(d)
+    }
+
+    pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+        m.add_function(wrap_pyfunction!(doubles_obs_spec, m)?)?;
+        Ok(())
+    }
 }

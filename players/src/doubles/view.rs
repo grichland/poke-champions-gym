@@ -157,6 +157,8 @@ pub struct DSideView {
     pub mega_used: bool,
     /// what each Pokémon did in the last turn played, by roster index
     pub last: [Did; ROSTER],
+    /// which Pokémon Mega Evolved in the last turn played, by roster index
+    pub last_mega: [bool; ROSTER],
     since: Since,
 }
 
@@ -192,6 +194,7 @@ pub struct DView {
     field_since: Since,
     /// what each Pokémon did in the turn being played, by side and roster index
     cur: [[Did; ROSTER]; 2],
+    cur_mega: [[bool; ROSTER]; 2],
 }
 
 /// The opponent's HP as the game shows it: a whole percent, rounded up, 0 only when fainted and 100 only
@@ -334,8 +337,10 @@ impl DView {
                 self.turn = n;
                 for rel in 0..2 {
                     self.sides[rel].last = self.cur[rel];
+                    self.sides[rel].last_mega = self.cur_mega[rel];
                 }
                 self.cur = Default::default();
+                self.cur_mega = Default::default();
             }
             Row::Enter { p, forced } => {
                 let rel = self.rel(p.0);
@@ -425,7 +430,8 @@ impl DView {
             }
             Row::MegaStone { p, stone } => self.set_item(p, ItemSeen::Held(stone), op),
             Row::Mega { p, form } => {
-                let rel = self.rel(p.0);
+                let (rel, r) = self.roster(p, op);
+                self.cur_mega[rel][r] = true;
                 let m = self.mon(p, op);
                 m.mega = true;
                 if rel == 1 {

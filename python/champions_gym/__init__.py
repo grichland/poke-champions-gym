@@ -40,6 +40,7 @@ from .doubles import (
     doubles_preview_picks,
     doubles_twin_check,
 )
+from .doubles import DoublesLabels, DoublesObs, doubles_obs_spec, new_doubles_obs
 from .obs import DTYPES, FEATURES, SHAPES, VOCAB, Feature, Tensors, learnset_table, new_tensors, tensors
 from .player import BUILTIN_PLAYERS, Battle, BuiltinPlayer, Player, RandomPlayer, Request, builtin_player
 from .runner import GameRecord, MatchResult, play_games
@@ -100,3 +101,5 @@ __all__ = [
     "preview_picks",
     "tensors",
 ]
+
+__all__ += ["DoublesLabels", "DoublesObs", "doubles_obs_spec", "new_doubles_obs"]
