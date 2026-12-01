@@ -885,8 +885,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             return R::False;
         }
         if matches!(am.target, Target::FoeSide | Target::AllySide | Target::AllyTeam) && self.any_handler(Ev::TryHitSide) {
-            let t = if am.target == Target::FoeSide { self.single_foe(user) } else { user };
-            let mut ctx = Ctx::with_move(Some(t), Some(user), am);
+            // runEvent('TryHitSide', targets[0], ...)
+            let mut ctx = Ctx::with_move(Some(target), Some(user), am);
             let r = self.run_event(Ev::TryHitSide, &mut ctx, R::True);
             if !r.truthy() {
                 return R::False;
