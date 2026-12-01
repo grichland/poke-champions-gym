@@ -12,6 +12,7 @@ at the end of their table (sorted by id among the ids added in the same run). Mo
 | `ids.json` | the id registry: per table, Showdown id -> number | the generators below (they append, never edit) |
 | `species.json`, `moves.json`, `natures.json`, `SOURCE.json` | species, PP and natures of every table row | `tools/data/gen_data.js` |
 | `rulesets/<name>.json` | one regulation and game type: sizes, level, clauses, legal ids, learnsets, data overrides | `tools/data/gen_ruleset.js` |
+| `handlers.json` | hashes of each effect's Showdown handler sources that the engine's code follows (moves, items, abilities, conditions) | `tools/data/gen_sim_data.js` (first run, or `--handlers record`) |
 
 The engine tables (`engine/src/sim/data/generated.rs`) come from `tools/data/gen_sim_data.js` and use the same
 registry. Every generator takes `--format <Showdown format id>` (default `gen9championsbssregmc`; the mod is the

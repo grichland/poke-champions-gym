@@ -18,8 +18,10 @@ numbers of `data/ids.json` (append-only, see `data/README.md`).
 | `legal` | `species` (team species plus the battle-only forms they reach), `team_species`, `moves`, `items`, `abilities` | `TeamValidator` `checkSpecies`/`checkItem`/`checkMove`/`checkAbility` |
 | `required_item` | team species that must hold an item | species `requiredItem` |
 | `learnsets.by_species` | legal moves each legal team species can learn | `TeamValidator.checkCanLearn` |
+| `tables_hash` | the hash of the base tables the file was made against; the engine refuses a file whose hash is not its compiled `TABLES_HASH` (`generated.rs`) | `common.js` `tablesHash` over the base mod's `generated.rs` |
 | `overrides` | every engine-table field this mod changes against the base mod: `{table, id, key, field, base, value}` | `gen_sim_data.js` run on both mods with the same registry |
 | `structure_differences` | conditions only in one mod, natures, type chart or move-flag set differing | same |
+| `changed_handlers` | handlers of moves, items, abilities and conditions whose Showdown source differs from `data/handlers.json` (the sources the engine's code follows): `"moves/<id> <handler>"`, `(added)` / `(removed)`; the engine refuses a non-empty list unless every entry is in `REVIEWED_HANDLERS` (`env/src/ruleset.rs`, empty today) | `gen_sim_data.js` handler hashes |
 
 A rule the generator does not know stops it, so a new regulation cannot drop a rule silently: map it in
 `gen_ruleset.js` (`MAPPED`, then a field) and rerun.
@@ -39,20 +41,37 @@ Showdown keeps the current regulation in mod `champions` and freezes older ones 
 2. If the new regulation should be the base (recommended: the newest one), set `DEFAULT_FORMAT` in
    `tools/data/common.js` to its singles format id.
 3. `node tools/data/gen_sim_data.js --format <new singles format>`: appends the new ids to `data/ids.json`,
-   rewrites `engine/src/sim/data/generated.rs` (new rows at the end, and the `*_BY_ID` sorted indexes the id
-   lookups use) and `tools/rig/data/{plain,stage2,stage3}_moves.json`.
+   rewrites `engine/src/sim/data/generated.rs` (new rows at the end, the `*_BY_ID` sorted indexes the id
+   lookups use, and `TABLES_HASH`) and `tools/rig/data/{plain,stage2,stage3}_moves.json`. It prints
+   `handler changed: <table>/<id> <handler>` for every effect whose Showdown handler source differs from the
+   record `data/handlers.json`: Showdown changed what that effect does while its name and table row may be
+   the same, and the engine still plays the old code. Port each listed change to the engine (or check it
+   does not matter), then rerun with `--handlers record` to record the new sources; until then the record is
+   kept and every ruleset made against it lists the changes in `changed_handlers`.
 4. `node tools/data/gen_data.js --format <new singles format>`: `data/species.json`, `moves.json`, `SOURCE.json`.
 5. `node tools/data/gen_ruleset.js --format <new singles format>` and `--format <new doubles format>`, then
    rerun it for every older ruleset kept (`--format gen9championsbssregmc`, `--format gen9championsvgc2026regmc`)
-   so their `overrides` are against the new base. Check each file's `overrides`, `structure_differences` and
-   `overrides_base.tables_match_committed` (true when the base tables equal the committed `generated.rs`).
+   so their `overrides` are against the new base. Check each file's `overrides`, `structure_differences`,
+   `changed_handlers` and `overrides_base.tables_match_committed` (true when the base tables equal the
+   committed `generated.rs`). Every ruleset file carries `tables_hash`: after step 3 changed the tables, files
+   made before it are refused (`tables_hash ..., the engine's tables are ...`) until regenerated. A
+   `changed_handlers` entry that was reviewed against the engine and needs no code goes into
+   `REVIEWED_HANDLERS` in `env/src/ruleset.rs`; otherwise the ruleset is refused naming it.
 6. `python tools/obs/gen_learnsets.py [--mod <mod>]`: `obs/src/learnsets.rs` (it reads
    `data/mods/<mod>/learnsets.ts`, default `champions`).
 7. `node tools/data/damage_fixture.js` when the plain move pool or the mod's damage changed.
 8. `python tools/data/check_team.py <each team pool> --ruleset <name>`; the gym's checker must agree
    (`CG_EXTRA_RULESETS=<folder of the new files> python python/tests/test_rulesets.py`).
 9. Try it: `DoublesEnv(..., ruleset="path/to/regmd-doubles.json")`. To build it into the wheel, add the file to
-   `EMBEDDED` in `env/src/ruleset.rs` (then `ruleset="regmd-doubles"`). Then cargo tests and the rig.
+   `EMBEDDED` in `env/src/ruleset.rs` (then `ruleset="regmd-doubles"`). Then cargo tests and the rig. Play some
+   singles games with `BatchEnv(...).unimplemented()` and doubles games with `DoublesEnv(...).counters()['problems']`:
+   an effect the engine has no code for is listed there (the singles environment plays it as if absent and only
+   counts it; the doubles environment stops that game). The defaults belong to M-C: `DEFAULT_SINGLES` and
+   `DEFAULT_DOUBLES` in `env/src/ruleset.rs` (the only place the names are written; Python reads them as
+   `cg.DEFAULT_SINGLES_RULESET` / `cg.DEFAULT_DOUBLES_RULESET`) and the packaged doubles pool
+   `python/champions_gym/data/teams_doubles.json` (300 M-C teams). For a new regulation point the defaults at
+   its rulesets and check or replace the pool: `DoublesEnv` drops teams that fail its ruleset with one warning
+   (`team_errors`), and an older regulation's teams can fail a newer one.
 
 What changes in the repo: `data/ids.json` grows (appended lines only; a diff that changes an existing line is
 wrong), new `data/rulesets/*.json`, `generated.rs` tables grow at the end (existing rows can change when the new
@@ -63,7 +82,9 @@ meaning).
 ## Second regulation, proved with Reg M-B as the stand-in
 
 Reg M-B (`gen9championsbssregmb`, `gen9championsvgc2026regmb`, mod `championsregmb`) was run through steps 3 to 5
-in a scratch folder.
+in a scratch folder. `changed_handlers` of `regmb-singles` against the M-C record is empty: M-B differs only in
+the PP below. The same check of the plain `gen9` mod (`gen9ou`) against the record lists 32 handlers, among them
+Curse, Disable, Encore, No Retreat and Salt Cure, which the champions mod rewrites.
 
 Against the M-C registry (M-B is a subset): no id moved, nothing appended (species 392, moves 516, items 167,
 abilities 319 rows including "none"). The 35 M-C-only species keep their rows, filled from the M-B mod.
@@ -148,7 +169,10 @@ What a new regulation still needs by hand:
   power, a species' stats, an ability's text) needs an override layer or a second generated table set in the
   engine; until then CG refuses that older ruleset by name of the field.
 - New moves, abilities and items get table rows, but their effects are engine code: a row without an
-  implementation makes battles inexact (`s.unimpl`), as today.
+  implementation makes battles inexact (`State::unimpl`). `DoublesEnv` stops such a game and counts it
+  (`counters()['problems']`); the singles `BatchEnv` plays on and counts it (`unimplemented()`).
+- A changed Showdown handler with an unchanged row is listed by the generators (`changed_handlers`) but the
+  engine code must be changed by hand.
 - Singles under a ruleset with overrides needs the Battle and the observation to read the ruleset's PP.
 - Bring sizes and active counts other than 3/1 and 4/2, rosters other than six, other levels: engine work.
 - Models: vocabulary sizes grow with appended ids (embedding tables gain rows; `neural.py` checks the sizes).

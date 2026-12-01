@@ -1,14 +1,19 @@
 // Generates engine/src/sim/data/generated.rs (the new resolver's static tables) and tools/rig/data/plain_moves.json
 // from the mod of a Showdown format. Read-only on Showdown. Row numbers come from data/ids.json (append-only;
 // rows the mod has and the registry lacks are appended to it); conditions and flags are sorted by id.
+// It also hashes the tables (TABLES_HASH, which ruleset files must carry) and every effect's handler sources,
+// and lists the handlers whose source differs from the record in data/handlers.json (the sources the engine's
+// code follows). Under <root> other than the repo it writes <root>/data/handlers.json; in the repo it writes the
+// record only when there is none yet or with `--handlers record` (after the engine follows the listed changes).
 // usage: node tools/data/gen_sim_data.js [--format <showdown format>] [--ids <ids.json>] [--out <root>]
-//   (Showdown from $SHOWDOWN_DIR; outputs under <root>, default the repo)
+//   [--handlers record]   (Showdown from $SHOWDOWN_DIR; outputs under <root>, default the repo)
 'use strict';
 const path = require('path');
 const fs = require('fs');
 const C = require('./common');
 
-const {opts} = C.parseArgs(process.argv.slice(2), ['format', 'ids', 'out']);
+const {opts} = C.parseArgs(process.argv.slice(2), ['format', 'ids', 'out', 'handlers']);
+if (opts.handlers !== undefined && opts.handlers !== 'record') throw new Error('--handlers takes "record"');
 const ROOT = opts.out || C.REPO;
 const OUT_RS = path.join(ROOT, 'engine', 'src', 'sim', 'data', 'generated.rs');
 const OUT_PLAIN = path.join(ROOT, 'tools', 'rig', 'data', 'plain_moves.json');
@@ -559,9 +564,31 @@ out.push(consts('items', 'ItemId', items.map(x => x.id)));
 out.push(consts('abilities', 'AbilityId', abilities.map(x => x.id)));
 out.push(consts('conds', 'Cond', condIds));
 
+// the hash of the tables goes after the format line (the hash leaves the header out)
+let rsText = out.join('\n');
+const formatLine = `pub const FORMAT: &str = ${lit(FORMAT)};\n`;
+if (rsText.split(formatLine).length !== 2) throw new Error('no format line');
+rsText = rsText.replace(formatLine, formatLine + `pub const TABLES_HASH: &str = ${lit(C.tablesHash(rsText))};\n`);
+
+// handler sources against the record
+const handlers = C.handlerRecord(dex, {moves: moves.filter(m => !m.fake).map(m => m.id),
+  items: items.filter(x => !x.fake).map(x => x.id), abilities: abilities.filter(x => !x.fake).map(x => x.id),
+  conditions: condIds});
+const recorded = C.loadHandlers(C.HANDLERS);
+const changedHandlers = C.handlerChanges(recorded, handlers);
+for (const c of changedHandlers) console.error('handler changed: ' + c);
+const handlersOut = path.join(ROOT, 'data', 'handlers.json');
+const inRepo = path.resolve(handlersOut) === path.resolve(C.HANDLERS);
+if (!inRepo || !recorded || opts.handlers === 'record') {
+  C.saveHandlers(handlersOut, handlers, {generator: 'tools/data/gen_sim_data.js', showdown_commit: commit, format: FORMAT,
+    rule: 'Hashes of each effect\'s Showdown handler sources (toString, white space collapsed) that the engine\'s code follows.'});
+} else if (changedHandlers.length) {
+  console.error(`data/handlers.json kept: ${changedHandlers.length} handlers changed; rerun with --handlers record once the engine follows them`);
+}
+
 fs.mkdirSync(path.dirname(OUT_RS), {recursive: true});
 fs.mkdirSync(path.dirname(OUT_PLAIN), {recursive: true});
-fs.writeFileSync(OUT_RS, out.join('\n'));
+fs.writeFileSync(OUT_RS, rsText);
 fs.writeFileSync(OUT_PLAIN, JSON.stringify({
   showdown: commit, generator: 'tools/data/gen_sim_data.js', count: plainMoves.length, moves: plainMoves,
 }, null, 1) + '\n');

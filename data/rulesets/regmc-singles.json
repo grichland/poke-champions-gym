@@ -6,6 +6,7 @@
   "showdown_commit": "c0845f33d381402dfcb18ce324c20a94f18af075",
   "generator": "tools/data/gen_ruleset.js",
   "ids": "data/ids.json",
+  "tables_hash": "fdaee0a7da5be56b",
   "game_type": "singles",
   "active_per_side": 1,
   "team": {
@@ -417,5 +418,6 @@
     "tables_match_committed": true
   },
   "overrides": [],
-  "structure_differences": []
+  "structure_differences": [],
+  "changed_handlers": []
 }

@@ -4,7 +4,7 @@
 //! The Reg M-C files are built in; any other ruleset is read from a JSON path.
 
 use crate::teams::Json;
-use cg_engine::sim::data::generated::FORMAT as TABLES_FORMAT;
+use cg_engine::sim::data::generated::{FORMAT as TABLES_FORMAT, TABLES_HASH};
 use cg_engine::sim::data::{self as d, to_id, AbilityId, ItemId, MoveId, Overrides, SpeciesId, ABILITIES, ITEMS, MOVES, SPECIES};
 use cg_engine::sim::doubles::DOUBLES_TEAM;
 use cg_engine::sim::state::{LEVEL, SINGLES_TEAM};
@@ -16,6 +16,11 @@ pub const EMBEDDED: [(&str, &str); 2] = [
 ];
 pub const DEFAULT_SINGLES: &str = "regmc-singles";
 pub const DEFAULT_DOUBLES: &str = "regmc-doubles";
+
+/// Showdown handlers whose source changed against data/handlers.json and whose change the engine's code was
+/// reviewed against ("moves/<id> onBasePower", as a ruleset file's `changed_handlers` names them). A ruleset
+/// listing any other changed handler is refused.
+pub const REVIEWED_HANDLERS: &[&str] = &[];
 
 /// Roster size the engine plays (`teams::Team`).
 const ROSTER: usize = 6;
@@ -208,6 +213,16 @@ impl Ruleset {
     }
 
     fn read(j: &Json) -> Result<Ruleset, String> {
+        // made against the tables compiled here (tools/data/common.js tablesHash)
+        let hash = string(j, "tables_hash")?;
+        if hash != TABLES_HASH {
+            return Err(format!("tables_hash {}, the engine's tables are {} (made against other tables: regenerate it with tools/data/gen_ruleset.js)", hash, TABLES_HASH));
+        }
+        let changed = field(j, "changed_handlers")?.as_arr().ok_or("changed_handlers is not a list")?;
+        let unreviewed: Vec<String> = changed.iter().map(|x| x.as_str().unwrap_or("?").to_string()).filter(|x| !REVIEWED_HANDLERS.contains(&x.as_str())).collect();
+        if !unreviewed.is_empty() {
+            return Err(format!("{} Showdown handlers changed and not reviewed against the engine (REVIEWED_HANDLERS): {}", unreviewed.len(), unreviewed.join(", ")));
+        }
         let game_type = match string(j, "game_type")?.as_str() {
             "singles" => GameType::Singles,
             "doubles" => GameType::Doubles,
@@ -316,9 +331,6 @@ impl Ruleset {
             }
         }
         let list = field(j, "overrides")?.as_arr().ok_or("overrides is not a list")?;
-        if list.is_empty() {
-            return Ok(());
-        }
         let base = string(j, "overrides_base.format")?;
         if base != TABLES_FORMAT {
             return Err(format!("overrides are against {}, the engine's tables are {}", base, TABLES_FORMAT));
@@ -643,6 +655,25 @@ mod tests {
         // doubles plays it; the singles environment refuses it
         assert!(r.require(GameType::Doubles).is_ok());
         assert!(r.require(GameType::Singles).is_err());
+    }
+
+    #[test]
+    fn files_made_against_other_tables_or_changed_handlers_are_refused() {
+        let t = EMBEDDED[1].1.replace("\r\n", "\n");
+        let ok = format!("\"tables_hash\": \"{}\"", TABLES_HASH);
+        assert_eq!(t.matches(&ok).count(), 1, "the built-in file carries the compiled hash");
+        let e = Ruleset::from_json(&t.replace(&ok, "\"tables_hash\": \"0123456789abcdef\"")).unwrap_err();
+        assert!(e.contains("tables_hash 0123456789abcdef") && e.contains(TABLES_HASH), "{}", e);
+        let e = Ruleset::from_json(&t.replace(&ok, "\"tables_x\": 0")).unwrap_err();
+        assert!(e.contains("tables_hash"), "{}", e);
+        let changed = t.replace("\"changed_handlers\": []", r#""changed_handlers": ["moves/wish condition.onResidual"]"#);
+        let e = Ruleset::from_json(&changed).unwrap_err();
+        assert!(e.contains("moves/wish condition.onResidual") && e.contains("REVIEWED_HANDLERS"), "{}", e);
+        // the base format is checked with or without overrides
+        let base = format!("\"format\": \"{}\",\n    \"mod\"", TABLES_FORMAT);
+        assert_eq!(t.matches(&base).count(), 1);
+        let e = Ruleset::from_json(&t.replace(&base, "\"format\": \"gen9championsbssregmb\",\n    \"mod\"")).unwrap_err();
+        assert!(e.contains("overrides are against gen9championsbssregmb"), "{}", e);
     }
 
     #[test]

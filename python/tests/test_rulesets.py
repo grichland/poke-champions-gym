@@ -232,6 +232,52 @@ def test_doubles_pp_override():
         os.remove(path)
 
 
+
+def test_defaults_and_dropped_doubles_teams():
+    """The default ruleset names come from the engine; DoublesEnv warns when it drops teams."""
+    assert cg.DEFAULT_DOUBLES_RULESET == "regmc-doubles" and cg.DEFAULT_SINGLES_RULESET == "regmc-singles"
+    assert {cg.DEFAULT_DOUBLES_RULESET, cg.DEFAULT_SINGLES_RULESET} <= set(cg.RULESETS)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        d = cg.DoublesEnv(None, 2)
+    assert d.ruleset == cg.DEFAULT_DOUBLES_RULESET and not w, [str(x.message) for x in w]
+    teams = _load(DOUBLES[0])[:3]
+    teams[1][0]["evs"] = {"hp": 32, "atk": 32, "spe": 32}
+    path = _write(teams)
+    try:
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            d = cg.DoublesEnv(path, 2)
+        assert len(w) == 1 and "1 of 3 teams not accepted" in str(w[0].message), [str(x.message) for x in w]
+        assert d.team_count == 2 and d.team_errors[0][0] == 1
+    finally:
+        os.remove(path)
+
+
+def test_ruleset_made_against_other_tables_is_refused():
+    r = _load(ROOT / "data/rulesets/regmc-doubles.json")
+    assert r["changed_handlers"] == [] and len(r["tables_hash"]) == 16
+    r["tables_hash"] = "0" * 16
+    path = _write(r)
+    try:
+        msg = _raises(ValueError, cg.DoublesEnv, None, 2, ruleset=path)
+        assert "tables_hash" in msg, msg
+    finally:
+        os.remove(path)
+
+
+def test_singles_counts_unimplemented_effects():
+    env = cg.BatchEnv(None, 64, seed=3)
+    import random
+
+    rng = random.Random(3)
+    while env.games_done < 100:
+        m = env.masks()
+        env.act([rng.choice([a for a in range(cg.N_ACTIONS) if m[g, a]]) for g in range(env.games)])
+    u = env.unimplemented()
+    assert u == {"games": 0, "steps": 0, "effects": {}}, u
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     failed = 0

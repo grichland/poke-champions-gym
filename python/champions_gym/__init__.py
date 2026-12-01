@@ -1,6 +1,6 @@
 """champions_gym (CG): a Pokémon Champions singles simulator with a batched Python interface."""
 
-__version__ = "0.7.1"
+__version__ = "0.8.0.dev0"
 
 from .env import (
     KIND_NONE,
@@ -18,6 +18,7 @@ from .env import (
     Outcome,
     Outcomes,
     Readout,
+    DEFAULT_SINGLES_RULESET,
     RULESETS,
     Results,
     check_teams,
@@ -29,6 +30,7 @@ from .env import (
     team_problems,
 )
 from .doubles import (
+    DEFAULT_DOUBLES_RULESET,
     DOUBLES_BUILTIN_PLAYERS,
     DOUBLES_N_ACTIONS,
     DOUBLES_N_PREVIEW_ACTIONS,
@@ -83,6 +85,8 @@ __all__ = [
     "RandomPlayer",
     "Request",
     "RULESETS",
+    "DEFAULT_SINGLES_RULESET",
+    "DEFAULT_DOUBLES_RULESET",
     "Readout",
     "Results",
     "SHAPES",

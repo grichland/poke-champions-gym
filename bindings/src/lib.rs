@@ -9,7 +9,7 @@
 
 use battle::ReqKind;
 use env::batch::{each_turn_action, preview_action, preview_picks, Slot, N_PREVIEW_ACTIONS, N_TURN_ACTIONS};
-use env::ruleset::{GameType, Ruleset, EMBEDDED};
+use env::ruleset::{GameType, Ruleset, DEFAULT_DOUBLES, DEFAULT_SINGLES, EMBEDDED};
 use env::teams::{mix, read_file, TeamMode, TeamPool};
 use env::{BatchEnv, EnvConfig, RequestKind, Rule};
 use env::builtin::{by_name, NAMES};
@@ -779,6 +779,12 @@ impl PyBatchEnv {
         (c.refusals, c.battle_empty + c.refusal_fallbacks, c.auto)
     }
 
+    /// Effects the engine has no code for, noted since creation: (games, steps, [(effect at hook, notes)]).
+    fn unimplemented(&self) -> (u64, u64, Vec<(String, u64)>) {
+        let c = &self.env.counters;
+        (c.unimpl_games, c.unimpl_steps, c.unimpl.counts.iter().map(|(k, n)| (k.clone(), *n)).collect())
+    }
+
     /// Replace requests since creation: (asked, asked before rows the seat had not been given, events
     /// held back at those).
     fn replace_counters(&self) -> (u64, u64, u64) {
@@ -905,6 +911,8 @@ fn _cg(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_check_teams, m)?)?;
     m.add_function(wrap_pyfunction!(py_team_problems, m)?)?;
     m.add("RULESETS", EMBEDDED.iter().map(|x| x.0).collect::<Vec<_>>())?;
+    m.add("DEFAULT_SINGLES_RULESET", DEFAULT_SINGLES)?;
+    m.add("DEFAULT_DOUBLES_RULESET", DEFAULT_DOUBLES)?;
     m.add_function(wrap_pyfunction!(tensors::features, m)?)?;
     m.add_function(wrap_pyfunction!(tensors::layout_sizes, m)?)?;
     m.add_function(wrap_pyfunction!(tensors::learnset_into, m)?)?;

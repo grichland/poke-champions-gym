@@ -298,6 +298,8 @@ def game_tensors(games: Sequence[Game], seats: Sequence[int], out: Any = None, t
 
 
 RULESETS: list = list(_cg.RULESETS)
+#: The built-in singles ruleset (the singles `BatchEnv` and `check_teams` default to no ruleset check).
+DEFAULT_SINGLES_RULESET: str = _cg.DEFAULT_SINGLES_RULESET
 
 
 def check_teams(path_or_text: str, ruleset: Optional[str] = None) -> Tuple[int, list]:
@@ -502,6 +504,14 @@ class BatchEnv:
     def replace_counters(self) -> Tuple[int, int, int]:
         """(replace requests asked, of those asked before rows the seat had not been given, events held back)."""
         return self._e.replace_counters()
+
+    def unimplemented(self) -> dict:
+        """Effects the engine has no code for, noted since creation: ``games`` (games where one was noted),
+        ``steps`` (steps that noted one) and ``effects`` {"move <id> at <hook>": games}. Such an effect is
+        played as if absent (a new regulation's move without engine code plays as a plain move); this only
+        counts it. Zero for every Reg M-C team."""
+        g, s, e = self._e.unimplemented()
+        return {"games": g, "steps": s, "effects": dict(e)}
 
     def __len__(self) -> int:
         return self.games

@@ -1,7 +1,9 @@
 // Writes data/rulesets/<name>.json for a Showdown format: game type, team and bring sizes, level, clauses, timer,
 // the legal species, moves, items and abilities as ids of data/ids.json, learnsets, and the table fields this
-// format's mod changes against the base format's mod (overrides). Showdown's rule table and team validator are
-// the source; a rule this script does not know stops it.
+// format's mod changes against the base format's mod (overrides), the hash of the base tables (`tables_hash`, the
+// engine refuses a file made against other tables) and the handlers whose Showdown source differs from the record
+// the engine follows (`changed_handlers`, data/handlers.json). Showdown's rule table and team validator are the
+// source; a rule this script does not know stops it.
 // usage: node tools/data/gen_ruleset.js [--format <showdown format>] [--name <name>] [--ids <ids.json>]
 //   [--out-dir <dir>] [--base-format <showdown format>]   (Showdown from $SHOWDOWN_DIR)
 'use strict';
@@ -151,7 +153,8 @@ function tables(fmt) {
   try {
     execFileSync(process.execPath, [path.join(__dirname, 'gen_sim_data.js'), '--format', fmt, '--ids', IDS,
       '--out', dir], {stdio: ['ignore', 'ignore', 'inherit']});
-    return fs.readFileSync(path.join(dir, 'engine', 'src', 'sim', 'data', 'generated.rs'), 'utf8');
+    return {rs: fs.readFileSync(path.join(dir, 'engine', 'src', 'sim', 'data', 'generated.rs'), 'utf8'),
+      handlers: C.loadHandlers(path.join(dir, 'data', 'handlers.json'))};
   } finally {
     fs.rmSync(dir, {recursive: true, force: true});
   }
@@ -196,8 +199,14 @@ function literal(s) {
 const overrides = [];
 const structure = [];
 let baseCommitted = false;
+let tablesHash = '';
+let changedHandlers = [];
 {
-  const baseRs = tables(BASE.id), fmtRs = tables(FMT.id);
+  const base = tables(BASE.id), fmt = tables(FMT.id);
+  const baseRs = base.rs, fmtRs = fmt.rs;
+  tablesHash = C.tablesHash(baseRs);
+  // handlers whose Showdown source differs from what the engine follows (the record, else the base mod's)
+  changedHandlers = C.handlerChanges(C.loadHandlers(C.HANDLERS) || base.handlers, fmt.handlers);
   const committed = path.join(C.REPO, 'engine', 'src', 'sim', 'data', 'generated.rs');
   baseCommitted = fs.existsSync(committed) && fs.readFileSync(committed, 'utf8') === baseRs;
   const rowTables = {species: 'SPECIES', moves: 'MOVES', items: 'ITEMS', abilities: 'ABILITIES'};
@@ -248,6 +257,7 @@ const out = {
   showdown_commit: C.showdownCommit(),
   generator: 'tools/data/gen_ruleset.js',
   ids: 'data/ids.json',
+  tables_hash: tablesHash,
   game_type: FMT.gameType,
   active_per_side: {singles: 1, doubles: 2, triples: 3}[FMT.gameType],
   team: {min: rt.minTeamSize, max: rt.maxTeamSize, bring: rt.pickedTeamSize || rt.maxTeamSize, max_moves: rt.maxMoveCount},
@@ -276,6 +286,7 @@ const out = {
   overrides_base: {format: BASE.id, mod: BASE.mod, tables_match_committed: baseCommitted},
   overrides,
   structure_differences: structure,
+  changed_handlers: changedHandlers,
 };
 
 function fmt(v, depth) {
@@ -293,4 +304,5 @@ function fmt(v, depth) {
 fs.mkdirSync(OUT_DIR, {recursive: true});
 const file = path.join(OUT_DIR, NAME + '.json');
 fs.writeFileSync(file, fmt(out, 0) + '\n');
-console.log(JSON.stringify({ruleset: NAME, ...out.counts, structure: structure.length}));
+for (const c of changedHandlers) console.error('changed handler: ' + c);
+console.log(JSON.stringify({ruleset: NAME, ...out.counts, structure: structure.length, changed_handlers: changedHandlers.length}));

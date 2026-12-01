@@ -4,6 +4,7 @@ use super::types::*;
 
 pub const SHOWDOWN_COMMIT: &str = "c0845f33d381402dfcb18ce324c20a94f18af075";
 pub const FORMAT: &str = "gen9championsbssregmc";
+pub const TABLES_HASH: &str = "fdaee0a7da5be56b";
 
 /// Moves stage 1 plays exactly (see tools/data/gen_sim_data.js, `plainReason`).
 pub static PLAIN_MOVES: [MoveId; 80] = [MoveId(1), MoveId(6), MoveId(9), MoveId(16), MoveId(17), MoveId(20), MoveId(25), MoveId(40), MoveId(46), MoveId(48), MoveId(49), MoveId(51), MoveId(54), MoveId(59), MoveId(60), MoveId(87), MoveId(88), MoveId(93), MoveId(95), MoveId(105), MoveId(106), MoveId(111), MoveId(114), MoveId(117), MoveId(118), MoveId(119), MoveId(120), MoveId(122), MoveId(125), MoveId(142), MoveId(168), MoveId(176), MoveId(179), MoveId(182), MoveId(202), MoveId(211), MoveId(214), MoveId(218), MoveId(220), MoveId(226), MoveId(229), MoveId(241), MoveId(244), MoveId(249), MoveId(251), MoveId(254), MoveId(262), MoveId(270), MoveId(271), MoveId(294), MoveId(295), MoveId(301), MoveId(304), MoveId(308), MoveId(311), MoveId(321), MoveId(322), MoveId(328), MoveId(334), MoveId(337), MoveId(340), MoveId(359), MoveId(367), MoveId(377), MoveId(378), MoveId(381), MoveId(382), MoveId(383), MoveId(396), MoveId(402), MoveId(430), MoveId(432), MoveId(445), MoveId(454), MoveId(487), MoveId(491), MoveId(499), MoveId(504), MoveId(508), MoveId(511)];

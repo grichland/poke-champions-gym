@@ -332,6 +332,11 @@ pub struct Counters {
     /// replays that asked the same seat to replace, and those whose rows differed from the game's
     pub replace_twins: u64,
     pub replace_twins_varied: u64,
+    /// games whose State noted an effect the engine has no code for (played on as if absent), steps that
+    /// noted one, and the effects by name (move, ability, item or condition and its hook)
+    pub unimpl_games: u64,
+    pub unimpl_steps: u64,
+    pub unimpl: Tally,
     /// nanoseconds by section when profiling (`set_profile`), named by `PROF_NAMES`
     pub prof: [u64; PROF_SECTIONS],
 }
@@ -376,6 +381,9 @@ impl Counters {
         self.stale_unsnapped += b.stale_unsnapped;
         self.replace_twins += b.replace_twins;
         self.replace_twins_varied += b.replace_twins_varied;
+        self.unimpl_games += b.unimpl_games;
+        self.unimpl_steps += b.unimpl_steps;
+        self.unimpl.merge(&b.unimpl);
         for i in 0..PROF_SECTIONS {
             self.prof[i] += b.prof[i];
         }
@@ -1214,6 +1222,9 @@ impl<R: LegalRule> Ctx<'_, R> {
         }
         self.c.steps += 1;
         self.c.rows += s.last_rows.len() as u64;
+        if s.game.state.unimpl.count > s0.unimpl.count {
+            self.c.unimpl_steps += 1;
+        }
         let t = self.now();
         let shown = &s.seats.last;
         labels::step_labels(&s0, &s.took, &ch, &s.picks, [&s.rosters[0], &s.rosters[1]], [&shown[0], &shown[1]], lab);
@@ -1312,6 +1323,14 @@ impl<R: LegalRule> Ctx<'_, R> {
 
     /// The end of a game: anomalies, the rebuild check and the hidden-information replay.
     fn finish(&mut self, s: &mut Slot) {
+        let u = s.game.state.unimpl;
+        if u.count > 0 && !s.in_preview {
+            self.c.unimpl_games += 1;
+            for &(k, id, h) in &u.first[..u.nfirst as usize] {
+                let turn = s.game.state.turn;
+                self.c.unimpl.add(&crate::doubles::effect_name(k, id, h), || format!("seed {} ep {} turn {}", self.cfg.seed, s.episode, turn));
+            }
+        }
         // a truncated game's held rows still complete its Battles and records
         s.seats.flush_all();
         for seat in 0..SIDES {

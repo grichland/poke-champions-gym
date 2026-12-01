@@ -24,6 +24,7 @@ position); the second mask already excludes what the first choice rules out.
 from __future__ import annotations
 
 import os
+import warnings
 from typing import Any, NamedTuple, Optional
 
 from . import _cg
@@ -38,6 +39,8 @@ DOUBLES_PASS: int = _cg.DOUBLES_PASS
 #: target location of t = 0..4 in a move action
 DOUBLES_TARGET_LOCS: tuple = tuple(_cg.DOUBLES_TARGET_LOCS)
 DOUBLES_BUILTIN_PLAYERS: list = list(_cg.DOUBLES_BUILTIN_PLAYERS)
+#: The ruleset `DoublesEnv` checks teams against by default (Reg M-C doubles, built in).
+DEFAULT_DOUBLES_RULESET: str = _cg.DEFAULT_DOUBLES_RULESET
 #: Why a game was truncated (`DoublesResults.stop`).
 STOP_NAMES = {0: "none", 1: "step cap", 2: "engine panic", 3: "not implemented", 4: "engine error"}
 
@@ -85,8 +88,10 @@ class DoublesEnv:
     an error, an effect reported as not implemented when `stop_on_unimplemented`) ends as truncated; the
     cause is in `results().stop` and `counters()['problems']`.
 
-    `ruleset` (default "regmc-doubles"): a ruleset name or file path the teams must pass (None: only read);
-    a singles ruleset is refused. Moves whose PP the ruleset changes start with its PP.
+    `ruleset` (default `DEFAULT_DOUBLES_RULESET`, "regmc-doubles"): a ruleset name or file path the teams must
+    pass (None: only read); a singles ruleset is refused. Moves whose PP the ruleset changes start with its PP.
+    Teams that cannot be read or fail the ruleset are dropped with one `warnings.warn` (`team_errors`;
+    `strict_teams=True` raises instead).
     """
 
     def __init__(
@@ -98,13 +103,20 @@ class DoublesEnv:
         max_steps: int = 1000,
         strict_teams: bool = False,
         stop_on_unimplemented: bool = True,
-        ruleset: Optional[str] = "regmc-doubles",
+        ruleset: Optional[str] = DEFAULT_DOUBLES_RULESET,
     ):
         path = str(DOUBLES_TEAMS if teams is None else teams)
         rs = None if ruleset is None else str(ruleset)
         self._e = _cg.DoublesEnv(path, games, seed, threads, max_steps, strict_teams, bool(stop_on_unimplemented), rs)
         self.games = games
         self.seed = seed
+        errs = self._e.team_errors
+        if errs:
+            warnings.warn(
+                "%s: %d of %d teams not accepted (first: team %d: %s); see DoublesEnv.team_errors, or strict_teams=True to raise"
+                % (path, len(errs), len(errs) + self._e.team_count, errs[0][0], errs[0][1]),
+                stacklevel=2,
+            )
 
     @property
     def team_errors(self) -> list:

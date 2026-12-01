@@ -2,7 +2,7 @@
 //! the doubles layout (`players::doubles::layout`): turn and replace 0..45, preview 0..90, masks of 90.
 
 use crate::{err, guarded, panic_text, read_ints, ruleset_arg, tensors};
-use env::ruleset::GameType;
+use env::ruleset::{GameType, DEFAULT_DOUBLES};
 use env::doubles::twin::twin_check;
 use env::doubles::{describe, preview_action, preview_picks, DConfig, DKind, DoublesEnv, N_ACTIONS, N_PREVIEW, N_TURN};
 use env::teams::{read_file, TeamPool};
@@ -151,7 +151,7 @@ impl PyDoublesEnv {
 #[pymethods]
 impl PyDoublesEnv {
     #[new]
-    #[pyo3(signature = (teams, games, seed = 0, threads = 1, max_steps = 1000, strict_teams = false, stop_on_unimplemented = true, ruleset = Some("regmc-doubles")))]
+    #[pyo3(signature = (teams, games, seed = 0, threads = 1, max_steps = 1000, strict_teams = false, stop_on_unimplemented = true, ruleset = Some(DEFAULT_DOUBLES)))]
     #[allow(clippy::too_many_arguments)]
     fn new(py: Python<'_>, teams: &str, games: usize, seed: u64, threads: usize, max_steps: u32, strict_teams: bool, stop_on_unimplemented: bool, ruleset: Option<&str>) -> PyResult<Self> {
         if games == 0 {
