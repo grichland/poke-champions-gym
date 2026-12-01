@@ -357,7 +357,12 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         am.prankster = a.prankster;
         let mut target = if self.s.active_n > 1 {
             let t = if a.curse_self { Target::Self_ } else { am.target };
+            // a recharge turn: Showdown's "recharge" is no move, so getTarget always picks a random foe
+            if a.move_index == RECHARGE {
+                self.get_random_target_d(user, MoveId::NONE, Target::RandomNormal)
+            } else {
             self.get_target_d(user, mv, t, a.tloc, pk_of(a.orig_target))
+            }
         } else {
             self.get_target(user, am.target)
         };

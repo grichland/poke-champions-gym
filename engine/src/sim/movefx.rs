@@ -14,7 +14,7 @@ use super::log::*;
 
 /// The moves whose own handlers are implemented here (hooks.rs treats the rest as unimplemented).
 pub const IMPLEMENTED_MOVES: &[&str] = &[
-    "acupressure", "afteryou", "alluringvoice", "allyswitch", "aquaring", "assurance", "attract", "aurawheel", "avalanche", "axekick",
+    "acupressure", "afteryou", "pollenpuff", "alluringvoice", "allyswitch", "aquaring", "assurance", "attract", "aurawheel", "avalanche", "axekick",
     "banefulbunker", "barbbarrage", "batonpass", "beakblast", "beatup", "bellydrum", "block", "bounce",
     "burningjealousy", "burnup", "charge", "clangoroussoul", "clearsmog", "comeuppance", "copycat", "counter",
     "curse", "destinybond", "detect", "dig", "direclaw", "disable", "dive", "doubleshock", "dragoncheer",
@@ -340,6 +340,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     /// the move's onTryHit (singleEvent 'TryHit' with the target and the user)
     pub fn move_try_hit(&mut self, t: Pk, user: Pk, am: &mut ActiveMove) -> R {
         match am.id {
+            moves::POLLENPUFF => {
+                // on an ally: no damage, a heal
+                if t.0 == user.0 {
+                    am.base_power = 0;
+                    am.infiltrates = true;
+                }
+                R::Undef
+            }
             moves::POLTERGEIST => {
                 let item = self.mon_at(t).item;
                 self.row(Row::Item { p: who(t), item, what: ItemWhat::Found, of: None, by: Fx::Move(am.id) });
@@ -780,6 +788,17 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     fn primary_on_hit(&mut self, t: Pk, user: Pk, am: &mut ActiveMove) -> Option<R> {
         let eff = Eff::Move(am.id);
+        if am.id == moves::POLLENPUFF {
+            if t.0 != user.0 {
+                return Some(R::Undef);
+            }
+            let a = (self.mon_at(t).base_maxhp / 2) as f64;
+            if !self.heal(a, t, Some(user), eff).truthy() {
+                self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+                return Some(R::NotFail);
+            }
+            return Some(R::Undef);
+        }
         if PROTECTS.contains(&am.id) {
             self.add_volatile(t, conds::STALL, Some(user), eff, false);
             return Some(R::Undef);
