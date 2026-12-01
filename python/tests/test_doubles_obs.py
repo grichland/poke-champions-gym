@@ -68,7 +68,7 @@ def test_spec_matches_the_arrays_and_the_contract():
         with open(CONTRACT, encoding="utf-8") as f:
             doc = f.read().replace("\r\n", "\n")
         version = re.search(r"^Version (\d+\.\d+),", doc, re.M).group(1)
-        assert version == "0.1"
+        assert version == spec["version"] == "0.2"
         body = doc.split("<!-- columns:begin (generated from obs/src/doubles/layout.rs) -->\n")[1].split("<!-- columns:end -->")[0]
         assert body == _cg.doubles_obs_spec()["markdown"], "contract column list differs from the code"
         for name in cg.DoublesObs._fields[:12]:

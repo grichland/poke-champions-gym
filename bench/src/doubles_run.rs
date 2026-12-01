@@ -1,17 +1,21 @@
 //! N doubles games between two built-in doubles players (`players::doubles::NAMES`) on `DoublesEnv`, each
 //! seeing only its own view. The environment holds `--slots` games at once (default the smaller of N and
 //! 1024); the first N games to finish, in step order, are counted. A sits in seat 0 when game index plus
-//! episode is even, else in seat 1. Seeded and repeatable for any thread count.
+//! episode is even, else in seat 1. Seeded and repeatable for any thread count. The pool is read under
+//! `--ruleset` (a built-in name or a file path; default the built-in doubles one, `none` only reads the
+//! teams) and battles start under it, as `DoublesEnv` in Python does.
 //!
 //! Usage: doubles_run --a max_damage --b random --games 2000 [--seed 1] [--threads 8] [--cap 300]
-//!        [--slots 1024] [--teams tools/rig/data/doubles/teams.json] [--keep-unimplemented] [--problems] [--fired]
+//!        [--slots 1024] [--teams tools/rig/data/doubles/teams.json] [--ruleset regmc-doubles|PATH|none]
+//!        [--keep-unimplemented] [--problems] [--fired]
 //! Prints one summary line; `--problems` adds the engine's problems (panics, errors, effects not
 //! implemented) with examples; `--fired` how often each rule of `tower` fired (both seats together) and, when
 //! A is `tower`, A's rules per game in its wins and its losses.
 
-use env::doubles::{layout, DConfig, DKind, DoublesEnv, Stop};
-use players::doubles::{tower, Decision};
-use env::teams::TeamPool;
+use env::doubles::{DConfig, DoublesEnv, Stop};
+use env::ruleset::{GameType, Ruleset, DEFAULT_DOUBLES};
+use env::teams::{read_file, TeamPool};
+use players::doubles::tower;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -26,7 +30,20 @@ fn main() {
     let threads: usize = get("--threads").map_or(1, |x| x.parse().expect("--threads"));
     let cap: u32 = get("--cap").map_or(300, |x| x.parse().expect("--cap"));
     let teams = get("--teams").unwrap_or_else(|| "tools/rig/data/doubles/teams.json".into());
-    let pool = Arc::new(TeamPool::open(&teams).unwrap_or_else(|e| panic!("{}", e)));
+    let rs = match get("--ruleset").unwrap_or_else(|| DEFAULT_DOUBLES.into()).as_str() {
+        "none" => None,
+        name => {
+            let r = Ruleset::load(name).unwrap_or_else(|e| panic!("{}", e));
+            r.require(GameType::Doubles).unwrap_or_else(|e| panic!("{}", e));
+            Some(Arc::new(r))
+        }
+    };
+    let text = read_file(&teams).unwrap_or_else(|e| panic!("{}", e));
+    let pool = TeamPool::read_under(&text, rs).unwrap_or_else(|e| panic!("{}", e));
+    if !pool.errors.is_empty() {
+        eprintln!("warning: {}: {}", teams, pool.dropped_message());
+    }
+    let pool = Arc::new(pool.at_least_two().unwrap_or_else(|e| panic!("{}", e)));
     let slots: usize = get("--slots").map_or(games.min(1024), |x| x.parse().expect("--slots"));
     let cfg = DConfig { games: slots, seed, max_steps: cap, stop_on_unimplemented: !has("--keep-unimplemented") };
     let mut env = DoublesEnv::new(pool, cfg);
@@ -53,12 +70,7 @@ fn main() {
                 if seat as u64 != (g as u64 + ep[g]) % 2 {
                     continue;
                 }
-                let partner = match (s.pending.kind, s.pending.pos) {
-                    (DKind::Turn, 1) => s.chosen[seat][0].map(|c| layout::choice_action(&s.opts[seat].pos[0], c)),
-                    _ => None,
-                };
-                let d = Decision { kind: s.pending.kind, pos: s.pending.pos, mask: &s.mask, partner };
-                counts[tower::decide(&s.views[seat], &d).1 as usize] += 1;
+                counts[tower::decide(&s.views[seat], &s.decision_view()).1 as usize] += 1;
             }
         }
         env.act(&acts).unwrap_or_else(|e| panic!("{}", e));

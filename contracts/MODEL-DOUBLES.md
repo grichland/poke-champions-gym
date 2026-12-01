@@ -1,6 +1,6 @@
 # CG doubles model contract
 
-Version 0.1, draft, 30 Nov 2026. Owned by CG. What a model receives from CG at each decision of a doubles
+Version 0.2, draft, 30 Nov 2026. Owned by CG. What a model receives from CG at each decision of a doubles
 game (Regulation M-C: bring 4 of 6, two Pokémon on the field per side) and what it must return. Written for
 whoever builds the network: it fixes the data, not the architecture. It is separate from the singles
 contract (`MODEL.md`), which is unchanged; nothing here changes the meaning of anything there.
@@ -29,6 +29,9 @@ seat 0 left, seat 0 right, seat 1 left, seat 1 right. Neither seat sees the othe
 its choice: pass (fainted with no replacement, not called on in a replace, commanding), the locked move or
 recharge, and in a replace the one choice the required number of switches leaves. A filled left choice
 still counts as "the left position's choice" for the right position's decision (`first_filled`, section 2).
+The left choice is shown as the engine plays it: a locked move (Outrage, the second turn of Fly) at its real
+move slot and the target location it keeps (0 for a move that takes none); pass when the left position uses
+none of its move slots (no Pokémon, recharging, Struggle, a forced move outside its slots).
 
 **The second position sees the first.** When the right position is asked after the left one in the same
 turn, the observation holds the left choice (`context` and `context_ids`), and the right position's mask
@@ -164,7 +167,7 @@ Generated from `obs/src/doubles/layout.rs`; a test fails when this list and the 
 | 56–101 | `volatiles` | 0 .. 1 | shown volatiles (multi-hot, order VOL_NAMES); on the field only |
 | 102–103 | `mega` | 0 .. 1 | is a Mega form now; Mega Evolution possible (ours: 1 or 0; theirs: 1 stone shown, 0.5 item unknown and the species has a Mega, else 0; 0 once its side has Mega Evolved) |
 | 104–106 | `known` | 0 .. 1 | item known, item known to be gone or none, ability known |
-| 107–214 | `moves` | -1.5 .. 2 | 4 move slots x 27 (layout below): known, pp fraction, power x hits / 150 (clip 2), accuracy (1 never misses), priority / 5, spread (hits more than one), category one-hot (3), type one-hot (18). Ours: the move slots; theirs: moves shown, in the order shown |
+| 107–214 | `moves` | -1.5 .. 2 | 4 move slots x 27 (layout below): known, pp fraction (PP left / the slot's maximum PP; 0 for theirs), power x hits / 150 (clip 2), accuracy (1 never misses), priority / 5, spread (hits more than one), category one-hot (3), type one-hot (18). Ours: the move slots; theirs: moves shown, in the order shown |
 
 `field` columns (last axis):
 
@@ -214,11 +217,11 @@ Generated from `obs/src/doubles/layout.rs`; a test fails when this list and the 
 | 0–2 | `kind` | 0 .. 1 | one-hot preview, turn, replace |
 | 3–4 | `position` | 0 .. 1 | one-hot left, right: the position asked (0 0 at preview) |
 | 5 | `first_made` | 0 .. 1 | the right position is asked and the left one's choice of this turn is made |
-| 6–8 | `first_kind` | 0 .. 1 | the left choice: one-hot move, switch, pass |
+| 6–8 | `first_kind` | 0 .. 1 | the left choice as the engine plays it: one-hot move (a locked move at its real slot), switch, pass (no Pokémon, recharging, Struggle, a forced move outside its slots) |
 | 9–12 | `first_slot` | 0 .. 1 | the left choice's move slot (one-hot) |
-| 13–17 | `first_target` | 0 .. 1 | the left choice's target location one-hot -2, -1, 0, +1, +2 |
+| 13–17 | `first_target` | 0 .. 1 | the left choice's target location one-hot -2, -1, 0, +1, +2 (a locked move: the location it keeps) |
 | 18 | `first_mega` | 0 .. 1 | the left choice Mega Evolves |
-| 19 | `first_filled` | 0 .. 1 | the environment filled the left choice (locked, recharging, Struggle, pass) |
+| 19 | `first_filled` | 0 .. 1 | the environment filled the left choice (a locked move, recharging, no Pokémon to command, the one replace choice left) |
 | 20–23 | `first_switch` | 0 .. 1 | the left choice's switch target, brought slot one-hot |
 
 `actions` columns (last axis):
@@ -303,6 +306,9 @@ Target locations are Showdown's: +1 and +2 the foe's left and right positions, �
 right positions (so for our left Pokémon −1 is itself and −2 its ally), 0 no target chosen (spread moves,
 self moves, moves at a random foe). The mask allows only the locations the move can take. Struggle or a
 forced move outside the move slots is action 2 (slot 0, location 0), then the only legal move action.
+When the engine's options say the asked position's only move is Struggle (or a move outside its slots),
+`actions[2]` is all zeros and `action_ids[2]` is 0: the action stands for no move slot. Otherwise action 2
+is move slot 0 with no target and its row describes that move.
 
 Preview: lead pair = one of the 15 unordered pairs of roster indices in ascending order, (0,1), (0,2), ...,
 (4,5); back pair = one of the 6 unordered pairs of the remaining four, as indices into them in ascending
@@ -357,8 +363,8 @@ is in `env.results()` (done, winner, turns, truncated), not here.
 
 | Item | Value |
 |---|---|
-| Contract | 0.1 (30 Nov 2026: first version) |
-| Column tables | `obs/src/doubles/layout.rs` (`CONTRACT_VERSION` 0.1) |
+| Contract | 0.2 (30 Nov 2026: the left choice is shown as the engine plays it; 0.1 showed a filled one as action 2) |
+| Column tables | `obs/src/doubles/layout.rs` (`CONTRACT_VERSION` 0.2) |
 | Widths | rows 215, row ids 11, field 59, positions 19, last 8 + 2, context 24 + 3, actions 46, mask 90 |
 | Game data | CG's engine tables (as `MODEL.md` section 7), format `gen9championsvgc2026regmc` |
 | Action layout | PROJECT.md DD8 |

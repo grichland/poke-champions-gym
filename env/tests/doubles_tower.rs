@@ -2,10 +2,10 @@
 //! ally (Pollen Puff on a hurt ally aside), the same actions for any thread count, and stronger than
 //! `random` and `max_damage`.
 
-use env::doubles::layout::{choice_action, decode, TurnAction};
+use env::doubles::layout::{decode, TurnAction};
 use env::doubles::{DConfig, DKind, DSlot, DoublesEnv};
 use env::teams::TeamPool;
-use players::doubles::{tower, Decision};
+use players::doubles::tower;
 use std::sync::Arc;
 
 fn pool() -> Arc<TeamPool> {
@@ -20,12 +20,7 @@ fn cfg(games: usize, seed: u64) -> DConfig {
 /// Tower's raw answer at a slot's pending decision (no fallback), as `builtin_action` asks it.
 fn raw(s: &DSlot) -> u16 {
     let seat = s.pending.seat as usize;
-    let partner = match (s.pending.kind, s.pending.pos) {
-        (DKind::Turn, 1) => s.chosen[seat][0].map(|c| choice_action(&s.opts[seat].pos[0], c)),
-        _ => None,
-    };
-    let d = Decision { kind: s.pending.kind, pos: s.pending.pos, mask: &s.mask, partner };
-    tower::decide(&s.views[seat], &d).0
+    tower::decide(&s.views[seat], &s.decision_view()).0
 }
 
 #[test]

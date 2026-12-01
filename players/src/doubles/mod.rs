@@ -18,9 +18,12 @@ pub struct Decision<'a> {
     pub kind: DKind,
     pub pos: u8,
     pub mask: &'a [bool; N_ACTIONS],
-    /// at the right position of a turn: the action the side's left position took this step (`FORCED` for
-    /// a locked move or recharge, `PASS` for none); None otherwise
+    /// at the right position of a turn: what the side's left position does this step, as an action (a
+    /// locked move at its real slot and kept target; `PASS` when it uses none of its move slots: no Pokémon,
+    /// recharging, Struggle, a forced move outside them); None otherwise
     pub partner: Option<u16>,
+    /// the asked position's only move is Struggle or a move outside its slots (recharge): action 2 alone
+    pub forced: bool,
 }
 
 impl Decision<'_> {

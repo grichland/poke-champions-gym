@@ -2,7 +2,7 @@
 //! game, written into caller-provided flat arrays shaped [N, ...] on the environment's workers; and the
 //! labels of an `act` (the action each decision took, and whether the game refused it).
 
-use super::{layout, DKind, DPending, DSlot, DoublesEnv};
+use super::{DKind, DPending, DSlot, DoublesEnv};
 use crate::pool::{Chunks, Shards};
 use cg_engine::sim::doubles::PosKind;
 use cg_engine::sim::Kind;
@@ -188,7 +188,7 @@ impl DSlot {
         let seat = p.seat as usize;
         let c = self.chosen[seat][0]?;
         let po = &self.opts[seat].pos[0];
-        let action = layout::choice_action(po, c);
+        let action = self.told_action(seat, 0, c);
         let locked = po.kind == PosKind::Move && self.state.sides[seat].slot_at(0).map_or(false, |slot| self.state.locked_move((seat, slot)).is_some());
         let n = self.pos_mask(seat, 0).iter().filter(|x| **x).count();
         let filled = po.kind == PosKind::Pass || locked || (self.truth[seat].kind == Kind::Replace && n == 1);
@@ -197,12 +197,10 @@ impl DSlot {
 
     /// The pending decision as the observation reads it.
     pub fn decision_view(&self) -> Decision<'_> {
-        let seat = self.pending.seat as usize;
-        let partner = match (self.pending.kind, self.pending.pos) {
-            (DKind::Turn, 1) => self.chosen[seat][0].map(|c| layout::choice_action(&self.opts[seat].pos[0], c)),
-            _ => None,
-        };
-        Decision { kind: self.pending.kind, pos: self.pending.pos, mask: &self.mask, partner }
+        let p = self.pending;
+        let po = &self.opts[p.seat as usize].pos[(p.pos as usize).min(1)];
+        let forced = p.kind == DKind::Turn && po.kind == PosKind::Move && (po.struggle || po.forced.is_some());
+        Decision { kind: p.kind, pos: p.pos, mask: &self.mask, partner: self.partner(), forced }
     }
 
     /// The observation of the pending decision for the seat asked.

@@ -669,6 +669,7 @@ mod obs_bufs {
         d.set_item("vocab", vec![("species", vocab::SPECIES_VOCAB), ("moves", vocab::MOVE_VOCAB), ("items", vocab::ITEM_VOCAB), ("abilities", vocab::ABILITY_VOCAB)])?;
         d.set_item("volatiles", VOL_NAMES.to_vec())?;
         d.set_item("markdown", obs::doubles::layout::columns_markdown())?;
+        d.set_item("version", obs::doubles::layout::CONTRACT_VERSION)?;
         Ok(d)
     }
 

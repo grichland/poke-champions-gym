@@ -21,9 +21,10 @@ use std::sync::OnceLock;
 /// The left position's choice of this turn, when the right position is asked after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct First {
-    /// a turn action (0..45)
+    /// a turn action (0..45) for what the engine will do: a locked move at its real slot and kept target;
+    /// `PASS` when the position uses none of its move slots (no Pokémon, recharging, Struggle, a forced move)
     pub action: u16,
-    /// the environment filled it (locked, recharging, Struggle, pass)
+    /// the environment filled it (no Pokémon to command, a locked move, recharging, the one replace choice left)
     pub filled: bool,
 }
 
@@ -520,7 +521,7 @@ impl<'a> Ctx<'a> {
             let s = &mut f[R_MOVES + SLOT_W * k..R_MOVES + SLOT_W * (k + 1)];
             slot_facts(mv, s);
             if own {
-                let max = mv.data().pp;
+                let max = m.max_pp[k];
                 s[S_PP] = if max > 0 { clip(m.pp[k] as f32 / max as f32, 0.0, 1.0) } else { 0.0 };
             }
             ids[4 + k] = vocab::mv(Some(mv));
@@ -675,8 +676,7 @@ impl<'a> Ctx<'a> {
                 f[C_FIRST_SLOT + slot as usize % 4] = 1.0;
                 f[C_FIRST_LOC + (loc + 2) as usize] = 1.0;
                 f[C_FIRST_MEGA] = b01(mega);
-                let forced = x.action == FORCED && x.filled;
-                if let (Some(r), false) = (self.pos_row[0], forced) {
+                if let Some(r) = self.pos_row[0] {
                     ids[1] = self.moves(r).get(slot as usize).map_or(0, |&m| vocab::mv(Some(m)));
                 }
             }
@@ -714,10 +714,8 @@ impl<'a> Ctx<'a> {
         }
         let Some(me) = self.pos_row[pos].filter(|_| self.alive[pos]) else { return };
         let moves = self.moves(me);
-        // Struggle or a forced move: action 2 alone, not slot 0 at no target
-        let only2 = (0..SWITCH0 as usize).all(|a| mask[a] == (a == FORCED as usize));
-        let m0 = moves.first().copied().unwrap_or(MoveId(0));
-        let forced = only2 && (m0.is_none() || chooses_target(m0.data().target) || mon(self.v, me).pp[0] == 0);
+        // Struggle or a move outside the slots (the engine's options): action 2 alone, its row and id left zero
+        let forced = d.forced;
         let ally = self.pos_row[1 - pos].filter(|_| self.alive[1 - pos]);
         let foes = [self.pos_row[2].filter(|_| self.alive[2]), self.pos_row[3].filter(|_| self.alive[3])];
         let nfoes = foes.iter().flatten().count();

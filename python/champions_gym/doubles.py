@@ -15,7 +15,8 @@ preview (all 90)
 0..89     ``lead_pair * 6 + back_pair``; see `doubles_preview_picks`
 ========= ==========================================================================================
 
-Struggle or a forced move (recharge, a locked move) is action 2. Kinds: 0 preview, 1 turn, 2 replace.
+Struggle or a move outside the move slots (recharge) is action 2; a locked move is its own slot.
+Kinds: 0 preview, 1 turn, 2 replace.
 A seat with two Pokémon to command is asked twice in a row, left position first (`pending()` gives the
 position); the second mask already excludes what the first choice rules out.
 """
@@ -328,7 +329,8 @@ def doubles_obs_spec() -> dict:
     """The doubles observation's layout: ``arrays`` {name: (shape of one decision, dtype, lo, hi,
     meaning)} in `DoublesObs` order (seat, kind, pos, decision last), ``columns`` {array: [(name, offset,
     size, lo, hi, meaning)]} for the float arrays, ``id_columns`` [(array, column, vocabulary, meaning)],
-    ``vocab`` {name: size} and ``volatiles`` (the order of the rows' volatile columns)."""
+    ``vocab`` {name: size}, ``volatiles`` (the order of the rows' volatile columns) and ``version`` (the
+    contract version these columns implement)."""
     arrays = {a[0]: (tuple(a[1]), a[2], a[3], a[4], a[5]) for a in _SPEC["arrays"]}
     for name, shape, dtype in _EXTRA:
         arrays[name] = (shape, dtype, 0, 2**63 - 1 if dtype == "int64" else 255, "")
@@ -341,6 +343,7 @@ def doubles_obs_spec() -> dict:
         "id_columns": list(_SPEC["id_columns"]),
         "vocab": dict(_SPEC["vocab"]),
         "volatiles": list(_SPEC["volatiles"]),
+        "version": _SPEC["version"],
     }
 
 

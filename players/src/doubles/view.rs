@@ -74,8 +74,9 @@ pub struct DMon {
     /// own: the move slots now; opponent: the moves shown, in the order shown
     pub moves: [MoveId; 4],
     pub nmoves: u8,
-    /// own only
+    /// own only: PP left and the slot's maximum (a ruleset's PP change and Transform included)
     pub pp: [u8; 4],
+    pub max_pp: [u8; 4],
     pub item: ItemSeen,
     pub ability: Option<AbilityId>,
     pub mega: bool,
@@ -269,7 +270,8 @@ impl DView {
             m.item = if s.item.is_none() { ItemSeen::Gone } else { ItemSeen::Held(s.item) };
             m.ability = Some(s.ability);
             for k in 0..s.nmoves as usize {
-                m.pp[k] = s.moves[k].data().pp;
+                m.pp[k] = s.moves[k].data().max_pp;
+                m.max_pp[k] = m.pp[k];
             }
         }
         for (i, s) in opp.iter().enumerate() {
@@ -576,6 +578,7 @@ impl DView {
                     for k in 0..4 {
                         v.moves[k] = m.moves[k].id;
                         v.pp[k] = m.moves[k].pp;
+                        v.max_pp[k] = m.moves[k].max_pp;
                     }
                     v.item = if m.item.is_none() { ItemSeen::Gone } else { ItemSeen::Held(m.item) };
                     v.ability = Some(m.ability);

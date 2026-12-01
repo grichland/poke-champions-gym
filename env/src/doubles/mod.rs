@@ -8,8 +8,8 @@
 //!
 //! Masks are the engine's options as Showdown's request gives them: a trap by an ability not yet shown and
 //! moves disabled by Imprison not yet shown are offered to the side's last position in play (contract
-//! 11.4). Choosing one is refused as the game refuses it (11.8): the side learns what was hidden and is
-//! asked again from its left position (`refusals`).
+//! 11.4). Once a side's choices are complete the engine refuses them as the game does (`refuse_doubles`,
+//! 11.8): the side learns what was hidden and is asked again from its left position (`refusals`).
 //!
 //! Each seat's knowledge is a `DView` (players::doubles::view), updated from the State and every step's
 //! rows. A finished game records its result and restarts from the team pool. A game the engine cannot
@@ -34,7 +34,7 @@ use cg_engine::sim::state::{State, Winner, MAX_ACTIVE, MAX_TEAM, SIDES};
 use cg_engine::sim::{Kind, Row};
 use emit::check::Tally;
 use players::doubles::view::DView;
-use players::doubles::{by_name, Decision, DoublesPlayer, NAMES};
+use players::doubles::{by_name, DoublesPlayer, NAMES};
 use players::Rng;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex};
@@ -242,15 +242,6 @@ pub fn offered(s: &State, side: usize, o: &DSideOptions) -> DSideOptions {
     x
 }
 
-/// Why the game refuses a choice it offers: "trapped" or "disabled".
-fn refusal(truth: &PosOptions, c: PosChoice) -> Option<&'static str> {
-    match c {
-        PosChoice::Switch(s) if (s as usize) < MAX_TEAM && truth.hidden_switches[s as usize] && !truth.switches[s as usize] => Some("trapped"),
-        PosChoice::Move { index, .. } if (index as usize) < 4 && truth.hidden_moves[index as usize] && !truth.moves[index as usize] => Some("disabled"),
-        _ => None,
-    }
-}
-
 /// A short text of one step's choices, for problem reports.
 fn choices_text(s: &State, ch: &[Option<[PosChoice; MAX_ACTIVE]>; SIDES]) -> String {
     let mut out = Vec::new();
@@ -338,6 +329,39 @@ impl DSlot {
         self.begin(ids, teams, seed);
     }
 
+    /// The action a position's choice stands for as its partner sees it: what the engine will do. A locked
+    /// move is its real slot at the target the engine keeps (0 for a move that takes none); `PASS` when the
+    /// position uses none of its move slots (no Pokémon, recharging, Struggle, a forced move outside them).
+    pub fn told_action(&self, seat: usize, pos: usize, c: PosChoice) -> u16 {
+        let PosChoice::Move { index, mega, target } = c else { return layout::choice_action(&self.opts[seat].pos[pos], c) };
+        let sd = &self.state.sides[seat];
+        let Some(slot) = sd.slot_at(pos) else { return layout::PASS };
+        let m = &sd.mons[slot];
+        match self.state.locked_move((seat, slot)) {
+            None if index == STRUGGLE || index >= 4 => layout::PASS,
+            None => layout::move_action(index, target, mega),
+            Some(mv) => match m.moves().iter().position(|ms| ms.id == mv && !mv.is_none()) {
+                Some(i) => {
+                    // the engine's rule: the two-turn move's own location, else the last one used
+                    let kept = sd.pos[pos].vol(conds::TWOTURNMOVE).map(|v| v.data).filter(|&l| l != 0).unwrap_or(m.last_move_tloc);
+                    let loc = if chooses_target(mv.data().target) && (-2..=2).contains(&kept) { kept } else { 0 };
+                    layout::move_action(i as u8, loc, false)
+                }
+                None => layout::PASS,
+            },
+        }
+    }
+
+    /// The side's left choice of this turn when its right position is asked (`Decision::partner`).
+    pub fn partner(&self) -> Option<u16> {
+        let p = self.pending;
+        if p.kind != DKind::Turn || p.pos != 1 {
+            return None;
+        }
+        let seat = p.seat as usize;
+        self.chosen[seat][0].map(|c| self.told_action(seat, 0, c))
+    }
+
     /// The mask of position `pos` of `seat` given the side's earlier choices this step.
     fn pos_mask(&self, seat: usize, pos: usize) -> [bool; N_TURN] {
         let o = &self.opts[seat];
@@ -363,15 +387,6 @@ impl DSlot {
         }
         let pos = self.pending.pos as usize;
         let c = layout::pos_choice(&self.opts[seat].pos[pos], a).expect("a turn action");
-        if let Some(why) = refusal(&self.truth[seat].pos[pos], c) {
-            // the side learns what its request hid and chooses again from its left position
-            self.state.sides[seat].revealed |= if why == "trapped" { 1 } else { 0x1e };
-            cx.c.refusals += 1;
-            self.truth[seat] = self.state.doubles_options()[seat];
-            self.opts[seat] = offered(&self.state, seat, &self.truth[seat]);
-            self.chosen[seat] = [None; MAX_ACTIVE];
-            return self.next(cx, seat, 0);
-        }
         self.chosen[seat][pos] = Some(c);
         self.next(cx, seat, pos + 1)
     }
@@ -435,10 +450,32 @@ impl DSlot {
                 }
                 pos += 1;
             }
+            if self.refused(cx, seat) {
+                pos = 0;
+                continue;
+            }
             seat += 1;
             pos = 0;
         }
         self.resolve(cx)
+    }
+
+    /// A side's complete choices as the game takes them (the engine's `refuse_doubles`): when refused, the
+    /// side has learned what its request hid and is asked again from its left position.
+    fn refused(&mut self, cx: &mut DCtx, seat: usize) -> bool {
+        let hidden = |p: &PosOptions| p.hidden_switches.iter().chain(p.hidden_moves.iter()).any(|x| *x);
+        if !self.truth[seat].pos.iter().any(hidden) {
+            return false;
+        }
+        let cs = [self.chosen[seat][0].unwrap_or(PosChoice::Pass), self.chosen[seat][1].unwrap_or(PosChoice::Pass)];
+        if self.state.refuse_doubles(seat, &cs).is_none() {
+            return false;
+        }
+        cx.c.refusals += 1;
+        self.truth[seat] = self.state.doubles_options()[seat];
+        self.opts[seat] = offered(&self.state, seat, &self.truth[seat]);
+        self.chosen[seat] = [None; MAX_ACTIVE];
+        true
     }
 
     fn resolve(&mut self, cx: &mut DCtx) -> Option<DResult> {
@@ -733,11 +770,7 @@ impl DoublesEnv {
 pub fn builtin_action(p: &mut dyn DoublesPlayer, g: usize, s: &DSlot, seed: u64) -> u16 {
     let seat = s.pending.seat as usize;
     let mut rng = Rng::new(mix(mix(seed, g as u64), s.decision));
-    let partner = match (s.pending.kind, s.pending.pos) {
-        (DKind::Turn, 1) => s.chosen[seat][0].map(|c| layout::choice_action(&s.opts[seat].pos[0], c)),
-        _ => None,
-    };
-    let d = Decision { kind: s.pending.kind, pos: s.pending.pos, mask: &s.mask, partner };
+    let d = s.decision_view();
     let a = p.choose(&s.views[seat], &d, &mut rng);
     if (a as usize) < N_ACTIONS && s.mask[a as usize] {
         a

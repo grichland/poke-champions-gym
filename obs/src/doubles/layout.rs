@@ -3,7 +3,7 @@
 //! generated from these tables (`columns_markdown`).
 
 /// The version of contracts/MODEL-DOUBLES.md these tables implement.
-pub const CONTRACT_VERSION: &str = "0.1";
+pub const CONTRACT_VERSION: &str = "0.2";
 
 /// One column group of a float array.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -81,7 +81,7 @@ cols! { ROW_COLS, ROW;
     R_VOLS = "volatiles", 46, 0.0, 1.0, "shown volatiles (multi-hot, order VOL_NAMES); on the field only";
     R_MEGA = "mega", 2, 0.0, 1.0, "is a Mega form now; Mega Evolution possible (ours: 1 or 0; theirs: 1 stone shown, 0.5 item unknown and the species has a Mega, else 0; 0 once its side has Mega Evolved)";
     R_KNOWN = "known", 3, 0.0, 1.0, "item known, item known to be gone or none, ability known";
-    R_MOVES = "moves", 4 * SLOT_W, -1.5, 2.0, "4 move slots x 27 (layout below): known, pp fraction, power x hits / 150 (clip 2), accuracy (1 never misses), priority / 5, spread (hits more than one), category one-hot (3), type one-hot (18). Ours: the move slots; theirs: moves shown, in the order shown";
+    R_MOVES = "moves", 4 * SLOT_W, -1.5, 2.0, "4 move slots x 27 (layout below): known, pp fraction (PP left / the slot's maximum PP; 0 for theirs), power x hits / 150 (clip 2), accuracy (1 never misses), priority / 5, spread (hits more than one), category one-hot (3), type one-hot (18). Ours: the move slots; theirs: moves shown, in the order shown";
 }
 
 /// Inside one move slot of R_MOVES.
@@ -133,11 +133,11 @@ cols! { CONTEXT_COLS, CONTEXT;
     C_KIND = "kind", 3, 0.0, 1.0, "one-hot preview, turn, replace";
     C_POS = "position", 2, 0.0, 1.0, "one-hot left, right: the position asked (0 0 at preview)";
     C_FIRST = "first_made", 1, 0.0, 1.0, "the right position is asked and the left one's choice of this turn is made";
-    C_FIRST_KIND = "first_kind", 3, 0.0, 1.0, "the left choice: one-hot move, switch, pass";
+    C_FIRST_KIND = "first_kind", 3, 0.0, 1.0, "the left choice as the engine plays it: one-hot move (a locked move at its real slot), switch, pass (no Pokémon, recharging, Struggle, a forced move outside its slots)";
     C_FIRST_SLOT = "first_slot", 4, 0.0, 1.0, "the left choice's move slot (one-hot)";
-    C_FIRST_LOC = "first_target", 5, 0.0, 1.0, "the left choice's target location one-hot -2, -1, 0, +1, +2";
+    C_FIRST_LOC = "first_target", 5, 0.0, 1.0, "the left choice's target location one-hot -2, -1, 0, +1, +2 (a locked move: the location it keeps)";
     C_FIRST_MEGA = "first_mega", 1, 0.0, 1.0, "the left choice Mega Evolves";
-    C_FIRST_FILLED = "first_filled", 1, 0.0, 1.0, "the environment filled the left choice (locked, recharging, Struggle, pass)";
+    C_FIRST_FILLED = "first_filled", 1, 0.0, 1.0, "the environment filled the left choice (a locked move, recharging, no Pokémon to command, the one replace choice left)";
     C_FIRST_SWITCH = "first_switch", 4, 0.0, 1.0, "the left choice's switch target, brought slot one-hot";
 }
 
