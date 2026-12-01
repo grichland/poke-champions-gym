@@ -288,10 +288,10 @@ impl PyBatchEnv {
     /// `team_weights`: None (uniform), [w] for both seats or [w_agent, w_other], one weight per team in the
     /// file. `agent_seat`: one 0/1 per game, the seat that draws first, from the first weights (default 0).
     /// `replace_before_rows`: the live order, a replace request before the rows of its turn (False: after).
-    /// `ruleset`: a built-in ruleset's name or a ruleset file's path; teams failing it are not accepted
-    /// (None: the teams are only read).
+    /// `ruleset`: None (default: the teams are only read), or a built-in ruleset's name or a ruleset file's
+    /// path; teams failing it are not accepted.
     #[new]
-    #[pyo3(signature = (teams, games, seed = 0, team_mode = "real", max_steps = 1000, rule = "battle", threads = 1, strict_teams = false, team_weights = None, agent_seat = None, replace_before_rows = true, ruleset = Some("regmc-singles")))]
+    #[pyo3(signature = (teams, games, seed = 0, team_mode = "real", max_steps = 1000, rule = "battle", threads = 1, strict_teams = false, team_weights = None, agent_seat = None, replace_before_rows = true, ruleset = None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -854,10 +854,10 @@ pub(crate) fn ruleset_arg(name: Option<&str>, game: Option<GameType>) -> PyResul
 }
 
 /// Reads a teams file (a path, or the JSON text itself when it starts with `[`) without building an
-/// environment: (teams accepted, [(index in the file, reason) for each team not accepted]). Teams are
-/// checked against `ruleset` (a built-in name or a file path; None: only read).
+/// environment: (teams accepted, [(index in the file, reason) for each team not accepted]). With `ruleset`
+/// (a built-in name or a file path) teams are also checked against it; None (default) only reads them.
 #[pyfunction(name = "check_teams")]
-#[pyo3(signature = (path_or_text, ruleset = Some("regmc-singles")))]
+#[pyo3(signature = (path_or_text, ruleset = None))]
 fn py_check_teams(py: Python<'_>, path_or_text: &str, ruleset: Option<&str>) -> PyResult<(usize, Vec<(usize, String)>)> {
     let src = path_or_text.to_string();
     let rs = ruleset_arg(ruleset, None)?;

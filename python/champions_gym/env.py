@@ -300,10 +300,10 @@ def game_tensors(games: Sequence[Game], seats: Sequence[int], out: Any = None, t
 RULESETS: list = list(_cg.RULESETS)
 
 
-def check_teams(path_or_text: str, ruleset: Optional[str] = "regmc-singles") -> Tuple[int, list]:
+def check_teams(path_or_text: str, ruleset: Optional[str] = None) -> Tuple[int, list]:
     """Reads a teams file without building an environment: ``(accepted, [(index in the file, reason), ...])``.
-    `path_or_text` is a path, or the JSON text itself when it starts with ``[``. Teams are checked against
-    `ruleset` (a name in `RULESETS` or a ruleset file's path; None: only read)."""
+    `path_or_text` is a path, or the JSON text itself when it starts with ``[``. `ruleset` (a name in
+    `RULESETS` or a ruleset file's path) also checks each team against it; None (default) only reads them."""
     return _cg.check_teams(str(path_or_text), None if ruleset is None else str(ruleset))
 
 
@@ -340,9 +340,10 @@ class BatchEnv:
     into a move is not asked; an order the State refuses is refused and the seat asked again) or "state"
     (the State's options, every deciding seat asked; for comparison).
 
-    `ruleset` (default "regmc-singles"): a name in `RULESETS` or a ruleset file's path (data/rulesets/); a
-    team must pass it (legal species, moves, items and abilities, learnsets, Species and Item Clause, stat
-    points) to be used. None only reads the teams. A doubles ruleset is refused.
+    `ruleset`: None (default) only reads the teams, so any readable pool works (synthetic teams, stat
+    points above 32). A name in `RULESETS` (e.g. "regmc-singles") or a ruleset file's path (data/rulesets/)
+    makes each team pass it (legal species, moves, items and abilities, learnsets, Species and Item Clause,
+    stat points) to be used. A doubles ruleset is refused.
 
     Teams that cannot be read (not six valid sets) or fail the ruleset are dropped with one `warnings.warn`;
     `team_errors` lists them as (index in the file, reason). `strict_teams=True` raises ValueError instead.
@@ -382,7 +383,7 @@ class BatchEnv:
         team_weights: Any = None,
         agent_seat: Any = 0,
         replace_before_rows: bool = True,
-        ruleset: Optional[str] = "regmc-singles",
+        ruleset: Optional[str] = None,
     ):
         path = str(TEAMS if teams is None else teams)
         seats = [int(x) for x in agent_seat] if _is_seq(agent_seat) else [int(agent_seat)] * games

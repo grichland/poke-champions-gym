@@ -182,9 +182,11 @@ def test_ruleset_names_and_paths():
 
 
 def test_environments_take_a_ruleset():
+    # singles: no ruleset check unless asked for
     env = cg.BatchEnv(None, 2)
+    assert env.ruleset is None and env.team_count == 430 and env.team_warnings == []
+    env = cg.BatchEnv(None, 2, ruleset="regmc-singles")
     assert env.ruleset == "regmc-singles" and env.team_count == 430 and len(env.team_warnings) == 25
-    assert cg.BatchEnv(None, 2, ruleset=None).ruleset is None
     msg = _raises(ValueError, cg.BatchEnv, None, 2, ruleset="regmc-doubles")
     assert "doubles" in msg and "singles" in msg, msg
     d = cg.DoublesEnv(None, 2)
@@ -198,11 +200,13 @@ def test_environments_take_a_ruleset():
     try:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
-            env = cg.BatchEnv(path, 2)
+            env = cg.BatchEnv(path, 2, ruleset="regmc-singles")
         assert len(w) == 1 and env.team_count == 2
         assert env.team_errors[0][0] == 1 and "stat points total" in env.team_errors[0][1], env.team_errors
-        assert "stat points total" in _raises(ValueError, cg.BatchEnv, path, 2, strict_teams=True)
-        assert cg.BatchEnv(path, 2, ruleset=None).team_count == 3
+        assert "stat points total" in _raises(ValueError, cg.BatchEnv, path, 2, strict_teams=True, ruleset="regmc-singles")
+        assert cg.BatchEnv(path, 2).team_count == 3
+        assert cg.check_teams(path) == (3, [])
+        assert cg.check_teams(path, ruleset="regmc-singles")[0] == 2
     finally:
         os.remove(path)
 

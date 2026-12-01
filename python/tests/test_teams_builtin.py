@@ -295,15 +295,14 @@ def _compare(env, name, seed):
     return a
 
 
-# pools whose hidden trapping abilities and Imprison make the game refuse choices the Battle allowed (engine
-# probes, not legal teams: read without a ruleset)
+# pools whose hidden trapping abilities and Imprison make the game refuse choices the Battle allowed
 POOLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "bench", "data", "pools")
 
 
 def test_builtin_actions_after_refusals():
     seen = 0
     for pool in ("hidden_trap.json", "imprison.json"):
-        env = cg.BatchEnv(os.path.join(POOLS, pool), 64, seed=8, threads=4, ruleset=None)
+        env = cg.BatchEnv(os.path.join(POOLS, pool), 64, seed=8, threads=4)
         rng = random.Random(6)
         for step in range(3000):
             _, _, m = env._e.observe()

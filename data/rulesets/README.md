@@ -120,15 +120,17 @@ The gym reads rulesets when a team pool loads and when a battle starts, never pe
 3. **Team check.** `Ruleset::check_team` mirrors `tools/data/check_team.py` (same problem kinds; warnings do
    not reject). `TeamPool::read_under` reads each team's sets, then checks it; failing teams go to `errors`
    (the gym's `team_errors` / `strict_teams`), warned ones to `warnings` (the 25 Mega-ability teams). Python:
-   `check_teams(path, ruleset=...)`, `team_problems(path, ruleset)`; `python/tests/test_rulesets.py` compares
+   `check_teams(path, ruleset=...)` (default None: only read), `team_problems(path, ruleset)`; `python/tests/test_rulesets.py` compares
    both checkers team by team on the three pools, on broken teams and on extra ruleset files.
 4. **Start.** Move `max_pp` overrides enter the State at the start (`State::start_under`,
    `State::start_doubles_under`, `build_mon_under`); `DoublesEnv` starts its battles under its pool's
    ruleset. Bring size and active count are checked against the engine (`Ruleset::require`: singles brings 3
    with one active, doubles 4 with two); a ruleset of the other game type is refused. The singles `BatchEnv`
    refuses a ruleset with overrides: its Battle (each seat's view) and the observation read PP from the tables.
-5. **Gym arguments.** `BatchEnv(..., ruleset="regmc-singles")`, `DoublesEnv(..., ruleset="regmc-doubles")`: a
-   built-in name or a file path; None only reads the teams. `RULESETS` lists the built-in names.
+5. **Gym arguments.** `BatchEnv(..., ruleset=...)` defaults to None (no ruleset check, as before: synthetic
+   pools and probe teams keep working); `ruleset="regmc-singles"` checks the pool. `DoublesEnv(...,
+   ruleset="regmc-doubles")` checks by default. A built-in name or a file path; None only reads the teams.
+   `RULESETS` lists the built-in names.
 6. **Observation.** Vocabulary sizes and the coverage counters (`abilities.rs` `TRIGGERS`, the rig's coverage
    reply) follow the table lengths. `obs/src/learnsets.rs` stays one table for all rulesets; per-ruleset
    learnsets are in the ruleset files and the team check.

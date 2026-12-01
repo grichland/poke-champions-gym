@@ -340,7 +340,7 @@ Pokémon and changes moves; it must arrive as data, not as engine work.
 | DS5 | Doubles-only moves and abilities | |
 | DS6 | Exactness against Showdown on random doubles battles | |
 | DS7 | Doubles view, players, batched environment, observation, Python | |
-| DS8 | Ruleset as data (DD10) | generators, `data/ids.json`, `data/rulesets/` done (1129305); wired: id lookups survive appended rows, `env::ruleset::Ruleset` (Reg M-C built in, others by path), team check in Rust agreeing with `check_team.py`, `ruleset=` on `BatchEnv`, `DoublesEnv`, `check_teams`, move PP overrides at the start of doubles battles, counts follow the tables. By hand per regulation: overrides other than PP (refused), new effects, singles PP in the Battle (`data/rulesets/README.md`) |
+| DS8 | Ruleset as data (DD10) | generators, `data/ids.json`, `data/rulesets/` done (1129305); wired: id lookups survive appended rows, `env::ruleset::Ruleset` (Reg M-C built in, others by path), team check in Rust agreeing with `check_team.py`, `ruleset=` on `BatchEnv` and `check_teams` (default none: teams only read) and `DoublesEnv` (default `regmc-doubles`), move PP overrides at the start of doubles battles, counts follow the tables. By hand per regulation: overrides other than PP (refused), new effects, singles PP in the Battle (`data/rulesets/README.md`) |
 | DS9 | Docs, contract, wheel | |
 
 Tape harness: `python tools/rig/doubles_unpack.py`, then `./target/release/rig_doubles.exe target/doubles-<set> --quiet`.
