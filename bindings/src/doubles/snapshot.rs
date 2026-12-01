@@ -1,0 +1,83 @@
+//! `DoublesSnapshot`: a doubles game at its pending decision, from `DoublesEnv.snapshot` / `fork`, for
+//! `DoublesEnv.restore` (env::doubles::snapshot).
+
+use super::view_dict;
+use crate::err;
+use env::doubles::snapshot::DSlotSave;
+use env::doubles::N_ACTIONS;
+use pyo3::prelude::*;
+use pyo3::types::PyDict;
+use std::sync::Arc;
+
+#[pyclass(name = "DoublesSnapshot", module = "champions_gym._cg", frozen, skip_from_py_object)]
+pub struct PyDoublesSnapshot {
+    pub(super) save: Arc<DSlotSave>,
+}
+
+impl PyDoublesSnapshot {
+    pub(super) fn new(save: DSlotSave) -> Self {
+        PyDoublesSnapshot { save: Arc::new(save) }
+    }
+}
+
+#[pymethods]
+impl PyDoublesSnapshot {
+    /// (seat, kind, position) of the pending decision; kind 0 preview, 1 turn, 2 replace.
+    #[getter]
+    fn pending(&self) -> (u8, u8, u8) {
+        let p = self.save.pending();
+        (p.seat, p.kind.code(), p.pos)
+    }
+
+    #[getter]
+    fn turn(&self) -> u16 {
+        self.save.state().turn
+    }
+
+    /// The pending decision's id (per game; a restore carries it).
+    #[getter]
+    fn decision(&self) -> u64 {
+        self.save.decision()
+    }
+
+    #[getter]
+    fn steps(&self) -> u32 {
+        self.save.steps()
+    }
+
+    #[getter]
+    fn team_ids(&self) -> (usize, usize) {
+        (self.save.team_ids[0], self.save.team_ids[1])
+    }
+
+    /// The seed a fork draws its luck from; None for an exact snapshot.
+    #[getter]
+    fn seed(&self) -> Option<u64> {
+        self.save.seed
+    }
+
+    /// The legal actions of the pending decision.
+    fn legal_actions(&self) -> Vec<usize> {
+        (0..N_ACTIONS).filter(|&a| self.save.mask()[a]).collect()
+    }
+
+    /// What `seat` knows (default: the pending seat), as `DoublesEnv.view` gives it.
+    #[pyo3(signature = (seat = None))]
+    fn view<'py>(&self, py: Python<'py>, seat: Option<u8>) -> PyResult<Bound<'py, PyDict>> {
+        let seat = seat.unwrap_or(self.save.pending().seat);
+        if seat > 1 {
+            return Err(err("seat is 0 or 1"));
+        }
+        view_dict(py, self.save.view(seat as usize))
+    }
+
+    /// A copy with its own luck from `seed` on (at team preview the start's draws too).
+    fn fork(&self, seed: u64) -> Self {
+        PyDoublesSnapshot::new(self.save.fork(seed))
+    }
+
+    fn __repr__(&self) -> String {
+        let p = self.save.pending();
+        format!("DoublesSnapshot(turn={}, seat={}, kind={:?}, position={}, decision={})", self.save.state().turn, p.seat, p.kind, p.pos, self.save.decision())
+    }
+}

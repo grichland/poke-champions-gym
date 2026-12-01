@@ -544,6 +544,15 @@ pub static CONDITIONS: [ConditionData; ${condIds.length}] = [
 ${condRows.join('\n')}
 ];
 `);
+// Rows are in registry order (appended ids at the end); lookups by id string binary-search these.
+const byIdIndex = (name, list) => {
+  const order = list.map((x, i) => [x.id, i]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).map(x => x[1]);
+  return `/// Row numbers of ${name} sorted by id.\npub static ${name}_BY_ID: [u16; ${order.length}] = [${order.join(', ')}];\n`;
+};
+out.push(byIdIndex('SPECIES', species));
+out.push(byIdIndex('MOVES', moves));
+out.push(byIdIndex('ITEMS', items));
+out.push(byIdIndex('ABILITIES', abilities));
 out.push(consts('species', 'SpeciesId', species.map(s => s.id)));
 out.push(consts('moves', 'MoveId', moves.map(m => m.id)));
 out.push(consts('items', 'ItemId', items.map(x => x.id)));

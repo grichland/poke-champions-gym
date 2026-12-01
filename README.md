@@ -332,10 +332,23 @@ finished game reported by `results()` and restarted from the pool.
   status, boosts, shown volatiles and positions; field, side and slot conditions with the turn they were
   seen to start; what each Pokémon did last turn. No belief tracking; unknown opposing stats use the fixed
   rule. `cg.doubles_twin_check()` checks it against twins that differ only in what the seat was not shown.
+- `observe()` gives every pending decision's observation as fixed-shape arrays (`contracts/MODEL-DOUBLES.md`):
+  Pokémon rows in roster order, ids, field, positions, last turn, the decision with the left position's
+  choice when the right one is asked, and per-action damage estimates and move facts for the 45 turn
+  actions; `cg.doubles_obs_spec()` names every column. `labels()` gives the decision each `act` answered
+  and whether the game refused it. An opposing Illusion user is shown as the Pokémon it imitates.
 - `builtin_actions(name, seed=None)` for `cg.DOUBLES_BUILTIN_PLAYERS`: `random` and `max_damage` (per
   position the move and target with the highest estimated damage on the foes, with the doubles screen and
   spread modifiers; never a damaging move at its ally; Mega when offered; replacement by strongest attack;
   preview the four with the highest summed scores, the two best leading).
+- `tower` among them: rules in order after the singles tower (`players/src/doubles/tower.rs`, DT-1..DT-15):
+  Fake Out on the first turn out, Protect against expected lethal hits, KOs counting the partner's chosen
+  damage, speed control, redirection, Helping Hand, Wide / Quick Guard, support, status and setup at high
+  HP, else the best attack by expected damage share; preview and replacements by matchup.
+- `snapshot(g)` and `fork(g, seed)` copy a game at its pending decision (any kind, a seat's half-made choice
+  included) as a `cg.DoublesSnapshot`; `restore(slot, game, seed=None)` puts it into a slot whose game has
+  not started, of this or another environment with the same settings and teams. With `seed` None a snapshot
+  plays on exactly as the original game given the same actions; a seed draws all luck from then on from it.
 
 `./target/release/doubles_run.exe --a max_damage --b random --games 20000 --threads 16` prints a one-line
 summary (win rates by seat, turns, truncations by cause, refusals, battles/s, decisions/s).

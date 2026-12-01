@@ -1,7 +1,9 @@
 //! The team pool: a list of six-Pokémon teams in Showdown's set format (python/champions_gym/data/teams.json,
 //! a copy of tools/rig/data/teams.json), read with a small JSON reader of our own.
 
-use cg_engine::sim::data::{self as d, abilities, to_id, AbilityId, ItemId, MoveId, SpeciesId, STAGE3_MOVES};
+use crate::ruleset::Ruleset;
+use cg_engine::sim::data::{self as d, abilities, to_id, AbilityId, ItemId, MoveId, Overrides, SpeciesId, NO_OVERRIDES, STAGE3_MOVES};
+use std::sync::Arc;
 use cg_engine::sim::outcome::Seeded;
 use cg_engine::sim::MonSpec;
 
@@ -361,6 +363,10 @@ pub struct TeamPool {
     pub file_count: usize,
     /// weighted draws: the first seat's table and the other's; None draws uniformly
     weights: Option<[DrawTable; 2]>,
+    /// the ruleset the teams were checked against (None: only read)
+    pub ruleset: Option<Arc<Ruleset>>,
+    /// accepted teams with a warning of the ruleset check: (index in the file, warning)
+    pub warnings: Vec<(usize, String)>,
 }
 
 /// The first `k` reasons, for a message.
@@ -373,19 +379,44 @@ impl TeamPool {
     /// Reads a teams.json, keeping every team that is six valid sets and the reason for each one that is
     /// not. No minimum count (`from_json` needs two).
     pub fn read(text: &str) -> Result<TeamPool, String> {
+        TeamPool::read_under(text, None)
+    }
+
+    /// `read`, with each readable team then checked against a ruleset (legality, learnsets, clauses, stat
+    /// points); a team failing it is not accepted. Battles from this pool start under the ruleset's overrides.
+    pub fn read_under(text: &str, ruleset: Option<Arc<Ruleset>>) -> Result<TeamPool, String> {
         let j = Json::parse(text)?;
         let list = j.as_arr().ok_or("teams: not a list")?;
         let mut p = TeamPool { file_count: list.len(), ..TeamPool::default() };
         for (i, t) in list.iter().enumerate() {
-            match read_team(t) {
-                Ok(team) => {
-                    p.teams.push(team);
-                    p.file_index.push(i);
+            // the set format first (its reasons name the set), then the ruleset
+            let team = match read_team(t) {
+                Ok(team) => team,
+                Err(e) => {
+                    p.errors.push((i, e));
+                    continue;
                 }
-                Err(e) => p.errors.push((i, e)),
+            };
+            if let Some(r) = &ruleset {
+                let problems = r.check_team(t);
+                let (warn, bad): (Vec<_>, Vec<_>) = problems.iter().partition(|x| x.is_warning());
+                if !bad.is_empty() {
+                    let v: Vec<String> = bad.iter().map(|x| format!("{}: {}", x.kind, x.msg)).collect();
+                    p.errors.push((i, format!("ruleset {}: {}", r.name, v.join("; "))));
+                    continue;
+                }
+                p.warnings.extend(warn.first().map(|w| (i, format!("{}: {}", w.kind, w.msg))));
             }
+            p.teams.push(team);
+            p.file_index.push(i);
         }
+        p.ruleset = ruleset;
         Ok(p)
+    }
+
+    /// The table overrides battles from this pool start under.
+    pub fn overrides(&self) -> &Overrides {
+        self.ruleset.as_ref().map_or(&NO_OVERRIDES, |r| &r.overrides)
     }
 
     /// Reads a teams.json; teams that are not six valid sets are dropped and listed in `errors`. Needs at

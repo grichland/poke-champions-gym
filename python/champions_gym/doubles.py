@@ -83,6 +83,9 @@ class DoublesEnv:
     pool (`teams`: a teams.json path; None: `DOUBLES_TEAMS`). A game the engine cannot play on (a panic,
     an error, an effect reported as not implemented when `stop_on_unimplemented`) ends as truncated; the
     cause is in `results().stop` and `counters()['problems']`.
+
+    `ruleset` (default "regmc-doubles"): a ruleset name or file path the teams must pass (None: only read);
+    a singles ruleset is refused. Moves whose PP the ruleset changes start with its PP.
     """
 
     def __init__(
@@ -94,9 +97,11 @@ class DoublesEnv:
         max_steps: int = 1000,
         strict_teams: bool = False,
         stop_on_unimplemented: bool = True,
+        ruleset: Optional[str] = "regmc-doubles",
     ):
         path = str(DOUBLES_TEAMS if teams is None else teams)
-        self._e = _cg.DoublesEnv(path, games, seed, threads, max_steps, strict_teams, bool(stop_on_unimplemented))
+        rs = None if ruleset is None else str(ruleset)
+        self._e = _cg.DoublesEnv(path, games, seed, threads, max_steps, strict_teams, bool(stop_on_unimplemented), rs)
         self.games = games
         self.seed = seed
 
@@ -107,6 +112,14 @@ class DoublesEnv:
     @property
     def team_count(self) -> int:
         return self._e.team_count
+
+    @property
+    def ruleset(self) -> Optional[str]:
+        return self._e.ruleset
+
+    @property
+    def team_warnings(self) -> list:
+        return self._e.team_warnings
 
     @property
     def threads(self) -> int:
@@ -141,8 +154,9 @@ class DoublesEnv:
         return self._e.legal_actions(g)
 
     def act(self, actions: Any) -> None:
-        """One action per game; CGError on an illegal one before any game moves."""
-        self._e.act(_as_actions(actions))
+        """One action per game; CGError on an illegal one before any game moves. `labels()` then gives
+        the decision each action answered and whether the game refused it."""
+        self._labels = self._e.act_labelled(_as_actions(actions))
 
     def results(self) -> DoublesResults:
         d, w, t, tr, ep, st = self._e.results()
@@ -156,7 +170,14 @@ class DoublesEnv:
     def builtin_actions(self, name: str, seed: Optional[int] = None, out: Any = None) -> Any:
         """int32[N]: the action built-in doubles player `name` (`DOUBLES_BUILTIN_PLAYERS`) takes at every
         game's pending decision, from that seat's view only. Its source for game g's decision d is seeded
-        ``mix_seed(mix_seed(seed, g), d)`` (seed None: the environment's); the same for any thread count."""
+        ``mix_seed(mix_seed(seed, g), d)`` (seed None: the environment's); the same for any thread count.
+
+        Players: ``random`` (uniform over the mask); ``max_damage`` (the highest expected damage, Mega when
+        offered); ``tower`` (rules in order after the singles tower: Fake Out on the first turn out, Protect
+        against expected lethal hits, KOs counting the partner's chosen damage, Tailwind / Trick Room when
+        slower, redirection, Helping Hand, Wide / Quick Guard, ally support, status and setup at high HP,
+        else the best attack by expected damage share; preview and replacements by matchup). At a seat's
+        right position, ``tower`` reads what its left position chose this turn."""
         if out is None:
             out = np.empty(self.games, dtype=np.int32) if np is not None else memoryview(bytearray(4 * self.games)).cast("i")
         self._e.builtin_into(name, out, seed)
@@ -171,6 +192,173 @@ class DoublesEnv:
     def counters(self) -> dict:
         return self._e.counters()
 
+    def snapshot(self, g: int) -> "DoublesSnapshot":
+        """An exact copy of game g at its pending decision (any kind: either seat's preview, a turn's left
+        position, its right position after the left chose, a replace). Restored with its own source it
+        plays on exactly as game g would."""
+        return DoublesSnapshot(self._e.snapshot(g))
+
+    def fork(self, g: int, seed: int) -> "DoublesSnapshot":
+        """A copy of game g with its own luck from `seed` on: the same position, an independent continuation."""
+        return DoublesSnapshot(self._e.fork(g, seed))
+
+    def restore(self, slot: int, game: "DoublesSnapshot", seed: Optional[int] = None) -> None:
+        """Puts a copy of `game` (it stays usable and can be restored again) into `slot`, waiting on its
+        pending decision. `seed` None keeps the game's own source (a snapshot then plays on as the original
+        game, given the same actions); a seed draws all luck from then on from it alone, as
+        ``game.fork(seed)``, the same game for any slot and any `threads` (built-in players are still
+        seeded by slot and decision). The State, both views, the pending decision with its mask and the
+        seat's choices so far, the decision id, the step count and `team_ids` come with it; no earlier
+        decision is asked again. The step cap counts from the original game's start; `results()` reports
+        it once when it ends, under the slot's episode number, and the slot then restarts as usual. The
+        environment's counters are not part of a snapshot.
+        Only into a slot whose game has not started (it just ended, or the environment is new), from an
+        environment with the same settings (`max_steps`, `stop_on_unimplemented`) and teams; anything else
+        raises CGError."""
+        self._e.restore(slot, game._s, seed)
+
+
+
+    def observe(self, out: Any = None, threads: Optional[int] = None) -> "DoublesObs":
+        """Every game's observation for its pending seat (contracts/MODEL-DOUBLES.md): a `DoublesObs` of
+        [N, ...] arrays. `out`: arrays from `new_doubles_obs(N)` (or an earlier result) to write into
+        instead of new ones. `threads`: None uses the environment's workers, else that many."""
+        if out is None:
+            out = new_doubles_obs(self.games)
+        self._e.observe_into(*out, threads=threads)
+        return out
+
+    def labels(self) -> "DoublesLabels":
+        """The decisions the last `act` answered: per game the decision id (the observation's
+        ``decision``) and whether the game refused the action (the seat is then asked again)."""
+        lab = getattr(self, "_labels", None)
+        if lab is None:
+            raise CGError("labels: no act yet")
+        n = (self.games,)
+        return DoublesLabels(_wrap(lab[0], "q", n), _wrap(lab[1], "B", n))
+
+    @staticmethod
+    def obs_spec() -> dict:
+        """The observation's arrays, columns and vocabularies (`doubles_obs_spec`)."""
+        return doubles_obs_spec()
+
+
+
+
+class DoublesSnapshot:
+    """A doubles game at its pending decision (`DoublesEnv.snapshot` / `fork`), for `DoublesEnv.restore`."""
+
+    def __init__(self, s: Any):
+        self._s = s
+
+    @property
+    def pending(self) -> tuple:
+        """(seat, kind, position); kind 0 preview, 1 turn, 2 replace."""
+        return self._s.pending
+
+    @property
+    def turn(self) -> int:
+        return self._s.turn
+
+    @property
+    def decision(self) -> int:
+        """The pending decision's id (per game)."""
+        return self._s.decision
+
+    @property
+    def steps(self) -> int:
+        return self._s.steps
+
+    @property
+    def team_ids(self) -> tuple:
+        return self._s.team_ids
+
+    @property
+    def seed(self) -> Optional[int]:
+        """The seed a fork draws its luck from; None for an exact snapshot."""
+        return self._s.seed
+
+    def legal_actions(self) -> list:
+        return self._s.legal_actions()
+
+    def view(self, seat: Optional[int] = None) -> dict:
+        """What `seat` knows (default: the pending seat), as `DoublesEnv.view` gives it."""
+        return self._s.view(seat)
+
+    def fork(self, seed: int) -> "DoublesSnapshot":
+        """A copy with its own luck from `seed` on."""
+        return DoublesSnapshot(self._s.fork(seed))
+
+    def __repr__(self) -> str:
+        return repr(self._s)
+
+
+class DoublesObs(NamedTuple):
+    """One observation per game, each array with a leading N (contracts/MODEL-DOUBLES.md)."""
+
+    rows: Any  # float32 [N, 12, R]: Pokémon rows, 0..6 ours, 6..12 theirs, roster order
+    row_ids: Any  # int32 [N, 12, 11]
+    field: Any  # float32 [N, F]
+    positions: Any  # float32 [N, 4, P]: ours left, ours right, theirs left, theirs right
+    pos_rows: Any  # int32 [N, 4]: row at each position, -1 empty
+    last: Any  # float32 [N, 12, L]
+    last_ids: Any  # int32 [N, 12, 2]
+    context: Any  # float32 [N, C]
+    context_ids: Any  # int32 [N, 3]
+    actions: Any  # float32 [N, 45, A]
+    action_ids: Any  # int32 [N, 45]
+    mask: Any  # uint8 [N, 90]
+    seat: Any  # uint8 [N]
+    kind: Any  # uint8 [N]: 0 preview, 1 turn, 2 replace
+    pos: Any  # uint8 [N]: 0 left, 1 right
+    decision: Any  # int64 [N]
+
+
+class DoublesLabels(NamedTuple):
+    decision: Any  # int64 [N]: the decision id the action answered
+    refused: Any  # uint8 [N]: 1 when the game refused the action
+
+
+_SPEC = _cg.doubles_obs_spec()
+_FMT = {"float32": ("f", 4), "int32": ("i", 4), "uint8": ("B", 1), "int64": ("q", 8)}
+_EXTRA = [("seat", (), "uint8"), ("kind", (), "uint8"), ("pos", (), "uint8"), ("decision", (), "int64")]
+
+
+def doubles_obs_spec() -> dict:
+    """The doubles observation's layout: ``arrays`` {name: (shape of one decision, dtype, lo, hi,
+    meaning)} in `DoublesObs` order (seat, kind, pos, decision last), ``columns`` {array: [(name, offset,
+    size, lo, hi, meaning)]} for the float arrays, ``id_columns`` [(array, column, vocabulary, meaning)],
+    ``vocab`` {name: size} and ``volatiles`` (the order of the rows' volatile columns)."""
+    arrays = {a[0]: (tuple(a[1]), a[2], a[3], a[4], a[5]) for a in _SPEC["arrays"]}
+    for name, shape, dtype in _EXTRA:
+        arrays[name] = (shape, dtype, 0, 2**63 - 1 if dtype == "int64" else 255, "")
+    columns: dict = {}
+    for arr, name, off, size, lo, hi, what in _SPEC["columns"]:
+        columns.setdefault(arr, []).append((name, off, size, lo, hi, what))
+    return {
+        "arrays": arrays,
+        "columns": columns,
+        "id_columns": list(_SPEC["id_columns"]),
+        "vocab": dict(_SPEC["vocab"]),
+        "volatiles": list(_SPEC["volatiles"]),
+    }
+
+
+def _zeros(shape: tuple, dtype: str) -> Any:
+    if np is not None:
+        return np.zeros(shape, dtype=dtype)
+    fmt, size = _FMT[dtype]
+    n = 1
+    for d in shape:
+        n *= d
+    return memoryview(bytearray(n * size)).cast(fmt, shape)
+
+
+def new_doubles_obs(games: int) -> DoublesObs:
+    """Arrays for `games` games, to pass as `out=` to `DoublesEnv.observe`."""
+    spec = doubles_obs_spec()["arrays"]
+    return DoublesObs(*(_zeros((games,) + spec[k][0], spec[k][1]) for k in DoublesObs._fields))
+
 
 __all__ = [
     "CGError",
@@ -184,11 +372,16 @@ __all__ = [
     "DOUBLES_TARGET_LOCS",
     "DOUBLES_TEAMS",
     "DoublesEnv",
+    "DoublesLabels",
+    "DoublesObs",
     "DoublesResults",
+    "DoublesSnapshot",
     "STOP_NAMES",
     "doubles_describe_action",
     "doubles_move_action",
+    "doubles_obs_spec",
     "doubles_preview_action",
     "doubles_preview_picks",
     "doubles_twin_check",
+    "new_doubles_obs",
 ]

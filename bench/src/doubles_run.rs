@@ -4,11 +4,13 @@
 //! episode is even, else in seat 1. Seeded and repeatable for any thread count.
 //!
 //! Usage: doubles_run --a max_damage --b random --games 2000 [--seed 1] [--threads 8] [--cap 300]
-//!        [--slots 1024] [--teams tools/rig/data/doubles/teams.json] [--keep-unimplemented] [--problems]
+//!        [--slots 1024] [--teams tools/rig/data/doubles/teams.json] [--keep-unimplemented] [--problems] [--fired]
 //! Prints one summary line; `--problems` adds the engine's problems (panics, errors, effects not
-//! implemented) with examples.
+//! implemented) with examples; `--fired` how often each rule of `tower` fired (both seats together) and, when
+//! A is `tower`, A's rules per game in its wins and its losses.
 
-use env::doubles::{DConfig, DoublesEnv, Stop};
+use env::doubles::{layout, DConfig, DKind, DoublesEnv, Stop};
+use players::doubles::{tower, Decision};
 use env::teams::TeamPool;
 use std::sync::Arc;
 use std::time::Instant;
@@ -36,12 +38,43 @@ fn main() {
     let mut by_stop = [0u64; 5];
     let t0 = Instant::now();
     let mut decisions = 0u64;
+    let tally = has("--fired") && a == "tower";
+    let n_rules = tower::RULE_NAMES.len();
+    let mut per_game = vec![vec![0u32; n_rules]; if tally { slots } else { 0 }];
+    // A's rules summed over its wins and its losses, and the game counts
+    let (mut in_wins, mut in_losses, mut n_wins, mut n_losses) = (vec![0u64; n_rules], vec![0u64; n_rules], 0u64, 0u64);
     while finished < games {
         let ep: Vec<u64> = (0..slots).map(|g| env.slot(g).episode).collect();
         env.players_actions(&names, |g, seat| (((g as u64 + ep[g]) % 2) as u8 != seat) as usize, seed, &mut acts).unwrap_or_else(|e| panic!("{}", e));
+        if tally {
+            for (g, counts) in per_game.iter_mut().enumerate() {
+                let s = env.slot(g);
+                let seat = s.pending.seat as usize;
+                if seat as u64 != (g as u64 + ep[g]) % 2 {
+                    continue;
+                }
+                let partner = match (s.pending.kind, s.pending.pos) {
+                    (DKind::Turn, 1) => s.chosen[seat][0].map(|c| layout::choice_action(&s.opts[seat].pos[0], c)),
+                    _ => None,
+                };
+                let d = Decision { kind: s.pending.kind, pos: s.pending.pos, mask: &s.mask, partner };
+                counts[tower::decide(&s.views[seat], &d).1 as usize] += 1;
+            }
+        }
         env.act(&acts).unwrap_or_else(|e| panic!("{}", e));
         decisions += slots as u64;
         for (g, r) in env.results().iter().enumerate() {
+            if tally && r.done {
+                let counts = std::mem::replace(&mut per_game[g], vec![0u32; n_rules]);
+                if finished < games {
+                    let won = r.winner == Some(((g as u64 + r.episode) % 2) as u8);
+                    let (into, n) = if won { (&mut in_wins, &mut n_wins) } else { (&mut in_losses, &mut n_losses) };
+                    *n += 1;
+                    for k in 0..n_rules {
+                        into[k] += counts[k] as u64;
+                    }
+                }
+            }
             if !r.done || finished >= games {
                 continue;
             }
@@ -85,6 +118,16 @@ fn main() {
         decisions as f64 / secs,
         env.threads(),
     );
+    if has("--fired") {
+        let f: Vec<String> = players::doubles::tower::fired().iter().filter(|x| x.1 > 0).map(|(n, c)| format!("{} {}", n, c)).collect();
+        println!("tower rules fired: {}", f.join(", "));
+        if tally {
+            println!("A's rules per game, in {} wins / {} losses:", n_wins, n_losses);
+            for k in 0..n_rules {
+                println!("  {:13} {:6.3} {:6.3}", tower::RULE_NAMES[k], in_wins[k] as f64 / n_wins.max(1) as f64, in_losses[k] as f64 / n_losses.max(1) as f64);
+            }
+        }
+    }
     if has("--problems") {
         for (k, n) in &c.problems.counts {
             println!("  {:6} {}", n, k);

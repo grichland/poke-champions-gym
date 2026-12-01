@@ -1,13 +1,21 @@
 // Showdown's measured frequencies for the situations of bench/src/prob_check.rs: each trial is a new battle
 // with its own sodium seed, played with Showdown's own PRNG; outcomes are read from the protocol log.
-// Usage: node sd_prob.js OUT.jsonl TRIALS [name,name,...]
+// Usage: node sd_prob.js OUT.jsonl TRIALS [name,name,...] [--format gen9championsbssregmc]
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const SD = process.env.SHOWDOWN_DIR || 'C:/Users/user/Code/pokemon_champions/pcsa/.tools/vendor/pokemon-showdown';
 const {Battle} = require(path.join(SD, 'dist', 'sim', 'battle'));
-const FORMAT = 'gen9championsbssregmc';
+// `--format <showdown format>` anywhere in the arguments, taken out of them
+function takeFormat(argv, dflt) {
+  const i = argv.indexOf('--format');
+  if (i < 0) return dflt;
+  if (i + 1 >= argv.length) throw new Error('--format needs a value');
+  return argv.splice(i, 2)[1];
+}
+const ARGS = process.argv.slice(2);
+const FORMAT = takeFormat(ARGS, 'gen9championsbssregmc');
 
 const set = (species, ability, item, moves, gender = 'M') =>
   ({species, ability, item, moves, nature: 'Serious', evs: {hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0}, level: 50, gender});
@@ -140,7 +148,7 @@ function trial(s, i) {
   return s.byTurn ? s.cls(per) : s.cls(lines(b.log, from));
 }
 
-const [out, trialsArg, onlyArg] = process.argv.slice(2);
+const [out, trialsArg, onlyArg] = ARGS;
 const trials = Number(trialsArg || 20000);
 const only = onlyArg ? onlyArg.split(',') : null;
 for (const s of S) {

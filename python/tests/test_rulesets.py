@@ -1,0 +1,246 @@
+"""Rulesets in the gym: the Rust team check agrees with tools/data/check_team.py team by team, rulesets load by
+name or path, and the environments check their teams and game type. Run with pytest, or as a plain script:
+PYTHONPATH=python python python/tests/test_rulesets.py
+CG_EXTRA_RULESETS: a folder of further ruleset files (for example regmb-singles.json generated into a scratch
+folder by tools/data/gen_ruleset.js) to compare on the same pools."""
+
+import copy
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+import warnings
+from collections import Counter
+from pathlib import Path
+
+import champions_gym as cg
+
+ROOT = Path(__file__).resolve().parents[2]
+SINGLES = [ROOT / "python/champions_gym/data/teams.json", ROOT / "tools/rig/data/teams.json"]
+DOUBLES = [ROOT / "tools/rig/data/doubles/teams.json", ROOT / "python/champions_gym/data/teams_doubles.json"]
+
+
+def _checker():
+    spec = importlib.util.spec_from_file_location("check_team", ROOT / "tools/data/check_team.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+CT = _checker()
+
+
+def _py_ruleset(name):
+    return CT.Ruleset(name, ROOT / "data/ids.json")
+
+
+def _load(p):
+    with open(p, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _write(obj):
+    fd, path = tempfile.mkstemp(suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(obj, f)
+    return path
+
+
+def _raises(exc, f, *a, **k):
+    try:
+        f(*a, **k)
+    except exc as e:
+        return str(e)
+    raise AssertionError("%s not raised" % exc.__name__)
+
+
+def _compare(teams, ruleset):
+    """Team by team: the same problem kinds (with counts) from both checkers. Returns (teams failing, warned)."""
+    py = _py_ruleset(ruleset)
+    text = json.dumps(teams)
+    rust = cg.team_problems(text, ruleset)
+    assert len(rust) == len(teams)
+    fail = warned = 0
+    for i, (t, r) in enumerate(zip(teams, rust)):
+        p = py.check_team(t)
+        assert Counter(k for k, _ in p) == Counter(k for k, _ in r), (ruleset, i, p, r)
+        bad = any(not k.startswith("warning") for k, _ in p)
+        fail += bad
+        warned += any(k.startswith("warning") for k, _ in p)
+    return fail, warned
+
+
+def _broken(pool, ruleset):
+    """Teams of the pool with one fault each (every kind the checkers know)."""
+    py = _py_ruleset(ruleset)
+    base = pool[:40]
+    out = []
+
+    def add(i, f):
+        t = copy.deepcopy(base[i % len(base)])
+        r = f(t)  # a new team, or None / a tuple when f changed t in place
+        out.append(r if isinstance(r, (list, dict)) else t)
+
+    ids = _load(ROOT / "data/ids.json")
+    legal_moves = set(py.r["legal"]["moves"])
+    move_names = {v: k for k, v in ids["moves"].items()}
+    # a legal move the first set's species cannot learn
+    def unlearnable(t):
+        sid = ids["species"][CT.to_id(t[0]["species"])]
+        learn = py.learn[sid]
+        m = next(move_names[x] for x in sorted(legal_moves) if x not in learn)
+        t[0]["moves"][-1] = m
+
+    add(0, lambda t: t[1].update(species="Meloetta-Pirouette"))
+    add(1, lambda t: t[1].update(species="Garchomp-Mega"))
+    add(2, lambda t: t[2].update(species="Notamon"))
+    add(3, lambda t: t[3].update(item="Not An Item"))
+    add(4, lambda t: t[3].update(ability="Levitate" if CT.to_id(t[3]["ability"]) != "levitate" else "Intimidate"))
+    add(5, lambda t: t[3].update(ability=""))
+    add(6, lambda t: t[0].update(moves=t[0]["moves"][:1] + ["Not A Move"]))
+    add(7, unlearnable)
+    add(8, lambda t: t[0].update(moves=[t[0]["moves"][0]] * 2))
+    add(9, lambda t: t[0].update(moves=(t[0]["moves"] * 5)[:5]))
+    add(10, lambda t: t[0].update(moves=[]))
+    add(11, lambda t: t[0].update(evs={"hp": 33}))
+    add(12, lambda t: t[0].update(evs={"hp": 32, "atk": 32, "spe": 3}))
+    add(13, lambda t: t[0].update(evs={"hp": -1, "luck": 2}))
+    add(14, lambda t: t[0].update(ivs={"atk": 0}))
+    add(15, lambda t: t[0].update(level=0))
+    add(16, lambda t: t[0].update(nature="Grumpy"))
+    add(17, lambda t: t.__setitem__(1, copy.deepcopy(t[0])))
+    add(18, lambda t: t[1].update(item=t[0]["item"]))
+    add(19, lambda t: (t[0].update(name="Same"), t[1].update(name="Same")))
+    add(20, lambda t: t[:5])
+    add(21, lambda t: t + [copy.deepcopy(t[0])])
+    add(22, lambda t: t[:5] + ["Pikachu"])
+    add(23, lambda t: {"sets": t})
+    # several faults at once, and harmless changes
+    add(24, lambda t: (t[0].update(evs={"atk": 40}), t[1].update(item="Not An Item"), t[2].update(species="Ogerpon-Teal-Tera")))
+    add(25, lambda t: (t[0].update(level=50, ivs={}, name="A"), t[1].update(item="")))
+    return out
+
+
+def test_pools_agree():
+    for path in SINGLES:
+        teams = _load(path)
+        assert len(teams) == 430
+        assert _compare(teams, "regmc-singles") == (0, 25), path
+        assert cg.check_teams(str(path), ruleset="regmc-singles") == (430, [])
+    for path in DOUBLES:
+        teams = _load(path)
+        assert len(teams) == 300
+        fail, _ = _compare(teams, "regmc-doubles")
+        assert fail == 0, path
+        assert cg.check_teams(str(path), ruleset="regmc-doubles") == (300, [])
+
+
+def test_broken_teams_agree():
+    for pool, rs in ((SINGLES[0], "regmc-singles"), (DOUBLES[0], "regmc-doubles")):
+        broken = _broken(_load(pool), rs)
+        fail, _ = _compare(broken, rs)
+        # all but the harmless last one fail
+        assert fail == len(broken) - 1, (rs, fail, len(broken))
+        n, errs = cg.check_teams(json.dumps(broken), ruleset=rs)
+        assert n == 1 and [i for i, _ in errs] == list(range(len(broken) - 1)), (n, errs)
+        # read-only: only the faults of the set format
+        n0, _ = cg.check_teams(json.dumps(broken), ruleset=None)
+        assert n0 > n
+
+
+def test_extra_rulesets_agree():
+    """Ruleset files from CG_EXTRA_RULESETS (none by default): both checkers agree on every pool."""
+    d = os.environ.get("CG_EXTRA_RULESETS")
+    if not d:
+        return
+    for f in sorted(Path(d).glob("*.json")):
+        r = _load(f)
+        pools = SINGLES if r["game_type"] == "singles" else DOUBLES
+        for path in pools:
+            teams = _load(path)
+            fail, _ = _compare(teams, str(f))
+            n, errs = cg.check_teams(str(path), ruleset=str(f))
+            assert n == len(teams) - fail, (f, path, n, fail)
+            print("  %s on %s: %d of %d fail" % (f.name, path.relative_to(ROOT), fail, len(teams)))
+
+
+def test_ruleset_names_and_paths():
+    assert cg.RULESETS == ["regmc-singles", "regmc-doubles"]
+    path = str(ROOT / "data/rulesets/regmc-singles.json")
+    assert cg.check_teams(str(SINGLES[0]), ruleset=path) == (430, [])
+    assert "regmc-singles" in _raises(ValueError, cg.check_teams, str(SINGLES[0]), ruleset="regzz-singles")
+    # a field the engine cannot apply is refused, naming it
+    r = _load(path)
+    r["overrides"] = [{"table": "moves", "id": 506, "key": "wish", "field": "basePower", "base": 0, "value": 40}]
+    bad = _write(r)
+    try:
+        msg = _raises(ValueError, cg.check_teams, str(SINGLES[0]), ruleset=bad)
+        assert "moves.basePower of wish" in msg, msg
+    finally:
+        os.remove(bad)
+
+
+def test_environments_take_a_ruleset():
+    # singles: no ruleset check unless asked for
+    env = cg.BatchEnv(None, 2)
+    assert env.ruleset is None and env.team_count == 430 and env.team_warnings == []
+    env = cg.BatchEnv(None, 2, ruleset="regmc-singles")
+    assert env.ruleset == "regmc-singles" and env.team_count == 430 and len(env.team_warnings) == 25
+    msg = _raises(ValueError, cg.BatchEnv, None, 2, ruleset="regmc-doubles")
+    assert "doubles" in msg and "singles" in msg, msg
+    d = cg.DoublesEnv(None, 2)
+    assert d.ruleset == "regmc-doubles" and d.team_count == 300
+    msg = _raises(ValueError, cg.DoublesEnv, None, 2, ruleset="regmc-singles")
+    assert "singles" in msg and "doubles" in msg, msg
+    # teams failing the ruleset take the team errors path
+    teams = _load(SINGLES[0])[:3]
+    teams[1][0]["evs"] = {"hp": 32, "atk": 32, "spe": 32}
+    path = _write(teams)
+    try:
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            env = cg.BatchEnv(path, 2, ruleset="regmc-singles")
+        assert len(w) == 1 and env.team_count == 2
+        assert env.team_errors[0][0] == 1 and "stat points total" in env.team_errors[0][1], env.team_errors
+        assert "stat points total" in _raises(ValueError, cg.BatchEnv, path, 2, strict_teams=True, ruleset="regmc-singles")
+        assert cg.BatchEnv(path, 2).team_count == 3
+        assert cg.check_teams(path) == (3, [])
+        assert cg.check_teams(path, ruleset="regmc-singles")[0] == 2
+    finally:
+        os.remove(path)
+
+
+def test_doubles_pp_override():
+    """A doubles ruleset with Reg M-B's PP changes plays; the singles environment refuses it."""
+    r = _load(ROOT / "data/rulesets/regmc-doubles.json")
+    r["name"] = "pp-test"
+    r["overrides"] = [
+        {"table": "moves", "id": 506, "key": "wish", "field": "pp", "base": 5, "value": 10},
+        {"table": "moves", "id": 506, "key": "wish", "field": "max_pp", "base": 8, "value": 12},
+    ]
+    path = _write(r)
+    try:
+        d = cg.DoublesEnv(None, 4, ruleset=path)
+        assert d.ruleset == "pp-test"
+        r["game_type"], r["active_per_side"], r["team"]["bring"] = "singles", 1, 3
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(r, f)
+        msg = _raises(ValueError, cg.BatchEnv, None, 2, ruleset=path)
+        assert "max_pp of wish" in msg or "pp of wish" in msg, msg
+    finally:
+        os.remove(path)
+
+
+if __name__ == "__main__":
+    tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+    failed = 0
+    for name, f in tests:
+        try:
+            f()
+            print("PASS", name)
+        except Exception as e:  # report every test
+            failed += 1
+            print("FAIL", name, type(e).__name__, e)
+    print("%d passed, %d failed" % (len(tests) - failed, failed))
+    sys.exit(1 if failed else 0)

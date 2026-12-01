@@ -6,12 +6,42 @@ use battle::*;
 use cg_engine::sim::calc::stat_from_points;
 use cg_engine::sim::data::*;
 
-fn pick_species(rng: &mut Rng, taken: &[SpeciesId]) -> SpeciesId {
+/// What generated teams may use, one flag per table row (a ruleset's legal sets); None: every row. Draws
+/// that land on a row not allowed are drawn again, so with every field None the draws are the plain ones.
+#[derive(Clone, Debug, Default)]
+pub struct Allowed {
+    pub species: Option<Vec<bool>>,
+    pub moves: Option<Vec<bool>>,
+    pub items: Option<Vec<bool>>,
+    pub abilities: Option<Vec<bool>>,
+}
+
+impl Allowed {
+    fn has(v: &Option<Vec<bool>>, i: usize) -> bool {
+        v.as_ref().map_or(true, |v| v[i])
+    }
+    pub fn species(&self, s: SpeciesId) -> bool {
+        Allowed::has(&self.species, s.0 as usize)
+    }
+    pub fn move_(&self, m: usize) -> bool {
+        Allowed::has(&self.moves, m)
+    }
+    pub fn item(&self, i: usize) -> bool {
+        Allowed::has(&self.items, i)
+    }
+    pub fn ability(&self, a: AbilityId) -> bool {
+        Allowed::has(&self.abilities, a.0 as usize)
+    }
+}
+
+static ALL: Allowed = Allowed { species: None, moves: None, items: None, abilities: None };
+
+fn pick_species(rng: &mut Rng, taken: &[SpeciesId], ok: &Allowed) -> SpeciesId {
     loop {
         let i = rng.below(SPECIES.len());
         let sp = SpeciesId(i as u16);
         let d = sp.data();
-        if d.is_mega || d.base_species != sp {
+        if d.is_mega || d.base_species != sp || !ok.species(sp) {
             continue;
         }
         if taken.iter().any(|t| t.data().base_species == d.base_species) {
@@ -21,26 +51,28 @@ fn pick_species(rng: &mut Rng, taken: &[SpeciesId]) -> SpeciesId {
     }
 }
 
-fn random_set(rng: &mut Rng, sp: SpeciesId) -> SetMsg {
+fn random_set(rng: &mut Rng, sp: SpeciesId, ok: &Allowed) -> SetMsg {
     let d = sp.data();
     // a matching Mega stone a third of the time, else any non-stone item, else none
-    let stone = ITEMS.iter().position(|it| it.mega_stone.iter().any(|&(b, _)| b == sp));
+    let stone = ITEMS.iter().position(|it| it.mega_stone.iter().any(|&(b, _)| b == sp)).filter(|&s| ok.item(s));
     let item = match (stone, rng.below(3)) {
         (Some(s), 0) => Some(ITEMS[s].id.to_string()),
         (_, 2) => None,
         _ => loop {
-            let it = &ITEMS[1 + rng.below(ITEMS.len() - 1)];
-            if it.mega_stone.is_empty() {
+            let k = 1 + rng.below(ITEMS.len() - 1);
+            let it = &ITEMS[k];
+            if it.mega_stone.is_empty() && ok.item(k) {
                 break Some(it.id.to_string());
             }
         },
     };
-    let abs: Vec<AbilityId> = d.abilities.iter().copied().filter(|a| a.0 != 0).collect();
+    let abs: Vec<AbilityId> = d.abilities.iter().copied().filter(|&a| a.0 != 0 && ok.ability(a)).collect();
     let ability = if abs.is_empty() { "noability".to_string() } else { abs[rng.below(abs.len())].id().to_string() };
     let mut moves: Vec<String> = vec![];
     while moves.len() < 4 {
-        let m = &MOVES[1 + rng.below(MOVES.len() - 1)];
-        if m.id == "struggle" || moves.iter().any(|x| x == m.id) {
+        let k = 1 + rng.below(MOVES.len() - 1);
+        let m = &MOVES[k];
+        if m.id == "struggle" || moves.iter().any(|x| x == m.id) || !ok.move_(k) {
             continue;
         }
         moves.push(m.id.to_string());
@@ -84,16 +116,21 @@ fn mon(side: Side, sp: &str) -> Mon {
 
 /// One random Battle and the request kind to ask for, or a preview-time Battle when `preview`.
 pub fn random_battle(rng: &mut Rng, preview: bool) -> (Battle, ReqKind) {
+    random_battle_in(rng, preview, &ALL)
+}
+
+/// `random_battle` drawing species, items, abilities and moves only from `ok` (a ruleset's legal sets).
+pub fn random_battle_in(rng: &mut Rng, preview: bool, ok: &Allowed) -> (Battle, ReqKind) {
     let mut taken = vec![];
     let mut team = vec![];
     for _ in 0..6 {
-        let sp = pick_species(rng, &taken);
+        let sp = pick_species(rng, &taken, ok);
         taken.push(sp);
-        team.push(random_set(rng, sp));
+        team.push(random_set(rng, sp, ok));
     }
     let mut opp = vec![];
     for _ in 0..6 {
-        let sp = pick_species(rng, &taken);
+        let sp = pick_species(rng, &taken, ok);
         taken.push(sp);
         opp.push(sp);
     }
@@ -130,7 +167,12 @@ pub fn random_battle(rng: &mut Rng, preview: bool) -> (Battle, ReqKind) {
                         let set = team.iter().find(|s| s.species == name).unwrap();
                         set.moves[rng.below(4)].clone()
                     } else {
-                        MOVES[1 + rng.below(MOVES.len() - 1)].id.to_string()
+                        loop {
+                            let k = 1 + rng.below(MOVES.len() - 1);
+                            if ok.move_(k) {
+                                break MOVES[k].id.to_string();
+                            }
+                        }
                     };
                     Event::Move { who, mv, priority: None, called_by: None }
                 }
@@ -160,14 +202,20 @@ pub fn random_battle(rng: &mut Rng, preview: bool) -> (Battle, ReqKind) {
                 },
                 8 if side == Side::Opp => {
                     let sp = SpeciesId::from_id(&name).unwrap();
-                    let abs: Vec<AbilityId> = sp.data().abilities.iter().copied().filter(|a| a.0 != 0).collect();
+                    let abs: Vec<AbilityId> = sp.data().abilities.iter().copied().filter(|&a| a.0 != 0 && ok.ability(a)).collect();
                     if abs.is_empty() {
                         continue;
                     }
                     Event::Ability { who, ability: abs[rng.below(abs.len())].id().to_string() }
                 }
                 9 if side == Side::Opp => {
-                    Event::Item { who: Some(who), item: ITEMS[1 + rng.below(ITEMS.len() - 1)].id.to_string(), what: ItemWhat::Activated, of: None }
+                    let item = loop {
+                        let k = 1 + rng.below(ITEMS.len() - 1);
+                        if ok.item(k) {
+                            break ITEMS[k].id.to_string();
+                        }
+                    };
+                    Event::Item { who: Some(who), item, what: ItemWhat::Activated, of: None }
                 }
                 10 => {
                     // Mega Evolution when the stone allows it

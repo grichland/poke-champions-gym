@@ -18,12 +18,12 @@ use std::sync::OnceLock;
 /// Test coverage: when on, every ability handler that changed something is counted (rig only; off in play).
 pub static COVERAGE: AtomicBool = AtomicBool::new(false);
 const ZERO: AtomicU32 = AtomicU32::new(0);
-pub static TRIGGERS: [AtomicU32; 320] = [ZERO; 320];
+pub static TRIGGERS: [AtomicU32; ABILITIES.len()] = [ZERO; ABILITIES.len()];
 
 /// Counts a handler run of `a` that changed the battle or the event.
 #[inline]
 pub fn count_trigger(a: AbilityId) {
-    TRIGGERS[(a.0 as usize).min(319)].fetch_add(1, Ordering::Relaxed);
+    TRIGGERS[(a.0 as usize).min(TRIGGERS.len() - 1)].fetch_add(1, Ordering::Relaxed);
 }
 
 #[inline]

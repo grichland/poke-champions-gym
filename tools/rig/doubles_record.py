@@ -217,7 +217,9 @@ def main():
     ap.add_argument("--progress", type=int, default=0, help="print progress every N battles")
     ap.add_argument("--teams", default=driver.TEAMS, help="team file (a list of six-set teams)")
     ap.add_argument("--weighted", action="store_true", help="favour doubles moves and sensible targets")
+    ap.add_argument("--format", default=FORMAT, help="Showdown format of the battles")
     args = ap.parse_args()
+    globals()["FORMAT"] = args.format
     os.makedirs(args.out_dir, exist_ok=True)
     with open(args.teams, encoding="utf-8") as f:
         teams_pool = json.load(f)

@@ -396,15 +396,20 @@ impl State {
     /// A battle at the first decision of turn 1: teams of six, picks (lead first), team preview resolved,
     /// leads in.
     pub fn start<O: Outcomes>(teams: [&[MonSpec]; SIDES], picks: [[u8; SINGLES_TEAM]; SIDES], o: &mut O) -> Result<State, String> {
-        State::start_with(teams, picks, o, None)
+        State::start_with(teams, picks, o, None, &NO_OVERRIDES)
+    }
+
+    /// `start` under a ruleset's table overrides (`log`: the leads' entry rows, appended).
+    pub fn start_under<O: Outcomes>(teams: [&[MonSpec]; SIDES], picks: [[u8; SINGLES_TEAM]; SIDES], o: &mut O, log: Option<&mut Vec<Row>>, ov: &Overrides) -> Result<State, String> {
+        State::start_with(teams, picks, o, log, ov)
     }
 
     /// `start`, recording the battle log's rows of the leads' entry into `log` (appended).
     pub fn start_logged<O: Outcomes>(teams: [&[MonSpec]; SIDES], picks: [[u8; SINGLES_TEAM]; SIDES], o: &mut O, log: &mut Vec<Row>) -> Result<State, String> {
-        State::start_with(teams, picks, o, Some(log))
+        State::start_with(teams, picks, o, Some(log), &NO_OVERRIDES)
     }
 
-    fn start_with<O: Outcomes>(teams: [&[MonSpec]; SIDES], picks: [[u8; SINGLES_TEAM]; SIDES], o: &mut O, log: Option<&mut Vec<Row>>) -> Result<State, String> {
+    fn start_with<O: Outcomes>(teams: [&[MonSpec]; SIDES], picks: [[u8; SINGLES_TEAM]; SIDES], o: &mut O, log: Option<&mut Vec<Row>>, ov: &Overrides) -> Result<State, String> {
         let mut s = State::default();
         s.active_n = 1;
         s.team_n = SINGLES_TEAM as u8;
@@ -414,7 +419,7 @@ impl State {
                 return Err(format!("bad picks for p{}", side + 1));
             }
             for (slot, &i) in p.iter().enumerate() {
-                s.sides[side].mons[slot] = build_mon(&teams[side][i as usize]);
+                s.sides[side].mons[slot] = build_mon_under(&teams[side][i as usize], ov);
             }
             s.sides[side].pokemon_left = s.team_n;
             for i in 0..s.team_n as usize {
@@ -495,6 +500,11 @@ impl State {
 
 /// new Pokemon(set) with the Champions stat formula
 pub fn build_mon(spec: &MonSpec) -> Mon {
+    build_mon_under(spec, &NO_OVERRIDES)
+}
+
+/// `build_mon` under a ruleset's table overrides (move PP).
+pub fn build_mon_under(spec: &MonSpec, ov: &Overrides) -> Mon {
     let d = spec.species.data();
     let mut m = Mon {
         species: spec.species,
@@ -514,7 +524,7 @@ pub fn build_mon(spec: &MonSpec) -> Mon {
     };
     for i in 0..spec.nmoves as usize {
         let mv = spec.moves[i];
-        let pp = mv.data().max_pp;
+        let pp = ov.max_pp(mv);
         m.base_moves[i] = MoveSlot { id: mv, pp, max_pp: pp, disabled: false, disabled_hidden: false, used: false };
     }
     m.moves = m.base_moves;

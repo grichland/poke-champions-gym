@@ -18,6 +18,7 @@ from .env import (
     Outcome,
     Outcomes,
     Readout,
+    RULESETS,
     Results,
     check_teams,
     game_from_battle,
@@ -25,6 +26,7 @@ from .env import (
     mix_seed,
     preview_action,
     preview_picks,
+    team_problems,
 )
 from .doubles import (
     DOUBLES_BUILTIN_PLAYERS,
@@ -34,12 +36,14 @@ from .doubles import (
     DOUBLES_TEAMS,
     DoublesEnv,
     DoublesResults,
+    DoublesSnapshot,
     doubles_describe_action,
     doubles_move_action,
     doubles_preview_action,
     doubles_preview_picks,
     doubles_twin_check,
 )
+from .doubles import DoublesLabels, DoublesObs, doubles_obs_spec, new_doubles_obs
 from .obs import DTYPES, FEATURES, SHAPES, VOCAB, Feature, Tensors, learnset_table, new_tensors, tensors
 from .player import BUILTIN_PLAYERS, Battle, BuiltinPlayer, Player, RandomPlayer, Request, builtin_player
 from .runner import GameRecord, MatchResult, play_games
@@ -59,6 +63,7 @@ __all__ = [
     "DTYPES",
     "DoublesEnv",
     "DoublesResults",
+    "DoublesSnapshot",
     "FEATURES",
     "Feature",
     "Game",
@@ -77,6 +82,7 @@ __all__ = [
     "Player",
     "RandomPlayer",
     "Request",
+    "RULESETS",
     "Readout",
     "Results",
     "SHAPES",
@@ -98,5 +104,8 @@ __all__ = [
     "play_games",
     "preview_action",
     "preview_picks",
+    "team_problems",
     "tensors",
 ]
+
+__all__ += ["DoublesLabels", "DoublesObs", "doubles_obs_spec", "new_doubles_obs"]

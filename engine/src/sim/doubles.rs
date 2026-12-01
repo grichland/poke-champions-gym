@@ -5,7 +5,7 @@
 use super::battle::{order, Sim, STRUGGLE};
 use super::data::*;
 use super::log::Row;
-use super::options::{build_mon, Kind, MonSpec};
+use super::options::{build_mon_under, Kind, MonSpec};
 use super::outcome::{mon_id, Outcomes};
 use super::state::*;
 
@@ -256,6 +256,11 @@ impl State {
 
     /// A doubles battle at the first decision of turn 1: teams of six, four picks each (the first two lead).
     pub fn start_doubles<O: Outcomes>(teams: [&[MonSpec]; SIDES], picks: [[u8; DOUBLES_TEAM]; SIDES], o: &mut O, log: Option<&mut Vec<Row>>) -> Result<State, String> {
+        State::start_doubles_under(teams, picks, o, log, &NO_OVERRIDES)
+    }
+
+    /// `start_doubles` under a ruleset's table overrides (move PP).
+    pub fn start_doubles_under<O: Outcomes>(teams: [&[MonSpec]; SIDES], picks: [[u8; DOUBLES_TEAM]; SIDES], o: &mut O, log: Option<&mut Vec<Row>>, ov: &Overrides) -> Result<State, String> {
         let mut s = State::default();
         s.active_n = 2;
         s.team_n = DOUBLES_TEAM as u8;
@@ -267,7 +272,7 @@ impl State {
                 }
             }
             for (slot, &i) in p.iter().enumerate() {
-                s.sides[side].mons[slot] = build_mon(&teams[side][i as usize]);
+                s.sides[side].mons[slot] = build_mon_under(&teams[side][i as usize], ov);
             }
             s.sides[side].pokemon_left = s.team_n;
             for i in 0..DOUBLES_TEAM {

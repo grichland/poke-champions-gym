@@ -487,5 +487,6 @@ fn learnset_table() {
     // a Mega uses its base species' learnset
     let mz = SpeciesId::from_id("garchompmegaz").unwrap();
     assert!(obs::can_learn(mz, m("earthquake")));
-    assert_eq!((vocab::SPECIES_VOCAB, vocab::MOVE_VOCAB, vocab::ITEM_VOCAB, vocab::ABILITY_VOCAB), (393, 516, 168, 319));
+    // the sizes follow the tables (393, 516, 168, 319 under Reg M-C)
+    assert_eq!((vocab::SPECIES_VOCAB, vocab::MOVE_VOCAB, vocab::ITEM_VOCAB, vocab::ABILITY_VOCAB), (SPECIES.len() + 1, MOVES.len(), ITEMS.len() + 1, ABILITIES.len()));
 }

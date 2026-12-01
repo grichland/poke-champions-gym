@@ -1,9 +1,10 @@
 //! Doubles players (DD11) on a seat's doubles view (`view`), in the doubles action layout (`layout`).
-//! Built in: `random` and `max_damage`; a tower-style player comes next (`by_name` is where it goes).
+//! Built in: `random`, `max_damage` and `tower`.
 
 pub mod layout;
 pub mod max_damage;
 pub mod random;
+pub mod tower;
 pub mod view;
 
 use crate::Rng;
@@ -17,6 +18,9 @@ pub struct Decision<'a> {
     pub kind: DKind,
     pub pos: u8,
     pub mask: &'a [bool; N_ACTIONS],
+    /// at the right position of a turn: the action the side's left position took this step (`FORCED` for
+    /// a locked move or recharge, `PASS` for none); None otherwise
+    pub partner: Option<u16>,
 }
 
 impl Decision<'_> {
@@ -35,13 +39,14 @@ pub trait DoublesPlayer: Send {
 }
 
 /// Every built-in doubles player's name.
-pub const NAMES: [&str; 2] = ["random", "max_damage"];
+pub const NAMES: [&str; 3] = ["random", "max_damage", "tower"];
 
 /// A built-in doubles player by name.
 pub fn by_name(name: &str) -> Option<Box<dyn DoublesPlayer>> {
     Some(match name {
         "random" => Box::new(random::RandomDoubles),
         "max_damage" => Box::new(max_damage::MaxDamageDoubles::default()),
+        "tower" => Box::new(tower::TowerDoubles),
         _ => return None,
     })
 }

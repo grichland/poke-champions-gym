@@ -13,6 +13,7 @@ pub mod labels;
 pub mod lookahead;
 pub mod observe;
 pub mod pool;
+pub mod ruleset;
 pub mod sets;
 pub mod style;
 pub mod teams;

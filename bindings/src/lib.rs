@@ -9,6 +9,7 @@
 
 use battle::ReqKind;
 use env::batch::{each_turn_action, preview_action, preview_picks, Slot, N_PREVIEW_ACTIONS, N_TURN_ACTIONS};
+use env::ruleset::{GameType, Ruleset, EMBEDDED};
 use env::teams::{mix, read_file, TeamMode, TeamPool};
 use env::{BatchEnv, EnvConfig, RequestKind, Rule};
 use env::builtin::{by_name, NAMES};
@@ -287,8 +288,10 @@ impl PyBatchEnv {
     /// `team_weights`: None (uniform), [w] for both seats or [w_agent, w_other], one weight per team in the
     /// file. `agent_seat`: one 0/1 per game, the seat that draws first, from the first weights (default 0).
     /// `replace_before_rows`: the live order, a replace request before the rows of its turn (False: after).
+    /// `ruleset`: None (default: the teams are only read), or a built-in ruleset's name or a ruleset file's
+    /// path; teams failing it are not accepted.
     #[new]
-    #[pyo3(signature = (teams, games, seed = 0, team_mode = "real", max_steps = 1000, rule = "battle", threads = 1, strict_teams = false, team_weights = None, agent_seat = None, replace_before_rows = true))]
+    #[pyo3(signature = (teams, games, seed = 0, team_mode = "real", max_steps = 1000, rule = "battle", threads = 1, strict_teams = false, team_weights = None, agent_seat = None, replace_before_rows = true, ruleset = None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -303,6 +306,7 @@ impl PyBatchEnv {
         team_weights: Option<Vec<Vec<f64>>>,
         agent_seat: Option<Vec<u8>>,
         replace_before_rows: bool,
+        ruleset: Option<&str>,
     ) -> PyResult<Self> {
         if games == 0 {
             return Err(err("games must be at least 1"));
@@ -321,7 +325,8 @@ impl PyBatchEnv {
             r => return Err(err(format!("rule: {:?} (battle or state)", r))),
         };
         let path = teams.to_string();
-        let pool = py.detach(|| guarded(|| TeamPool::read(&read_file(&path)?))).map_err(err)?;
+        let rs = ruleset_arg(ruleset, Some(GameType::Singles))?;
+        let pool = py.detach(|| guarded(|| TeamPool::read_under(&read_file(&path)?, rs))).map_err(err)?;
         if strict_teams && !pool.errors.is_empty() {
             return Err(PyValueError::new_err(format!("{}: {}", path, pool.dropped_message())));
         }
@@ -356,6 +361,18 @@ impl PyBatchEnv {
     #[getter]
     fn team_count(&self) -> usize {
         self.env.pool().teams.len()
+    }
+
+    /// The ruleset the teams were checked against (None: not checked).
+    #[getter]
+    fn ruleset(&self) -> Option<String> {
+        self.env.pool().ruleset.as_ref().map(|r| r.name.clone())
+    }
+
+    /// Accepted teams with a warning of the ruleset check: [(index in the file, warning)].
+    #[getter]
+    fn team_warnings(&self) -> Vec<(usize, String)> {
+        self.env.pool().warnings.clone()
     }
 
     /// Teams in the file, accepted or not.
@@ -825,18 +842,47 @@ fn py_preview_action(picks: (u8, u8, u8)) -> PyResult<usize> {
     preview_action(p).map(|a| a as usize + PREVIEW0).ok_or_else(|| err("bad picks"))
 }
 
+/// A `ruleset` argument: a built-in name or a file path, loaded and checked against the environment's game
+/// type (None: no ruleset).
+pub(crate) fn ruleset_arg(name: Option<&str>, game: Option<GameType>) -> PyResult<Option<Arc<Ruleset>>> {
+    let Some(name) = name else { return Ok(None) };
+    let r = Ruleset::load(name).map_err(PyValueError::new_err)?;
+    if let Some(g) = game {
+        r.require(g).map_err(PyValueError::new_err)?;
+    }
+    Ok(Some(Arc::new(r)))
+}
+
 /// Reads a teams file (a path, or the JSON text itself when it starts with `[`) without building an
-/// environment: (teams accepted, [(index in the file, reason) for each team not accepted]).
+/// environment: (teams accepted, [(index in the file, reason) for each team not accepted]). With `ruleset`
+/// (a built-in name or a file path) teams are also checked against it; None (default) only reads them.
 #[pyfunction(name = "check_teams")]
-fn py_check_teams(py: Python<'_>, path_or_text: &str) -> PyResult<(usize, Vec<(usize, String)>)> {
+#[pyo3(signature = (path_or_text, ruleset = None))]
+fn py_check_teams(py: Python<'_>, path_or_text: &str, ruleset: Option<&str>) -> PyResult<(usize, Vec<(usize, String)>)> {
     let src = path_or_text.to_string();
+    let rs = ruleset_arg(ruleset, None)?;
     let p = py
         .detach(move || {
             let text = if src.trim_start().starts_with('[') { src } else { read_file(&src)? };
-            TeamPool::read(&text)
+            TeamPool::read_under(&text, rs)
         })
         .map_err(err)?;
     Ok((p.teams.len(), p.errors))
+}
+
+/// Every problem of each team in a teams file (path or JSON text) under a ruleset, as
+/// tools/data/check_team.py reports them: [[(kind, what), ...] per team]. Warnings are included.
+#[pyfunction(name = "team_problems")]
+fn py_team_problems(py: Python<'_>, path_or_text: &str, ruleset: &str) -> PyResult<Vec<Vec<(String, String)>>> {
+    let src = path_or_text.to_string();
+    let rs = Ruleset::load(ruleset).map_err(PyValueError::new_err)?;
+    py.detach(move || {
+        let text = if src.trim_start().starts_with('[') { src } else { read_file(&src)? };
+        let j = env::teams::Json::parse(&text)?;
+        let list = j.as_arr().ok_or("teams: not a list")?;
+        Ok::<_, String>(list.iter().map(|t| rs.check_team(t).into_iter().map(|p| (p.kind.to_string(), p.msg)).collect()).collect())
+    })
+    .map_err(err)
 }
 
 /// A derived seed (SplitMix64), the same one the environment uses.
@@ -857,6 +903,8 @@ fn _cg(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_preview_action, m)?)?;
     m.add_function(wrap_pyfunction!(py_mix, m)?)?;
     m.add_function(wrap_pyfunction!(py_check_teams, m)?)?;
+    m.add_function(wrap_pyfunction!(py_team_problems, m)?)?;
+    m.add("RULESETS", EMBEDDED.iter().map(|x| x.0).collect::<Vec<_>>())?;
     m.add_function(wrap_pyfunction!(tensors::features, m)?)?;
     m.add_function(wrap_pyfunction!(tensors::layout_sizes, m)?)?;
     m.add_function(wrap_pyfunction!(tensors::learnset_into, m)?)?;
