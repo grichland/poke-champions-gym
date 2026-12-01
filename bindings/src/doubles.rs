@@ -14,6 +14,8 @@ use pyo3::types::{PyBytes, PyDict};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
+mod snapshot;
+
 #[pyclass(name = "DoublesEnv", module = "champions_gym._cg")]
 pub struct PyDoublesEnv {
     env: DoublesEnv,
@@ -393,6 +395,29 @@ impl PyDoublesEnv {
         d.set_item("problems", p)?;
         Ok(d)
     }
+
+    /// An exact copy of game g at its pending decision (any kind): restored with its own source it plays
+    /// on as game g would.
+    fn snapshot(&self, g: i64) -> PyResult<snapshot::PyDoublesSnapshot> {
+        self.check()?;
+        Ok(snapshot::PyDoublesSnapshot::new(self.env.save(self.game_index(g)?)))
+    }
+
+    /// A copy of game g with its own luck from `seed` on.
+    fn fork(&self, g: i64, seed: u64) -> PyResult<snapshot::PyDoublesSnapshot> {
+        self.check()?;
+        Ok(snapshot::PyDoublesSnapshot::new(self.env.fork(self.game_index(g)?, seed)))
+    }
+
+    /// Puts a copy of `game` into slot `slot`, waiting on its pending decision; `seed` None keeps the
+    /// game's own source. Only into a slot whose game has not started, from an environment with the same
+    /// settings and teams.
+    #[pyo3(signature = (slot, game, seed = None))]
+    fn restore(&mut self, slot: i64, game: &snapshot::PyDoublesSnapshot, seed: Option<u64>) -> PyResult<()> {
+        self.check()?;
+        let g = self.game_index(slot)?;
+        self.env.restore(g, &game.save, seed).map_err(err)
+    }
 }
 
 /// Picks (two leads, then two in the back; roster indices) of a doubles preview action 0..90.
@@ -438,6 +463,7 @@ fn py_twin_check<'py>(py: Python<'py>, teams: &str, games: usize, seed: u64, max
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyDoublesEnv>()?;
+    m.add_class::<snapshot::PyDoublesSnapshot>()?;
     m.add_function(wrap_pyfunction!(py_preview_picks, m)?)?;
     m.add_function(wrap_pyfunction!(py_preview_action, m)?)?;
     m.add_function(wrap_pyfunction!(py_describe, m)?)?;

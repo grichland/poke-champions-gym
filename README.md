@@ -336,6 +336,14 @@ finished game reported by `results()` and restarted from the pool.
   position the move and target with the highest estimated damage on the foes, with the doubles screen and
   spread modifiers; never a damaging move at its ally; Mega when offered; replacement by strongest attack;
   preview the four with the highest summed scores, the two best leading).
+- `tower` among them: rules in order after the singles tower (`players/src/doubles/tower.rs`, DT-1..DT-15):
+  Fake Out on the first turn out, Protect against expected lethal hits, KOs counting the partner's chosen
+  damage, speed control, redirection, Helping Hand, Wide / Quick Guard, support, status and setup at high
+  HP, else the best attack by expected damage share; preview and replacements by matchup.
+- `snapshot(g)` and `fork(g, seed)` copy a game at its pending decision (any kind, a seat's half-made choice
+  included) as a `cg.DoublesSnapshot`; `restore(slot, game, seed=None)` puts it into a slot whose game has
+  not started, of this or another environment with the same settings and teams. With `seed` None a snapshot
+  plays on exactly as the original game given the same actions; a seed draws all luck from then on from it.
 
 `./target/release/doubles_run.exe --a max_damage --b random --games 20000 --threads 16` prints a one-line
 summary (win rates by seat, turns, truncations by cause, refusals, battles/s, decisions/s).

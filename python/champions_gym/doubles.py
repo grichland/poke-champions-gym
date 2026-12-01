@@ -156,7 +156,14 @@ class DoublesEnv:
     def builtin_actions(self, name: str, seed: Optional[int] = None, out: Any = None) -> Any:
         """int32[N]: the action built-in doubles player `name` (`DOUBLES_BUILTIN_PLAYERS`) takes at every
         game's pending decision, from that seat's view only. Its source for game g's decision d is seeded
-        ``mix_seed(mix_seed(seed, g), d)`` (seed None: the environment's); the same for any thread count."""
+        ``mix_seed(mix_seed(seed, g), d)`` (seed None: the environment's); the same for any thread count.
+
+        Players: ``random`` (uniform over the mask); ``max_damage`` (the highest expected damage, Mega when
+        offered); ``tower`` (rules in order after the singles tower: Fake Out on the first turn out, Protect
+        against expected lethal hits, KOs counting the partner's chosen damage, Tailwind / Trick Room when
+        slower, redirection, Helping Hand, Wide / Quick Guard, ally support, status and setup at high HP,
+        else the best attack by expected damage share; preview and replacements by matchup). At a seat's
+        right position, ``tower`` reads what its left position chose this turn."""
         if out is None:
             out = np.empty(self.games, dtype=np.int32) if np is not None else memoryview(bytearray(4 * self.games)).cast("i")
         self._e.builtin_into(name, out, seed)
@@ -170,6 +177,79 @@ class DoublesEnv:
 
     def counters(self) -> dict:
         return self._e.counters()
+
+    def snapshot(self, g: int) -> "DoublesSnapshot":
+        """An exact copy of game g at its pending decision (any kind: either seat's preview, a turn's left
+        position, its right position after the left chose, a replace). Restored with its own source it
+        plays on exactly as game g would."""
+        return DoublesSnapshot(self._e.snapshot(g))
+
+    def fork(self, g: int, seed: int) -> "DoublesSnapshot":
+        """A copy of game g with its own luck from `seed` on: the same position, an independent continuation."""
+        return DoublesSnapshot(self._e.fork(g, seed))
+
+    def restore(self, slot: int, game: "DoublesSnapshot", seed: Optional[int] = None) -> None:
+        """Puts a copy of `game` (it stays usable and can be restored again) into `slot`, waiting on its
+        pending decision. `seed` None keeps the game's own source (a snapshot then plays on as the original
+        game, given the same actions); a seed draws all luck from then on from it alone, as
+        ``game.fork(seed)``, the same game for any slot and any `threads` (built-in players are still
+        seeded by slot and decision). The State, both views, the pending decision with its mask and the
+        seat's choices so far, the decision id, the step count and `team_ids` come with it; no earlier
+        decision is asked again. The step cap counts from the original game's start; `results()` reports
+        it once when it ends, under the slot's episode number, and the slot then restarts as usual. The
+        environment's counters are not part of a snapshot.
+        Only into a slot whose game has not started (it just ended, or the environment is new), from an
+        environment with the same settings (`max_steps`, `stop_on_unimplemented`) and teams; anything else
+        raises CGError."""
+        self._e.restore(slot, game._s, seed)
+
+
+class DoublesSnapshot:
+    """A doubles game at its pending decision (`DoublesEnv.snapshot` / `fork`), for `DoublesEnv.restore`."""
+
+    def __init__(self, s: Any):
+        self._s = s
+
+    @property
+    def pending(self) -> tuple:
+        """(seat, kind, position); kind 0 preview, 1 turn, 2 replace."""
+        return self._s.pending
+
+    @property
+    def turn(self) -> int:
+        return self._s.turn
+
+    @property
+    def decision(self) -> int:
+        """The pending decision's id (per game)."""
+        return self._s.decision
+
+    @property
+    def steps(self) -> int:
+        return self._s.steps
+
+    @property
+    def team_ids(self) -> tuple:
+        return self._s.team_ids
+
+    @property
+    def seed(self) -> Optional[int]:
+        """The seed a fork draws its luck from; None for an exact snapshot."""
+        return self._s.seed
+
+    def legal_actions(self) -> list:
+        return self._s.legal_actions()
+
+    def view(self, seat: Optional[int] = None) -> dict:
+        """What `seat` knows (default: the pending seat), as `DoublesEnv.view` gives it."""
+        return self._s.view(seat)
+
+    def fork(self, seed: int) -> "DoublesSnapshot":
+        """A copy with its own luck from `seed` on."""
+        return DoublesSnapshot(self._s.fork(seed))
+
+    def __repr__(self) -> str:
+        return repr(self._s)
 
 
 __all__ = [
@@ -185,6 +265,7 @@ __all__ = [
     "DOUBLES_TEAMS",
     "DoublesEnv",
     "DoublesResults",
+    "DoublesSnapshot",
     "STOP_NAMES",
     "doubles_describe_action",
     "doubles_move_action",

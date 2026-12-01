@@ -19,6 +19,7 @@
 //! Games are independent and step on a persistent worker pool (`set_threads`) with results identical to
 //! one thread for the same seed. Action layout: `players::doubles::layout`.
 
+pub mod snapshot;
 pub mod twin;
 
 use crate::pool::{Chunks, Pool, Shards};
@@ -731,7 +732,11 @@ impl DoublesEnv {
 pub fn builtin_action(p: &mut dyn DoublesPlayer, g: usize, s: &DSlot, seed: u64) -> u16 {
     let seat = s.pending.seat as usize;
     let mut rng = Rng::new(mix(mix(seed, g as u64), s.decision));
-    let d = Decision { kind: s.pending.kind, pos: s.pending.pos, mask: &s.mask };
+    let partner = match (s.pending.kind, s.pending.pos) {
+        (DKind::Turn, 1) => s.chosen[seat][0].map(|c| layout::choice_action(&s.opts[seat].pos[0], c)),
+        _ => None,
+    };
+    let d = Decision { kind: s.pending.kind, pos: s.pending.pos, mask: &s.mask, partner };
     let a = p.choose(&s.views[seat], &d, &mut rng);
     if (a as usize) < N_ACTIONS && s.mask[a as usize] {
         a
