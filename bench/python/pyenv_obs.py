@@ -4,7 +4,7 @@ in alternating rounds (the machine may be busy), each mode `secs` seconds in tot
 
 Usage: PYTHONPATH=python python bench/python/pyenv_obs.py TEAMS_JSON [--secs 30] [--rounds 6]
        [--games 256,4096] [--threads 1,8] [--out FILE]
-Modes: no_obs (env.masks()), obs_tN (env.observe_tensors(out=..., threads=N), its action_mask).
+Modes: no_obs (env.masks()), obs_tN (env.observe_tensors(out=..., threads=N), its mask).
 """
 
 import argparse
@@ -50,7 +50,7 @@ def main():
                         x = time.perf_counter()
                         t = env.observe_tensors(out=buf, threads=int(m[5:]))
                         t_obs += time.perf_counter() - x
-                        mask = t.action_mask
+                        mask = t.mask
                     acts = ((1.0 - rng.random(mask.shape, dtype=np.float32)) * mask).argmax(axis=1).astype(np.int32)
                     env.act(acts)
                 tot[m][0] += env.decisions - d0

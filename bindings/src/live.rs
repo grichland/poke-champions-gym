@@ -15,8 +15,8 @@ use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex};
 
+/// the self-play helpers report a preview as `PREVIEW0 + preview action` (picks: `env::batch::preview_picks`)
 const PREVIEW0: usize = env::batch::N_TURN_ACTIONS;
-const N_ALL: usize = env::batch::N_TURN_ACTIONS + env::batch::N_PREVIEW_ACTIONS;
 
 fn kind_code(k: Option<AskKind>) -> u8 {
     match k {
@@ -27,11 +27,12 @@ fn kind_code(k: Option<AskKind>) -> u8 {
     }
 }
 
-/// A read-only Battle for Players: `kind` and `mask` of the request (3 and all zero with none open).
+/// A read-only Battle for Players: `kind` and `mask` (14 entries) of the request (3 and all zero with none
+/// open; all zero at preview).
 fn py_battle(b: &Battle, open: Option<(i64, AskKind)>) -> PyBattle {
-    let mut mask = vec![0u8; N_ALL];
+    let mut mask = vec![0u8; obs::N_ACTIONS];
     match open.map(|o| o.1) {
-        Some(AskKind::Preview) => mask[PREVIEW0..].fill(1),
+        Some(AskKind::Preview) => {}
         Some(k) => {
             let l = battle::legal(b, k.req());
             for a in 0..B_ACTIONS {
@@ -175,10 +176,11 @@ impl PyLiveCore {
         Ok((crate::game::PyGame::new(game, Some(t)), crate::game::rejected_list(rej)))
     }
 
-    /// The open request's legal actions in the one action space (preview: 11..70).
+    /// The open turn or replace request's legal actions (0..10; empty at preview: answer it with
+    /// `answer_picks`).
     fn legal_actions(&self) -> Vec<usize> {
         match self.open() {
-            Some((_, AskKind::Preview)) => (PREVIEW0..N_ALL).collect(),
+            Some((_, AskKind::Preview)) => vec![],
             Some(_) => self.s.legal().map(|l| battle::live::actions(&l)).unwrap_or_default(),
             None => vec![],
         }
@@ -285,7 +287,7 @@ fn selfplay(py: Python<'_>, teams: &str, seed: u64, a: &str, b: &str, replace_be
     let path = teams.to_string();
     let pool = py.detach(|| TeamPool::read(&read_file(&path)?)).map_err(super::err)?;
     let pool = Arc::new(pool.at_least_two().map_err(super::err)?);
-    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: true, auto_locked: true, replace_before_rows };
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: true, auto_locked: true, replace_before_rows, pickers: [env::Picker::Manual; 2] };
     let mut env = BatchEnv::new(pool, cfg);
     let mut ps = [by_name(a).ok_or_else(|| super::err("player a"))?, by_name(b).ok_or_else(|| super::err("player b"))?];
     let mut rng = [Rng::new(seed), Rng::new(seed ^ 1)];
@@ -365,7 +367,7 @@ fn selfplay_truth<'py>(py: Python<'py>, teams: &str, seed: u64, a: &str, b: &str
     let path = teams.to_string();
     let pool = py.detach(|| TeamPool::read(&read_file(&path)?)).map_err(super::err)?;
     let pool = Arc::new(pool.at_least_two().map_err(super::err)?);
-    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: true, auto_locked: true, replace_before_rows };
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: true, auto_locked: true, replace_before_rows, pickers: [env::Picker::Manual; 2] };
     let mut env = BatchEnv::new(pool, cfg);
     let mut ps = [by_name(a).ok_or_else(|| super::err("player a"))?, by_name(b).ok_or_else(|| super::err("player b"))?];
     let mut rng = [Rng::new(seed), Rng::new(seed ^ 1)];

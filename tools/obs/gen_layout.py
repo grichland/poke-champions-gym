@@ -19,12 +19,22 @@ BLOCKS = {  # (name prefix, kind) -> Rust block
     ("action_mask", "float"): "Mask",
     ("learnset_table", "float"): "Table",
 }
-TOTALS = {"Row": 300, "RowIds": 10, "Field": 66, "Last": 17, "LastIds": 4, "Mask": 11, "Table": 0}
+TOTALS = {"Row": 309, "RowIds": 8, "Field": 86, "Last": 45, "LastIds": 4, "Mask": 14, "Table": 0}
+N_FEATURES = 211
+MOVE_STRIDE = 42
 
 
-def value_range(scale: str, kind: str) -> tuple[float, float]:
+def value_range(scale: str, kind: str, missing: bool) -> tuple[float, float]:
+    """(lo, hi); a feature that can be missing (the `missing` column) goes down to -1."""
     if kind == "id":
         return 0.0, 1e9
+    lo, hi = known_range(scale)
+    return (min(lo, -1.0) if missing else lo), hi
+
+
+def known_range(scale: str) -> tuple[float, float]:
+    if "clip 0..4" in scale:
+        return 0.0, 4.0
     if "-1.5..1.5" in scale:
         return -1.5, 1.5
     if "-1..1" in scale:
@@ -60,10 +70,13 @@ def main() -> int:
         if b is not None:
             assert base in (None, b) and stride in (None, s), r["id"]
             base, stride = b, s
-        lo, hi = value_range(r["scale_range"], kind)
+        missing = {"yes": True, "no": False}[r["missing"]]
+        assert not (missing and kind == "id"), r["id"]
+        lo, hi = value_range(r["scale_range"], kind, missing)
         ident = re.sub(r"[^A-Za-z0-9]", "_", r["id"])
         feats.append(dict(id=r["id"], ident=ident, name=r["name"], block=block, offset=offset, size=size,
-                          repeats=repeats, slot=b is not None, enc=r["encoding"], scale=r["scale_range"], lo=lo, hi=hi))
+                          repeats=repeats, slot=b is not None, enc=r["encoding"], scale=r["scale_range"], lo=lo, hi=hi,
+                          missing=missing))
     # totals per block (slot features: base + stride x 4)
     used = {k: 0 for k in TOTALS}
     for f in feats:
@@ -71,7 +84,10 @@ def main() -> int:
         end = (base + stride * 4) if f["slot"] else f["offset"] + span
         used[f["block"]] = max(used[f["block"]], end)
     assert used == TOTALS, used
-    assert len(feats) == 149, len(feats)
+    assert len(feats) == N_FEATURES, len(feats)
+    assert stride == MOVE_STRIDE, stride
+    assert len({f["id"] for f in feats}) == len(feats), "duplicate id"
+    assert len({f["ident"] for f in feats}) == len(feats), "duplicate constant name"
 
     def lit(x: str) -> str:
         return '"' + x.replace("\\", "\\\\").replace('"', '\\"') + '"'
@@ -108,6 +124,8 @@ def main() -> int:
         "    pub scale: &'static str,",
         "    pub lo: f32,",
         "    pub hi: f32,",
+        "    /// can be -1 without the truth (the CSV's `missing` column)",
+        "    pub missing: bool,",
         "}",
         "",
         f"pub static FEATURES: [Feature; {len(feats)}] = [",
@@ -116,13 +134,18 @@ def main() -> int:
         out.append(
             f"    Feature {{ id: {lit(f['id'])}, name: {lit(f['name'])}, block: Block::{f['block']}, offset: {f['offset']}, "
             f"size: {f['size']}, repeats: {f['repeats']}, slot: {str(f['slot']).lower()}, encoding: {lit(f['enc'])}, "
-            f"scale: {lit(f['scale'])}, lo: {f['lo']:.1f}, hi: {f['hi']:.1f} }},"
+            f"scale: {lit(f['scale'])}, lo: {f['lo']:.1f}, hi: {f['hi']:.1f}, missing: {str(f['missing']).lower()} }},"
         )
     out += ["];", "", "// offset of each feature in its block (move-slot features: inside the slot)"]
     for f in feats:
         out.append(f"pub const {f['ident']}: usize = {f['offset']};")
+    out += ["", "// width of each feature wider than one element (move-slot features: per slot)"]
+    for f in feats:
+        if f["size"] > 1:
+            out.append(f"pub const {f['ident']}_LEN: usize = {f['size']};")
     OUT.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
-    print(f"{OUT}: {len(feats)} features, totals {used}")
+    nmiss = sum(f["missing"] for f in feats)
+    print(f"{OUT}: {len(feats)} features ({nmiss} can be -1), totals {used}, MOVE_BASE {base}, MOVE_STRIDE {stride}")
     return 0
 
 

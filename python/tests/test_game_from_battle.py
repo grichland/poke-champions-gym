@@ -15,6 +15,19 @@ ERRORS = []
 PAIRS = [("tower", "max_damage"), ("max_damage", "tower"), ("random", "best_matchup_max_damage")]
 
 
+_PAIRS = [(0, 1), (0, 2), (0, 3), (0, 4), (1, 2), (1, 3), (1, 4), (2, 3), (2, 4), (3, 4)]
+
+
+def preview_code_picks(action):
+    """The live_selfplay helpers report a preview answer as 11 + the engine's internal preview code
+    (lead * 10 + pair of the other five): the three picks, lead first."""
+    c = int(action) - 11
+    lead = c // 10
+    i, j = _PAIRS[c % 10]
+    rest = [x for x in range(6) if x != lead]
+    return [lead, rest[i], rest[j]]
+
+
 class Scripted:
     """Answers each request with the self-play action; at each request it builds a Game and checks it."""
 
@@ -25,7 +38,7 @@ class Scripted:
         self.session = None
 
     def teampreview(self, battle):
-        return self.by_seq[-1]
+        return preview_code_picks(self.by_seq[-1])
 
     def choose_move(self, battle):
         if battle.decision in self.truth:

@@ -10,18 +10,17 @@
 //! `Tracked` carries the views lazily: a Game step only records its choices and outcome source; the rows
 //! are emitted when a view is asked for, by replaying the recorded steps from the last built point.
 
-use crate::batch::{battle_options, each_turn_action, own_order, RequestKind, Rule, Slot};
+use crate::batch::{auto_choice, battle_options, each_turn_action, own_order, RequestKind, Rule, Slot};
 use crate::enumerate::Replay;
 use crate::labels::Took;
-use crate::observe::{ObsBatch, KIND_REPLACE, KIND_TURN, ROWS_LEN, ROW_IDS_LEN};
+use crate::observe::{engine_prior_into, observe_one, ObsBatch, KIND_REPLACE, KIND_TURN};
+use crate::opp_sets::OppSet;
 use crate::teams::Team;
-use crate::N_ALL_ACTIONS;
 use battle::{Battle, ReqKind};
 use cg_engine::sim::outcome::{Outcomes, Seeded};
 use cg_engine::sim::state::{State, SIDES, SINGLES_TEAM as TEAM};
 use cg_engine::sim::{Choice, Kind, Row, SideOptions};
 use emit::Seats;
-use obs::{ObsOut, FIELD, LAST, LAST_IDS, MASK, OPP_ACTIONS};
 use std::sync::Arc;
 
 /// `kind` of a seat with no open request (not deciding, locked, already answered, or the game ended).
@@ -31,7 +30,7 @@ pub const KIND_NONE: u8 = 3;
 pub struct Views {
     pub seats: Seats,
     pub rule: Rule,
-    /// a seat locked into a move is not asked (the environment's `auto_locked`)
+    /// a seat with no real choice is not asked (the environment's `auto_locked`)
     pub auto_locked: bool,
     /// per seat, the id of its open request (None: no request open)
     pub open: [Option<u64>; SIDES],
@@ -127,7 +126,7 @@ impl Views {
         }
         let so = st.options();
         for side in 0..SIDES {
-            if !deciding(&so[side]) || (self.auto_locked && so[side].kind == Kind::Turn && st.single_locked_move(side).is_some()) {
+            if !deciding(&so[side]) || (self.auto_locked && auto_choice(st, side, &so[side]).is_some()) {
                 continue;
             }
             self.ask(st, side, &so);
@@ -157,7 +156,7 @@ impl Views {
         self.open[seat].map(|d| (d, if self.kind[seat] == Kind::Replace { KIND_REPLACE } else { KIND_TURN }))
     }
 
-    /// The seat's legal actions in the one action space (71 entries, 1 = legal); all 0 with no request.
+    /// The seat's legal actions in the shared action space (14 entries, 1 = legal); all 0 with no request.
     pub fn action_mask(&self, seat: usize, out: &mut [u8]) {
         out.fill(0);
         if self.open[seat].is_some() {
@@ -172,29 +171,24 @@ impl Views {
     }
 
     /// Entry `i` of `out`: the seat's tensors as `BatchEnv::observe_batch` writes them for an asked seat;
-    /// a seat with no open request is observed as for a turn, with `mask` and `actions` 0, kind
-    /// `KIND_NONE` and decision -1. `oracle`: as `BatchEnv::observe_batch_oracle` (an error when the
-    /// teams are not known).
-    pub fn observe(&self, seat: usize, out: &mut ObsBatch<'_>, i: usize, damage: bool, oracle: bool) -> Result<(), String> {
+    /// a seat with no open request is observed as for a turn, with `mask` 0, kind `KIND_NONE` and decision
+    /// -1. `oracle`: as `BatchEnv::observe_batch_oracle` (an error when the teams are not known); else
+    /// `sets`: the caller's opponent sets as the truth (`opp_sets`), whose fallbacks are returned (and
+    /// written to `set_fallbacks`). `state`: the Game's State: under the State rule the field's trapped
+    /// reads it, and the oracle's opp_prior is its options (`engine_prior_into`).
+    pub fn observe(&self, seat: usize, out: &mut ObsBatch<'_>, i: usize, damage: bool, oracle: bool, sets: Option<&OppSet>, state: Option<&State>) -> Result<u32, String> {
         let truth = match oracle {
             true => Some(self.truth(seat).ok_or("oracle: the opposing team of this Game is not known (it was built from a live Battle)")?),
             false => None,
         };
         let req = self.request(seat);
         let rk = if req.map(|r| r.1) == Some(KIND_REPLACE) { ReqKind::Replace } else { ReqKind::Turn };
-        let mask = &mut out.mask[i * MASK..(i + 1) * MASK];
-        let o = ObsOut {
-            rows: &mut out.rows[i * ROWS_LEN..(i + 1) * ROWS_LEN],
-            row_ids: &mut out.row_ids[i * ROW_IDS_LEN..(i + 1) * ROW_IDS_LEN],
-            field: &mut out.field[i * FIELD..(i + 1) * FIELD],
-            last: &mut out.last[i * LAST..(i + 1) * LAST],
-            last_ids: &mut out.last_ids[i * LAST_IDS..(i + 1) * LAST_IDS],
-            mask: &mut *mask,
-            opp_prior: &mut out.opp_prior[i * OPP_ACTIONS..(i + 1) * OPP_ACTIONS],
-        };
-        match truth {
-            Some(t) => obs::observe_oracle_into(self.battle(seat), &t, rk, o, damage),
-            None => obs::observe_into(self.battle(seat), rk, o, damage),
+        let opts = req.map(|_| &self.opts[seat]);
+        let st = state.filter(|_| self.rule == Rule::State).map(|s| (s, seat));
+        let falls = observe_one(out, i, self.battle(seat), rk, truth, sets.filter(|s| !s.is_none()), opts, st, damage);
+        // the oracle's opp_prior is the engine's options, as `BatchEnv` gives it
+        if let (true, Some(game), Some((teams, picks))) = (oracle, state, self.truth.as_ref()) {
+            engine_prior_into(out, i, self.battle(seat), game, seat, &teams[1 - seat], picks[1 - seat], rk);
         }
         out.seat[i] = seat as u8;
         match req {
@@ -203,13 +197,11 @@ impl Views {
                 out.decision[i] = d as i64;
             }
             None => {
-                mask.fill(0);
                 out.kind[i] = KIND_NONE;
                 out.decision[i] = -1;
             }
         }
-        self.action_mask(seat, &mut out.actions[i * N_ALL_ACTIONS..(i + 1) * N_ALL_ACTIONS]);
-        Ok(())
+        Ok(falls)
     }
 }
 

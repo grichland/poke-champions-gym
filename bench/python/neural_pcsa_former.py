@@ -107,7 +107,7 @@ def part_live(a):
             t0 = time.perf_counter()
             r = s.handle(m)
             dt = (time.perf_counter() - t0) * 1000.0
-            if m.get("type") in ("decision_request", "preview_request") and r is not None:
+            if m.get("type") == "decision_request" and r is not None:
                 times.append(dt)
                 n += 1
                 if "order" in r and r["notes"]["action"] not in r["notes"]["legal"]:

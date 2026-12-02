@@ -160,13 +160,14 @@ def test_dropped_teams_have_reasons():
     _raises(cg.CGError, cg.check_teams, "no/such/file.json")
 
 
-# sha256 over (seat, kind, masks, team_ids, results) of 600 random acts, recorded before team weights,
-# per-team errors and the agent seat existed
+# sha256 over (seat, kind, masks, team_ids, results) of 600 random acts, recorded under contract 0.7 (the
+# 14-wide masks, team preview answered by the default random picker); an agent seat without weights and the
+# thread count change nothing
 GOLDEN = {
-    (7, 1, "real"): "40528b3a8922c7538773366192db9d90257bf4810cef64ececd8e494b635a6cf",
-    (7, 4, "real"): "40528b3a8922c7538773366192db9d90257bf4810cef64ececd8e494b635a6cf",
-    (123, 1, "real"): "893b74e62aba9bfc3d67718b165bfaa15af780c41ddca06e32bca98c574966a9",
-    (5, 1, "stage3"): "2e769d9492fe48d35bc4e57f22655e8068d60e3aa59981957a86caf4682b9930",
+    (7, 1, "real"): "03467afdc79d013e9cd932a87497769a4fcc6381c96f71dad3d935b01bd77256",
+    (7, 4, "real"): "03467afdc79d013e9cd932a87497769a4fcc6381c96f71dad3d935b01bd77256",
+    (123, 1, "real"): "22f909f558a5d3774d4eb1eb5071753ea36b249c84ff7684c2b42f15d9e4daf4",
+    (5, 1, "stage3"): "e05b8ff43495686936a83325f985ab68667d87083d8753a4f5249d20ebb80855",
 }
 
 
@@ -190,12 +191,12 @@ def _digest(seed, threads, team_mode, **kw):
     return h.hexdigest()
 
 
-# the same in the live order (a replace request before the rows of its turn), recorded 19 Nov 2026
+# the same in the live order (a replace request before the rows of its turn)
 GOLDEN_LIVE = {
-    (7, 1, "real"): "d608b51871929b2f2ba701ed990853b253b86182492d9597ae9fa988046af039",
-    (7, 4, "real"): "d608b51871929b2f2ba701ed990853b253b86182492d9597ae9fa988046af039",
-    (123, 1, "real"): "d4712851af998f9976086ba0c60dd0a00ddbc6c3c70b5cb6f3eb6c11a2fc68bd",
-    (5, 1, "stage3"): "47cc64d3bb881516ccebcfc43b0c65195ff7b2e977d028548cba3a829cf3e60a",
+    (7, 1, "real"): "9f596811fcb0dab2b479894f9c581eb227ccd3ded64a4b005ac8b9f6b8ac741a",
+    (7, 4, "real"): "9f596811fcb0dab2b479894f9c581eb227ccd3ded64a4b005ac8b9f6b8ac741a",
+    (123, 1, "real"): "5cd64fbc204858ec4f9082d4bb2ed5c2a95c10557d8171167397e1bb66fa976c",
+    (5, 1, "stage3"): "815987e440605437763b50f2ecb44ecd86587428fdcdd65a276a38f6195d4ee5",
 }
 
 
@@ -203,7 +204,9 @@ def test_unweighted_stream_unchanged():
     for (seed, threads, mode), want in GOLDEN.items():
         assert _digest(seed, threads, mode, replace_before_rows=False) == want, (seed, threads, mode)
     for (seed, threads, mode), want in GOLDEN_LIVE.items():
-        assert _digest(seed, threads, mode) == want, (seed, threads, mode)
+        assert _digest(seed, threads, mode, replace_before_rows=True) == want, (seed, threads, mode)
+    # replace_before_rows defaults to False
+    assert _digest(7, 1, "real") == GOLDEN[(7, 1, "real")]
     # an agent seat changes nothing without weights
     assert _digest(7, 1, "real", agent_seat=[g % 2 for g in range(64)], replace_before_rows=False) == GOLDEN[(7, 1, "real")]
 
@@ -339,7 +342,7 @@ def test_builtin_actions_match_builtin_player():
             acts = [a[g] if rng.random() < 0.8 else rng.choice(_legal(m, g)) for g in range(env.games)]
             for e in envs:
                 e.act(acts)
-    assert kinds.get(cg.KIND_PREVIEW, 0) > 100 and kinds.get(cg.KIND_TURN, 0) > 1000 and kinds.get(cg.KIND_REPLACE, 0) > 100, kinds
+    assert kinds.get(cg.KIND_PREVIEW, 0) == 0 and kinds.get(cg.KIND_TURN, 0) > 1000 and kinds.get(cg.KIND_REPLACE, 0) > 100, kinds
     # the int64 and int32 out buffers; an unknown name
     env = cg.BatchEnv(TEAMS, 4, seed=1)
     import array

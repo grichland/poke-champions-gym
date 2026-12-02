@@ -8,11 +8,12 @@ mod pc;
 use battle::*;
 use cg_engine::sim::data::*;
 use env::builtin::{by_name, choose, slot_truth};
-use env::sets::{from_pool, split_options, Usage};
+use env::sets::{from_pool, from_truth, split_options, Usage, View};
 use env::style::{books, look, Config, StylePilot};
 use env::teams::{mix, TeamPool};
 use env::{BatchEnv, EnvConfig, RequestKind, TeamMode};
 use pc::*;
+use players::view::{vf, Fighter};
 use players::{OppTruth, Player, Rng};
 use std::sync::Arc;
 
@@ -404,4 +405,39 @@ fn pool_view_fills_unrevealed_sets_and_keeps_revealed_ones() {
     let v = from_pool(t.bt(), &u);
     assert!(v.build[0].is_none());
     assert_eq!(v.b.mon(t.opp()).ability.unwrap().id(), other);
+}
+
+/// A usage or truth fill of an itemless Unburden user writes "no item now" for an item the Battle never
+/// showed: read through the View it is no lost item (speed not doubled); a loss the Battle shows still is.
+#[test]
+fn filled_no_item_is_not_an_unburden_loss() {
+    let t0 = vs(vec![set("garchomp", None, "roughskin", &["earthquake", "dragonclaw", "swordsdance", "protect"])], "hawlucha");
+    let mut sets = [cg_engine::sim::MonSpec::default(); 6];
+    for (i, sp) in t0.bt().sides[1].team.iter().map(|m| m.preview.unwrap()).enumerate() {
+        sets[i].species = sp;
+        sets[i].ability = sp.data().abilities[0];
+        sets[i].moves[0] = MoveId::from_id("protect").unwrap();
+        sets[i].nmoves = 1;
+    }
+    sets[0].ability = AbilityId::from_id("unburden").unwrap();
+    sets[0].moves = ["acrobatics", "closecombat", "swordsdance", "protect"].map(|x| MoveId::from_id(x).unwrap());
+    sets[0].nmoves = 4;
+    let u = Usage::of(&[sets]);
+    let truth = OppTruth { sets, brought: [true, true, true, false, false, false] };
+    let bits = vf::UNBURDEN | vf::UNBURDEN_MAYBE;
+    let read = |v: &View, w: Who| v.read(|| Fighter::opp(&v.b, w.slot as usize).vols) & bits;
+    let mut t = t0;
+    let w = t.opp();
+    for v in [from_pool(t.bt(), &u), from_truth(t.bt(), &truth)] {
+        assert_eq!(v.b.mon(w).item, ItemState::Gone(None));
+        // without the fill's mask the filled "no item" reads as a lost one
+        assert_ne!(players::view::with_opp_builds(v.build, || Fighter::opp(&v.b, w.slot as usize).vols) & bits, 0);
+        assert_eq!(read(&v, w), 0);
+    }
+    // a Sitrus Berry eaten on the field (the usage build no longer fits: Unburden shown): lost, doubled
+    t.e(&ability("opp", "hawlucha", "unburden"));
+    t.e(r#"{"k":"item","side":"opp","mon":"hawlucha","item":"sitrusberry","what":"used"}"#);
+    for v in [from_pool(t.bt(), &u), from_truth(t.bt(), &truth)] {
+        assert_eq!(read(&v, w), vf::UNBURDEN);
+    }
 }

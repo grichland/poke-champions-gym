@@ -45,7 +45,7 @@ fn main() {
         std::process::exit(2);
     }
     let pool = Arc::new(TeamPool::open(&teams).expect("teams"));
-    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true };
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true, pickers: [env::Picker::Manual; 2] };
     let mut env = BatchEnv::new(pool.clone(), cfg);
     let mut ps = [by_name(&name).unwrap(), by_name("max_damage").unwrap()];
     ps[0].use_pool(&pool.teams);

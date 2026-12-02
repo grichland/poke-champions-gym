@@ -17,6 +17,17 @@ pub mod vf {
     pub const CONFUSION: u16 = 1 << 6;
     pub const YAWN: u16 = 1 << 7;
     pub const TAUNT: u16 = 1 << 8;
+    /// Unburden doubling its Speed: its item was lost since it entered and it holds none
+    pub const UNBURDEN: u16 = 1 << 9;
+    /// Slow Start halving its Speed (the 5 turns after entering)
+    pub const SLOWSTART: u16 = 1 << 10;
+    /// Protosynthesis or Quark Drive raising Speed (x1.5)
+    pub const SPEED_BOOST: u16 = 1 << 11;
+    /// Unburden may be doubling its Speed: its item is gone but the Battle cannot date the loss (it has
+    /// left the field since its first entry); `speed` leaves it out, turn order takes both
+    pub const UNBURDEN_MAYBE: u16 = 1 << 12;
+    /// the bits that follow the ability (dropped when it changes, e.g. by Mega Evolution)
+    pub const ABILITY_BITS: u16 = UNBURDEN | SLOWSTART | SPEED_BOOST | UNBURDEN_MAYBE;
 }
 
 /// One Pokémon as an attacker or a defender.
@@ -48,24 +59,42 @@ pub struct Fighter {
 pub type OppBuilds = [Option<(u8, [u8; 6])>; 6];
 
 thread_local! {
-    static OPP_BUILDS: std::cell::Cell<Option<OppBuilds>> = const { std::cell::Cell::new(None) };
+    /// the builds, and the preview slots whose item the caller's fill wrote without it being shown
+    static OPP_BUILDS: std::cell::Cell<Option<(OppBuilds, [bool; 6])>> = const { std::cell::Cell::new(None) };
 }
 
 /// Runs `f` with the opponent's stats taken from `builds` where given (restored afterwards, also on a panic).
 pub fn with_opp_builds<R>(builds: OppBuilds, f: impl FnOnce() -> R) -> R {
-    struct Restore(Option<OppBuilds>);
+    with_opp_fill(builds, [false; 6], f)
+}
+
+/// `with_opp_builds` for a Battle whose opposing items were filled from a guess or the truth: `unshown`
+/// (`items_unshown` of the Battle before the fill) marks the preview slots whose item the real Battle never
+/// showed, so a filled "no item" there is not a lost one (no Unburden).
+pub fn with_opp_fill<R>(builds: OppBuilds, unshown: [bool; 6], f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<(OppBuilds, [bool; 6])>);
     impl Drop for Restore {
         fn drop(&mut self) {
             OPP_BUILDS.with(|c| c.set(self.0));
         }
     }
-    let _r = Restore(OPP_BUILDS.with(|c| c.replace(Some(builds))));
+    let _r = Restore(OPP_BUILDS.with(|c| c.replace(Some((builds, unshown)))));
     f()
 }
 
 /// The nature and points given for an opposing preview slot by `with_opp_builds`.
 pub fn opp_build(slot: usize) -> Option<(u8, [u8; 6])> {
-    OPP_BUILDS.with(|c| c.get()).and_then(|b| b[slot % 6])
+    OPP_BUILDS.with(|c| c.get()).and_then(|b| b.0[slot % 6])
+}
+
+/// The opposing preview slots whose item `b` has not shown (`ItemState::Unknown`).
+pub fn items_unshown(b: &Battle) -> [bool; 6] {
+    std::array::from_fn(|i| b.sides[1].team[i].item == ItemState::Unknown)
+}
+
+/// The item of this opposing preview slot was filled by the caller of `with_opp_fill`, never shown.
+fn item_unshown(slot: usize) -> bool {
+    OPP_BUILDS.with(|c| c.get()).map_or(false, |b| b.1[slot % 6])
 }
 
 /// Stats of a form with a nature and stat points.
@@ -109,6 +138,82 @@ pub fn own_form_stats(b: &Battle, slot: usize, form: SpeciesId) -> [u16; 6] {
     out
 }
 
+/// The Mega form `w` would take by Mega Evolving at the start of this turn: its side has not Mega Evolved,
+/// it is not a Mega, and its item (`stone` when given, else the held one the Battle shows) is a stone for
+/// its current form.
+pub fn mega_form_now(b: &Battle, w: Who, stone: Option<ItemId>) -> Option<SpeciesId> {
+    let m = b.mon(w);
+    if b.side(w.side).mega_used || m.mega || m.fainted {
+        return None;
+    }
+    let held = match m.item {
+        ItemState::Held(i) => Some(i),
+        _ => None,
+    };
+    let it = if w.side == Side::Own { held } else { stone.or(held) }?;
+    let form = if w.side == Side::Own { m.form.unwrap_or(b.sets[w.slot as usize].species) } else { m.form.or(m.species).or(m.preview)? };
+    items::mega_form(it, form)
+}
+
+/// `f` as it would be after Mega Evolving with `stone`: the Mega form, its types and first ability, the
+/// stone held, and stats from `build` (nature, points; HP kept) or else `f`'s stats plus the change in base
+/// stat (exact for a neutral nature). The speed bits that follow the old ability are dropped. None when
+/// the stone gives `f.form` no Mega.
+pub fn mega_fighter(f: &Fighter, stone: ItemId, build: Option<(u8, [u8; 6])>) -> Option<Fighter> {
+    let form = items::mega_form(stone, f.form)?;
+    let mut o = *f;
+    o.form = form;
+    o.types = form.data().types;
+    let ab = form.data().abilities[0];
+    if ab.0 != 0 {
+        o.ability = Some(ab);
+    }
+    o.item = Some(stone);
+    o.no_item = false;
+    o.stats = match build {
+        Some((n, p)) => build_stats(form, n, p),
+        None => {
+            let (bb, mb) = (f.form.data().base_stats, form.data().base_stats);
+            let mut s = f.stats;
+            for i in 1..6 {
+                s[i] = (f.stats[i] as i32 + mb[i] as i32 - bb[i] as i32).max(1) as u16;
+            }
+            s
+        }
+    };
+    o.stats[0] = f.stats[0];
+    if o.ability != f.ability {
+        o.vols &= !vf::ABILITY_BITS;
+    }
+    Some(o)
+}
+
+/// HP lost on switching in now to `f`'s side, as a fraction of its max HP: Stealth Rock (max HP x 2^Rock
+/// effectiveness / 8) and Spikes (3, 4, 6 x max HP / 24 for 1-3 layers) when grounded, each rounded down
+/// and at least 1 as the engine deals it; 0 with Magic Guard or Heavy-Duty Boots. Toxic Spikes and Sticky Web
+/// deal nothing. Read as it enters: the form's own types, no volatiles.
+pub fn hazard_loss(b: &Battle, f: &Fighter, field: &FieldView) -> f32 {
+    if f.ab() == "magicguard" || f.it() == "heavydutyboots" {
+        return 0.0;
+    }
+    let conds = &b.side(f.side).conds;
+    let idx = |id: &str| battle::SIDE_CONDS.iter().position(|c| *c == id).unwrap();
+    let entering = Fighter { types: f.form.data().types, vols: 0, ..*f };
+    let max = f.max_hp() as f64;
+    let mut lost = 0.0;
+    if conds[idx("stealthrock")].is_some() {
+        let tm: i32 = entering.types.iter().filter(|t| t.is_real()).map(|&t| effectiveness(Type::Rock, t)).sum();
+        lost += (max * 2f64.powi(tm.clamp(-6, 6)) / 8.0).floor().max(1.0);
+    }
+    if let Some(c) = conds[idx("spikes")] {
+        if grounded(&entering, field) {
+            let n = [0.0, 3.0, 4.0, 6.0][c.layers.clamp(1, 3) as usize];
+            lost += (n * max / 24.0).floor().max(1.0);
+        }
+    }
+    (lost / max) as f32
+}
+
 fn vol_flags(a: &Active) -> u16 {
     let mut f = 0;
     for v in a.vols.iter().flatten() {
@@ -122,10 +227,52 @@ fn vol_flags(a: &Active) -> u16 {
             c if c == conds::CONFUSION => vf::CONFUSION,
             c if c == conds::YAWN => vf::YAWN,
             c if c == conds::TAUNT => vf::TAUNT,
+            // detail: the boosted stat, 0 atk 1 def 2 spa 3 spd 4 spe
+            c if (c == conds::PROTOSYNTHESIS || c == conds::QUARKDRIVE) && v.detail == VolDetail::Num(4) => vf::SPEED_BOOST,
             _ => 0,
         };
     }
     f
+}
+
+/// It has lost a held item: a used-up or removed item the Battle names, or (ours) any item gone from a set
+/// that held one. Theirs with no named item counts only as the Battle's own unnamed loss (a Trick or a
+/// theft); a Battle filled from a set with no item (`obs::reveal`, a usage fill) also writes `Gone(None)`,
+/// so a fill must say which items it wrote (`with_opp_fill`) or clear the Unburden bits itself (obs).
+pub fn item_lost(b: &Battle, w: Who) -> bool {
+    match b.mon(w).item {
+        ItemState::Gone(Some(_)) => true,
+        ItemState::Gone(None) if w.side == Side::Own => b.sets[w.slot as usize].item.is_some(),
+        ItemState::Gone(None) => !item_unshown(w.slot as usize),
+        _ => false,
+    }
+}
+
+/// The speed bits of an active Pokémon that follow its ability `ab` (the engine's Unburden volatile, Slow
+/// Start's counter, the Protosynthesis / Quark Drive volatile with Speed as the best stat).
+fn ability_bits(b: &Battle, w: Who, ab: Option<AbilityId>, vols: u16) -> u16 {
+    let m = b.mon(w);
+    match ab.map(|a| a.id()) {
+        Some("unburden") => {
+            // the Battle does not date the loss: counted only while it has never left the field since its
+            // first entry (an item is lost only on the field)
+            match (item_lost(b, w), m.entries <= 1) {
+                (true, true) => vf::UNBURDEN,
+                (true, false) => vf::UNBURDEN_MAYBE,
+                _ => 0,
+            }
+        }
+        // counter 5 from entry, lowered at each end of turn of a turn that began with it on the field
+        Some("slowstart") if b.turn <= b.side(w.side).active.entered.saturating_add(5) => vf::SLOWSTART,
+        Some("protosynthesis") | Some("quarkdrive") => vols & vf::SPEED_BOOST,
+        _ => 0,
+    }
+}
+
+/// Volatile bits of an active Pokémon with ability `ab`.
+fn active_flags(b: &Battle, w: Who, ab: Option<AbilityId>) -> u16 {
+    let v = vol_flags(&b.side(w.side).active);
+    (v & !vf::ABILITY_BITS) | ability_bits(b, w, ab, v)
 }
 
 /// The volatile condition `c` on the active Pokémon of a side.
@@ -193,7 +340,7 @@ impl Fighter {
             no_item,
             status: m.status,
             hp: m.hp,
-            vols: if active { vol_flags(&side.active) } else { 0 },
+            vols: if active { active_flags(b, w, ability) } else { 0 },
             active,
         }
     }
@@ -227,8 +374,25 @@ impl Fighter {
             no_item,
             status: m.status,
             hp: m.hp,
-            vols: if active { vol_flags(&side.active) } else { 0 },
+            vols: if active { active_flags(b, w, m.ability) } else { 0 },
             active,
+        }
+    }
+
+    /// Our or their Pokémon as it would be after Mega Evolving at the start of this turn; None when it
+    /// cannot now (`mega_form_now`). Ours: exact (`own` with `mega`). Theirs: `stone` stands for the held item
+    /// when given (a truth), `build` for nature and points (else `opp_build`, else the fixed rule).
+    pub fn mega_now(b: &Battle, w: Who, stone: Option<ItemId>, build: Option<(u8, [u8; 6])>) -> Option<Fighter> {
+        mega_form_now(b, w, stone)?;
+        match w.side {
+            Side::Own => Some(Fighter::own(b, w.slot as usize, true)),
+            Side::Opp => {
+                let it = stone.or(match b.mon(w).item {
+                    ItemState::Held(i) => Some(i),
+                    _ => None,
+                })?;
+                mega_fighter(&Fighter::opp(b, w.slot as usize), it, build.or(opp_build(w.slot as usize)))
+            }
         }
     }
 
@@ -363,6 +527,15 @@ pub fn speed(f: &Fighter, field: &FieldView) -> u32 {
     if f.ab() == "quickfeet" && f.status != Status::None {
         m = chain(m, 6144);
     }
+    if f.vols & vf::UNBURDEN != 0 {
+        m = chain(m, 8192);
+    }
+    if f.vols & vf::SLOWSTART != 0 {
+        m = chain(m, 2048);
+    }
+    if f.vols & vf::SPEED_BOOST != 0 {
+        m = chain(m, 6144);
+    }
     match f.it() {
         "choicescarf" => m = chain(m, 6144),
         "ironball" => m = chain(m, 2048),
@@ -377,6 +550,19 @@ pub fn speed(f: &Fighter, field: &FieldView) -> u32 {
         s = s / 2;
     }
     s.min(10000)
+}
+
+/// (lowest, highest) effective speed: an Unburden the Battle cannot date (`vf::UNBURDEN_MAYBE`) may be
+/// doubling it.
+pub fn speed_range(f: &Fighter, field: &FieldView) -> (u32, u32) {
+    let s = speed(f, field);
+    if f.vols & vf::UNBURDEN_MAYBE != 0 && f.vols & vf::UNBURDEN == 0 {
+        let mut d = *f;
+        d.vols |= vf::UNBURDEN;
+        (s, speed(&d, field))
+    } else {
+        (s, s)
+    }
 }
 
 /// T-13: strictly faster after Trick Room; equal speed is faster for neither.

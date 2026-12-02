@@ -9,7 +9,6 @@ from .env import (
     KIND_TURN,
     N_ACTIONS,
     N_TURN_ACTIONS,
-    PREVIEW0,
     TEAMS,
     BatchEnv,
     CGError,
@@ -25,8 +24,7 @@ from .env import (
     game_from_battle,
     game_tensors,
     mix_seed,
-    preview_action,
-    preview_picks,
+    picks_ok,
     team_problems,
 )
 from .doubles import (
@@ -46,7 +44,7 @@ from .doubles import (
     doubles_twin_check,
 )
 from .doubles import DoublesLabels, DoublesObs, doubles_obs_spec, new_doubles_obs
-from .obs import DTYPES, FEATURES, SHAPES, VOCAB, Feature, Tensors, learnset_table, new_tensors, tensors
+from .obs import DTYPES, FEATURES, NATURES, SHAPES, VOCAB, Feature, OppSets, Tensors, learnset_table, new_opp_sets, new_tensors, tensors
 from .player import BUILTIN_PLAYERS, Battle, BuiltinPlayer, Player, RandomPlayer, Request, builtin_player
 from .runner import GameRecord, MatchResult, play_games
 
@@ -78,9 +76,10 @@ __all__ = [
     "MatchResult",
     "N_ACTIONS",
     "N_TURN_ACTIONS",
+    "NATURES",
+    "OppSets",
     "Outcome",
     "Outcomes",
-    "PREVIEW0",
     "Player",
     "RandomPlayer",
     "Request",
@@ -104,10 +103,10 @@ __all__ = [
     "game_tensors",
     "learnset_table",
     "mix_seed",
+    "new_opp_sets",
     "new_tensors",
+    "picks_ok",
     "play_games",
-    "preview_action",
-    "preview_picks",
     "team_problems",
     "tensors",
 ]

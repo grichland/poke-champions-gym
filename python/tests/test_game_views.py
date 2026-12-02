@@ -61,6 +61,11 @@ def legal(mask_row):
     return [a for a in range(len(mask_row)) if mask_row[a]]
 
 
+def FIRST_THREE(battle):
+    """A picker: roster indices 0, 1, 2 (lead 0) for both seats."""
+    return [0, 1, 2]
+
+
 def test_untouched_fork_equals_the_environment(min_points=600):
     """T-1: on a fresh snapshot or fork, Game.tensors of the pending seat is BatchEnv's observation, and
     game_tensors over all the games is the whole batch."""
@@ -189,7 +194,7 @@ def test_hidden_information_does_not_show(games=40):
             with open(p, "w", encoding="utf-8") as f:
                 json.dump(pool, f)
             paths = [p]
-            first = cg.BatchEnv(p, 1, seed=5000 + k)
+            first = cg.BatchEnv(p, 1, seed=5000 + k, picker=FIRST_THREE)
             j = first.team_ids().tolist()[0][1]  # the pool team seat 1 plays
             twin = json.loads(json.dumps(pool))
             for i, m in enumerate(twin[j][3:]):
@@ -201,7 +206,7 @@ def test_hidden_information_does_not_show(games=40):
             with open(p, "w", encoding="utf-8") as f:
                 json.dump(twin, f)
             paths.append(p)
-            envs = [first, cg.BatchEnv(p, 1, seed=5000 + k)]
+            envs = [first, cg.BatchEnv(p, 1, seed=5000 + k, picker=FIRST_THREE)]
             # the same draw for the same seed and pool size
             assert envs[0].team_ids().tolist() == envs[1].team_ids().tolist()
             gms = [None, None]
@@ -209,16 +214,14 @@ def test_hidden_information_does_not_show(games=40):
                 obs = [e.observe_tensors() for e in envs]
                 seat, kind = value(obs[0].seat, 0), value(obs[0].kind, 0)
                 assert (seat, kind) == (value(obs[1].seat, 0), value(obs[1].kind, 0))
-                if kind == cg.KIND_PREVIEW:
-                    a = cg.PREVIEW0  # picks 0, 1, 2 for both seats
-                else:
-                    if gms[0] is None:
-                        gms = [e.snapshot(0, views=True) for e in envs]
-                    if seat == 0:
-                        x, y = gms[0].tensors(0), gms[1].tensors(0)
-                        assert not [f for f in x._fields if (getattr(x, f) if isinstance(getattr(x, f), int) else getattr(x, f).tobytes()) != (getattr(y, f) if isinstance(getattr(y, f), int) else getattr(y, f).tobytes())], (k,)
-                        points += 1
-                    a = legal(obs[0].action_mask.tobytes())[0]
+                assert kind != cg.KIND_PREVIEW
+                if gms[0] is None:
+                    gms = [e.snapshot(0, views=True) for e in envs]
+                if seat == 0:
+                    x, y = gms[0].tensors(0), gms[1].tensors(0)
+                    assert not [f for f in x._fields if (getattr(x, f) if isinstance(getattr(x, f), int) else getattr(x, f).tobytes()) != (getattr(y, f) if isinstance(getattr(y, f), int) else getattr(y, f).tobytes())], (k,)
+                    points += 1
+                a = legal(obs[0].mask.tobytes())[0]
                 for e in envs:
                     e.act([a])
                 if gms[0] is not None:

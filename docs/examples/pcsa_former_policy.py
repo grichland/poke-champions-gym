@@ -7,8 +7,15 @@
 
 It does what pcsa-former's own evaluation does (tools/evaluate.py:43, model.Net.act): one step of the
 network per request with that game's memory (model.Memory), the expectation over the opponent with the
-legal mask after it (model.py:317-329, decide.py), and returns log(pi) and log(preview_pi): the shell's
-argmax is then the greedy action of decide.choose, and sampling at temperature 1 is the training policy.
+legal mask after it (model.py:317-329, decide.py), and returns log(pi) over the 14 shared actions: the
+shell's argmax is then the greedy action of decide.choose, and sampling at temperature 1 is the training
+policy. Team preview is not asked: the NeuralPlayer's fallback player picks (contracts/MODEL.md section 4).
+
+Contract 0.7 (contracts/MODEL.md): the arrays are rows [6, 309], row_ids [6, 8], field [86], last [45],
+last_ids [4], mask [14], opp_prior [14], opp_preview [6], opp_preview_seen [6]; there is no `action_mask`
+and no preview row. A pcsa-former checkpoint trained on 0.6 (rows [12, 301], 71 actions, preview head)
+cannot load under 0.7: pcsa_former.checkpoint.load refuses its layout, and CG's self-check refuses its
+`info` (contract, layout_hash, shapes). It needs a model built and trained for the 0.7 layout.
 
 A request answered without asking (a restart's replayed requests, LIVE.md section 3) comes to `observe`:
 the same forward step on the Battle of that request, so the memory after a restart is the memory the
@@ -36,6 +43,8 @@ from pcsa_former import layout as L
 from pcsa_former import model
 
 VOCAB_NAMES = {"species": "species", "item": "items", "ability": "abilities", "move": "moves"}  # ours -> CG's
+# the arrays of one decision the network reads (champions_gym.Tensors without seat, kind, decision)
+INPUTS = ("rows", "row_ids", "field", "last", "last_ids", "mask", "opp_prior", "opp_preview", "opp_preview_seen")
 
 
 def _tensor(x: Any, device: str) -> torch.Tensor:
@@ -57,7 +66,8 @@ class PcsaFormerPolicy:
     """`checkpoint`: a .pt saved by pcsa_former.checkpoint.save. `device`: "cpu" for live play.
     `threads`: torch CPU threads. `requery_refused`: ask the network again after a refused choice (as
     pcsa-former's training and evaluation do: every request is a step of the memory) instead of the shell
-    reusing the first answer's scores. `log_matrix`: add the 11 x 13 matrix to each logged decision.
+    reusing the first answer's scores. `log_matrix`: add pcsa-former's own 14 x 14 matrix (rows ours, columns
+    theirs) to each logged decision; the CG contract itself has no matrix (two heads, MODEL.md section 10).
     `allow_contract`: load a checkpoint made under another contract version (pcsa_former.checkpoint.load
     refuses it otherwise); CG's own check still reports it unless the player has `allow_mismatch`."""
 
@@ -78,7 +88,8 @@ class PcsaFormerPolicy:
             "contract": lt.get("contract"),
             "layout_hash": lt["hash"],
             "shapes": {"rows": [L.ROWS, w["rows"]], "row_ids": [L.ROWS, w["row_ids"]], "field": [w["field"]], "last": [w["last"]],
-                       "last_ids": [w["last_ids"]], "mask": [L.OWN_ACTIONS], "opp_prior": [L.OPP_ACTIONS]},  # fmt: skip
+                       "last_ids": [w["last_ids"]], "mask": [L.OWN_ACTIONS], "opp_prior": [L.OPP_ACTIONS],
+                       "opp_preview": [L.PREVIEW], "opp_preview_seen": [L.PREVIEW]},  # fmt: skip
             "vocab": {VOCAB_NAMES[k]: int(v) for k, v in lt["vocab"].items()},
             "model_id": os.path.abspath(checkpoint),
             "checkpoint": os.path.abspath(checkpoint),
@@ -108,8 +119,7 @@ class PcsaFormerPolicy:
 
     def _forward(self, arrays: Any, slots: Sequence[int]) -> dict:
         """One step of each slot's game: the forward pass, which also adds this decision to the memory."""
-        b = {k: _tensor(getattr(arrays, k), self.device) for k in ("rows", "row_ids", "field", "last", "last_ids", "mask", "opp_prior")}
-        b["preview_mask"] = _tensor(arrays.action_mask, self.device)[:, L.PREVIEW_OFFSET :]
+        b = {k: _tensor(getattr(arrays, k), self.device) for k in INPUTS}
         mem = self._grow(max(slots) + 1)
         s = torch.as_tensor(list(slots), dtype=torch.long, device=self.device)
         return self.net.forward(b, memory=mem, slots=s, beliefs=False)
@@ -124,14 +134,10 @@ class PcsaFormerPolicy:
     def decide(self, arrays: Any, slots: Sequence[int], battles: Any = None) -> Dict[str, Any]:
         with self.lock:
             out = self._forward(arrays, slots)
-        scores = torch.cat([decide_log(out["pi"]), decide_log(out["preview_pi"])], dim=1)  # [B, 71]
-        kind = _tensor(arrays.kind, self.device)
+        scores = decide_log(out["pi"])  # [B, 14]; the shell applies the mask
         extras = []
         p_opp, score, matrix = out["p_opp"].cpu(), out["score"].cpu(), out["matrix"].cpu()
         for r in range(len(slots)):
-            if int(kind[r]) == L.KIND_PREVIEW:
-                extras.append(None)
-                continue
             e = {"score": score[r].tolist(), "p_opp": p_opp[r].tolist()}
             if self.log_matrix:
                 e["matrix"] = matrix[r].tolist()

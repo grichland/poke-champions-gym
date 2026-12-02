@@ -60,7 +60,7 @@ def main():
         return many(a)
     n = a.games
     env = cg.BatchEnv(a.teams, n, seed=a.seed)
-    # past the previews into a mix of turns and replaces
+    # into a mix of turns and replaces (preview is answered by the picker)
     for _ in range(40):
         env.act(env.builtin_actions(a.player))
     base = {"bench": "builtin_batch", "where": "python", "label": a.label, "python": platform.python_version(), "player": a.player,

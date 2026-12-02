@@ -16,7 +16,7 @@ const GAMES: u64 = 3000;
 
 /// Plays `name` against tower; returns its rule firings and the number of choices outside the legal set.
 fn play(name: &str, pool: TeamPool, seed: u64) -> (BTreeMap<&'static str, u64>, u64) {
-    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true };
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true, pickers: [env::Picker::Manual; 2] };
     let mut env = BatchEnv::new(Arc::new(pool), cfg);
     let mut ps = [by_name(name).unwrap(), by_name("tower").unwrap()];
     let mut legal = Vec::new();

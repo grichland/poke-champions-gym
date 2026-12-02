@@ -132,3 +132,67 @@ pub fn slot(o: &ObsBuffers, r: usize, s: usize, off: usize) -> f32 {
 pub fn close(a: f32, b: f32) -> bool {
     (a - b).abs() < 1e-4
 }
+
+/// A truth for the opponent consistent with what the Battle shows: the seen ones brought, then the first
+/// unseen in preview order up to three; each set's species, item, ability and revealed moves as shown, the
+/// rest drawn (learnable moves, a nature, points within the limits).
+pub fn truth_for(b: &Battle, rng: &mut players::Rng) -> ([cg_engine::sim::MonSpec; 6], [bool; 6]) {
+    use cg_engine::sim::MonSpec;
+    let team = &b.sides[1].team;
+    let mut brought = [false; 6];
+    let mut n = 0;
+    for seen in [true, false] {
+        for i in 0..6 {
+            if team[i].seen == seen && n < 3 {
+                brought[i] = true;
+                n += 1;
+            }
+        }
+    }
+    let items = ["leftovers", "choicescarf", "sitrusberry", "lifeorb", "focussash", "choicescarf"];
+    let mut sets = [MonSpec::default(); 6];
+    for i in 0..6 {
+        let m = &team[i];
+        let sp = m.species.or(m.preview).unwrap_or_else(|| SpeciesId::from_id("snorlax").unwrap());
+        let item = match m.item {
+            ItemState::Held(it) | ItemState::Gone(Some(it)) => it,
+            ItemState::Gone(None) => ItemId(0),
+            ItemState::Unknown if rng.below(5) == 0 => ItemId(0),
+            ItemState::Unknown => ItemId::from_id(items[rng.below(items.len())]).unwrap(),
+        };
+        let ability = m.base_ability.or(m.ability).unwrap_or(sp.data().abilities[0]);
+        let mut moves = [MoveId::NONE; 4];
+        let mut k = 0;
+        for x in m.moves.iter().flatten() {
+            moves[k] = *x;
+            k += 1;
+        }
+        let mut tries = 0;
+        while k < 4 && tries < 2000 {
+            tries += 1;
+            let x = MoveId((1 + rng.below(MOVES.len() - 1)) as u16);
+            if obs::can_learn(sp, x) && !moves.contains(&x) {
+                moves[k] = x;
+                k += 1;
+            }
+        }
+        let mut evs = [0u8; 6];
+        let mut left = 66i32;
+        for j in 0..6 {
+            let x = (rng.below(33) as i32).min(left);
+            evs[j] = x as u8;
+            left -= x;
+        }
+        sets[i] = MonSpec { species: sp, ability, item, moves, nmoves: k as u8, nature: rng.below(25) as u8, evs, gender: 0 };
+    }
+    (sets, brought)
+}
+
+/// Both fills of one decision: the player's and the oracle's.
+pub fn both(b: &Battle, kind: ReqKind, t: &obs::Truth) -> (Box<ObsBuffers>, Box<ObsBuffers>) {
+    let mut p = Box::new(ObsBuffers::default());
+    let mut o = Box::new(ObsBuffers::default());
+    observe(b, kind, &mut p);
+    obs::observe_oracle(b, t, kind, &mut o);
+    (p, o)
+}

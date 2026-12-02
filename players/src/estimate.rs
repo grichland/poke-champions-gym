@@ -30,6 +30,15 @@ pub struct Hit {
     pub hits: f32,
     /// most hits it can deal (escalating moves: the sum of their power steps)
     pub max_hits: f32,
+    /// fewest hits it deals once the first hits
+    pub min_hits: f32,
+    /// the move's type as used (-ate abilities, Normalize, Weather Ball, Terrain Pulse)
+    pub move_type: Type,
+    /// its priority as used now (Prankster, Gale Wings, Triage, Grassy Glide)
+    pub priority: i8,
+    /// type effectiveness multiplier (0.25..4) on the defender, 0 when a type or the defender's known ability
+    /// makes it immune; 0 for status moves
+    pub effectiveness: f32,
 }
 
 impl Hit {
@@ -45,17 +54,17 @@ impl Hit {
     pub fn max_frac(&self) -> f32 {
         self.max as f32 * self.max_hits / self.def_max_hp.max(1) as f32
     }
+    /// The least it deals when it hits: lowest roll x fewest hits, no accuracy.
+    pub fn min_frac(&self) -> f32 {
+        self.min as f32 * self.min_hits / self.def_max_hp.max(1) as f32
+    }
     pub fn is_zero(&self) -> bool {
         self.max == 0
     }
 }
 
-fn zero(def: &Fighter) -> Hit {
-    Hit { def_max_hp: def.max_hp(), ..Hit::default() }
-}
-
-fn fixed(def: &Fighter, hp: u32, accuracy: f32) -> Hit {
-    Hit { min: hp, mid: hp, max: hp, def_max_hp: def.max_hp(), accuracy, hits: 1.0, max_hits: 1.0 }
+fn fixed(base: Hit, hp: u32, accuracy: f32) -> Hit {
+    Hit { min: hp, mid: hp, max: hp, accuracy, hits: 1.0, max_hits: 1.0, min_hits: 1.0, ..base }
 }
 
 const ATE: [(&str, Type); 5] =
@@ -296,50 +305,56 @@ pub fn estimate(field: &FieldView, atk: &Fighter, mv: MoveId, def: &Fighter, b: 
 
 /// `estimate` with the doubles modifiers of `mode`.
 pub fn estimate_mode(field: &FieldView, atk: &Fighter, mv: MoveId, def: &Fighter, b: Option<&Battle>, mode: Mode) -> Hit {
+    if mv.is_none() {
+        return Hit { def_max_hp: def.max_hp(), ..Hit::default() };
+    }
     let d = mv.data();
-    if d.category == Category::Status || mv.is_none() {
-        return zero(def);
-    }
     let (ty, ate) = move_type(atk, mv, field);
-    let Some(steps) = type_steps(atk, mv, ty, def, field) else { return zero(def) };
     let prio = priority(atk, mv, field);
-    if ability_immune(d, ty, steps, def, prio) {
-        return zero(def);
-    }
-    if prio > 0 && field.terrain_is("psychicterrain") && grounded(def, field) {
-        return zero(def);
-    }
     let acc = accuracy(field, atk, mv, def);
+    let steps = type_steps(atk, mv, ty, def, field);
+    let immune = steps.map_or(true, |s| ability_immune(d, ty, s, def, prio));
+    let status = d.category == Category::Status;
+    let effectiveness = if immune || status { 0.0 } else { 2f32.powi(steps.unwrap_or(0)) };
+    // what every outcome carries; damage 0 (`zero`)
+    let zero = Hit { def_max_hp: def.max_hp(), accuracy: acc, move_type: ty, priority: prio, effectiveness, ..Hit::default() };
+    if status || immune {
+        return zero;
+    }
+    let steps = steps.unwrap_or(0);
+    if prio > 0 && field.terrain_is("psychicterrain") && grounded(def, field) {
+        return zero;
+    }
 
     // fixed damage
     if d.ohko != Ohko::No {
         if def.ab() == "sturdy" {
-            return zero(def);
+            return zero;
         }
         if let Ohko::Type(t) = d.ohko {
             if def.has_type(t) {
-                return zero(def);
+                return zero;
             }
         }
         let base = if d.id == "sheercold" && !atk.has_type(Type::Ice) { 20.0 } else { 30.0 };
-        return fixed(def, def.max_hp(), if atk.ab() == "noguard" || def.ab() == "noguard" { 1.0 } else { base / 100.0 });
+        return fixed(zero, def.max_hp(), if atk.ab() == "noguard" || def.ab() == "noguard" { 1.0 } else { base / 100.0 });
     }
     match d.damage {
-        FixedDamage::Level => return fixed(def, LEVEL, acc),
-        FixedDamage::Value(v) => return fixed(def, v as u32, acc),
+        FixedDamage::Level => return fixed(zero, LEVEL, acc),
+        FixedDamage::Value(v) => return fixed(zero, v as u32, acc),
         FixedDamage::None => {}
     }
     match d.id {
-        "superfang" | "ruination" | "naturesmadness" => return fixed(def, (def.cur_hp() / 2).max(1), acc),
-        "finalgambit" => return fixed(def, atk.cur_hp(), acc),
-        "endeavor" => return fixed(def, def.cur_hp().saturating_sub(atk.cur_hp()), acc),
-        "counter" | "mirrorcoat" | "metalburst" | "bide" | "comeuppance" => return zero(def),
+        "superfang" | "ruination" | "naturesmadness" => return fixed(zero, (def.cur_hp() / 2).max(1), acc),
+        "finalgambit" => return fixed(zero, atk.cur_hp(), acc),
+        "endeavor" => return fixed(zero, def.cur_hp().saturating_sub(atk.cur_hp()), acc),
+        "counter" | "mirrorcoat" | "metalburst" | "bide" | "comeuppance" => return zero,
         _ => {}
     }
 
     let mut bp = base_power(atk, mv, def, field, b);
     if bp == 0 {
-        return zero(def);
+        return zero;
     }
     let physical = d.category == Category::Physical;
     let contact = d.has_flag(flag::CONTACT) && atk.ab() != "longreach";
@@ -565,24 +580,39 @@ pub fn estimate_mode(field: &FieldView, atk: &Fighter, mv: MoveId, def: &Fighter
     let mid = hit_damage(&input);
     let max = hit_damage(&HitInput { roll: ROLL_MAX, ..input });
     let min = hit_damage(&HitInput { roll: ROLL_MIN, ..input });
-    let (hits, max_hits) = hit_counts(atk, d, acc);
-    Hit { min, mid, max, def_max_hp: def.max_hp(), accuracy: acc, hits, max_hits }
+    let (hits, max_hits, min_hits) = hit_counts(atk.ab(), d, acc);
+    Hit { min, mid, max, hits, max_hits, min_hits, ..zero }
 }
 
-/// Expected and maximum hits. Multi-accuracy moves (Triple Axel, Population Bomb) check each hit;
-/// escalating ones count hit k as k times the first.
-fn hit_counts(atk: &Fighter, d: &MoveData, acc: f32) -> (f32, f32) {
+/// Fewest and most hits of a move from its dex data alone (no ability): single 1/1, fixed n n/n, 2-5 2/5,
+/// multi-accuracy 1/n, escalating ones (Triple Axel, Triple Kick) counting hit k as k (1/6).
+pub fn dex_hits(mv: MoveId) -> (f32, f32) {
+    let (_, most, fewest) = hit_counts("", mv.data(), 1.0);
+    (fewest, most)
+}
+
+/// Base power times `dex_hits`: power at the fewest and at the most hits (0 for moves without base power).
+pub fn dex_power(mv: MoveId) -> (f32, f32) {
+    let bp = mv.data().base_power as f32;
+    let (lo, hi) = dex_hits(mv);
+    (bp * lo, bp * hi)
+}
+
+/// Expected, maximum and minimum hits for a user with ability `ab`. Multi-accuracy moves (Triple Axel,
+/// Population Bomb) check each hit, so the fewest is the first alone; escalating ones count hit k as k times
+/// the first.
+fn hit_counts(ab: &str, d: &MoveData, acc: f32) -> (f32, f32, f32) {
     let (lo, hi) = d.multihit;
     if hi == 0 {
-        if atk.ab() == "parentalbond" && !d.has_flag(flag::NOPARENTALBOND) {
-            return (1.25, 1.25);
+        if ab == "parentalbond" && !d.has_flag(flag::NOPARENTALBOND) {
+            return (1.25, 1.25, 1.25);
         }
-        return (1.0, 1.0);
+        return (1.0, 1.0, 1.0);
     }
     let escalating = matches!(d.id, "tripleaxel" | "triplekick");
     if d.multiaccuracy {
         let n = hi as i32;
-        let skill = atk.ab() == "skilllink";
+        let skill = ab == "skilllink";
         let mut e = 0.0;
         let mut mx = 0.0;
         for k in 1..=n {
@@ -591,19 +621,19 @@ fn hit_counts(atk: &Fighter, d: &MoveData, acc: f32) -> (f32, f32) {
             e += w * p;
             mx += w;
         }
-        return (e, mx);
+        return (e, mx, if skill { mx } else { 1.0 });
     }
     if lo == hi {
-        return (lo as f32, hi as f32);
+        return (lo as f32, hi as f32, lo as f32);
     }
-    if atk.ab() == "skilllink" {
-        return (hi as f32, hi as f32);
+    if ab == "skilllink" {
+        return (hi as f32, hi as f32, hi as f32);
     }
     // 2-5 hits: 35%, 35%, 15%, 15%
     if (lo, hi) == (2, 5) {
-        return (3.1, 5.0);
+        return (3.1, 5.0, 2.0);
     }
-    ((lo as f32 + hi as f32) / 2.0, hi as f32)
+    ((lo as f32 + hi as f32) / 2.0, hi as f32, lo as f32)
 }
 
 /// Chance the move hits (hitStepAccuracy from what is known), 0..=1.

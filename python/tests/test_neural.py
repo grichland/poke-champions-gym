@@ -18,8 +18,9 @@ from champions_gym.live import Session
 HERE = os.path.dirname(os.path.abspath(__file__))
 SMALL = os.path.join(HERE, "data", "live-phone-battle.jsonl")
 MODEL_MD = os.path.join(HERE, "..", "..", "contracts", "MODEL.md")
-# pcsa_former.layout's hash of the 0.6 feature list (runs/league-20261118-f/config.json)
-LAYOUT_HASH_06 = "8b8a8fa78150d7cce598e6e91e23689a3d694fab752d0ab3dcd44363225adaad"
+# CG's hash of the 0.7 feature list (rows [6, 309], field [86], row_ids [6, 8], last [45]). pcsa_former.layout's hash of
+# the 0.6 list was 8b8a8fa7...225adaad (runs/league-20261118-f/config.json); a 0.6 checkpoint cannot load.
+LAYOUT_HASH_07 = "2225b6f936a0bf9d00dc0ea46492874d29cdfeb7821f8dc3c51049a51a85fd81"
 
 
 def selfplay(seed, a="tower", b="max_damage", live_order=True):
@@ -38,14 +39,20 @@ def player(policy, **kw):
 
 
 def test_layout_hash_and_contract_version():
-    assert N.layout_hash() == LAYOUT_HASH_06
+    assert N.layout_hash() == LAYOUT_HASH_07
     if os.path.isfile(MODEL_MD):
         with open(MODEL_MD, encoding="utf-8") as f:
             m = re.search(r"^Version (\d+\.\d+)", f.read(), re.M)
         assert m and m.group(1) == N.MODEL_CONTRACT, m
     c = N.contract()
-    assert c["vocab"] == cg.VOCAB and c["shapes"]["rows"] == [12, 300]
+    assert c["contract"] == "0.7" and c["vocab"] == cg.VOCAB and c["shapes"]["rows"] == [6, 309]
+    assert c["shapes"]["mask"] == [14] and c["shapes"]["opp_prior"] == [14] and c["shapes"]["opp_preview"] == [6]
+    assert "action_mask" not in c["shapes"]
     assert N.check_info(E.UniformPolicy().info) == []
+    # a 0.6 model's info: other contract, hash and shapes
+    old = dict(c, contract="0.6", layout_hash="8b8a8fa7", shapes=dict(c["shapes"], rows=[12, 301], action_mask=[71]))
+    bad = N.check_info(old)
+    assert any("contract" in x for x in bad) and any("shape rows" in x for x in bad) and any("action_mask" in x for x in bad), bad
 
 
 def test_self_check_refuses_a_mismatch_at_construction():
@@ -71,7 +78,7 @@ def test_self_check_refuses_a_mismatch_at_construction():
 
     class NoInfo:
         def decide(self, arrays, slots, battles):
-            return {"scores": [[0.0] * 71 for _ in slots]}
+            return {"scores": [[0.0] * 14 for _ in slots]}
 
     try:
         player(NoInfo())
@@ -79,10 +86,10 @@ def test_self_check_refuses_a_mismatch_at_construction():
         pass
     else:
         raise AssertionError("no info")
-    # the warm-up runs one preview and one turn decision; a policy that fails it fails construction
+    # the warm-up runs one turn decision (preview is not the model's); a policy that fails it fails construction
     c = E.CountingPolicy(E.HashPolicy())
     p = N.NeuralPlayer(c)
-    assert len(c.calls) == 2 and len(p.warmup_ms) == 2
+    assert len(c.calls) == 1 and len(p.warmup_ms) == 1
     for fault in ("shape", "raise", "nan"):
         try:
             N.NeuralPlayer(E.FaultyPolicy(fault))
@@ -97,16 +104,16 @@ def test_self_check_refuses_a_mismatch_at_construction():
 
 def test_select_masks_ties_and_sampling():
     inf, nan = float("inf"), float("nan")
-    s = [0.0] * 71
+    s = [0.0] * 14
     s[3] = s[5] = 2.0
     s[1] = 9.0
     assert N.select(s, [3, 5, 8]) == (3, None)  # tie: lowest action; illegal 1 ignored
     s[8] = -inf
     assert N.select(s, [8, 5]) == (5, None)
-    assert N.select([-inf] * 71, [2, 4])[0] is None
-    assert N.select([nan] * 71, [2, 4])[0] is None
-    assert N.select([nan] * 71, [4]) == (4, None)  # one legal action whatever the scores
-    t = [0.0] * 71
+    assert N.select([-inf] * 14, [2, 4])[0] is None
+    assert N.select([nan] * 14, [2, 4])[0] is None
+    assert N.select([nan] * 14, [4]) == (4, None)  # one legal action whatever the scores
+    t = [0.0] * 14
     t[0], t[1] = 1.0, 0.0
     rng = random.Random(1)
     draws = [N.select(t, [0, 1], "sample", rng, 1.0)[0] for _ in range(4000)]
@@ -114,6 +121,57 @@ def test_select_masks_ties_and_sampling():
     assert abs(share - 0.7311) < 0.03, share
     rng1, rng2 = random.Random(5), random.Random(5)
     assert [N.select(t, [0, 1], "sample", rng1)[0] for _ in range(50)] == [N.select(t, [0, 1], "sample", rng2)[0] for _ in range(50)]
+
+
+def test_scores_are_14_wide():
+    """A row of 14 scores, or 11 padded with -inf; anything else (the old 71 or 60) is a bad output."""
+    inf = float("inf")
+    assert N._full_row(list(range(14)), cg.KIND_TURN) == [float(x) for x in range(14)]
+    assert N._full_row(list(range(11)), cg.KIND_REPLACE) == [float(x) for x in range(11)] + [-inf] * 3
+    for width in (71, 60, 13, 15):
+        try:
+            N._full_row([0.0] * width, cg.KIND_TURN)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(width)
+
+    class Eleven:
+        info = E.UniformPolicy().info
+
+        def decide(self, arrays, slots, battles):
+            return {"scores": [[float(a) for a in range(11)] for _ in slots]}
+
+    p = player(Eleven())
+    r = cg.play_games(p, "tower", 6, seed=3)
+    assert len(r.games) == 6 and p.stats.fallbacks == 0 and p.stats.decisions > 20
+
+
+def test_teampreview_is_the_fallback_players():
+    """A NeuralPlayer never asks the policy at team preview: its fallback built-in player picks (seeded
+    random picks without one); in a BatchEnv its teampreview is the picker."""
+    c = E.CountingPolicy(E.HashPolicy())
+    p = player(c)
+    q = player(E.HashPolicy(), fallback=None, seed=4)
+    seen = []
+
+    def pick(battle):
+        a, b = p.teampreview(battle), q.teampreview(battle)
+        assert a == cg.BuiltinPlayer("tower", 0).teampreview(battle), a
+        assert cg.picks_ok(tuple(b)) and b == q.teampreview(battle)
+        seen.append(battle.kind)
+        try:
+            p.action_for(battle)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("an action at preview")
+        return a
+
+    cg.BatchEnv(None, 6, seed=8, picker=pick)
+    assert seen == [cg.KIND_PREVIEW] * 12 and c.calls == []
+    r = cg.play_games(q, "tower", 4, seed=1)  # q's teampreview is play_games' picker for its seat
+    assert len(r.games) == 4 and q.stats.fallbacks == 0
 
 
 def test_stack_and_take_give_the_batch_arrays():
@@ -144,6 +202,8 @@ class Recorder(cg.Player):
 
 
 def test_builtin_policy_reproduces_play_games():
+    """The policy that scores a built-in player's action plays exactly as that player (preview: both are
+    Players without teampreview, so play_games gives both the same seeded random picks)."""
     kinds = {0: 0, 1: 0, 2: 0}
     for k, (name, other) in enumerate([("tower", "max_damage"), ("max_damage", "tower"), ("random", "tower"), ("disciplined", "tower"), ("pilot_weather", "endgame")]):
         seed = 40 + k
@@ -156,12 +216,12 @@ def test_builtin_policy_reproduces_play_games():
         assert neu.inner.stats.fallbacks == 0
         for _, kd, _ in neu.actions:
             kinds[kd] += 1
-    assert kinds[0] >= 1000 and kinds[1] >= 3000 and kinds[2] >= 500, kinds
+    assert kinds[0] == 0 and kinds[1] >= 3000 and kinds[2] >= 500, kinds
 
 
 class Lexicographic:
-    """Built-in player `name` as the Session seeds it (mix_seed(seed, seq) per request), with its two back
-    picks in the preview action's order."""
+    """Built-in player `name` as the Session seeds it (mix_seed(seed, seq) per request); at preview the
+    picks of tower, the NeuralPlayer's default fallback (its team preview is the fallback's)."""
 
     def __init__(self, name, seed):
         self.name, self.seed = name, seed
@@ -170,7 +230,7 @@ class Lexicographic:
         return cg.BuiltinPlayer(self.name, cg.mix_seed(self.seed, battle.decision & 0xFFFFFFFFFFFFFFFF))
 
     def teampreview(self, battle):
-        return list(cg.preview_picks(cg.preview_action(tuple(self._p(battle).teampreview(battle)))))
+        return cg.BuiltinPlayer("tower", 0).teampreview(battle)
 
     def choose_move(self, battle):
         return self._p(battle).choose_move(battle)
@@ -190,7 +250,6 @@ def test_builtin_policy_reproduces_session_streams():
                 assert r1["order"] == r2["order"], (k, m.get("seq"), r1, r2)
                 kinds[{"turn": 1, "replace": 2}[m["kind"]]] += 1
             elif r1 and "picks" in r1:
-                # a preview action names the two back picks as a pair: their order is lexicographic
                 assert r1["picks"] == r2["picks"], (r1, r2)
                 kinds[0] += 1
         assert p.stats.fallbacks == 0
@@ -236,7 +295,7 @@ def test_every_fallback_path():
     asked = 0
     for m in ms:
         s.handle(m)
-        asked += m["type"] in ("decision_request", "preview_request")
+        asked += m["type"] == "decision_request"
     assert len(c.calls) == 3 and asked > 6 and p.stats.fallbacks == asked, (len(c.calls), asked)
     # the next battle asks it again
     for m in selfplay(62):
@@ -253,7 +312,7 @@ def test_slow_policy():
     n = 0
     for m in ms:
         r = s.handle(m)
-        n += bool(r and ("order" in r or "picks" in r))
+        n += bool(r and "order" in r)
     assert len(c.calls) == 3 and p.stats.slow == 3 and p.stats.fallbacks == n - 3, (len(c.calls), p.stats)
     assert "in a row" in p.last["fallback"]["reason"]
     # one call over the hard limit is enough; the slow answer itself is still used
@@ -387,7 +446,7 @@ def manual_play(policy, opponent, games, seed, batch, threads=2, **kw):
                 continue
             b = env.battle(g)
             if counted[g] >= quota[g]:
-                acts[g] = b.legal_actions()[0] if b.kind else cg.PREVIEW0
+                acts[g] = b.legal_actions()[0]
                 continue
             acts[g] = p.action_for(b)
             log.append([g, episode[g], b.decision, acts[g]])
@@ -465,12 +524,12 @@ def test_phone_battle_through_load_with_log():
     head, decs, end = lines[0], lines[1:-1], lines[-1]
     assert head["type"] == "start" and head["model"]["layout_hash"] == N.layout_hash() and head["battle"] == ms[0]["battle"]
     assert files[0] == ms[0]["battle"] + ".neural.jsonl" and end["type"] == "end" and end["result"] == ms[-1].get("result")
-    assert len(decs) == len(orders) + 1  # and the preview
+    assert len(decs) == len(orders) + 1  # and the preview, answered by the fallback
     for rec, r in zip(decs[1:], orders):
         assert rec["action"] == r["notes"]["action"] and rec["order"] == r["order"], (rec, r)
         assert rec["kind"] in ("turn", "replace") and len(rec["scores"]) == 11 and rec["fallback"] is None
         assert set(rec) >= {"turn", "decision", "legal", "scores", "action", "order", "value", "ms", "model", "t"}
-    assert decs[0]["kind"] == "preview" and len(decs[0]["scores"]) == 60 and len(decs[0]["order"]["picks"]) == 3
+    assert decs[0]["type"] == "preview" and decs[0]["by"] == "tower" and len(decs[0]["picks"]) == 3 and "scores" not in decs[0]
 
 
 def test_engine_streams_with_refusals_and_a_log():
@@ -485,7 +544,9 @@ def test_engine_streams_with_refusals_and_a_log():
                 seqs = [m["seq"] for m in ms if m["type"] == "decision_request"] + [1 << 30]
                 for m in ms:
                     r = s.handle(m)
-                    if r and "order" in r and m["kind"] == "turn" and seqs[seqs.index(m["seq"]) + 1] > m["seq"] + 1 and len(r["notes"]["legal"]) > 1:
+                    # (a refused Struggle is not refused for a reason the Battle can learn: not tried)
+                    struggle = r and r.get("order", {}).get("move") == "struggle"
+                    if r and "order" in r and m["kind"] == "turn" and seqs[seqs.index(m["seq"]) + 1] > m["seq"] + 1 and len(r["notes"]["legal"]) > 1 and not struggle:
                         k1 = key(s.battle)
                         r2 = s.handle(dict(m, seq=m["seq"] + 1, refused={"order": r["order"]}))
                         assert r2["order"] != r["order"] and r2["notes"]["action"] in r2["notes"]["legal"]
@@ -728,7 +789,7 @@ def test_status_and_notes():
     st = s.handle({"type": "status"})["status"]
     ps = st["player_status"]
     assert ps["model_id"] == "hash" and ps["layout_ok"] and ps["mismatch"] == [] and ps["fallback_player"] == "tower"
-    assert ps["battle"]["decisions"] == len(orders) + 1 and ps["total"]["decisions"] == ps["battle"]["decisions"]
+    assert ps["battle"]["decisions"] == len(orders) and ps["total"]["decisions"] == ps["battle"]["decisions"]
     assert ps["battle"]["ms_max"] >= ps["battle"]["ms_median"] and ps["handed_to_fallback"] is False
     # a failing model shows in the reply that carries the fallback
     f = player(E.FaultyPolicy("raise"))
@@ -737,7 +798,7 @@ def test_status_and_notes():
     o = [r for r in rs if r and "order" in r]
     assert "policy raised" in o[0]["notes"]["model"]["fallback"], o[0]
     st = s.status()["player_status"]
-    assert st["handed_to_fallback"] and st["battle"]["fallbacks"] == len(o) + 1, st
+    assert st["handed_to_fallback"] and st["battle"]["fallbacks"] == len(o), st
     assert Session("tower").status()["player_status"] is None
 
 

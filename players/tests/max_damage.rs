@@ -229,17 +229,23 @@ fn t17_multi_hit_counts() {
     let b = t.bt();
     let mut est = Estimator::new(b);
     let h = est.hit(b, t.own(), false, MoveId::from_id("bulletseed").unwrap(), t.opp());
-    assert!((h.hits - 3.1).abs() < 1e-6 && h.max_hits == 5.0);
+    assert!((h.hits - 3.1).abs() < 1e-6 && h.max_hits == 5.0 && h.min_hits == 2.0);
+    assert!(h.min_frac() > 0.0 && h.min_frac() < h.expected() / h.accuracy && h.expected() / h.accuracy < h.max_frac());
     // Triple Axel: hit k has k times the power and needs k accuracy checks: 1 + 2(0.9) + 3(0.81)
     let h = est.hit(b, t.own(), false, MoveId::from_id("tripleaxel").unwrap(), t.opp());
     assert!((h.hits - 5.23).abs() < 1e-4, "{}", h.hits);
     assert_eq!(h.max_hits, 6.0);
+    assert_eq!(h.min_hits, 1.0); // the second hit can miss
     assert!((h.accuracy - 0.9).abs() < 1e-6);
+    // one hit: the lowest roll alone
+    let h = est.hit(b, t.own(), false, MoveId::from_id("rockblast").unwrap(), t.opp());
+    assert_eq!((h.min_hits, h.max_hits), (2.0, 5.0));
     // Skill Link: five hits
     let t = vs(vec![set("garchomp", None, "skilllink", &["bulletseed", "protect", "rest", "swordsdance"])], "dragonite");
     let b = t.bt();
     let h = Estimator::new(b).hit(b, t.own(), false, MoveId::from_id("bulletseed").unwrap(), t.opp());
     assert_eq!(h.hits, 5.0);
+    assert_eq!(h.min_hits, 5.0);
 }
 
 #[test]

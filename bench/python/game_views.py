@@ -144,7 +144,11 @@ def _session_game():
             self.s = None
 
         def teampreview(self, b):
-            return self.by[-1]
+            # live_selfplay reports a preview answer as 11 + the engine's code lead * 10 + pair of the other five
+            c = self.by[-1] - 11
+            rest = [x for x in range(6) if x != c // 10]
+            i, j = [(0, 1), (0, 2), (0, 3), (0, 4), (1, 2), (1, 3), (1, 4), (2, 3), (2, 4), (3, 4)][c % 10]
+            return [c // 10, rest[i], rest[j]]
 
         def choose_move(self, b):
             t = self.truth.get(b.decision)

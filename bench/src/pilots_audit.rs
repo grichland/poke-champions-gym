@@ -107,7 +107,7 @@ struct Args {
 fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize) -> Out {
     let mut out = Out::default();
     let seed = mix(a.seed, t as u64);
-    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true };
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true, pickers: [env::Picker::Manual; 2] };
     let mut env = BatchEnv::new(pool.clone(), cfg);
     let mut pilot = StylePilot::by_name(&a.a).expect("a style pilot");
     pilot.audit = Some(Vec::new());

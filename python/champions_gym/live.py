@@ -51,10 +51,13 @@ class Session:
 
     `player`: a built-in player's name (`builtin_names()`), "module:attr" (a class or factory, called
     with `player_args` as keyword arguments, or a Player object), or a Player object: one with
-    `teampreview(battle)` (three roster indices, lead first, or a preview action 11..70) and
-    `choose_move(battle)` (an action 0..10), like `champions_gym.Player`. The object gets the same
-    `champions_gym.Battle` the rest of the package uses; `champions_gym.tensors(battle)` works on it.
+    `choose_move(battle)` (an action 0..10) and optionally `teampreview(battle)` (three roster indices,
+    lead first), like `champions_gym.Player`. The object gets the same `champions_gym.Battle` the rest of
+    the package uses; `champions_gym.tensors(battle)` works on it (turn and replace requests).
     An unknown name or a broken path raises here, not at the first request.
+    `fallback`: the built-in player that answers a preview request when the Player has no `teampreview`,
+    raises in it, or gives picks that are not three different roster indices (None: the first three).
+    Team preview is not a model decision: a NeuralPlayer's `teampreview` gives its own fallback's picks.
     `seed`: a built-in player's source for request `seq` is seeded `mix_seed(seed, seq)`.
     `log_dir`: every message and every reply is appended to `<log_dir>/<battle tag>.jsonl`, one JSON
     line each, flushed per line, and closed at `battle_end` (the file reads back with the `replay` tool).
@@ -67,7 +70,11 @@ class Session:
     answer's `player_status`; `decision_notes()` for `notes.model` of the reply it was just asked for.
     """
 
-    def __init__(self, player: Any = "tower", seed: int = 0, log_dir: Optional[str] = None, player_args: Optional[Dict[str, Any]] = None, **options: Any):
+    def __init__(self, player: Any = "tower", seed: int = 0, log_dir: Optional[str] = None, player_args: Optional[Dict[str, Any]] = None,
+                 fallback: Optional[str] = "tower", **options: Any):  # fmt: skip
+        if fallback is not None and not _cg.live_has_player(fallback):
+            raise ValueError("fallback %r is not a built-in player (%s)" % (fallback, ", ".join(builtin_names())))
+        self.fallback = fallback
         player = load_player(player, player_args)
         if isinstance(player, str):
             self._builtin: Optional[str] = player
@@ -75,7 +82,7 @@ class Session:
             self.player_name = player
         else:
             if not (callable(getattr(player, "choose_move", None)) or callable(getattr(player, "choose", None))):
-                raise TypeError("player needs choose_move(battle) (and teampreview(battle))")
+                raise TypeError("player needs choose_move(battle) (and optionally teampreview(battle))")
             self._builtin = None
             self._player = player
             self.player_name = str(getattr(player, "name", None) or type(player).__name__)
@@ -180,7 +187,7 @@ class Session:
 
     def _observe(self) -> None:
         """A request answered without asking the Player: its optional `observe(battle, action, how)` gets
-        the Battle as it was at that request and what was played (preview: an action 11..70)."""
+        the Battle as it was at that request and what was played (preview: the three picks)."""
         if self._player is None or not callable(getattr(self._player, "observe", None)):
             return
         ans = self._core.answered()
@@ -188,7 +195,7 @@ class Session:
             return
         battle, action, picks, how = ans
         if battle.kind == KIND_PREVIEW:
-            action = _cg.preview_action(tuple(picks)) if picks else None
+            action = [int(x) for x in picks] if picks else None
         self._hook("observe", battle, action, how)
 
     def _status_query(self, message: Any) -> Optional[Dict[str, Any]]:
@@ -236,21 +243,30 @@ class Session:
         battle = self._core.battle()
         try:
             if kind == KIND_PREVIEW:
-                r = p.teampreview(battle)
-                if isinstance(r, int) and not isinstance(r, bool):
-                    picks = list(_cg.preview_picks(r))
-                else:
-                    picks = [int(x) for x in r]
+                tp = getattr(p, "teampreview", None)
+                if not callable(tp):
+                    return self._preview_fallback()
+                r = tp(battle)
+                picks = [int(x) for x in r]
+                if len(picks) != 3 or not _cg.picks_ok(tuple(picks)):
+                    self._errors.append("seq %d: player %s gave picks %r" % (seq, self.player_name, r))
+                    return self._preview_fallback()
                 return self._core.answer_picks(picks, self.player_name)
             f = getattr(p, "choose_move", None) or p.choose
             return self._core.answer(int(f(battle)), self.player_name)
         except (KeyboardInterrupt, SystemExit, GeneratorExit):
             raise
-        except BaseException as e:  # the player failed: the first legal action, recorded
+        except BaseException as e:  # the player failed: the fallback's picks or the first legal action, recorded
             self._errors.append("seq %d: player %s raised %s: %s" % (seq, self.player_name, type(e).__name__, e))
             if kind == KIND_PREVIEW:
-                return self._core.answer_picks([], self.player_name)
+                return self._preview_fallback()
             return self._core.answer(-1, self.player_name)
+
+    def _preview_fallback(self) -> str:
+        """The open preview answered by the Session's fallback player (the first three without one)."""
+        if self.fallback is None:
+            return self._core.answer_picks([], self.player_name)
+        return self._core.builtin(self.fallback, self.seed)
 
     # ------------------------------------------------------------------ what the session holds
 
@@ -292,7 +308,7 @@ class Session:
         return Game(g), rejected
 
     def legal_actions(self) -> List[int]:
-        """The open request's legal actions (preview: 11..70)."""
+        """The open turn or replace request's legal actions 0..10 (preview: none)."""
         with self._lock:
             return self._core.legal_actions()
 

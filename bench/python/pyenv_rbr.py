@@ -41,7 +41,7 @@ def main():
             while time.perf_counter() - t0 < a.secs:
                 t = env.observe_tensors(out=bufs[m], threads=a.threads)
                 rep += int((t.kind == 2).sum())
-                mask = t.action_mask
+                mask = t.mask
                 acts = ((1.0 - rng.random(mask.shape, dtype=np.float32)) * mask).argmax(axis=1).astype(np.int32)
                 env.act(acts)
             w = time.perf_counter() - t0

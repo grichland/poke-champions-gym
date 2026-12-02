@@ -39,7 +39,7 @@ fn pool(teams: &[Vec<String>]) -> TeamPool {
 
 fn play(p: TeamPool, games: u64, seed: u64) -> env::Counters {
     assert!(p.teams.len() >= 2, "a set did not parse");
-    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 400, checks: true, keep_records: true, auto_locked: true, replace_before_rows: true };
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 400, checks: true, keep_records: true, auto_locked: true, replace_before_rows: true, pickers: [env::Picker::Manual; 2] };
     let mut env = BatchEnv::new(Arc::new(p), cfg);
     let mut ps = [by_name("random").unwrap(), by_name("random").unwrap()];
     let mut rng = [Rng::new(seed), Rng::new(seed ^ 7)];

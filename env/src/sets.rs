@@ -131,6 +131,16 @@ pub struct View {
     pub b: Battle,
     pub stats: [Option<[u16; 6]>; 6],
     pub build: [Option<(u8, [u8; 6])>; 6],
+    /// the opposing preview slots whose item the real Battle had not shown before the fill: a filled "no
+    /// item" there was never lost (no Unburden)
+    pub unshown: [bool; 6],
+}
+
+impl View {
+    /// Runs `f` reading this View: the opponent's builds and filled items as `players::view::with_opp_fill`.
+    pub fn read<R>(&self, f: impl FnOnce() -> R) -> R {
+        players::view::with_opp_fill(self.build, self.unshown, f)
+    }
 }
 
 fn stats_of(form: SpeciesId, nature: u8, evs: [u8; 6]) -> [u16; 6] {
@@ -151,7 +161,7 @@ fn form_of(b: &Battle, slot: usize) -> Option<SpeciesId> {
 
 /// The plain Battle (`fixed`): nothing filled.
 pub fn plain(b: &Battle) -> View {
-    View { b: *b, stats: [None; 6], build: [None; 6] }
+    View { b: *b, stats: [None; 6], build: [None; 6], unshown: players::view::items_unshown(b) }
 }
 
 /// The Battle filled from the pool's usage table.
@@ -204,7 +214,7 @@ pub fn from_pool(b: &Battle, u: &Usage) -> View {
 /// The Battle with the opponent's true brought sets (the oracle option).
 pub fn from_truth(b: &Battle, t: &OppTruth) -> View {
     let truth = obs::Truth { sets: &t.sets, brought: t.brought };
-    let mut v = View { b: obs::reveal(b, &truth), stats: [None; 6], build: [None; 6] };
+    let mut v = View { b: obs::reveal(b, &truth), stats: [None; 6], build: [None; 6], unshown: players::view::items_unshown(b) };
     for j in 0..6 {
         if t.brought[j] {
             v.build[j] = Some((t.sets[j].nature, t.sets[j].evs));
@@ -242,7 +252,7 @@ impl Derived {
         let v = self.view(b, truth);
         let r0 = *rng;
         let inner = &mut self.inner;
-        let a = players::view::with_opp_builds(v.build, || inner.choose_move(&v.b, kind, rng));
+        let a = v.read(|| inner.choose_move(&v.b, kind, rng));
         let l = battle::legal(b, kind);
         if l.count() == 0 || l.mask.get(a).copied().unwrap_or(false) {
             return a;
@@ -259,7 +269,7 @@ impl players::Player for Derived {
     fn teampreview(&mut self, b: &Battle, rng: &mut players::Rng) -> [u8; 3] {
         let v = self.view(b, None);
         let inner = &mut self.inner;
-        players::view::with_opp_builds(v.build, || inner.teampreview(&v.b, rng))
+        v.read(|| inner.teampreview(&v.b, rng))
     }
     fn choose_move(&mut self, b: &Battle, kind: battle::ReqKind, rng: &mut players::Rng) -> usize {
         self.choose(b, None, kind, rng)

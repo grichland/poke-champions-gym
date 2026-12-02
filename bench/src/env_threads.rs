@@ -8,10 +8,10 @@
 //! `--profile` times the step's sections (a little slower) and adds them to each line.
 
 use battle::json::Json;
-use env::observe::{ObsBatch, ObsOptions, ROWS_LEN, ROW_IDS_LEN};
+use env::observe::{ObsArrays, ObsOptions};
 use env::teams::{TeamMode, TeamPool};
-use env::{BatchEnv, EnvConfig, N_ALL_ACTIONS, PREVIEW0};
-use obs::{FIELD, LAST, LAST_IDS, MASK, OPP_ACTIONS};
+use env::{BatchEnv, EnvConfig};
+use obs::MASK;
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Instant;
@@ -63,52 +63,7 @@ fn list(s: &str) -> Vec<usize> {
     s.split(',').filter_map(|x| x.trim().parse().ok()).collect()
 }
 
-struct Bufs {
-    rows: Vec<f32>,
-    row_ids: Vec<i32>,
-    field: Vec<f32>,
-    last: Vec<f32>,
-    last_ids: Vec<i32>,
-    mask: Vec<u8>,
-    actions: Vec<u8>,
-    seat: Vec<u8>,
-    kind: Vec<u8>,
-    decision: Vec<i64>,
-    prior: Vec<f32>,
-}
-
-impl Bufs {
-    fn new(n: usize) -> Bufs {
-        Bufs {
-            rows: vec![0.0; n * ROWS_LEN],
-            row_ids: vec![0; n * ROW_IDS_LEN],
-            field: vec![0.0; n * FIELD],
-            last: vec![0.0; n * LAST],
-            last_ids: vec![0; n * LAST_IDS],
-            mask: vec![0; n * MASK],
-            actions: vec![0; n * N_ALL_ACTIONS],
-            seat: vec![0; n],
-            kind: vec![0; n],
-            decision: vec![0; n],
-            prior: vec![0.0; n * OPP_ACTIONS],
-        }
-    }
-    fn batch(&mut self) -> ObsBatch<'_> {
-        ObsBatch {
-            rows: &mut self.rows,
-            row_ids: &mut self.row_ids,
-            field: &mut self.field,
-            last: &mut self.last,
-            last_ids: &mut self.last_ids,
-            mask: &mut self.mask,
-            actions: &mut self.actions,
-            seat: &mut self.seat,
-            kind: &mut self.kind,
-            decision: &mut self.decision,
-            opp_prior: &mut self.prior,
-        }
-    }
-}
+type Bufs = ObsArrays;
 
 /// xorshift64*
 struct R(u64);
@@ -122,16 +77,16 @@ impl R {
     }
 }
 
-/// One uniformly random action per game from a mask of 71 per game.
+/// One uniformly random action per game from a mask of 14 per game.
 fn choose(mask: &[u8], acts: &mut [u16], rng: &mut R) {
     for (g, a) in acts.iter_mut().enumerate() {
-        let m = &mask[g * N_ALL_ACTIONS..(g + 1) * N_ALL_ACTIONS];
+        let m = &mask[g * MASK..(g + 1) * MASK];
         let k = m.iter().filter(|x| **x == 1).count() as u32;
         let mut pick = rng.below(k.max(1));
         for (i, x) in m.iter().enumerate() {
             if *x == 1 {
                 if pick == 0 {
-                    *a = if i >= PREVIEW0 { (i - PREVIEW0) as u16 } else { i as u16 };
+                    *a = i as u16;
                     break;
                 }
                 pick -= 1;
@@ -170,7 +125,7 @@ fn main() {
         let mut env = BatchEnv::new(pool.clone(), cfg);
         env.set_profile(profile);
         let mut bufs = Bufs::new(n);
-        let mut mask = vec![0u8; n * N_ALL_ACTIONS];
+        let mut mask = vec![0u8; n * MASK];
         let mut acts = vec![0u16; n];
         let mut rng = R(seed | 1);
         let configs: Vec<(usize, bool)> = ts.iter().flat_map(|&t| [(t, false), (t, true)]).collect();
@@ -190,10 +145,10 @@ fn main() {
                     if with_obs {
                         env.observe_batch_with(bufs.batch(), ObsOptions { threads: t, damage: true }).unwrap();
                         to += x.elapsed().as_secs_f64();
-                        choose(&bufs.actions, &mut acts, &mut rng);
+                        choose(&bufs.mask, &mut acts, &mut rng);
                     } else {
                         for g in 0..n {
-                            env.action_mask(g, &mut mask[g * N_ALL_ACTIONS..(g + 1) * N_ALL_ACTIONS]);
+                            env.action_mask(g, &mut mask[g * MASK..(g + 1) * MASK]);
                         }
                         choose(&mask, &mut acts, &mut rng);
                     }

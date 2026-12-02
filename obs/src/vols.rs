@@ -1,5 +1,18 @@
-//! The 87 volatile bits of F3-5, in the order of pcsa's encoder (`rl_training/features_rows.py`, read to
-//! learn the list), each matched against what the Battle holds for an active Pokémon.
+//! The 60 volatile bits of F3-5, each matched against what the Battle holds for an active Pokémon. The list
+//! started as pcsa's 87 (`rl_training/features_rows.py`, read to learn the list), in its order; the 27 bits
+//! nothing legal in Reg M-C can set are gone, the rest keep that order.
+//!
+//! Dead bits (every move, ability and item that sets them is outside `data/rulesets/regmc-singles.json`,
+//! or no legal species has the ability; checked against `data/ids.json` and the learnsets, see
+//! docs/investigation/findings/obs07-dead-volatiles.md):
+//! - moves not legal: nightmare, laserfocus, telekinesis, embargo, tarshot, magmastorm, clamp, thundercage,
+//!   defensecurl, silktrap, burningbulwark, obstruct, magiccoat
+//! - abilities no legal species has (none can be copied in, the abilities cannot be traded or given):
+//!   protosynthesis and its five stat bits (Booster Energy needs the ability), quarkdrive and its five stat
+//!   bits, slowstart, iceface (no legal species has Ice Face)
+//!
+//! `illusion` is set only on our own rows: the Battle knows our Illusion user is disguised
+//! (`Active::illusion`); an opposing disguise is not known until it ends.
 
 use battle::{Active, Battle, Lock, VolDetail, Who};
 use cg_engine::sim::data::*;
@@ -19,15 +32,21 @@ pub enum Rule {
     Uproar,
     /// a `types` row changed its types
     TypeChange,
+    /// a `types` row added a third type (Forest's Curse, Trick-or-Treat)
+    TypeAdd,
     /// its current form is this species
     Form(&'static str),
-    /// CG cannot know it: the move or effect is not in Champions, or the log has no row for it
-    Never,
+    /// our own Illusion user is disguised (the opponent's is shown as the one it imitates until the
+    /// `-end illusion` row, which ends the disguise)
+    Illusion,
 }
 
-pub const N_VOLS: usize = 87;
+pub const N_VOLS: usize = 60;
 
-pub static VOLS: [(&str, Rule); N_VOLS] = [
+/// The bits in writing order.
+pub static VOLS: [(&str, Rule); N_VOLS] = LIST;
+
+const LIST: [(&str, Rule); N_VOLS] = [
     ("confusion", Rule::Cond("confusion")),
     ("encore", Rule::Cond("encore")),
     ("taunt", Rule::Cond("taunt")),
@@ -42,26 +61,21 @@ pub static VOLS: [(&str, Rule); N_VOLS] = [
     ("perish3", Rule::Count("perishsong", 3, 3)),
     ("attract", Rule::Cond("attract")),
     ("curse", Rule::Cond("curse")),
-    ("nightmare", Rule::Never),
     ("destinybond", Rule::Cond("destinybond")),
     ("protect", Rule::Cond("protect")),
     ("endure", Rule::Cond("endure")),
     ("flinch", Rule::Cond("flinch")),
     ("focusenergy", Rule::Cond("focusenergy")),
-    ("laserfocus", Rule::Never),
     ("charge", Rule::Cond("charge")),
     ("magnetrise", Rule::Cond("magnetrise")),
-    ("telekinesis", Rule::Never),
     ("smackdown", Rule::Cond("smackdown")),
     ("ingrain", Rule::Cond("ingrain")),
     ("aquaring", Rule::Cond("aquaring")),
     ("healblock", Rule::Cond("healblock")),
-    ("embargo", Rule::Never),
     ("gastroacid", Rule::Cond("gastroacid")),
     ("throatchop", Rule::Cond("throatchop")),
     ("saltcure", Rule::Cond("saltcure")),
     ("syrupbomb", Rule::Cond("syrupbomb")),
-    ("tarshot", Rule::Never),
     ("octolock", Rule::Cond("octolock")),
     ("noretreat", Rule::Cond("noretreat")),
     ("trapped", Rule::Cond("trapped")),
@@ -72,50 +86,63 @@ pub static VOLS: [(&str, Rule); N_VOLS] = [
     ("whirlpool", Rule::Trap("whirlpool")),
     ("sandtomb", Rule::Trap("sandtomb")),
     ("infestation", Rule::Trap("infestation")),
-    ("magmastorm", Rule::Never),
-    ("clamp", Rule::Never),
     ("snaptrap", Rule::Trap("snaptrap")),
-    ("thundercage", Rule::Never),
     ("lockedmove", Rule::Locked),
     ("uproar", Rule::Uproar),
     ("stockpile1", Rule::Count("stockpile", 1, 1)),
     ("stockpile2", Rule::Count("stockpile", 2, 1)),
     ("stockpile3", Rule::Count("stockpile", 3, 1)),
     ("minimize", Rule::Cond("minimize")),
-    ("defensecurl", Rule::Never),
     ("roost", Rule::Cond("roost")),
     ("powertrick", Rule::Cond("powertrick")),
     ("typechange", Rule::TypeChange),
-    ("typeadd", Rule::Never),
+    ("typeadd", Rule::TypeAdd),
     ("disguise", Rule::Form("mimikyubusted")),
-    ("iceface", Rule::Form("eiscuenoice")),
     ("flashfire", Rule::Cond("flashfire")),
-    ("protosynthesis", Rule::Cond("protosynthesis")),
-    ("protosynthesisatk", Rule::Never),
-    ("protosynthesisdef", Rule::Never),
-    ("protosynthesisspa", Rule::Never),
-    ("protosynthesisspd", Rule::Never),
-    ("protosynthesisspe", Rule::Never),
-    ("quarkdrive", Rule::Cond("quarkdrive")),
-    ("quarkdriveatk", Rule::Never),
-    ("quarkdrivedef", Rule::Never),
-    ("quarkdrivespa", Rule::Never),
-    ("quarkdrivespd", Rule::Never),
-    ("quarkdrivespe", Rule::Never),
-    ("slowstart", Rule::Never),
-    ("illusion", Rule::Never),
+    ("illusion", Rule::Illusion),
     ("kingsshield", Rule::Cond("kingsshield")),
     ("spikyshield", Rule::Cond("spikyshield")),
     ("banefulbunker", Rule::Cond("banefulbunker")),
-    ("silktrap", Rule::Never),
-    ("burningbulwark", Rule::Never),
-    ("obstruct", Rule::Never),
     ("glaiverush", Rule::Cond("glaiverush")),
     ("followme", Rule::Cond("followme")),
     ("ragepowder", Rule::Cond("ragepowder")),
-    ("magiccoat", Rule::Never),
     ("imprison", Rule::Cond("imprison")),
 ];
+
+const fn bit_of(name: &str) -> usize {
+    let mut i = 0;
+    while i < N_VOLS {
+        if str_eq(LIST[i].0, name) {
+            return i;
+        }
+        i += 1;
+    }
+    panic!("no such volatile bit");
+}
+
+const fn str_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+const PERISH0: usize = bit_of("perish0");
+const STOCKPILE1: usize = bit_of("stockpile1");
+const LOCKED: usize = bit_of("lockedmove");
+const UPROAR: usize = bit_of("uproar");
+const TYPECHANGE: usize = bit_of("typechange");
+const TYPEADD: usize = bit_of("typeadd");
+const DISGUISE: usize = bit_of("disguise");
+const ILLUSION: usize = bit_of("illusion");
 
 /// Bit index per condition id of CG's table (`u8::MAX`: none), for the plain `Cond` rules.
 struct Index {
@@ -126,7 +153,6 @@ struct Index {
     /// (move, bit) for the partial-trap rules
     traps: [(MoveId, u8); 7],
     mimikyu: Option<SpeciesId>,
-    eiscue: Option<SpeciesId>,
 }
 
 fn index() -> &'static Index {
@@ -139,7 +165,6 @@ fn index() -> &'static Index {
             trap: Cond::from_id("partiallytrapped").unwrap_or_default(),
             traps: [(MoveId::NONE, 0); 7],
             mimikyu: SpeciesId::from_id("mimikyubusted"),
-            eiscue: SpeciesId::from_id("eiscuenoice"),
         };
         let mut t = 0;
         for (i, (_, r)) in VOLS.iter().enumerate() {
@@ -162,12 +187,7 @@ fn index() -> &'static Index {
     })
 }
 
-#[cfg(test)]
-fn bit_of(name: &str) -> usize {
-    VOLS.iter().position(|(n, _)| *n == name).unwrap()
-}
-
-/// Sets the volatile bits of an active Pokémon into `out` (87 floats, already zero).
+/// Sets the volatile bits of an active Pokémon into `out` (`N_VOLS` floats, already zero).
 pub fn write(b: &Battle, w: Who, a: &Active, out: &mut [f32]) {
     let ix = index();
     for v in a.vols.iter().flatten() {
@@ -181,13 +201,13 @@ pub fn write(b: &Battle, w: Who, a: &Active, out: &mut [f32]) {
                 VolDetail::Num(n) => n.clamp(0, 3),
                 _ => 3,
             };
-            out[8 + n as usize] = 1.0;
+            out[PERISH0 + n as usize] = 1.0;
         } else if c == ix.stockpile {
             let n = match v.detail {
                 VolDetail::Num(n) => n.clamp(1, 3),
                 _ => 1,
             };
-            out[49 + n as usize] = 1.0;
+            out[STOCKPILE1 + n as usize - 1] = 1.0;
         } else if c == ix.trap {
             if let VolDetail::Move(m) = v.detail {
                 if let Some(&(_, k)) = ix.traps.iter().find(|(x, _)| *x == m && !x.is_none()) {
@@ -195,23 +215,26 @@ pub fn write(b: &Battle, w: Who, a: &Active, out: &mut [f32]) {
                 }
             }
         } else if c.id() == "uproar" {
-            out[49] = 1.0;
+            out[UPROAR] = 1.0;
         } else if c.id() == "lockedmove" {
-            out[48] = 1.0;
+            out[LOCKED] = 1.0;
         }
     }
     if let Lock::Locked { mv, .. } = a.lock {
-        out[if mv.id() == "uproar" { 49 } else { 48 }] = 1.0;
+        out[if mv.id() == "uproar" { UPROAR } else { LOCKED }] = 1.0;
     }
     if a.types.is_some() {
-        out[57] = 1.0;
+        out[TYPECHANGE] = 1.0;
+    }
+    if a.added_type.is_some() {
+        out[TYPEADD] = 1.0;
     }
     let form = b.mon(w).form;
     if form.is_some() && form == ix.mimikyu {
-        out[59] = 1.0;
+        out[DISGUISE] = 1.0;
     }
-    if form.is_some() && form == ix.eiscue {
-        out[60] = 1.0;
+    if a.illusion && w.side == battle::Side::Own {
+        out[ILLUSION] = 1.0;
     }
 }
 
@@ -221,13 +244,8 @@ mod tests {
 
     #[test]
     fn fixed_bits_match_names() {
-        assert_eq!(bit_of("perish0"), 8);
-        assert_eq!(bit_of("lockedmove"), 48);
-        assert_eq!(bit_of("uproar"), 49);
-        assert_eq!(bit_of("stockpile1"), 50);
-        assert_eq!(bit_of("typechange"), 57);
-        assert_eq!(bit_of("disguise"), 59);
-        assert_eq!(bit_of("iceface"), 60);
+        assert_eq!((PERISH0, LOCKED, UPROAR, STOCKPILE1), (8, 40, 41, 42));
+        assert_eq!((TYPECHANGE, TYPEADD, DISGUISE, ILLUSION), (48, 49, 50, 52));
         let mut seen = std::collections::HashSet::new();
         assert!(VOLS.iter().all(|(n, _)| seen.insert(*n)));
     }

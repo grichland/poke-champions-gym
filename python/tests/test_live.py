@@ -16,6 +16,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SMALL = os.path.join(HERE, "data", "live-phone-battle.jsonl")
 
 
+_PAIRS = [(0, 1), (0, 2), (0, 3), (0, 4), (1, 2), (1, 3), (1, 4), (2, 3), (2, 4), (3, 4)]
+
+
+def preview_code_picks(action):
+    """The live_selfplay helpers report a preview answer as 11 + the engine's internal preview code
+    (lead * 10 + pair of the other five): the three picks, lead first."""
+    c = int(action) - 11
+    lead = c // 10
+    i, j = _PAIRS[c % 10]
+    rest = [x for x in range(6) if x != lead]
+    return [lead, rest[i], rest[j]]
+
+
 def selfplay(seed, a="tower", b="max_damage", replace_before_rows=True):
     """Seat 0's record of a game played by CG's engine: messages, and per request (seq, engine Battle,
     action); recorded orders by seq. In the live order (the default) a replace request comes before the
@@ -59,7 +72,7 @@ class Recorded:
         return act
 
     def teampreview(self, battle):
-        return self.check(battle)
+        return preview_code_picks(self.check(battle))
 
     def choose_move(self, battle):
         a = self.check(battle)
@@ -326,13 +339,15 @@ class TensorPlayer:
 
     def teampreview(self, battle):
         t = cg.tensors(battle)
-        assert t.kind == 0 and sum(t.action_mask[cg.PREVIEW0:]) == 60
-        return cg.PREVIEW0  # an action, not picks
+        assert t.kind == 0 and not any(t.mask) and battle.legal_actions() == []
+        assert all(int(x) > 0 for x in t.opp_preview) and not any(t.opp_preview_seen)
+        return [2, 0, 1]  # three roster indices, lead first
 
     def choose_move(self, battle):
         t = cg.tensors(battle)
         assert t.kind == battle.kind and t.decision == battle.decision
-        assert [i for i in range(cg.N_TURN_ACTIONS) if t.mask[i]] == battle.legal_actions()
+        assert len(t.mask) == cg.N_ACTIONS and not any(t.mask[11:])
+        assert [i for i in range(cg.N_ACTIONS) if t.mask[i]] == battle.legal_actions()
         self.kinds.append(int(t.kind))
         return battle.legal_actions()[-1]
 
@@ -346,7 +361,7 @@ def test_custom_python_player_with_tensors():
         for m in messages(lines):
             r = s.handle(m)
             if m["type"] == "preview_request":
-                assert r["picks"] == list(cg.preview_picks(cg.PREVIEW0)), r
+                assert r["picks"] == [2, 0, 1], r
             if m["type"] == "decision_request":
                 assert r["notes"]["player"] == "tensors"
         seen |= set(p.kinds)
@@ -369,6 +384,49 @@ def test_failing_player_still_answers():
         if m["type"] == "decision_request":
             assert r["notes"]["action"] in r["notes"]["legal"]
     assert sum(1 for x in s.anomalies if x["source"] == "python") > 2
+
+
+class NoPreview:
+    """Only choose_move: the Session's fallback player answers team preview."""
+
+    def __init__(self, picks=None):
+        self.picks = picks
+        if picks is not None:
+            self.teampreview = lambda battle: self.picks
+
+    def choose_move(self, battle):
+        return battle.legal_actions()[0]
+
+
+def test_preview_answered_by_the_session_fallback():
+    """A preview request goes to the Player's teampreview; without one, or with bad picks or an error, the
+    Session's fallback built-in player answers (the first three with fallback=None)."""
+    lines, _ = selfplay(28)
+    ms = messages(lines)
+    k = next(i for i, m in enumerate(ms) if m["type"] == "preview_request")
+
+    def picks(player, **kw):
+        s = Session(player, **kw)
+        for m in ms[: k + 1]:
+            r = s.handle(m)
+        return r["picks"], s
+
+    tower, _ = picks("tower")
+    md, _ = picks("max_damage")
+    assert picks(NoPreview())[0] == tower
+    assert picks(NoPreview(), fallback="max_damage")[0] == md
+    assert picks(NoPreview(), fallback=None)[0] == [0, 1, 2]
+    got, s = picks(NoPreview([0, 0, 1]))
+    assert got == tower and any("gave picks" in x["what"] for x in s.anomalies), s.anomalies
+    got, s = picks(Failing())
+    assert got == tower and any("no picks" in x["what"] for x in s.anomalies), s.anomalies
+    assert picks(NoPreview([4, 2, 0]))[0] == [4, 2, 0]
+    try:
+        Session("tower", fallback="nobody")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unknown fallback accepted")
 
 
 def test_log_dir_keeps_every_message_and_reply():

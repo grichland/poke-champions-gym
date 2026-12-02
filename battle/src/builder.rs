@@ -665,7 +665,10 @@ impl Builder {
                 w
             }
         };
-        if let (Some(w), "confusion" | "confusion_self_hit") = (w, effect) {
+        // hurt itself: `confusion_self_hit`, or a nameless `confusion` row (the phone's form); a named
+        // `confusion` row ("X is confused!") comes on every attempt, hurt or not
+        let self_hit = effect == "confusion_self_hit" || (effect == "confusion" && who.is_none());
+        if let (Some(w), true) = (w, self_hit) {
             let r = &mut self.battle.side_mut(w.side).now;
             r.confusion_hit = true;
             if r.mon.is_none() {
@@ -934,6 +937,11 @@ impl Builder {
         // what the Battle held for the entering Pokémon, for an Illusion found out later
         self.battle.ctx.entering[side.idx()] = Some((w.slot, *self.battle.mon(w)));
         let mut a = Active { slot: Some(w.slot), entered: turn, ..Active::default() };
+        if side == Side::Own && self.battle.mon(w).ability == Some(abilities::ILLUSION) {
+            // it takes the look of the last brought Pokémon behind it that has not fainted
+            let b = &self.battle;
+            a.illusion = b.picks.iter().flatten().any(|&p| p != w.slot && !b.sides[0].team[p as usize].fainted);
+        }
         if let Some((old, baton)) = passed {
             if baton {
                 a.boosts = old.boosts;
@@ -1766,6 +1774,10 @@ impl Builder {
         if effect == "illusion" {
             // the Pokémon on the field was the named one all along: what was shown under the disguise is its (5.14)
             let Some(w) = self.find(m, true) else { return };
+            // our own is named by its real name all along: the disguise is over
+            if let Some(a) = self.active_mut(w).filter(|_| w.side == Side::Own) {
+                a.illusion = false;
+            }
             let s = self.battle.side_mut(w.side);
             if s.active.slot != Some(w.slot) {
                 let shown = s.active.slot;
@@ -2005,7 +2017,16 @@ impl Builder {
         }
     }
 
+    /// The item `w` held, shown while not known before: it is the item it held when it set what is up now
+    /// with its item not known then. A Pokémon whose item is not known still has its own.
     fn reveal_item(&mut self, w: Who, st: ItemState) {
+        if let (ItemState::Unknown, ItemState::Held(i) | ItemState::Gone(Some(i))) = (self.battle.mon(w).item, st) {
+            self.battle.setter_item_shown(w, ItemState::Held(i));
+        }
+        self.set_item(w, st);
+    }
+
+    fn set_item(&mut self, w: Who, st: ItemState) {
         if w.side == Side::Own {
             let known = match self.battle.mon(w).item {
                 ItemState::Held(i) => Some(i),
@@ -2108,7 +2129,12 @@ impl Builder {
                         a.choice_lock = None;
                     }
                 }
-                self.reveal_item(w, ItemState::Held(it))
+                // a received item is not the one it held before
+                if what == ItemWhat::Received {
+                    self.set_item(w, ItemState::Held(it))
+                } else {
+                    self.reveal_item(w, ItemState::Held(it))
+                }
             }
         }
     }
@@ -2282,9 +2308,10 @@ impl Builder {
         };
         let turn = self.effect_start();
         let by = self.battle.ctx.last_actor;
+        let item = by.map_or(ItemState::Unknown, |w| self.battle.mon(w).item);
         let f = &mut self.battle.field;
         match what {
-            StartEnd::Start => f.weather = Some(Timed { cond: c, start: turn, by }),
+            StartEnd::Start => f.weather = Some(Timed { cond: c, start: turn, by, item }),
             StartEnd::End => {
                 self.battle.ctx.residual = true;
                 let f = &mut self.battle.field;
@@ -2305,7 +2332,8 @@ impl Builder {
         };
         let turn = self.effect_start();
         let by = self.battle.ctx.last_actor;
-        let t = Timed { cond: c, start: turn, by };
+        let item = by.map_or(ItemState::Unknown, |w| self.battle.mon(w).item);
+        let t = Timed { cond: c, start: turn, by, item };
         let is_terrain = c.data().kind & ckind::TERRAIN != 0;
         let room = ROOMS.iter().position(|r| *r == c.id());
         let f = &mut self.battle.field;
@@ -2346,6 +2374,7 @@ impl Builder {
         };
         let turn = self.effect_start();
         let by = self.battle.ctx.last_actor;
+        let item = by.map_or(ItemState::Unknown, |w| self.battle.mon(w).item);
         let max_layers = match id {
             "spikes" => 3,
             "toxicspikes" => 2,
@@ -2355,7 +2384,7 @@ impl Builder {
         match what {
             SideWhat::Start => match slot {
                 Some(c) if max_layers > 1 => c.layers = (c.layers + 1).min(max_layers),
-                _ => *slot = Some(SideCond { start: turn, layers: 1, by }),
+                _ => *slot = Some(SideCond { start: turn, layers: 1, by, item }),
             },
             SideWhat::End => {
                 let was = slot.is_some();

@@ -346,3 +346,181 @@ Pokémon and changes moves; it must arrive as data, not as engine work.
 Tape harness: `python tools/rig/doubles_unpack.py`, then `./target/release/rig_doubles.exe target/doubles-<set> --quiet`.
 State 3,264 bytes (2,608 before doubles); the singles reference lines and speed are unchanged.
 When a later regulation arrives it becomes the base table and older regulations carry the differences.
+
+## 10. Training pipeline speed
+
+Goal (user, 1 Dec): make the loop a training run drives (observe, tensors on the GPU, model, act) as fast
+as it can be, starting from the observation-to-torch path, then the other costs it shows.
+
+### Measured (1 Dec, laptop, 8 env threads, RTX 5070, torch 2.14.1+cu130)
+
+`bench/python/torch_pipeline.py`; results `bench/results/2026-12-01-torch-pipeline*.jsonl`. Time added on
+top of `observe_tensors` to have the model's input tensors on the GPU, with a stand-in network running each
+step (`--model 4`):
+
+| Games | Example adapter (`docs/examples/pcsa_former_policy.py`) | Pinned torch buffers, `out=` views | One pinned buffer, one copy |
+|---|---|---|---|
+| 1 | 141 µs | 88 µs | 67 µs |
+| 256 | 1.29 ms | 0.48 ms | 0.41 ms |
+| 4,096 | 11.8 ms | 3.0 ms | 3.0 ms |
+
+- numpy itself costs nothing: Rust writes into the buffer and `torch.from_numpy` wraps it. The adapter's
+  costs are new arrays every call (`out=None`, about 5 ms at 4,096) and eight copies from pageable memory
+  (about 13 GB/s against 28.6 GB/s pinned).
+- Rust writes as fast into torch-allocated or pinned memory as into numpy's (checked).
+- The observation is about 15 KB a game, 94% of it `rows` (float32). Over 300k sampled rows: 88% zeros,
+  241 of 300 columns only 0 or 1. float16 would be off by up to 4.9e-4; bfloat16 by up to 3.9e-3.
+- These were taken with the 0.6 observation (12 rows of 300). Observation 0.7 (section 11) replaces it:
+  6 rows of 309, field 86, last 45, mask 14, about 8.2 KB a game instead of about 15 KB, and binary columns can be
+  −1 (missing), so TP5's uint8 copy would need int8. Models trained on 0.6 are refused.
+- At 4,096 games one step of the loop was about 10 ms observing, 2.3 ms copying and 13 to 15 ms in `act`.
+- **Benchmarking rule:** with the GPU idle the laptop drops its link to PCIe Gen2 x8 (about 4 GB/s; Gen5
+  x8 under load, seen with `nvidia-smi`), so a 60 MB copy takes 15 to 18 ms instead of 2.3. Measure with a
+  model running (`--model`) or the real network, never with the GPU idle.
+
+### Steps and status
+
+| Step | What | Status |
+|---|---|---|
+| TP1 | Benchmark of the observation-to-torch path; find where the time goes | done 1 Dec (above) |
+| TP2 | Torch helper in the package: one pinned buffer for all twelve arrays of a `Tensors` (`rows`, `row_ids`, `field`, `last`, `last_ids`, `mask`, `opp_prior`, `opp_preview`, `opp_preview_seen`, `seat`, `kind`, `decision`), numpy views passed as `out=`, one copy, the device tensors as views of it. torch imported only when used; the package still runs without numpy or torch. Tests: same values as the numpy path, every shape and dtype, the batch and the one-Battle path. The example adapter and `contracts/MODEL.md` section 3 use it. Target: overhead at most 3.1 ms at 4,096 games and 70 µs at 1 | to do |
+| TP3 | `act` at 4,096 games costs more than observing: profile it (Rust stepping, Python argument conversion, the action check, team redraws) | to do |
+| TP4 | Observing: 7 to 10 µs a game on one thread; how much is the damage features (`damage=False`), thread scaling past 8, what the per-attacker cache saves | to do |
+| TP5 | A smaller copy: binary columns of `rows` as uint8, rebuilt on the GPU (about 2.5x fewer bytes, exact), or float16 (2x, inexact). Changes what the bindings write and the model contract: the user decides (TPQ1) | waiting for TP2 |
+| TP6 | Keep the CPU and GPU busy together: two halves of the batch in turn (one is observed and stepped while the model runs on the other), double buffers so a copy overlaps the next observe | to do |
+| TP7 | Small batches and live play: Python overhead per call at one game (`tensors(battle)`, `Shell.decide`), what the 67 µs at one game is made of | to do |
+| TP8 | Doubles (`DoublesEnv`, `contracts/MODEL-DOUBLES.md`): the same work once singles is done | to do |
+
+Open question TPQ1: is the transfer format allowed to differ from the arrays of `contracts/MODEL.md` (a
+compact copy rebuilt on the GPU), and is float16 acceptable for any of it?
+
+## 11. Observation 0.7
+
+Goal (user, 1 Dec): a singles observation for training with the opponent's real sets (perfect information
+about sets, not the engine's full state), in two stages: stage 1 predicts the opponent's build from the
+player's view, stage 2 scores both players' actions from the observation filled with a build. Contract:
+`contracts/MODEL.md` 0.7. Doubles (`obs/src/doubles/`, `contracts/MODEL-DOUBLES.md`) is not changed.
+
+### Decisions (the user's, 1 Dec)
+
+OB7-n is the user's decision n of the 1 Dec record. Where a later decision or the build spec changed one,
+the row says so.
+
+| Id | Decision |
+|---|---|
+| OB7-1 | The new feature list replaces the old one; no second list beside it. |
+| OB7-2 | "Perfect" means the opponent's sets are revealed (moves, item, ability, real stats) through the oracle path, not the full engine state. |
+| OB7-3 | No averages: anything with varying outcomes is a min-max range. |
+| OB7-4 | The range is the standard damage roll only: no critical hits, a miss is not an outcome; accuracy is its own column. |
+| OB7-5 | Tendency rates (switch, protect, setup, attack) stay. |
+| OB7-6 | Least incoming hit added to the matchup group (now F5-5.1; the interim F5-3.3 is retired). |
+| OB7-7 | No Mega form states. |
+| OB7-8 | A decision-type feature replaces `forced_switch` (made five-way by OB7-30). |
+| OB7-9 | A replace decision shows the current state: `replace_before_rows` defaults to False. |
+| OB7-10 | One layout, two fills: the player's view (`observe_into`), and the same filled from the opponent's sets (`observe_oracle_into`, `oracle=True`). Live play and `cg.tensors(battle)` keep working. |
+| OB7-11 | Without the truth, a feature worked out from something not yet revealed is missing too, not estimated. |
+| OB7-12 | Missing is −1 for floats, 0 for ids; empty rows and empty move slots stay all 0. |
+| OB7-13 | Six Pokémon rows: our three brought, their three brought. `brought` goes. (Opponent action count superseded by OB7-33.) |
+| OB7-14 | Team preview is not a model task: the environment answers it; no preview actions, mask or label. (Action count superseded by OB7-33.) |
+| OB7-15 | A passed function picks the three: `BatchEnv(..., picker=...)`, one or one per seat; a `teampreview(battle)` callable or a built-in player's name. |
+| OB7-16 | With no picker, a seeded random three. |
+| OB7-17 | Multi-hit moves: min = lowest roll × fewest hits, max = highest roll × most hits (damage, KO flags, the two power columns). |
+| OB7-18 | The sleep counter stays (F3-3: sleep turns lost, bad-poison turns). |
+| OB7-19 | Accuracy becomes the real chance to hit now (`estimate::accuracy`). |
+| OB7-20 | Dead columns go: the volatile bits nothing legal can set (27 by program, not 26), Mist (2), legal move and switch counts. |
+| OB7-21 | Real move facts: priority, type and effectiveness as they are now (Prankster, Weather Ball, −ate abilities, ability immunities). |
+| OB7-22 | One effective-speed column per Pokémon. |
+| OB7-23 | One damage denominator: the defender's max HP; current HP enters only through the KO flags. |
+| OB7-24 | Switch-in cost per Pokémon: entry-hazard HP loss and KO on entry. |
+| OB7-25 | Two-hit KO flags on min and on max; no healing or residual damage between. |
+| OB7-26 | Bench Pokémon keep their damage ranges in both directions. |
+| OB7-27 | Turn order per move: first for sure, last for sure, against every move the opposing active has; −1 without the truth. |
+| OB7-28 | Speed is tracked from everything in the state that affects it (Unburden, Slow Start, Protosynthesis / Quark Drive added); Stall, Mycelium Might, Quick Claw, Quick Draw and a possible opposing Mega in the order flags. |
+| OB7-29 | The turn-order flags come twice per move slot: as is and with Mega Evolution. Move slots are 42 columns. |
+| OB7-30 | Decision type is five-way (normal turn, own pivot, forced exit, Revival Blessing, fainted replacement) plus three flags (opponent yet to act, opponent replacing too, passes something on). Field 68. |
+| OB7-31 | With the oracle, legal actions come from the engine (`rule="state"`); `trapped` reads the same options. Without it, and live, the player's view. |
+| OB7-32 | Two stages: stage 1 predicts the build from the player's fill; stage 2 scores actions from the filled observation (its 14 × 14 matrix output superseded by OB7-45). |
+| OB7-33 | One action space of 14 for both players: 4 moves, 4 with Mega, 3 switches, 3 never legal (supersedes 11 and 10). No Struggle entry. |
+| OB7-34 | Switch entries 8–10 are that side's token rows; a forced opponent keeps one live column (its locked move's slot, else 0). We are never asked without a choice (`auto_locked` extended to Struggle). |
+| OB7-35 | For stage 1: labels gain nature and stat points; new input of the opponent's six preview species with seen flags; the evidence columns (biggest hit taken, moved first / second counts) and the four last-turn "revealed" flags return. |
+| OB7-36 | A predicted build is fed back through `opp_sets=` in the labels' format; revealed facts win; illegal or contradicting values fall back and are counted. |
+| OB7-37 | A written stage-2 contract in `contracts/MODEL.md` 0.7 (section 10 there). |
+| OB7-38 | Their switch-in cost (F10-x) in the player's fill is −1 until the truth (no rounding exception) (manager, 1 Dec). |
+| OB7-39 | Addendum (user, 1 Dec: "make the implementation complete"): columns read from what the Battle already holds, appended at the end of each block so every earlier offset stays; still 0.7, no damage calculation added. New ids checked against the CSV's history, the committed MODEL.md and this section: only F6-3 was used before, and it returns with its 0.6 meaning and scale (entries /4, clip 1). |
+| OB7-40 | Rows: F6-3 entries; F3-12 ability changed (active, read from the rows: the same in both fills); F3-13 grounded (`players::view::grounded`; a bench row as it would enter; theirs −1 until item and ability are known); F4-5 HP estimated, F4-6 PP uncertain; F3-14 the active's last move id as `row_ids[:, 7]`. |
+| OB7-41 | Timers (active only, turns since it began): confusion /4, Disable /4, partial trap /5, and the other timed volatiles legal in Reg M-C over their dex duration: Yawn /2, Magnet Rise /5, Heal Block /2 (only Psychic Noise sets it), Throat Chop /2, Syrup Bomb /4, Uproar /3 (F9-1.3–11). Not added: Charge and Glaive Rush (no fixed duration), Lock-On and Electrify (not tracked by the Battle, one turn), a locked move (2–3 turns at random, shown by F3-5), Laser Focus, Embargo, Telekinesis (not legal); Perish and type changes stay in F3-5. |
+| OB7-42 | Field: G1-2.3 the opposing active cannot switch out (−1 while a trap applies and their item or ability is not known); G1-8.1, G1-8.2 Mega left per side (theirs −1 while one could hold a stone not shown); G2-8.1–3 Gravity, Magic Room, Wonder Room elapsed; turns left over 8 of the weather (G9-4), terrain (G2-9) and each side's screens, Tailwind and Safeguard (G3-5.x, G3-6.x): 5, or 8 with the setter's rock, Terrain Extender or Light Clay (−1 while the setter's item is not known; with no setter recorded, the base duration). This takes up the "turns remaining for field conditions" not taken before. |
+| OB7-43 | Last turn: per side 14 flags of how its action went (missed, failed, blocked by protection, hits /5, effectiveness super / resisted / immune, could not move asleep / frozen / paralysed / flinched / other, confusion self-hit, dragged in); never missing. |
+| OB7-44 | Agreement with the engine, held by `env/tests/field_agreement.rs`: turns left, grounded and the opposing trap under the oracle. A replace asked before its turn's rows (the phone's order) sees the field at the turn's start, so turns left there are left out of the check. |
+| OB7-45 | Stage 2 has two heads of 14 instead of a 14 × 14 matrix: `scores` (ours, required, label `own_action`) and `opp_scores` (the opponent's predicted action, optional, returned in `extras` and logged, label `opp_action`). A replace where the opponent has no action (`opp_action` the stand-in 0) is left out of the `opp_scores` loss (user, 1 Dec). |
+| OB7-46 | The build stage 2 reads can come from any source, all through `opp_sets=` (or `oracle=True`): the simulator (real sets, training only), a model (stage 1), or a heuristic (training and live). Only the opponent's build comes from the source; the rest is the battle's own (user, 1 Dec). |
+
+Not taken: a game built by `game_from_battle` giving the `oracle=True` observation; end-of-turn HP
+change, full 3 × 3 matchups (turns remaining for field conditions, not taken at first, came with OB7-42).
+
+### Sizes
+
+| Array | 0.6 | 0.7 |
+|---|---|---|
+| `rows` | [12, 300] | [6, 309] (move slots 42 at 125 + 42·s; 295–308 the addendum) |
+| `row_ids` | [12, 10] | [6, 8] |
+| `field` | [66] | [86] |
+| `last`, `last_ids` | [17], [4] | [45], [4] |
+| `mask` | [11] + preview [60] | [14] |
+| `opp_prior` | [13] | [14] |
+| `opp_preview`, `opp_preview_seen` | none | [6], [6] |
+| Actions | 71 (ours), 13 (theirs) | 14 for both |
+| Features | 149 | 211 (38 can be −1; 150 and 27 before the addendum); F3-5 60 volatile bits instead of 87 |
+
+### Measured (1 Dec, `obs/src/bin/obs_speed.rs`, one thread, 3,000 Battles × 40 rounds)
+
+`bench/results/2026-12-01-final-obs-speed.jsonl` (final build). Per call:
+
+| Fill | µs |
+|---|---|
+| player's fill | 2.53 |
+| player's fill, no estimates | 1.04 |
+| with the truth | 8.57 |
+| with the truth, actives' damage only | 3.60 |
+| with the truth, no estimates | 1.72 |
+| `reveal` | 0.077 |
+
+With the truth: actives about 1.9 µs, bench moves about 3.3, incoming on the bench about 1.7. In the
+player's fill the estimates (move facts only) cost about 1.5. Through Python with 8 env threads and a
+stand-in model on the GPU (`bench/results/2026-12-01-torch-pipeline-07.jsonl`, measured before the review
+fixes): 4,096 games observe at about 272k decisions/s (0.6: about 176k); the single pinned copy adds about
+2.3-2.6 ms a step.
+
+Status: implemented 1 Dec, not committed. Final check (`bench/results/2026-12-01-final-verify.log`): the
+workspace builds; 499 Rust tests pass (2 ignored); 153 Python tests pass. Agreement with the engine
+(`env/tests/order_agreement.rs`, `env/tests/oracle.rs`): effective speed on 33,431 active rows and 93,435
+speed pairs, 0 differences (the Battle cannot date an Unburden loss after a re-entry: the flags then use a
+range); turn order over 233,253 move pairs and 10,395 Mega pairs, 377,300 engine forks, 0 contradictions;
+decision type on 2,256 replace requests, 0 disagreements; oracle `opp_prior` 0 misses; true sets fed back as
+`opp_sets` give the oracle arrays (except `opp_prior`) with 0 fallbacks. An independent review found 21
+issues, 19 confirmed and fixed with tests. Named exceptions that remain: Illusion (shown as its disguise),
+a revealed move outside the set (called or copied), an undated Unburden loss, the coarse item-exchange
+rule for `opp_sets` fallbacks. Still asked although only one action is legal: a replace with one legal
+switch, Revival Blessing with one fainted, a turn with a single legal action (the phone shows a screen for
+these).
+
+Addendum status (OB7-39 to OB7-44): implemented 1 Dec, not committed. Logs
+`bench/results/2026-12-01-addendum-*.log`: the workspace builds; 511 Rust tests pass (2 ignored; new:
+`obs/tests/addendum.rs` 9 protocol-row tests, `env/tests/field_agreement.rs` 3); 153 Python tests pass.
+Agreement with the engine under the oracle (`addendum-agree1.log`, `addendum-agree2.log`): turns left on
+4,516 weather, 1,979 terrain and 1,204 screen / Tailwind decisions (1,577 extended by an item), 0
+differences (1,552 replaces asked before their turn's rows left out); grounded on 21,914 active rows (3,980
+not grounded), 0 differences; the opposing trap on 10,132 turn requests (912 trapped; 98 with a locked
+move left out), 0 differences. `obs_speed` after the addendum
+(`bench/results/2026-12-01-addendum-obs-speed.jsonl`, this machine slower than at the final check: `reveal`
+alone 0.09 µs against 0.077): player's fill 3.3 µs, without estimates 1.5, with the truth 10.1.
+
+Addendum review: 5 reviewers, 7 findings, 6 confirmed and fixed with tests (a named confusion row taken
+for a self-hit; turns left read from the setter's item as the effect began, `Timed.item` /
+`SideCond.item`; an unknown start-time item gives −1; the opposing trap with our copied ability unknown;
+stale sizes here). Not covered: `env/src/from_battle.rs::extended` still reads the setter's set item.
+Manager's final check (`bench/results/2026-12-01-addendum-final-*.log`): the workspace builds; 514 Rust
+tests pass (2 ignored); 153 Python tests pass; 76,800 played decisions with 0 violations of ranges, KO
+implications, oracle −1, masks, rows or `opp_prior`; every difference between the two fills (807 values
+in 176 opposing move slots) is a slot whose move differs, the named called- or copied-move exception.
+Stage 2 is two heads of 14 (OB7-45) over a build from any source (OB7-46).

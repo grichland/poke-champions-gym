@@ -63,7 +63,7 @@ fn pools() -> Vec<(&'static str, Arc<TeamPool>)> {
 }
 
 fn cfg(games: usize, seed: u64, rbr: bool) -> EnvConfig {
-    EnvConfig { games, seed, team_mode: TeamMode::AsGiven, max_steps: 300, checks: false, keep_records: false, auto_locked: true, replace_before_rows: rbr }
+    EnvConfig { games, seed, team_mode: TeamMode::AsGiven, max_steps: 300, checks: false, keep_records: false, auto_locked: true, replace_before_rows: rbr, pickers: [env::Picker::Manual; 2] }
 }
 
 /// A form that is not the base species, or one shown changing on the field.

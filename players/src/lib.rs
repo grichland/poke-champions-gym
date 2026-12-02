@@ -17,6 +17,7 @@ pub mod gen;
 pub mod lists;
 pub mod matchup;
 pub mod max_damage;
+pub mod order;
 pub mod pilots;
 pub mod random;
 pub mod rng;

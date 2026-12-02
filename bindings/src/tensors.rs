@@ -3,9 +3,9 @@
 //! (`champions_gym.obs`) allocates them and names the result.
 
 use env::observe::{ObsBatch, ObsOptions, ROWS_LEN, ROW_IDS_LEN};
-use env::N_ALL_ACTIONS;
+use env::OppSet;
 use obs::layout::{Feature, FEATURES, MOVE_BASE, MOVE_STRIDE};
-use obs::{vocab, Block, FIELD, LAST, LAST_IDS, MASK, N_ROWS, ROW, ROW_IDS};
+use obs::{vocab, Block, FIELD, LAST, LAST_IDS, MASK, N_ROWS, OPP_ACTIONS, PREVIEW, ROW, ROW_IDS};
 use pyo3::buffer::{Element, PyBuffer};
 use pyo3::prelude::*;
 
@@ -50,7 +50,12 @@ pub fn span<T: Element>(name: &'static str, b: &PyBuffer<T>) -> (&'static str, u
     (name, b.buf_ptr() as usize, b.len_bytes())
 }
 
-/// The eleven batch buffers, checked.
+/// The observation buffers of N entries, in this order: rows f32[N,6,309], row_ids i32[N,6,8], field
+/// f32[N,86], last f32[N,45], last_ids i32[N,4], mask u8[N,14], opp_prior f32[N,14], opp_preview i32[N,6],
+/// opp_preview_seen u8[N,6], seat u8[N], kind u8[N], decision i64[N].
+pub const OBS_BUFFERS: usize = 12;
+
+/// The batch buffers, checked; `set_fallbacks` (i32[N]) is the caller's or an owned scratch.
 pub struct BatchBufs {
     rows: PyBuffer<f32>,
     row_ids: PyBuffer<i32>,
@@ -58,16 +63,21 @@ pub struct BatchBufs {
     last: PyBuffer<f32>,
     last_ids: PyBuffer<i32>,
     mask: PyBuffer<u8>,
-    actions: PyBuffer<u8>,
+    opp_prior: PyBuffer<f32>,
+    opp_preview: PyBuffer<i32>,
+    opp_preview_seen: PyBuffer<u8>,
     seat: PyBuffer<u8>,
     kind: PyBuffer<u8>,
     decision: PyBuffer<i64>,
-    opp_prior: PyBuffer<f32>,
+    fallbacks: Option<PyBuffer<i32>>,
+    scratch: std::cell::UnsafeCell<Vec<i32>>,
 }
 
+// the buffers are only written through `out`, one call at a time
+unsafe impl Sync for BatchBufs {}
+
 impl BatchBufs {
-    #[allow(clippy::too_many_arguments)]
-    pub fn get(n: usize, a: [&Bound<'_, PyAny>; 11]) -> PyResult<BatchBufs> {
+    pub fn get(n: usize, a: [&Bound<'_, PyAny>; OBS_BUFFERS], fallbacks: Option<&Bound<'_, PyAny>>) -> PyResult<BatchBufs> {
         let b = BatchBufs {
             rows: writable(a[0], "rows", n * ROWS_LEN)?,
             row_ids: writable(a[1], "row_ids", n * ROW_IDS_LEN)?,
@@ -75,30 +85,39 @@ impl BatchBufs {
             last: writable(a[3], "last", n * LAST)?,
             last_ids: writable(a[4], "last_ids", n * LAST_IDS)?,
             mask: writable(a[5], "mask", n * MASK)?,
-            actions: writable(a[6], "action_mask", n * N_ALL_ACTIONS)?,
-            seat: writable(a[7], "seat", n)?,
-            kind: writable(a[8], "kind", n)?,
-            decision: writable(a[9], "decision", n)?,
-            opp_prior: writable(a[10], "opp_prior", n * obs::OPP_ACTIONS)?,
+            opp_prior: writable(a[6], "opp_prior", n * OPP_ACTIONS)?,
+            opp_preview: writable(a[7], "opp_preview", n * PREVIEW)?,
+            opp_preview_seen: writable(a[8], "opp_preview_seen", n * PREVIEW)?,
+            seat: writable(a[9], "seat", n)?,
+            kind: writable(a[10], "kind", n)?,
+            decision: writable(a[11], "decision", n)?,
+            fallbacks: fallbacks.map(|f| writable(f, "set_fallbacks", n)).transpose()?,
+            scratch: std::cell::UnsafeCell::new(vec![0; n]),
         };
-        disjoint(&[
+        let mut spans = vec![
             span("rows", &b.rows),
             span("row_ids", &b.row_ids),
             span("field", &b.field),
             span("last", &b.last),
             span("last_ids", &b.last_ids),
             span("mask", &b.mask),
-            span("action_mask", &b.actions),
+            span("opp_prior", &b.opp_prior),
+            span("opp_preview", &b.opp_preview),
+            span("opp_preview_seen", &b.opp_preview_seen),
             span("seat", &b.seat),
             span("kind", &b.kind),
             span("decision", &b.decision),
-            span("opp_prior", &b.opp_prior),
-        ])?;
+        ];
+        if let Some(f) = &b.fallbacks {
+            spans.push(span("set_fallbacks", f));
+        }
+        disjoint(&spans)?;
         Ok(b)
     }
 
     /// # Safety
-    /// As `slice_mut`: the buffers are held by `self` and were checked disjoint.
+    /// As `slice_mut`: the buffers are held by `self` and were checked disjoint; one `out` at a time.
+    #[allow(clippy::mut_from_ref)]
     pub unsafe fn out(&self) -> ObsBatch<'_> {
         ObsBatch {
             rows: slice_mut(&self.rows),
@@ -107,12 +126,63 @@ impl BatchBufs {
             last: slice_mut(&self.last),
             last_ids: slice_mut(&self.last_ids),
             mask: slice_mut(&self.mask),
-            actions: slice_mut(&self.actions),
+            opp_prior: slice_mut(&self.opp_prior),
+            opp_preview: slice_mut(&self.opp_preview),
+            opp_preview_seen: slice_mut(&self.opp_preview_seen),
             seat: slice_mut(&self.seat),
             kind: slice_mut(&self.kind),
             decision: slice_mut(&self.decision),
-            opp_prior: slice_mut(&self.opp_prior),
+            set_fallbacks: match &self.fallbacks {
+                Some(f) => slice_mut(f),
+                None => &mut *self.scratch.get(),
+            },
         }
+    }
+}
+
+/// A readable C-contiguous buffer of `T` with `len` elements, copied.
+pub fn read_vec<T: Element + Copy>(py: Python<'_>, obj: &Bound<'_, PyAny>, name: &str, len: usize) -> PyResult<Vec<T>> {
+    let b = PyBuffer::<T>::get(obj).map_err(|e| err(format!("{}: {}", name, e)))?;
+    if b.item_count() != len {
+        return Err(err(format!("{}: {} elements, need {}", name, b.item_count(), len)));
+    }
+    let s = b.as_slice(py).ok_or_else(|| err(format!("{}: buffer is not C-contiguous", name)))?;
+    Ok(s.iter().map(|c| c.get()).collect())
+}
+
+/// `opp_sets` for `n` entries, copied: a sequence of six buffers (slot int8[n,3], moves int32[n,3,4], item
+/// int32[n,3], ability int32[n,3], nature uint8[n,3], points uint8[n,3,6]), e.g. numpy arrays.
+pub struct SetsOwned {
+    pub slot: Vec<i8>,
+    pub moves: Vec<i32>,
+    pub item: Vec<i32>,
+    pub ability: Vec<i32>,
+    pub nature: Vec<u8>,
+    pub points: Vec<u8>,
+}
+
+impl SetsOwned {
+    pub fn read(py: Python<'_>, t: &Bound<'_, PyAny>, n: usize) -> PyResult<SetsOwned> {
+        let items: Vec<Bound<'_, PyAny>> = t.try_iter().and_then(|it| it.collect::<PyResult<Vec<_>>>()).map_err(|_| err("opp_sets: a sequence (slot, moves, item, ability, nature, points)"))?;
+        if items.len() != 6 {
+            return Err(err(format!("opp_sets: {} arrays, need 6 (slot, moves, item, ability, nature, points)", items.len())));
+        }
+        Ok(SetsOwned {
+            slot: read_vec::<i8>(py, &items[0], "opp_sets slot (int8)", n * 3)?,
+            moves: read_vec::<i32>(py, &items[1], "opp_sets moves (int32)", n * 12)?,
+            item: read_vec::<i32>(py, &items[2], "opp_sets item (int32)", n * 3)?,
+            ability: read_vec::<i32>(py, &items[3], "opp_sets ability (int32)", n * 3)?,
+            nature: read_vec::<u8>(py, &items[4], "opp_sets nature (uint8)", n * 3)?,
+            points: read_vec::<u8>(py, &items[5], "opp_sets points (uint8)", n * 18)?,
+        })
+    }
+
+    pub fn view(&self) -> env::OppSets<'_> {
+        env::OppSets { slot: &self.slot, moves: &self.moves, item: &self.item, ability: &self.ability, nature: &self.nature, points: &self.points }
+    }
+
+    pub fn game(&self, i: usize) -> OppSet {
+        self.view().game(i)
     }
 }
 
@@ -137,21 +207,24 @@ fn vocab_of(f: &Feature) -> Option<&'static str> {
     match f.id {
         "F1-3" | "L2-2.1" | "L2-2.2" => Some("species"),
         "F2-6" => Some("items"),
-        "F2-7" | "F8-10" => Some("abilities"),
-        "F7-13" | "L2-1.1" | "L2-1.2" => Some("moves"),
+        "F2-7" => Some("abilities"),
+        "F7-13" | "F3-14" | "L2-1.1" | "L2-1.2" => Some("moves"),
         _ => None,
     }
 }
 
-type FeatureRow = (&'static str, &'static str, &'static str, usize, usize, usize, bool, &'static str, &'static str, f32, f32, Option<&'static str>);
-
 /// Every feature of the layout: (id, name, block, offset, size, repeats, slot, encoding, scale, lo, hi,
-/// vocabulary).
+/// vocabulary, missing). `missing`: -1 in the player's view while unknown (its lo is then -1).
 #[pyfunction]
-pub fn features() -> Vec<FeatureRow> {
+pub fn features(py: Python<'_>) -> PyResult<Vec<Bound<'_, pyo3::types::PyTuple>>> {
     FEATURES
         .iter()
-        .map(|f| (f.id, f.name, block_name(f.block), f.offset, f.size, f.repeats, f.slot, f.encoding, f.scale, f.lo, f.hi, vocab_of(f)))
+        .map(|f| {
+            let head = (f.id, f.name, block_name(f.block), f.offset, f.size, f.repeats, f.slot, f.encoding, f.scale, f.lo, f.hi, vocab_of(f)).into_pyobject(py)?;
+            let mut v: Vec<Bound<'_, PyAny>> = head.iter().collect();
+            v.push(pyo3::types::PyBool::new(py, f.missing).to_owned().into_any());
+            pyo3::types::PyTuple::new(py, v)
+        })
         .collect()
 }
 
@@ -170,8 +243,11 @@ pub fn layout_sizes() -> Vec<(&'static str, usize)> {
         ("last", LAST),
         ("last_ids", LAST_IDS),
         ("mask", MASK),
-        ("actions", N_ALL_ACTIONS),
+        ("actions", obs::N_ACTIONS),
         ("opp_actions", env::N_OPP_ACTIONS),
+        ("preview", PREVIEW),
+        ("opp_set_rows", 3),
+        ("natures", cg_engine::sim::data::NATURES.len()),
         ("move_base", MOVE_BASE),
         ("move_stride", MOVE_STRIDE),
     ]

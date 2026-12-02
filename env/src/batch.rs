@@ -3,11 +3,17 @@
 //! the step resolves when both are in. A finished game records its result and restarts from the team pool.
 //!
 //! Every game keeps one Battle Builder per seat, fed after each step with the contract events that seat's
-//! battle log would show (`emit`). In the live order (`EnvConfig::replace_before_rows`, the default) a seat's
-//! rows reach its Builder at its next turn request or the game's end, so a replace request is answered
-//! before the rows of its turn, as on the phone. What a seat may choose comes from its Battle (`BattleRule`); `StateRule`
-//! reads the State instead, for comparison. A seat locked into a move, charging or recharging is not asked:
-//! the game shows no action screen then. When the State refuses an action the Battle allowed (a trap or a
+//! battle log would show (`emit`). By default each step's rows reach the Builders at once, so a replace
+//! request sees the rows of its turn; in the live order (`EnvConfig::replace_before_rows`) a seat's rows
+//! reach its Builder at its next turn request or the game's end, so a replace request is answered before
+//! the rows of its turn, as on the phone. What a seat may choose comes from its Battle (`BattleRule`); `StateRule`
+//! reads the State instead, for comparison. A seat with no real choice (locked into a move, charging,
+//! recharging, or only Struggle left) is not asked: the game shows no action screen then (`auto_choice`).
+//!
+//! Team preview is resolved by each seat's `Picker` (`EnvConfig::pickers`): seeded random picks (the
+//! default) or a built-in player's, made inside the environment as soon as a game reaches preview (at
+//! creation and when a game restarts), so such a game never waits at preview. A `Picker::Manual` seat
+//! stops its game at preview until `pick` (or `act` with a preview action) gives its picks. When the State refuses an action the Battle allowed (a trap or a
 //! disabled move not yet shown, or something the Battle could not know), the State learns it as the game
 //! does (`State::refuse`), the seat's Battle gets the `refused` event and the seat is asked again with
 //! the refusal in its request.
@@ -17,8 +23,9 @@
 //!
 //! Action layout, one `u16` per game:
 //! - turn and replace: 0..4 move slot i; 4..8 move slot i with Mega Evolution; 8..11 switch to team slot
-//!   0..2 (slots are the picks in pick order). When only Struggle or a forced move is possible, action 0.
-//! - preview: `lead * 10 + pair` (60 actions): `lead` is a roster index 0..5; the other five indices in
+//!   0..2 (slots are the picks in pick order). When only Struggle or a forced move is possible, action 0
+//!   (asked only with `auto_locked` off). These are entries 0..10 of the public 14-action space.
+//! - preview (internal, `Picker::Manual` seats only): `lead * 10 + pair` (60 actions): `lead` is a roster index 0..5; the other five indices in
 //!   ascending order are numbered 0..4 and `pair` numbers their pairs (0,1) (0,2) (0,3) (0,4) (1,2) (1,3)
 //!   (1,4) (2,3) (2,4) (3,4) as 0..9. Picks are [lead, first of pair, second of pair].
 
@@ -92,6 +99,24 @@ pub fn choice_of(o: &SideOptions, action: u16) -> Option<Choice> {
     } else {
         None
     }
+}
+
+/// The choice a seat with no real choice takes without being asked: a move it is locked into, charging
+/// or recharging (the State's lock), or Struggle when no move is left and no switch is possible.
+pub fn auto_choice(st: &State, side: usize, o: &SideOptions) -> Option<Choice> {
+    if o.kind != Kind::Turn {
+        return None;
+    }
+    if st.single_locked_move(side).is_some() {
+        return Some(match o.forced {
+            Some(_) => Choice::Move { index: STRUGGLE, mega: false },
+            None => Choice::Move { index: o.moves.iter().position(|x| *x).unwrap_or(0) as u8, mega: false },
+        });
+    }
+    if o.struggle && !o.switches.iter().any(|x| *x) {
+        return Some(Choice::Move { index: STRUGGLE, mega: false });
+    }
+    None
 }
 
 /// The legal actions under these options, in the layout above.
@@ -242,6 +267,20 @@ pub struct GameResult {
     pub episode: u64,
 }
 
+/// How a seat's team preview is answered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Picker {
+    /// three distinct roster indices drawn from the game's episode seed (seed, game index, episode) and
+    /// the seat: reproducible, the same for any thread count
+    #[default]
+    Random,
+    /// a built-in player's `teampreview` (`builtin::by_name`; with the environment's pool), its source
+    /// seeded as `Random`'s
+    Builtin(&'static str),
+    /// the game waits at preview until `BatchEnv::pick` (or `act`) gives the picks
+    Manual,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct EnvConfig {
     pub games: usize,
@@ -254,18 +293,21 @@ pub struct EnvConfig {
     pub checks: bool,
     /// keep each game's full record per seat (the rebuild check; `last_records`)
     pub keep_records: bool,
-    /// a seat locked into a move, charging or recharging is not asked (the game shows no action screen);
-    /// false asks it anyway, as the environment did before the Battle existed
+    /// a seat with no real choice (locked into a move, charging, recharging, Struggle only) is not asked
+    /// (the game shows no action screen); false asks it anyway, as the environment did before the Battle
+    /// existed
     pub auto_locked: bool,
     /// the live order (LIVE.md section 2, LV5Q-7): a seat's log rows reach its Battle only at its next
     /// `turn` request (or the game's end), so a `replace` request is answered before the rows of its turn;
-    /// false delivers each step's rows at once
+    /// false (the default) delivers each step's rows at once
     pub replace_before_rows: bool,
+    /// each seat's team preview
+    pub pickers: [Picker; SIDES],
 }
 
 impl Default for EnvConfig {
     fn default() -> Self {
-        EnvConfig { games: 1, seed: 0, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true }
+        EnvConfig { games: 1, seed: 0, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: false, pickers: [Picker::Random; SIDES] }
     }
 }
 
@@ -426,6 +468,8 @@ pub struct Slot {
     /// per seat, the State (and the opposing disguise) at its last `turn` request: what its Battle holds
     /// at a replace request asked before the rows (checks on, `replace_before_rows`)
     pub at_turn: [Option<(State, Option<(u8, u8)>)>; SIDES],
+    /// a game its pickers started that no action has touched yet (`restore` may replace it)
+    pub fresh: bool,
 }
 
 /// The settings a slot's Battles, options and team ids depend on: a save restores only into an
@@ -467,6 +511,10 @@ pub struct SlotSave {
 impl SlotSave {
     pub fn pending(&self) -> Pending {
         self.pending
+    }
+    /// The id of the decision the save waits on.
+    pub fn pending_decision(&self) -> u64 {
+        self.decision
     }
 }
 
@@ -552,6 +600,8 @@ impl<R: LegalRule> BatchEnv<R> {
     pub fn with_agent(pool: Arc<TeamPool>, cfg: EnvConfig, rule: R, agent: Vec<u8>) -> BatchEnv<R> {
         assert_eq!(agent.len(), cfg.games, "one agent seat per game");
         assert!(agent.iter().all(|&x| x < 2), "agent seats are 0 or 1");
+        // a game must be able to take a step: a restart resolves its preview at once
+        let cfg = EnvConfig { max_steps: cfg.max_steps.max(1), ..cfg };
         let mut env = BatchEnv {
             cfg,
             pool,
@@ -594,8 +644,11 @@ impl<R: LegalRule> BatchEnv<R> {
                 took: [Took::Nothing; SIDES],
                 log: None,
                 at_turn: [None; SIDES],
+                fresh: false,
             };
-            cx.reset_slot(&mut s, g);
+            if let Err(e) = cx.restart(&mut s, g) {
+                panic!("game {}: the first game did not start: {}", g, e);
+            }
             env.slots.push(s);
         }
         env
@@ -649,6 +702,11 @@ impl<R: LegalRule> BatchEnv<R> {
         &self.agent_now
     }
 
+    /// The legal-action rule.
+    pub fn rule_now(&self) -> Rule {
+        self.rule.as_rule()
+    }
+
     fn settings(&self) -> Settings {
         let c = &self.cfg;
         Settings { rule: self.rule.as_rule(), team_mode: c.team_mode, auto_locked: c.auto_locked, replace_before_rows: c.replace_before_rows, checks: c.checks, keep_records: c.keep_records }
@@ -686,8 +744,9 @@ impl<R: LegalRule> BatchEnv<R> {
     /// `Game::fork(seed)`), waiting on the save's pending decision. Both seats' Battles, the decision ids,
     /// the step count, the team ids and the agent seat come with it; the slot's episode number does not
     /// change and the game ends as any other (its result counted once), then the slot restarts as usual.
-    /// Only into a slot whose game has not started (team preview with no picks given: a game just
-    /// ended, or a new environment), of an environment with the same settings and teams.
+    /// Only into a slot whose game has not been played yet (a game just ended, or a new environment: at
+    /// team preview with no picks given, or at the first decision of a game its pickers started, no seat
+    /// having answered), of an environment with the same settings and teams. The unplayed game is dropped.
     pub fn restore(&mut self, g: usize, save: &SlotSave, seed: u64) -> Result<(), String> {
         if g >= self.slots.len() {
             return Err(format!("restore: game {} of {}", g, self.slots.len()));
@@ -700,12 +759,13 @@ impl<R: LegalRule> BatchEnv<R> {
             return Err("restore: the save comes from an environment with other teams".into());
         }
         let s = &mut self.slots[g];
-        if !s.in_preview || s.picks.iter().any(|p| p.is_some()) {
+        if !s.fresh && (!s.in_preview || s.picks.iter().any(|p| p.is_some())) {
             let at = if s.in_preview { "in team preview with picks given".to_string() } else { format!("at turn {}", s.game.state.turn) };
             return Err(format!("restore: game {} is being played ({}); restore into a slot whose game just ended, before acting on it", g, at));
         }
         s.game = Game { state: save.game.state, rng: Seeded::new(seed) };
         s.in_preview = false;
+        s.fresh = false;
         s.rosters = save.rosters;
         s.team_ids = save.team_ids;
         s.picks = save.picks;
@@ -861,6 +921,47 @@ impl<R: LegalRule> BatchEnv<R> {
         m
     }
 
+    /// Games waiting at team preview (a `Picker::Manual` seat), with the seat asked.
+    pub fn previews(&self) -> Vec<(usize, u8)> {
+        self.slots.iter().enumerate().filter(|(_, s)| s.in_preview).map(|(g, s)| (g, s.pending.seat)).collect()
+    }
+
+    /// Picks (three distinct roster indices, lead first) for the listed games, each waiting at preview,
+    /// given to its pending seat; then the other seat's picker if it is not manual, and a game whose two
+    /// seats have picked starts and waits on its first decision. Other games do not move; results and
+    /// labels of the last `act` stay. Everything is checked before any game moves.
+    pub fn pick(&mut self, games: &[usize], picks: &[[u8; TEAM]]) -> Result<(), String> {
+        if games.len() != picks.len() {
+            return Err(format!("pick: {} games, {} picks", games.len(), picks.len()));
+        }
+        let mut seen = vec![false; self.slots.len()];
+        for (&g, p) in games.iter().zip(picks) {
+            if g >= self.slots.len() {
+                return Err(format!("pick: game {} of {}", g, self.slots.len()));
+            }
+            if std::mem::replace(&mut seen[g], true) {
+                return Err(format!("pick: game {} listed twice", g));
+            }
+            if !self.slots[g].in_preview {
+                return Err(format!("pick: game {} is not at team preview", g));
+            }
+            if preview_action(*p).is_none() || p.iter().any(|&x| x >= 6) {
+                return Err(format!("pick: game {}: picks {:?} are not three distinct roster indices 0..5", g, p));
+            }
+        }
+        let mut done = 0;
+        let mut cx = Ctx { cfg: &self.cfg, pool: &self.pool, rule: &self.rule, c: &mut self.counters, games_done: &mut done, prof: false, agent: &self.agent };
+        let mut err = None;
+        for (&g, &p) in games.iter().zip(picks) {
+            let s = &mut self.slots[g];
+            let seat = s.pending.seat as usize;
+            if let Err(e) = cx.give_picks(s, g, seat, p) {
+                err.get_or_insert(format!("pick: game {}: {}", g, e));
+            }
+        }
+        err.map_or(Ok(()), Err)
+    }
+
     /// One action per game for its pending decision. Every action is checked before any game moves; the
     /// games are then stepped on the worker pool.
     pub fn act(&mut self, actions: &[u16]) -> Result<(), String> {
@@ -977,34 +1078,10 @@ impl<R: LegalRule> Ctx<'_, R> {
 
     fn act_one(&mut self, s: &mut Slot, g: usize, a: u16, res: &mut GameResult, lab: &mut [Label; SIDES]) -> Result<(), String> {
         let seat = s.pending.seat as usize;
+        s.fresh = false;
         if s.in_preview {
             let picks = preview_picks(a).ok_or("bad preview action")?;
-            let at = labels::asked(&s.seats.builders[seat].battle, s.decision, false);
-            s.took[seat] = Took::Asked(Asked { action: labels::preview_action_code(a), ..at });
-            s.picks[seat] = Some(picks);
-            s.seats.picks(seat, picks);
-            log(s, Call::Picks(seat, picks));
-            if seat == 0 {
-                s.pending = Pending { seat: 1, kind: RequestKind::Preview };
-                s.decision += 1;
-                return Ok(());
-            }
-            labels::preview_labels(&s.took, &s.picks, [&s.rosters[0], &s.rosters[1]], lab);
-            if self.cfg.checks {
-                self.check_labels(s, lab);
-            }
-            s.took = [Took::Nothing; SIDES];
-            let picks = [s.picks[0].unwrap(), s.picks[1].unwrap()];
-            s.last_rows.clear();
-            s.game = Game::start_logged([&s.rosters[0], &s.rosters[1]], picks, mix(s.episode_seed, 1), &mut s.last_rows)?;
-            s.seats.leads(&s.last_rows, &s.game.state);
-            if s.log.is_some() {
-                let rows = s.last_rows.clone();
-                log(s, Call::Leads(rows));
-            }
-            s.in_preview = false;
-            s.steps = 0;
-            return self.advance(s, g, res, lab);
+            return self.give_picks(s, g, seat, picks);
         }
         let c = match choice_of(&s.state_opts[seat], a) {
             Some(c) => c,
@@ -1025,6 +1102,65 @@ impl<R: LegalRule> Ctx<'_, R> {
             return Ok(());
         }
         self.resolve(s, g, res, lab)
+    }
+
+    /// A seat's picks at preview (no label: preview is not a public decision); then the other seat's
+    /// picker if it is not manual, and the game starts once both have picked.
+    fn give_picks(&mut self, s: &mut Slot, g: usize, seat: usize, picks: [u8; TEAM]) -> Result<(), String> {
+        s.picks[seat] = Some(picks);
+        s.seats.picks(seat, picks);
+        log(s, Call::Picks(seat, picks));
+        if seat == 0 {
+            s.pending = Pending { seat: 1, kind: RequestKind::Preview };
+            s.decision += 1;
+            return self.auto_previews(s, g);
+        }
+        s.took = [Took::Nothing; SIDES];
+        let picks = [s.picks[0].unwrap(), s.picks[1].unwrap()];
+        s.last_rows.clear();
+        s.game = Game::start_logged([&s.rosters[0], &s.rosters[1]], picks, mix(s.episode_seed, 1), &mut s.last_rows)?;
+        s.seats.leads(&s.last_rows, &s.game.state);
+        if s.log.is_some() {
+            let rows = s.last_rows.clone();
+            log(s, Call::Leads(rows));
+        }
+        s.in_preview = false;
+        s.steps = 0;
+        s.fresh = true;
+        // a game cannot end before its first step: nothing goes to a result or a label
+        let (mut res, mut lab) = (GameResult::default(), [Label::default(); SIDES]);
+        self.advance(s, g, &mut res, &mut lab)
+    }
+
+    /// Answers the pending preview seats whose picker is not manual.
+    fn auto_previews(&mut self, s: &mut Slot, g: usize) -> Result<(), String> {
+        while s.in_preview {
+            let seat = s.pending.seat as usize;
+            let mut rng = players::Rng::new(mix(s.episode_seed, 0x5049_434b + seat as u64));
+            let picks = match self.cfg.pickers[seat] {
+                Picker::Manual => return Ok(()),
+                Picker::Random => None,
+                Picker::Builtin(name) => {
+                    let mut p = crate::builtin::by_name(name).ok_or_else(|| format!("picker: no built-in player {:?}", name))?;
+                    p.use_pool(&self.pool.teams);
+                    let b = s.seats.builders[seat].battle;
+                    let pk = p.teampreview(&b, &mut rng);
+                    preview_action(pk).map(|_| pk)
+                }
+            };
+            let picks = match picks {
+                Some(p) => p,
+                None => preview_picks(rng.below(N_PREVIEW_ACTIONS) as u16).expect("a preview action"),
+            };
+            self.give_picks(s, g, seat, picks)?;
+        }
+        Ok(())
+    }
+
+    /// A new game in the slot (`reset_slot`) with its preview answered where the pickers can.
+    fn restart(&mut self, s: &mut Slot, g: usize) -> Result<(), String> {
+        self.reset_slot(s, g);
+        self.auto_previews(s, g)
     }
 
     /// The State refused what the Battle allowed: the game's refusal, and the seat is asked again.
@@ -1114,7 +1250,10 @@ impl<R: LegalRule> Ctx<'_, R> {
         self.c.asked += 1;
         s.decision += 1;
         let t = self.now();
-        s.asked[seat] = labels::asked(&s.seats.builders[seat].battle, s.decision, kind == ReqKind::Replace);
+        let o = 1 - seat;
+        let opp = s.picks[o].map(|p| (&s.rosters[o], p));
+        let real = s.picks[o].and_then(|p| labels::true_active(&s.game.state, o, p));
+        s.asked[seat] = labels::asked(&s.seats.builders[seat].battle, s.decision, kind == ReqKind::Replace, opp, real, self.cfg.checks);
         self.lap(4, t);
         if self.cfg.checks {
             self.check(s, seat, kind);
@@ -1165,21 +1304,38 @@ impl<R: LegalRule> Ctx<'_, R> {
             }
             self.c.labels_checked += 1;
             let ctx = || format!("seed {} ep {} turn {} seat {} decision {}", self.cfg.seed, s.episode, s.game.state.turn, seat, l.decision);
-            if l.opp_action >= 0 && l.opp_prior[l.opp_action as usize] == 0.0 {
-                let class = if l.opp_action < 4 { "move" } else if l.opp_action < 8 { "mega" } else { "switch" };
-                let all0 = l.opp_prior.iter().all(|x| *x == 0.0);
+            // the opposing choice against the player's opp_prior and (checks on) obs's with the truth: the
+            // label's slots are the truth's, and every empty slot of the player's view is live
+            if l.opp_action < 0 {
+                self.c.prior0.add("no_opp_action", || ctx());
+            }
+            let views = [("player", Some(l.opp_prior)), ("truth", a.prior_truth)];
+            for (view, prior) in views.iter().filter_map(|(v, p)| p.map(|p| (*v, p))) {
+                let Ok(act) = usize::try_from(l.opp_action) else { break };
+                if prior[act] != 0.0 {
+                    continue;
+                }
+                let class = if act < 4 { "move" } else if act < 8 { "mega" } else { "switch" };
+                let all0 = prior.iter().all(|x| *x == 0.0);
                 // an opponent that brought Illusion shows Pokémon doing what another did
                 let illusion = s.picks[1 - seat].map_or(false, |p| p.iter().any(|&i| s.rosters[1 - seat][i as usize].ability == cg_engine::sim::data::abilities::ILLUSION));
-                let pre = if illusion { "explained:illusion " } else { "" };
-                self.c.prior0.add(&format!("{}prior0:{}{}", pre, class, if all0 { ":all_zero" } else { "" }), || format!("{} action {} prior {:?}", ctx(), l.opp_action, l.opp_prior));
+                let pre = match labels::prior_miss_reason(l, &prior) {
+                    _ if illusion => "explained:illusion ",
+                    Some(r) => r,
+                    None => "",
+                };
+                self.c.prior0.add(&format!("{}prior0:{}:{}{}", pre, view, class, if all0 { ":all_zero" } else { "" }), || format!("{} action {} move {} forced {} player prior {:?} {} prior {:?} truth moves {:?}", ctx(), l.opp_action, cg_engine::sim::data::MoveId(l.opp_move as u16).id(), l.opp_forced, l.opp_prior, view, prior, l.opp_true_moves[0]));
             }
             let o = 1 - seat;
-            for i in 0..6 {
-                let Ok(t) = usize::try_from(a.row_slots[i]) else { continue };
+            for i in 0..3 {
+                let Ok(t) = usize::try_from(l.opp_true_slot[i]) else {
+                    self.c.truth.add("truth:row_missing", || format!("{} row {}", ctx(), 3 + i));
+                    continue;
+                };
                 let spec = &s.rosters[o][t];
                 let brought = s.picks[o].map_or(false, |p| p.contains(&(t as u8)));
-                let mut bad = |k: &str| self.c.truth.add(k, || format!("{} row {}", ctx(), 6 + i));
-                if (l.opp_true_brought[i] == 1) != brought {
+                let mut bad = |k: &str| self.c.truth.add(k, || format!("{} row {}", ctx(), 3 + i));
+                if !brought || a.opp_rows[t] != (3 + i) as i8 {
                     bad("truth:brought");
                 }
                 let set: Vec<i32> = spec.moves[..spec.nmoves as usize].iter().map(|m| obs::vocab::mv(Some(*m))).collect();
@@ -1204,6 +1360,9 @@ impl<R: LegalRule> Ctx<'_, R> {
                 if l.opp_true_ability[i] != obs::vocab::ability(Some(spec.ability)) {
                     bad("truth:ability");
                 }
+                if l.opp_true_nature[i] != spec.nature || l.opp_true_points[i] != spec.evs {
+                    bad("truth:build");
+                }
             }
         }
     }
@@ -1227,7 +1386,7 @@ impl<R: LegalRule> Ctx<'_, R> {
         }
         let t = self.now();
         let shown = &s.seats.last;
-        labels::step_labels(&s0, &s.took, &ch, &s.picks, [&s.rosters[0], &s.rosters[1]], [&shown[0], &shown[1]], lab);
+        labels::step_labels(&s0, &s.took, &ch, &s.picks, [&shown[0], &shown[1]], lab);
         self.lap(5, t);
         if self.cfg.checks {
             self.check_labels(s, lab);
@@ -1292,20 +1451,18 @@ impl<R: LegalRule> Ctx<'_, R> {
             let t = self.now();
             self.finish(s);
             s.episode += 1;
-            self.reset_slot(s, g);
+            let r = self.restart(s, g);
             self.lap(7, t);
-            return Ok(());
+            return r;
         }
         s.state_opts = st.options();
         s.opts = s.state_opts;
-        // a seat the game shows no action screen to takes its locked move
+        // a seat the game shows no action screen to takes its only choice
         for side in 0..SIDES {
-            let o = &s.state_opts[side];
-            if self.cfg.auto_locked && o.kind == Kind::Turn && st.single_locked_move(side).is_some() {
-                let c = match o.forced {
-                    Some(_) => Choice::Move { index: STRUGGLE, mega: false },
-                    None => Choice::Move { index: o.moves.iter().position(|x| *x).unwrap_or(0) as u8, mega: false },
-                };
+            if !self.cfg.auto_locked {
+                break;
+            }
+            if let Some(c) = auto_choice(&st, side, &s.state_opts[side]) {
                 s.chosen[side] = Some(c);
                 s.took[side] = Took::Locked;
                 self.c.auto += 1;

@@ -3,17 +3,19 @@
 Arrays come back as numpy arrays when numpy is installed, else as typed `memoryview`s with the same shape
 (no per-element Python work either way).
 
-One action space of `N_ACTIONS` = 71 for every decision:
+One action space of `N_ACTIONS` = 14 for every decision, both players (contracts/MODEL.md section 5):
 
 ====== =====================================================================
-0..3   move slot i
+0..3   move slot i of the active Pokémon
 4..7   move slot i with Mega Evolution
-8..10  switch to team slot 0..2 (slots are the three picks, in pick order)
-11..70 team preview: ``11 + lead * 10 + pair``; see `preview_picks`
+8..10  switch to token row 0..2 (ours: rows 0..2, the three picks in pick order)
+11..13 never legal
 ====== =====================================================================
 
-When only Struggle or a forced move is possible, the one legal action is 0. Kinds: 0 preview, 1 turn,
-2 replace.
+A seat with no real choice (locked into a move, charging, recharging, Struggle only) is not asked. Team
+preview is not a decision: each seat's picker answers it (`BatchEnv(picker=...)`), so every observed
+decision is a turn (kind 1) or a replace (kind 2). `KIND_PREVIEW` (0) is kept for a live Battle at its
+preview request.
 """
 
 from __future__ import annotations
@@ -22,10 +24,10 @@ import array
 import os
 import warnings
 from dataclasses import dataclass
-from typing import Any, NamedTuple, Optional, Sequence, Tuple
+from typing import Any, Callable, List, NamedTuple, Optional, Sequence, Tuple
 
 from . import _cg
-from .obs import new_tensors
+from .obs import ARRAYS, OPP_SET_ROWS, OppSets, _empty, new_tensors
 
 try:
     import numpy as np
@@ -35,15 +37,14 @@ except ImportError:  # the package works without numpy, through memoryviews
 CGError = _cg.CGError
 N_ACTIONS: int = _cg.N_ACTIONS
 N_TURN_ACTIONS: int = _cg.N_TURN_ACTIONS
-PREVIEW0: int = _cg.PREVIEW0
 KIND_PREVIEW: int = _cg.KIND_PREVIEW
 KIND_TURN: int = _cg.KIND_TURN
 KIND_REPLACE: int = _cg.KIND_REPLACE
 KIND_NAMES = {KIND_PREVIEW: "preview", KIND_TURN: "turn", KIND_REPLACE: "replace"}
 
-preview_picks = _cg.preview_picks
-preview_action = _cg.preview_action
 mix_seed = _cg.mix_seed
+#: Whether three roster indices are a valid team-preview answer (three different indices 0..5).
+picks_ok = _cg.picks_ok
 
 #: The team pool shipped with the package: 430 six-Pokémon teams in Showdown's set format (JSON).
 TEAMS: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "teams.json")
@@ -119,24 +120,67 @@ class Results(NamedTuple):
 class Labels(NamedTuple):
     """Training labels (never inputs) of the decisions the last `act` completed, shaped [N, 2, ...] by game
     and seat. A decision is labelled once its step has resolved (both seats of a turn have chosen, a
-    replace is in, both have picked at preview); `decision` matches the `decision` of its observation in
-    `observe_tensors`. Opponent actions are 13, seen from this seat: 0-3 their active's (row 6) move slot,
-    4-7 the same with Mega, 8-12 a switch to the Pokémon of row 7-11 of that observation."""
+    replace is in); `decision` matches the `decision` of its observation in `observe_tensors`. Team preview
+    is not a decision and has no label.
+
+    Actions are in the shared space of 14 (module docstring), seen from this seat. The opponent's: 0-3 their
+    active's (row 3) move slot, 4-7 the same with Mega, 9-10 a switch to the Pokémon of row 4-5 of the
+    truth order; where they had no choice, the entry `opp_prior` keeps live (a locked or charging move's
+    slot, else 0: Struggle, a recharge, or no opposing action at this step, e.g. our replace alone).
+
+    `opp_true_*` are their three brought by token row in the truth order (index 0 = row 3 = their active),
+    in the `OppSets` form, so ``env.labels().opp_sets(seat)`` fed back as `opp_sets` gives exactly the
+    oracle observation of that decision (contracts/MODEL.md section 10). Stage 1 of a two-stage model
+    predicts them from the plain observation."""
 
     valid: Any  # uint8: a decision of this seat completed in the last act
     decision: Any  # int64
-    refused: Any  # uint8: the State refused it; the seat was asked again (no opposing label)
-    own_action: Any  # int16: 0-70
-    opp_action: Any  # int8: 0-12; -1 none (replace, preview, Struggle, Recharge)
-    opp_forced: Any  # uint8: the opponent was locked, charging or recharging
-    opp_move: Any  # int32: move id chosen or forced; 0 for a switch, Recharge or none
+    refused: Any  # uint8: the State refused it; the seat was asked again (nothing else is labelled)
+    own_action: Any  # int8: 0-13
+    opp_action: Any  # int8: 0-13; -1 only when refused
+    opp_forced: Any  # uint8: the opponent was locked, charging or recharging (0 when it had no action)
+    opp_move: Any  # int32: move vocab id chosen or forced; 0 for a switch, a recharge or no action
     opp_shown: Any  # uint8: the battle log showed the choice to this seat
-    opp_prior: Any  # float32 [13]: the observation's opp_prior at the decision (an input, repeated)
-    opp_picks: Any  # int8 [3]: preview, the opponent's picks in its preview order, lead first
-    opp_true_brought: Any  # uint8 [6], by the decision's opponent rows 6-11; truth, training only
-    opp_true_moves: Any  # int32 [6, 4]: revealed moves in their slots, the rest of the set after them
-    opp_true_item: Any  # int32 [6]: item id (1 holds nothing)
-    opp_true_ability: Any  # int32 [6]
+    opp_prior: Any  # float32 [14]: the observation's opp_prior at the decision (an input, repeated)
+    opp_true_slot: Any  # int8 [3]: preview slot of each; -1 where no decision was labelled
+    opp_true_moves: Any  # int32 [3, 4]: revealed moves in their slots, the rest of the set in the empty ones
+    opp_true_item: Any  # int32 [3]: item vocab id (1 holds nothing)
+    opp_true_ability: Any  # int32 [3]
+    opp_true_nature: Any  # uint8 [3]: index into `NATURES`
+    opp_true_points: Any  # uint8 [3, 6]: stat points hp atk def spa spd spe
+
+    def opp_sets(self, seat: Any) -> OppSets:
+        """The truth of each game's decision of `seat` (0, 1, or one seat per game, e.g. the observation's
+        `seat` array) as `OppSets` [N, ...], ready for ``observe_tensors(opp_sets=...)``. Games where that
+        seat has no label (not `valid`, or `refused`) get slot -1: the player's view."""
+        true = (self.opp_true_slot, self.opp_true_moves, self.opp_true_item, self.opp_true_ability, self.opp_true_nature, self.opp_true_points)
+        n = len(self.valid)
+        seats = [int(s) for s in seat] if _is_seq(seat) else [int(seat)] * n
+        if len(seats) != n:
+            raise ValueError("seat: %d entries for %d games" % (len(seats), n))
+        keep = [bool(self.valid[g, seats[g]]) and not self.refused[g, seats[g]] for g in range(n)]
+        if np is not None and isinstance(self.valid, np.ndarray):
+            gi = np.arange(n)
+            si = np.asarray(seats, dtype=np.int64)
+            out = [np.ascontiguousarray(a[gi, si]) for a in true]
+            out[0][~np.asarray(keep, dtype=bool)] = -1
+            return OppSets(*out)
+        out = []
+        for a in true:
+            m = memoryview(a)
+            per = m.nbytes // (2 * n) if n else 0
+            raw = m.cast("B")
+            buf = bytearray(per * n)
+            for g in range(n):
+                s = seats[g]
+                buf[g * per : (g + 1) * per] = raw[(2 * g + s) * per : (2 * g + s + 1) * per]
+            out.append(memoryview(buf).cast(m.format, (n,) + tuple(m.shape[2:])))
+        slot = out[0]
+        for g in range(n):
+            if not keep[g]:
+                for k in range(3):
+                    slot[g, k] = -1
+        return OppSets(*out)
 
 
 @dataclass
@@ -189,10 +233,12 @@ class Game:
     same random outcomes. The rows are emitted lazily, when a view is first asked for after steps.
     """
 
-    __slots__ = ("_g",)
+    __slots__ = ("_g", "last_opp_sets_fallbacks")
 
     def __init__(self, g: Any):
         self._g = g
+        #: the `opp_sets` fallbacks of the last `tensors` call (0 without `opp_sets`)
+        self.last_opp_sets_fallbacks = 0
 
     @property
     def turn(self) -> int:
@@ -222,8 +268,8 @@ class Game:
         return self._g.kinds()
 
     def masks(self) -> Any:
-        """bool[2, 11]: each seat's legal turn/replace actions."""
-        return _wrap(self._g.masks(), "?", (2, N_TURN_ACTIONS))
+        """bool[2, 14]: each seat's legal actions (the State's); 11..13 are never legal. `step` takes 0..10."""
+        return _wrap(self._g.masks(), "?", (2, N_ACTIONS))
 
     def snapshot(self) -> "Game":
         """An exact copy: same seed state, same continuation."""
@@ -265,18 +311,22 @@ class Game:
         answered at the fork, or the game ended). Raises CGError without views."""
         return self._g.battle(seat)
 
-    def tensors(self, seat: int, damage: bool = True, oracle: bool = False) -> Any:
+    def tensors(self, seat: int, damage: bool = True, oracle: bool = False, opp_sets: Optional[OppSets] = None, return_fallbacks: bool = False) -> Any:
         """`seat`'s observation (`champions_gym.Tensors` of one game: no N axis; seat, kind and decision
         are ints). For a seat with an open request: exactly what `BatchEnv.observe_tensors` gives it.
-        Otherwise its Battle as it last saw it, observed as for a turn, with `mask` and `action_mask` 0,
-        kind `KIND_NONE` and decision -1. `oracle`: as in `BatchEnv.observe_tensors` (CGError for a Game
-        from `game_from_battle`, whose opposing team is not known)."""
-        from .obs import Tensors, _empty
+        Otherwise its Battle as it last saw it, observed as for a turn, with `mask` 0, kind `KIND_NONE`
+        and decision -1. `oracle`: as in `BatchEnv.observe_tensors` (CGError for a Game from
+        `game_from_battle`, whose opposing team is not known). `opp_sets`: one game's `OppSets` (no N
+        axis) as the truth, where `oracle` is off; its fallbacks go to `last_opp_sets_fallbacks`, and with
+        `return_fallbacks` the call returns ``(tensors, fallbacks)``."""
+        from .obs import Tensors
 
-        names = ("rows", "row_ids", "field", "last", "last_ids", "mask", "action_mask", "opp_prior")
-        t = {k: _empty(k, ()) for k in names}
-        seat_, kind, decision = self._g.tensors_into(seat, *(t[k] for k in names), damage=damage, oracle=bool(oracle))
-        return Tensors(t["rows"], t["row_ids"], t["field"], t["last"], t["last_ids"], t["mask"], t["action_mask"], seat_, kind, decision, t["opp_prior"])
+        parts = [_empty(k, ()) for k in ARRAYS]
+        kw = {} if opp_sets is None else {"opp_sets": tuple(opp_sets)}
+        seat_, kind, decision, fb = self._g.tensors_into(seat, *parts, damage=damage, oracle=bool(oracle), **kw)
+        self.last_opp_sets_fallbacks = int(fb)
+        t = Tensors(*parts, seat_, kind, decision)
+        return (t, int(fb)) if return_fallbacks else t
 
     def readout(self) -> Readout:
         """The State's HP fractions, faints, statuses and active slots for both sides (`Readout`)."""
@@ -284,16 +334,26 @@ class Game:
         return Readout(_wrap(hp, "f", (2, 3)), _wrap(fainted, "B", (2, 3)), _wrap(status, "B", (2, 3)), _wrap(active, "b", (2,)))
 
 
-def game_tensors(games: Sequence[Game], seats: Sequence[int], out: Any = None, threads: int = 1, damage: bool = True, oracle: Any = False) -> Any:
+def game_tensors(
+    games: Sequence[Game], seats: Sequence[int], out: Any = None, threads: int = 1, damage: bool = True, oracle: Any = False,
+    opp_sets: Optional[OppSets] = None, set_fallbacks: Any = None,
+) -> Any:  # fmt: skip
     """The observations of ``(games[i], seats[i])`` as one batch: a `Tensors` of [N, ...] arrays (N =
     len(games)), each entry what `Game.tensors` gives. `out`: arrays from `new_tensors(N)` to write into.
     The views are built first, under the GIL; the arrays are written without it, on `threads` threads.
-    `oracle`: True, or N bools: those entries get the oracle observation (`BatchEnv.observe_tensors`)."""
+    `oracle`: True, or N bools: those entries get the oracle observation (`BatchEnv.observe_tensors`).
+    `opp_sets`: `OppSets` [N, ...] for the other entries (slot -1: none); `set_fallbacks`: a writable
+    int32[N] that receives each entry's fallback count."""
     n = len(games)
     if out is None:
         out = new_tensors(n)
     mask, _ = _oracle_bytes(oracle, n, False)
-    _cg.games_tensors_into([g._g for g in games], [int(x) for x in seats], *out, threads=threads, damage=damage, oracle=mask)
+    kw = {}
+    if opp_sets is not None:
+        kw["opp_sets"] = tuple(opp_sets)
+    if set_fallbacks is not None:
+        kw["set_fallbacks"] = set_fallbacks
+    _cg.games_tensors_into([g._g for g in games], [int(x) for x in seats], *out, threads=threads, damage=damage, oracle=mask, **kw)
     return out
 
 
@@ -332,6 +392,41 @@ def _team_weights(w: Any) -> Optional[list]:
         raise ValueError("team_weights: need numbers, one per team in the file (%s)" % e) from None
 
 
+def _zeros_i32(n: int) -> Any:
+    if np is not None:
+        return np.zeros(n, dtype=np.int32)
+    return memoryview(bytearray(4 * n)).cast("i")
+
+
+def _one_picker(p: Any) -> Tuple[Optional[str], Optional[Callable[[Any], Any]]]:
+    """(name for the extension, Python callable or None) of one seat's picker."""
+    if p is None or isinstance(p, str):
+        if p == "manual":
+            raise ValueError("picker: 'manual' is internal; give a callable picker(battle) -> three roster indices")
+        return p, None
+    name = getattr(p, "name", None)
+    rust = getattr(p, "_p", None)
+    if isinstance(name, str) and rust is not None and isinstance(rust, _cg.RustPlayer):
+        return name, None  # a BuiltinPlayer: its name, batched in Rust
+    tp = getattr(p, "teampreview", None)
+    if callable(tp) and not isinstance(p, type):
+        return "manual", tp
+    if callable(p):
+        return "manual", p
+    raise ValueError("picker: None, 'random', a built-in player's name, a callable picker(battle), or a pair of them (got %r)" % (p,))
+
+
+def _pickers(picker: Any) -> Tuple[Any, List[Optional[Callable[[Any], Any]]]]:
+    """The extension's picker argument and each seat's Python callable (None where Rust answers)."""
+    if isinstance(picker, (tuple, list)):
+        if len(picker) != 2:
+            raise ValueError("picker: a pair has %d entries (one per seat)" % len(picker))
+        a, b = _one_picker(picker[0]), _one_picker(picker[1])
+        return (a[0], b[0]), [a[1], b[1]]
+    name, f = _one_picker(picker)
+    return name, [f, f]
+
+
 class BatchEnv:
     """N games with strict turn-taking: each game waits for exactly one decision (seat, kind).
 
@@ -366,10 +461,28 @@ class BatchEnv:
     draws from `w_agent` and which seat `act(..., opponent=...)` leaves to the learner. ``[g % 2 for g in
     range(games)]`` balances seats.
 
-    `replace_before_rows` (default True, the live order): a seat's battle-log rows reach its Battle only at
-    its next turn request (or the game's end), so at a replace request the Battle, the observation and the
-    mask do not yet hold the rows of that turn, as on the phone (contracts/LIVE.md rule 18,
-    contracts/MODEL.md section 1). False delivers each step's rows at once.
+    `replace_before_rows` (default False): each step's rows reach the seats' Battles at once, so a replace
+    decision sees the turn that led to it. True is the live order: a seat's battle-log rows reach its
+    Battle only at its next turn request (or the game's end), so at a replace request the Battle, the
+    observation and the mask do not yet hold the rows of that turn, as on the phone (contracts/LIVE.md
+    rule 18, contracts/MODEL.md section 1).
+
+    `picker`: who answers team preview (never a decision of the model; contracts/MODEL.md section 4).
+    None or "random" (default): three seeded random picks (from `seed`, the game index, the episode and the
+    seat; the same for any `threads`). A built-in player's name (`BUILTIN_PLAYERS`, or a `BuiltinPlayer`):
+    its `teampreview`, run in Rust. A callable ``picker(battle) -> three roster indices 0..5, lead first``
+    (the `Player.teampreview` signature, so a Player's bound method or a Player object works): called in
+    Python with the seat's `Battle` at preview. Or a pair ``(seat 0's, seat 1's)`` of these. Preview is
+    answered inside the constructor and every `act`, so `observe_tensors`, `masks` and `act` only ever see
+    turn and replace decisions. A callable's picks that are not three different indices 0..5 raise
+    ValueError.
+
+    A callable picker that raises (or gives bad picks) inside `act` lets the exception propagate once
+    that act's steps are done: the picks made before the failure are kept, and the games still at preview
+    are asked again (the same picker, the same Battles) at the start of the next `act`, `observe`,
+    `observe_tensors`, `masks`, `pending`, `legal_actions` or `builtin_actions*`, which raises again if the
+    picker fails again. So after catching the error the environment is used as before. In the constructor
+    the exception propagates and no environment is made.
     """
 
     def __init__(
@@ -384,11 +497,13 @@ class BatchEnv:
         strict_teams: bool = False,
         team_weights: Any = None,
         agent_seat: Any = 0,
-        replace_before_rows: bool = True,
+        replace_before_rows: bool = False,
         ruleset: Optional[str] = None,
+        picker: Any = None,
     ):
         path = str(TEAMS if teams is None else teams)
         seats = [int(x) for x in agent_seat] if _is_seq(agent_seat) else [int(agent_seat)] * games
+        names, self._pickers = _pickers(picker)
         self._e = _cg.BatchEnv(
             path,
             games,
@@ -402,10 +517,15 @@ class BatchEnv:
             seats,
             bool(replace_before_rows),
             None if ruleset is None else str(ruleset),
+            names,
         )
         self.games = games
         self.rule = rule
         self.replace_before_rows = bool(replace_before_rows)
+        #: int32[N]: the `opp_sets` fallbacks of each game in the last `observe_tensors` (0 without them)
+        self.last_opp_sets_fallbacks = _zeros_i32(games)
+        self._previews_open = False
+        self._resolve_previews()
         errs = self._e.team_errors
         if errs:
             warnings.warn(
@@ -413,6 +533,53 @@ class BatchEnv:
                 % (path, len(errs), self._e.team_file_count, errs[0][0], errs[0][1]),
                 stacklevel=2,
             )
+
+    def _resolve_previews(self) -> None:
+        """Answers every game waiting at team preview with its seat's Python picker (Rust answers the rest),
+        until none waits. If a picker raises or gives bad picks, the picks already made are given, the error
+        propagates and `_previews_open` stays set, so the next call that needs the games asks again."""
+        if self._pickers[0] is None and self._pickers[1] is None:
+            return
+        self._previews_open = True
+        while True:
+            gb, sb = self._e.previews()
+            k = len(sb)
+            if not k:
+                self._previews_open = False
+                return
+            games = array.array("q", gb)
+            picks = array.array("q")
+            try:
+                for i in range(k):
+                    g, s = int(games[i]), int(sb[i])
+                    f = self._pickers[s]
+                    if f is None:  # cannot happen: a Rust picker never leaves a game at preview
+                        raise CGError("game %d waits at preview on seat %d, which has no Python picker" % (g, s))
+                    r = f(self._e.battle(g, s))
+                    try:
+                        p = tuple(int(x) for x in r)
+                    except TypeError:
+                        p = ()
+                    if len(p) != 3 or not picks_ok(p):
+                        raise ValueError("picker of seat %d gave %r for game %d: need three different roster indices 0..5, lead first" % (s, r, g))
+                    picks.extend(p)
+            except BaseException:
+                n = len(picks) // 3
+                if n:  # keep the answers given before the failure
+                    self._e.pick(games[:n], picks)
+                raise
+            self._e.pick(games, picks)
+
+    def _ready(self) -> None:
+        """Finishes a team preview a picker's exception left open (see the class docstring)."""
+        if self._previews_open:
+            self._resolve_previews()
+
+    @property
+    def picker(self) -> Tuple[Any, Any]:
+        """Each seat's picker: "random", a built-in name, or the Python callable."""
+        names = self._e.picker
+        return tuple(self._pickers[s] if self._pickers[s] is not None else names[s] for s in (0, 1))
 
     @property
     def team_errors(self) -> list:
@@ -450,7 +617,7 @@ class BatchEnv:
         return _wrap(self._e.agent_seat(), "B", (self.games,))
 
     def builtin_actions(self, name: str, seed: Optional[int] = None, out: Any = None, games: Any = None) -> Any:
-        """int32[N]: for every game, the action (one action space, preview included) that built-in player
+        """int32[N]: for every game, the action (0..10) that built-in player
         `name` (one of `BUILTIN_PLAYERS`) takes at the pending decision: the same Battle and the
         same answer as ``BuiltinPlayer(name, s).action_for(env.battle(g))`` with
         ``s = mix_seed(mix_seed(seed, g), env.battle(g).decision)``. `seed` None uses the environment's
@@ -463,6 +630,7 @@ class BatchEnv:
         `out`, the int32[N] result holds -1 at the other games. A bad index raises ValueError before
         anything is computed. Built-in players keep nothing between decisions, so a game left out of a
         call is as if that call had not happened."""
+        self._ready()
         if games is None:
             if out is None:
                 out = np.empty(self.games, dtype=np.int32) if np is not None else memoryview(bytearray(4 * self.games)).cast("i")
@@ -479,6 +647,7 @@ class BatchEnv:
         ``builtin_actions(names[k], seed, games=<the games with player k>)`` for each k. `out` as in
         `builtin_actions` with `games` (skipped games untouched; without `out`, -1 there). An unknown
         name or an index outside -1..len(names)-1 raises before anything is computed."""
+        self._ready()
         if out is None:
             out = _minus_ones(self.games)
         self._e.builtin_multi_into(list(names), _as_actions(player), out, seed)
@@ -526,42 +695,56 @@ class BatchEnv:
 
     def pending(self) -> Tuple[Any, Any]:
         """(seat uint8[N], kind uint8[N])."""
+        self._ready()
         s, k = self._e.pending()
         return _wrap(s, "B", (self.games,)), _wrap(k, "B", (self.games,))
 
     def masks(self) -> Any:
-        """bool[N, 71] over the one action space."""
+        """bool[N, 14]: what `act` accepts for each game's pending decision (11..13 never)."""
+        self._ready()
         return _wrap(self._e.masks(), "?", (self.games, N_ACTIONS))
 
     def observe(self) -> Tuple[Any, Any, Any]:
         """(seat, kind, masks) in one call."""
+        self._ready()
         s, k, m = self._e.observe()
         n = self.games
         return _wrap(s, "B", (n,)), _wrap(k, "B", (n,)), _wrap(m, "?", (n, N_ACTIONS))
 
-    def observe_tensors(self, out: Any = None, threads: Optional[int] = None, damage: bool = True, oracle: Any = None) -> Any:
+    def observe_tensors(
+        self, out: Any = None, threads: Optional[int] = None, damage: bool = True, oracle: Any = None, opp_sets: Optional[OppSets] = None
+    ) -> Any:
         """Every game's observation for its pending seat: a `Tensors` of [N, ...] arrays (see
         `champions_gym.obs`). `out`: arrays from `new_tensors(N)` (or an earlier result) to write into
         instead of new ones. `threads`: None uses the environment's workers, else that many threads.
 
         `oracle`: True, bool[N] (the pending seat of game g) or bool[N, 2] (seat s of game g, used when
         s is pending). Those entries are observed as if the opponent's brought team had been seen in
-        full from the start: the same arrays, with their rows' ids, known flags and stats and every
-        damage, speed and matchup feature and `opp_prior` from the truth. Row order, `mask` and labels
-        are unchanged, team preview is never changed, and nothing is kept (README, "Oracle
-        observation")."""
+        full from the start: the same arrays with every -1 and every unseen row filled from the truth
+        (ids, stats, damage, speed and turn order, `opp_prior` exact). `mask`, the decision block and
+        the labels are unchanged, and nothing is kept (README, "Oracle observation").
+
+        `opp_sets`: `OppSets` [N, ...] (`new_opp_sets(N)`, a stage-1 model's output, or
+        ``labels.opp_sets(seat)``) used as the truth for the games the oracle leaves off; a game whose
+        slots are all -1 gets the player's view. Revealed facts always win; a value that is illegal or
+        contradicts what was shown falls back and is counted in `last_opp_sets_fallbacks` (int32[N]). The true
+        sets give exactly the oracle arrays, with no fallback."""
+        self._ready()
         if out is None:
             out = new_tensors(self.games)
         mask, per_seat = _oracle_bytes(oracle, self.games, True)
-        if mask is None:
-            self._e.observe_into(*out, threads=threads, damage=damage)
-        else:
-            self._e.observe_into(*out, threads=threads, damage=damage, oracle=mask, oracle_per_seat=per_seat)
+        kw = {"set_fallbacks": self.last_opp_sets_fallbacks}
+        if mask is not None:
+            kw.update(oracle=mask, oracle_per_seat=per_seat)
+        if opp_sets is not None:
+            kw["opp_sets"] = tuple(opp_sets)
+        self._e.observe_into(*out, threads=threads, damage=damage, **kw)
         return out
 
     def act(self, actions: Any, opponent: Optional[str] = None, opponent_seed: Optional[int] = None) -> None:
-        """One action per game (any int sequence or array of length N). Raises CGError on an illegal one
-        before any game moves.
+        """One action per game (any int sequence or array of length N), each 0..13 inside the game's
+        `mask` (11..13 are never legal). Raises CGError on an illegal one before any game moves. Games that
+        end restart, and their team preview is answered by the pickers before `act` returns.
 
         `opponent`: a built-in player's name. Each game still waits on one seat; where that seat is not
         the game's `agent_seat`, the game takes the built-in player's action (as `builtin_actions(opponent,
@@ -570,8 +753,12 @@ class BatchEnv:
         where some games wait on the learner and some on the opponent is driven by one call: observe,
         fill `actions` for the games with ``seat == agent_seat`` (the others' rows are the opponent's
         observations), act. Results and labels are as without `opponent`; the learner's labels are
-        ``labels()[g, agent_seat[g]]``."""
+        ``labels()[g, agent_seat[g]]``.
+
+        A picker that raises here leaves the error to propagate after the steps (see the class docstring)."""
+        self._ready()
         self._e.act(_as_actions(actions), opponent, opponent_seed)
+        self._resolve_previews()
 
     def results(self) -> Results:
         d, w, t, tr, ep = self._e.results()
@@ -581,11 +768,13 @@ class BatchEnv:
     def labels(self) -> Labels:
         """Labels of the decisions the last `act` completed (see `Labels`)."""
         n = (self.games, 2)
-        v, d, r, oa, pa, pf, pm, ps, pr, pk, tb, tm, ti, ta = self._e.labels()
+        v, d, r, oa, pa, pf, pm, ps, pr, ts, tm, ti, ta, tn, tp = self._e.labels()
+        k = (OPP_SET_ROWS,)
         return Labels(
-            _wrap(v, "B", n), _wrap(d, "q", n), _wrap(r, "B", n), _wrap(oa, "h", n), _wrap(pa, "b", n),
-            _wrap(pf, "B", n), _wrap(pm, "i", n), _wrap(ps, "B", n), _wrap(pr, "f", n + (13,)), _wrap(pk, "b", n + (3,)),
-            _wrap(tb, "B", n + (6,)), _wrap(tm, "i", n + (6, 4)), _wrap(ti, "i", n + (6,)), _wrap(ta, "i", n + (6,)),
+            _wrap(v, "B", n), _wrap(d, "q", n), _wrap(r, "B", n), _wrap(oa, "b", n), _wrap(pa, "b", n),
+            _wrap(pf, "B", n), _wrap(pm, "i", n), _wrap(ps, "B", n), _wrap(pr, "f", n + (N_ACTIONS,)),
+            _wrap(ts, "b", n + k), _wrap(tm, "i", n + k + (4,)), _wrap(ti, "i", n + k), _wrap(ta, "i", n + k),
+            _wrap(tn, "B", n + k), _wrap(tp, "B", n + k + (6,)),
         )
 
     def team_ids(self) -> Any:
@@ -593,10 +782,12 @@ class BatchEnv:
         return _wrap(self._e.team_ids(), "I", (self.games, 2))
 
     def legal_actions(self, g: int) -> list:
+        """Game g's legal actions (0..10) at its pending decision."""
+        self._ready()
         return self._e.legal_actions(g)
 
     def snapshot(self, g: int, views: bool = False) -> Game:
-        """An exact copy of game g (not during team preview). `views=True`: the Game also carries both
+        """An exact copy of game g. `views=True`: the Game also carries both
         seats' Battles (`Game.battle`, `Game.tensors`); that copy costs a few microseconds, so it is asked
         for. Games forked or stepped from it keep the views at no cost until a view is read. A snapshot with
         views also carries its slot for `restore` (about 2 microseconds more)."""

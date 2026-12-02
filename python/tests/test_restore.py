@@ -15,7 +15,10 @@ VERBOSE = os.environ.get("CG_VERBOSE") == "1"
 # added to every seed: CG_SEED=123 runs the same checks on other games
 SEED = int(os.environ.get("CG_SEED", "0"))
 # label fields fixed before the step's random events (opp_move and opp_shown depend on them)
-FIXED_LABELS = ("valid", "decision", "refused", "own_action", "opp_action", "opp_forced", "opp_prior", "opp_picks", "opp_true_brought", "opp_true_moves", "opp_true_item", "opp_true_ability")
+FIXED_LABELS = (
+    "valid", "decision", "refused", "own_action", "opp_action", "opp_forced", "opp_prior",
+    "opp_true_slot", "opp_true_moves", "opp_true_item", "opp_true_ability", "opp_true_nature", "opp_true_points",
+)  # fmt: skip
 
 
 def say(*a):
@@ -69,7 +72,12 @@ class Snap:
         self.agent = env.agent_seat.tolist()[g]
 
 
-def source(seed, n=16, rbr=True, **kw):
+def FIRST_THREE(battle):
+    """A picker: roster indices 0, 1, 2 (lead 0)."""
+    return [0, 1, 2]
+
+
+def source(seed, n=16, rbr=False, **kw):
     return cg.BatchEnv(None, n, seed=seed, replace_before_rows=rbr, **kw)
 
 
@@ -100,8 +108,8 @@ def play_same(env, slots, rng, check=True):
         for g in slots[1:]:
             assert not diff(obs, first, n, obs, g, n), (first, g, diff(obs, first, n, obs, g, n))
         seats.add(obs.seat.tolist()[first])
-        a = rng.choice(legal(entry(obs.action_mask, first, n)))
-        acts = [a if g in slots else legal(entry(obs.action_mask, g, n))[0] for g in range(n)]
+        a = rng.choice(legal(entry(obs.mask, first, n)))
+        acts = [a if g in slots else legal(entry(obs.mask, g, n))[0] for g in range(n)]
         env.act(acts)
         points += 1
         lab, res = env.labels(), env.results()
@@ -151,7 +159,7 @@ def test_other_seeds_differ_by_luck(count=40):
         seen = False
         for _ in range(400):
             obs = env.observe_tensors()
-            m0, m1 = legal(entry(obs.action_mask, 0, 2)), legal(entry(obs.action_mask, 1, 2))
+            m0, m1 = legal(entry(obs.mask, 0, 2)), legal(entry(obs.mask, 1, 2))
             seen = seen or bool(diff(obs, 0, 2, obs, 1, 2))
             a = rng.choice(m0)
             env.act([a, a if a in m1 else m1[0]])
@@ -251,7 +259,7 @@ def test_threads_and_other_slots():
 def test_builtin_opponents_to_the_end(games=60):
     """R-5: restored games play to the end with act(opponent=...): no preview while they run, their
     team_ids and agent seat are the snapshot's, each result is reported once under the slot's next episode,
-    then the slot restarts with a preview and its own agent seat."""
+    then the slot restarts (its preview answered by the picker inside act) with its own agent seat."""
     n = 32
     snaps = take(source(SEED + 51, n=16, agent_seat=[(g + 1) % 2 for g in range(16)]), 30, random.Random(SEED + 5))
     env = cg.BatchEnv(None, n, seed=SEED + 52, agent_seat=[g % 2 for g in range(n)])
@@ -272,7 +280,7 @@ def test_builtin_opponents_to_the_end(games=60):
                 s, want = live[g]
                 if done[g]:
                     assert ep[g] == want, (ep[g], want)
-                    assert kinds[g] == cg.KIND_PREVIEW and agent[g] == g % 2
+                    assert kinds[g] != cg.KIND_PREVIEW and agent[g] == g % 2
                     del live[g]
                     ended += 1
                 else:
@@ -311,7 +319,7 @@ def test_repeated_and_errors():
             for g in range(1, slots):
                 assert not diff(obs, 0, slots, obs, g, slots)
             out.append(tuple(entry(getattr(obs, f), 0, slots) for f in obs._fields))
-            a = r.choice(legal(entry(obs.action_mask, 0, slots)))
+            a = r.choice(legal(entry(obs.mask, 0, slots)))
             env.act([a] * slots)
             if env.results().done.tolist()[0]:
                 return out + [tuple(entry(x, 0, slots) for x in env.results())]
@@ -362,11 +370,11 @@ def test_repeated_and_errors():
             continue
     assert not live_game.restorable
     refused(lambda: t.restore(0, live_game, 1), "views=True")
-    # a running slot, a slot in preview with picks given
+    # a running slot, a slot the picker started that an act then touched
     t.restore(0, s.game, 1)
     refused(lambda: t.restore(0, s.game, 2), "being played")
     obs = t.observe_tensors()
-    t.act([legal(entry(obs.action_mask, 0, 2))[0], cg.PREVIEW0])
+    t.act([legal(entry(obs.mask, 0, 2))[0], legal(entry(obs.mask, 1, 2))[0]])
     refused(lambda: t.restore(1, s.game, 2), "being played")
     try:
         t.restore(5, s.game, 1)
@@ -374,7 +382,7 @@ def test_repeated_and_errors():
     except IndexError:
         pass
     # other settings, other teams; the same teams from the same file are accepted
-    for kw in ({"replace_before_rows": False}, {"rule": "state"}, {"team_mode": "stage3"}):
+    for kw in ({"replace_before_rows": True}, {"rule": "state"}, {"team_mode": "stage3"}):
         refused(lambda: cg.BatchEnv(None, 1, **kw).restore(0, s.game, 1), "other settings")
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "few.json")
@@ -399,7 +407,7 @@ def test_hidden_information_does_not_show(games=30):
             paths = [os.path.join(d, "a%d.json" % k), os.path.join(d, "b%d.json" % k)]
             with open(paths[0], "w", encoding="utf-8") as f:
                 json.dump(pool, f)
-            first = cg.BatchEnv(paths[0], 1, seed=SEED + 5000 + k)
+            first = cg.BatchEnv(paths[0], 1, seed=SEED + 5000 + k, picker=FIRST_THREE)
             j = first.team_ids().tolist()[0][1]  # the pool team seat 1 plays
             twin = json.loads(json.dumps(pool))
             for i, m in enumerate(twin[j][3:]):
@@ -409,7 +417,7 @@ def test_hidden_information_does_not_show(games=30):
                 m["moves"] = list(reversed(m["moves"]))
             with open(paths[1], "w", encoding="utf-8") as f:
                 json.dump(twin, f)
-            envs = [first, cg.BatchEnv(paths[1], 1, seed=SEED + 5000 + k)]
+            envs = [first, cg.BatchEnv(paths[1], 1, seed=SEED + 5000 + k, picker=FIRST_THREE)]
             # play both (picks 0, 1, 2) to a seat-0 turn a few steps in, snapshot both there
             steps = 0
             while True:
@@ -417,7 +425,7 @@ def test_hidden_information_does_not_show(games=30):
                 kind, seat = obs.kind.tolist()[0], obs.seat.tolist()[0]
                 if kind == cg.KIND_TURN and seat == 0 and steps >= 2 + k % 5:
                     break
-                a = cg.PREVIEW0 if kind == cg.KIND_PREVIEW else legal(obs.action_mask.tobytes())[0]
+                a = legal(obs.mask.tobytes())[0]
                 for e in envs:
                     e.act([a])
                 steps += 1
@@ -436,7 +444,7 @@ def test_hidden_information_does_not_show(games=30):
                 if o[0].seat.tolist()[0] == 0:
                     assert not diff(o[0], 0, 1, o[1], 0, 1), (k, diff(o[0], 0, 1, o[1], 0, 1))
                     points += 1
-                a = r.choice(legal(o[0].action_mask.tobytes()))
+                a = r.choice(legal(o[0].mask.tobytes()))
                 for e in back:
                     e.act([a])
     say("R-7 seat-0 decisions compared", points)

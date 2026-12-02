@@ -63,7 +63,7 @@ fn same_master_seed_same_games() {
 #[test]
 fn strict_turn_taking() {
     let pool = Arc::new(common::pool());
-    let mut env = BatchEnv::new(pool, EnvConfig { games: 8, seed: 7, ..Default::default() });
+    let mut env = BatchEnv::new(pool, EnvConfig { games: 8, seed: 7, pickers: [env::Picker::Manual; 2], ..Default::default() });
     let mut rng = Seeded::new(11);
     let mut legal = Vec::new();
     let (mut both, mut single, mut previews) = (0, 0, 0);
@@ -88,9 +88,9 @@ fn strict_turn_taking() {
                 RequestKind::Preview => assert!(now.kind != RequestKind::Preview || s.episode != ep),
                 _ => {
                     let o = st.options();
-                    // seats the game asks: deciding and not locked into a move
+                    // seats the game asks: deciding and with a real choice
                     let deciders: Vec<usize> =
-                        (0..2).filter(|&x| matches!(o[x].kind, Kind::Turn | Kind::Replace) && !(o[x].kind == Kind::Turn && st.single_locked_move(x).is_some())).collect();
+                        (0..2).filter(|&x| matches!(o[x].kind, Kind::Turn | Kind::Replace) && env::batch::auto_choice(&st, x, &o[x]).is_none()).collect();
                     if s.game.state == st && now == p && s.episode == ep {
                         // the State refused the order: the same seat is asked again
                         continue;
@@ -115,7 +115,7 @@ fn strict_turn_taking() {
 #[test]
 fn illegal_action_is_refused_without_change() {
     let pool = Arc::new(common::pool());
-    let mut env = BatchEnv::new(pool, EnvConfig { games: 3, seed: 1, ..Default::default() });
+    let mut env = BatchEnv::new(pool, EnvConfig { games: 3, seed: 1, pickers: [env::Picker::Manual; 2], ..Default::default() });
     assert!(env.act(&[0, 0]).is_err());
     assert!(env.act(&[0, 0, 60]).is_err());
     assert_eq!(env.decisions, 0);
@@ -131,4 +131,37 @@ fn illegal_action_is_refused_without_change() {
     assert!(env.act(&[8 + active, 0, 0]).is_err());
     assert!(env.slot(0).game.state == before);
     assert_eq!(env.pending(0).seat, 0);
+}
+
+/// Under the State's rule too (what `rule="state"` builds), a seat with no real choice (locked, charging,
+/// recharging, Struggle only) is answered by the environment: no asked turn has a forced choice, and the
+/// labels mark the opponent's forced choices. The config is the default one, as the bindings build it.
+#[test]
+fn state_rule_never_asks_a_forced_seat() {
+    let pool = Arc::new(common::pool());
+    let cfg = EnvConfig { games: 16, seed: 5, team_mode: TeamMode::AsGiven, max_steps: 1000, ..Default::default() };
+    let mut env = BatchEnv::with_rule(pool, cfg, env::StateRule);
+    let mut rng = Seeded::new(9);
+    let mut legal = Vec::new();
+    let (mut asked, mut forced_labels) = (0u64, 0u64);
+    for _ in 0..3000 {
+        let mut acts = vec![0u16; env.len()];
+        for g in 0..env.len() {
+            let p = env.pending(g);
+            if p.kind == RequestKind::Turn {
+                let st = env.slot(g).game.state;
+                let seat = p.seat as usize;
+                let o = st.options();
+                assert!(env::batch::auto_choice(&st, seat, &o[seat]).is_none(), "game {} seat {} asked with a forced choice: {:?}", g, seat, o[seat]);
+                asked += 1;
+            }
+            env.legal_actions(g, &mut legal);
+            acts[g] = legal[rng.below(legal.len() as u32) as usize];
+        }
+        env.act(&acts).unwrap();
+        forced_labels += env.labels().iter().flatten().filter(|l| l.valid && l.opp_forced == 1).count() as u64;
+    }
+    assert!(asked > 10000, "{}", asked);
+    assert!(env.counters.auto > 20, "{}", env.counters.auto);
+    assert!(forced_labels > 0);
 }

@@ -23,15 +23,212 @@ def random_actions(env, rng):
     return out
 
 
-def test_preview_layout():
-    seen = set()
-    for a in range(cg.PREVIEW0, A):
-        p = cg.preview_picks(a)
-        assert len(set(p)) == 3 and all(0 <= x < 6 for x in p)
-        assert cg.preview_action(p) == a
-        assert cg.preview_action((p[0], p[2], p[1])) == a
-        seen.add((p[0], frozenset(p[1:])))
-    assert len(seen) == 60
+def test_action_space():
+    assert A == 14 and cg.N_TURN_ACTIONS == 11
+    assert cg.picks_ok((0, 1, 2)) and cg.picks_ok((5, 0, 3))
+    assert not cg.picks_ok((0, 0, 1)) and not cg.picks_ok((0, 1, 6))
+    for name in ("PREVIEW0", "preview_picks", "preview_action"):
+        assert not hasattr(cg, name), name
+
+
+def _picks(env, g, seat):
+    return list(env.battle(g, seat).picks)
+
+
+def _never_preview(env, rng, steps):
+    """Plays `steps` random acts; no game ever shows team preview, every mask is 14 wide with 11..13 off."""
+    for _ in range(steps):
+        seat, kind, m = env._e.observe()
+        assert len(m) == env.games * A
+        for g in range(env.games):
+            assert kind[g] in (cg.KIND_TURN, cg.KIND_REPLACE), (g, kind[g])
+            row = m[g * A : (g + 1) * A]
+            assert any(row[:11]) and not any(row[11:]), (g, list(row))
+            assert env.legal_actions(g) == [a for a in range(A) if row[a]]
+        t = env.observe_tensors()
+        assert all(int(t.kind[g]) in (1, 2) for g in range(env.games))
+        assert bytes(memoryview(t.mask).cast("B")) == bytes(m)
+        env.act(random_actions(env, rng))
+
+
+def test_picker_random_is_reproducible():
+    """The default picker: seeded random picks, the same for any thread count, different for another seed."""
+    runs = []
+    for seed, threads in ((5, 1), (5, 4), (6, 1)):
+        env = cg.BatchEnv(TEAMS, 12, seed=seed, threads=threads)
+        assert env.picker == ("random", "random")
+        assert cg.BatchEnv(TEAMS, 2, seed=seed, picker="random").picker == ("random", "random")
+        picks = [(_picks(env, g, 0), _picks(env, g, 1)) for g in range(env.games)]
+        for a, b in picks:
+            assert cg.picks_ok(tuple(a)) and cg.picks_ok(tuple(b))
+        _never_preview(env, random.Random(1), 60)
+        runs.append(picks)
+    assert runs[0] == runs[1]
+    assert runs[0] != runs[2]
+
+
+def test_picker_builtin_and_callable():
+    """A built-in name (Rust), a callable on one or both seats, a Player object, and a pair."""
+    calls = []
+
+    def lead_last(battle):
+        assert battle.kind == cg.KIND_PREVIEW and battle.teampreview
+        assert not any(battle.mask) and battle.legal_actions() == []
+        assert len(battle.opponent_preview) == 6
+        calls.append((battle.game, battle.seat))
+        return [5, 4, 3]
+
+    rng = random.Random(2)
+    env = cg.BatchEnv(TEAMS, 6, seed=3, picker="tower")
+    assert env.picker == ("tower", "tower")
+    _never_preview(env, rng, 30)
+
+    # the same picks as the Python BuiltinPlayer on the same preview Battle
+    seen = {}
+
+    def via_python(battle):
+        p = cg.BuiltinPlayer("tower", 0).teampreview(battle)
+        seen[(battle.game, battle.seat)] = list(p)
+        return p
+
+    a = cg.BatchEnv(TEAMS, 6, seed=3, picker=via_python)
+    b = cg.BatchEnv(TEAMS, 6, seed=3, picker=cg.BuiltinPlayer("tower"))
+    assert b.picker == ("tower", "tower")
+    for g in range(6):
+        for s in (0, 1):
+            assert _picks(a, g, s) == seen[(g, s)] == _picks(b, g, s)
+
+    env = cg.BatchEnv(TEAMS, 6, seed=3, picker=lead_last)
+    assert sorted(calls) == [(g, s) for g in range(6) for s in (0, 1)]
+    assert all(_picks(env, g, s) == [5, 4, 3] for g in range(6) for s in (0, 1))
+    del calls[:]
+    done = 0
+    for _ in range(400):
+        env.act(random_actions(env, rng))
+        r = env.results()
+        ended = [g for g in range(6) if r.done[g]]
+        done += len(ended)
+        # a game that ended restarted, and its preview was answered inside act
+        assert sorted(calls) == sorted((g, s) for g in ended for s in (0, 1)), (calls, ended)
+        del calls[:]
+        assert all(k in (1, 2) for k in env.pending()[1])
+    assert done > 0
+
+    # a pair: Rust on seat 0, Python on seat 1; a Player object is its teampreview
+    env = cg.BatchEnv(TEAMS, 6, seed=3, picker=("tower", lead_last))
+    assert env.picker[0] == "tower" and env.picker[1] is lead_last
+    assert sorted(calls) == [(g, 1) for g in range(6)]
+    del calls[:]
+    _never_preview(env, rng, 40)
+    assert all(s == 1 for _, s in calls)
+    del calls[:]
+    p = cg.RandomPlayer(4)
+    env = cg.BatchEnv(TEAMS, 6, seed=3, picker=(p, None))
+    assert env.picker[1] == "random"
+    _never_preview(env, rng, 20)
+
+    for bad in ([0, 0, 1], [0, 1], [0, 1, 6], None):
+        try:
+            cg.BatchEnv(TEAMS, 2, seed=3, picker=lambda b, bad=bad: bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("picks %r accepted" % (bad,))
+    for bad in ("manual", "no_such_player", ("random",), 3):
+        try:
+            cg.BatchEnv(TEAMS, 2, seed=3, picker=bad)
+        except (ValueError, TypeError):
+            pass
+        else:
+            raise AssertionError("picker %r accepted" % (bad,))
+
+
+class _FlakyPicker:
+    """Picks [5, 4, 3]; the calls numbered in `fail` (1-based) raise, or return bad picks."""
+
+    def __init__(self, fail=(), bad=False):
+        self.fail, self.bad, self.calls = set(fail), bad, 0
+
+    def __call__(self, battle):
+        self.calls += 1
+        if self.calls in self.fail:
+            if self.bad:
+                return [0, 0, 1]
+            raise RuntimeError("picker failed on call %d" % self.calls)
+        return [5, 4, 3]
+
+
+def _trace(env, steps, rng, errors):
+    """Random acts; an act whose picker fails is recorded in `errors` and the run goes on."""
+    out = []
+    for _ in range(steps):
+        while True:
+            try:
+                kinds = list(env.pending()[1])  # finishes any preview a failed picker left open
+                break
+            except (RuntimeError, ValueError) as e:
+                errors.append(e)
+        assert all(k in (cg.KIND_TURN, cg.KIND_REPLACE) for k in kinds), kinds
+        try:
+            env.act(random_actions(env, rng))
+        except (RuntimeError, ValueError) as e:
+            errors.append(e)
+            assert any(k == cg.KIND_PREVIEW for k in env._e.pending()[1])
+        r = env.results()
+        out.append((bytes(r.done), bytes(r.winner), bytes(r.turns)))
+    return out
+
+
+def test_picker_failure_is_recoverable():
+    """A picker that raises (or gives bad picks) inside `act` or the constructor: the error propagates,
+    the picks made before it are kept, and the environment then plays exactly as with a picker that never
+    failed."""
+    ref = _FlakyPicker()
+    want = _trace(cg.BatchEnv(TEAMS, 6, seed=3, picker=ref), 300, random.Random(9), [])
+    assert ref.calls > 12  # some game restarted inside an act
+
+    for bad in (False, True):
+        # inside act: the first restart's second call fails, then (the retry) its third call
+        p = _FlakyPicker(fail=(14, 15), bad=bad)
+        env = cg.BatchEnv(TEAMS, 6, seed=3, picker=p)
+        errors = []
+        assert _trace(env, 300, random.Random(9), errors) == want
+        assert len(errors) == 2 and not env._previews_open
+        assert all(isinstance(e, ValueError if bad else RuntimeError) for e in errors)
+        # the retry failed once more (inside pending); every other pick was asked once
+        assert p.calls == ref.calls + 2, (p.calls, ref.calls)
+
+        # in the constructor: no environment; the next one is the same as the reference
+        p = _FlakyPicker(fail=(3,), bad=bad)
+        try:
+            cg.BatchEnv(TEAMS, 6, seed=3, picker=p)
+        except (RuntimeError, ValueError):
+            pass
+        else:
+            raise AssertionError("constructor did not raise")
+        env = cg.BatchEnv(TEAMS, 6, seed=3, picker=p)
+        assert _trace(env, 300, random.Random(9), []) == want
+
+    # every recovering call: masks, observe, observe_tensors, legal_actions, builtin_actions
+    for call in (
+        lambda e: e.masks(),
+        lambda e: e.observe(),
+        lambda e: e.observe_tensors(),
+        lambda e: e.legal_actions(0),
+        lambda e: e.builtin_actions("random"),
+    ):
+        p = _FlakyPicker(fail=(13,))
+        env = cg.BatchEnv(TEAMS, 6, seed=3, picker=p)
+        rng = random.Random(9)
+        while True:
+            try:
+                env.act(random_actions(env, rng))
+            except RuntimeError:
+                break
+        assert env._previews_open
+        call(env)
+        assert not env._previews_open
+        assert all(k in (cg.KIND_TURN, cg.KIND_REPLACE) for k in env._e.pending()[1])
 
 
 def test_same_seed_same_games():
@@ -92,8 +289,8 @@ def test_100k_random_decisions_inside_mask():
     _, _, m = env._e.observe()
     for g in range(env.games):
         row = m[g * A : (g + 1) * A]
-        lo, hi = (cg.PREVIEW0, A) if env._e.pending()[1][g] == cg.KIND_PREVIEW else (0, cg.N_TURN_ACTIONS)
-        bad = [a for a in range(lo, hi) if not row[a]]
+        assert not any(row[11:])
+        bad = [a for a in range(A) if not row[a]]
         if bad:
             acts = random_actions(env, rng)
             acts[g] = bad[0]
@@ -110,19 +307,26 @@ def test_100k_random_decisions_inside_mask():
 
 def test_errors_are_exceptions():
     env = cg.BatchEnv(TEAMS, 4, seed=1)
-    for bad in ([0, 0, 0], [1000] * 4, [-1] * 4):
+    for bad in ([0, 0, 0], [1000] * 4, [-1] * 4, [11] * 4, [13] * 4, [14] * 4):
         try:
             env.act(bad)
         except cg.CGError:
             pass
         else:
             raise AssertionError("accepted %r" % (bad,))
-    try:
-        env.snapshot(0)  # in team preview
-    except cg.CGError:
-        pass
-    else:
-        raise AssertionError("snapshot during preview")
+    # 11..13 are refused in any one game, before any game moves
+    for x in (11, 12, 13):
+        acts = random_actions(env, random.Random(x))
+        acts[2] = x
+        before = env._e.observe()
+        try:
+            env.act(acts)
+        except cg.CGError:
+            pass
+        else:
+            raise AssertionError("action %d accepted" % x)
+        assert env._e.observe() == before
+    env.snapshot(0)  # every game is past preview from the start
     try:
         env.snapshot(9)
     except IndexError:

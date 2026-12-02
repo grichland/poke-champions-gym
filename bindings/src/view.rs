@@ -1,7 +1,7 @@
 //! A seat's Battle for Python Players: a read-only copy with poke-env's names, and CG's Rust Players by
 //! name. Exposed (all read-only):
-//! - the request: `game`, `seat`, `kind` (0 preview, 1 turn, 2 replace), `decision`, `mask` (71 bytes),
-//!   `legal_actions()`; `tensors()` the observation
+//! - the request: `game`, `seat`, `kind` (0 preview, 1 turn, 2 replace, 3 none), `decision`, `mask` (14
+//!   bytes, the shared action space; all 0 at preview), `legal_actions()`; `tensors()` the observation
 //! - progress: `turn`, `finished`, `won` (None until the end)
 //! - `team`, `opponent_team`: lists of `Pokemon`; `active_pokemon`, `opponent_active_pokemon` (or None)
 //! - `available_moves` (move ids by action 0..3), `available_switches` (species by action 8..10),
@@ -247,12 +247,18 @@ impl PyBattle {
     fn tensors<'py>(slf: &Bound<'py, Self>, damage: bool) -> PyResult<Bound<'py, PyAny>> {
         slf.py().import("champions_gym.obs")?.getattr("battle_tensors")?.call1((slf, damage))
     }
-    /// Writes the observation into seven writable C-contiguous buffers (rows f32[12,300], row_ids
-    /// i32[12,10], field f32[66], last f32[17], last_ids i32[4], mask u8[11], opp_prior f32[13]).
-    #[pyo3(signature = (rows, row_ids, field, last, last_ids, mask, opp_prior, damage = true))]
+    /// Writes the observation into nine writable C-contiguous buffers (rows f32[6,309], row_ids i32[6,8],
+    /// field f32[86], last f32[45], last_ids i32[4], mask u8[14], opp_prior f32[14], opp_preview i32[6],
+    /// opp_preview_seen u8[6]) and returns the fallbacks of `opp_sets`. `mask` is this Battle's `mask` at
+    /// its turn or replace request (all 0 at preview; the Battle's own legal actions with no request).
+    /// `opp_sets`: the caller's opponent sets as the truth, six buffers (slot int8[3], moves int32[3,4],
+    /// item int32[3], ability int32[3], nature uint8[3], points uint8[3,6]) by their token row in the truth
+    /// order (`BatchEnv.observe_into`).
+    #[pyo3(signature = (rows, row_ids, field, last, last_ids, mask, opp_prior, opp_preview, opp_preview_seen, damage = true, opp_sets = None))]
     #[allow(clippy::too_many_arguments)]
     fn tensors_into(
         &self,
+        py: Python<'_>,
         rows: &Bound<'_, PyAny>,
         row_ids: &Bound<'_, PyAny>,
         field: &Bound<'_, PyAny>,
@@ -260,9 +266,12 @@ impl PyBattle {
         last_ids: &Bound<'_, PyAny>,
         mask: &Bound<'_, PyAny>,
         opp_prior: &Bound<'_, PyAny>,
+        opp_preview: &Bound<'_, PyAny>,
+        opp_preview_seen: &Bound<'_, PyAny>,
         damage: bool,
-    ) -> PyResult<()> {
-        use crate::tensors::{disjoint, slice_mut, writable};
+        opp_sets: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<i32> {
+        use crate::tensors::{disjoint, slice_mut, writable, SetsOwned};
         let r = writable::<f32>(rows, "rows", obs::N_ROWS * obs::ROW)?;
         let i = writable::<i32>(row_ids, "row_ids", obs::N_ROWS * obs::ROW_IDS)?;
         let f = writable::<f32>(field, "field", obs::FIELD)?;
@@ -270,6 +279,8 @@ impl PyBattle {
         let d = writable::<i32>(last_ids, "last_ids", obs::LAST_IDS)?;
         let m = writable::<u8>(mask, "mask", obs::MASK)?;
         let q = writable::<f32>(opp_prior, "opp_prior", obs::OPP_ACTIONS)?;
+        let pv = writable::<i32>(opp_preview, "opp_preview", obs::PREVIEW)?;
+        let ps = writable::<u8>(opp_preview_seen, "opp_preview_seen", obs::PREVIEW)?;
         let sp = |n: &'static str, p: *mut std::ffi::c_void, len: usize| (n, p as usize, len);
         disjoint(&[
             sp("rows", r.buf_ptr(), r.len_bytes()),
@@ -279,16 +290,42 @@ impl PyBattle {
             sp("last_ids", d.buf_ptr(), d.len_bytes()),
             sp("mask", m.buf_ptr(), m.len_bytes()),
             sp("opp_prior", q.buf_ptr(), q.len_bytes()),
+            sp("opp_preview", pv.buf_ptr(), pv.len_bytes()),
+            sp("opp_preview_seen", ps.buf_ptr(), ps.len_bytes()),
         ])?;
+        let sets = opp_sets.filter(|x| !x.is_none()).map(|x| SetsOwned::read(py, x, 1)).transpose()?;
+        let owned = sets.as_ref().map(|x| env::opp_sets::truth_of(&self.b, &x.game(0)));
         // the buffers are held above for the whole call and were checked disjoint
         let out = unsafe {
-            obs::ObsOut { rows: slice_mut(&r), row_ids: slice_mut(&i), field: slice_mut(&f), last: slice_mut(&l), last_ids: slice_mut(&d), mask: slice_mut(&m), opp_prior: slice_mut(&q) }
+            obs::ObsOut {
+                rows: slice_mut(&r),
+                row_ids: slice_mut(&i),
+                field: slice_mut(&f),
+                last: slice_mut(&l),
+                last_ids: slice_mut(&d),
+                mask: slice_mut(&m),
+                opp_prior: slice_mut(&q),
+                opp_preview: slice_mut(&pv),
+                opp_preview_seen: slice_mut(&ps),
+            }
         };
-        obs::observe_into(&self.b, self.req(), out, damage);
-        if self.kind == 0 {
-            unsafe { slice_mut(&m) }.fill(0);
+        let b = &self.b;
+        let rk = self.req();
+        crate::guarded(|| {
+            match owned.as_ref().and_then(|x| x.0.as_ref()) {
+                Some(t) => obs::observe_oracle_into(b, &t.truth(), rk, out, damage),
+                None => obs::observe_into(b, rk, out, damage),
+            }
+            Ok(())
+        })
+        .map_err(super::err)?;
+        let mk = unsafe { slice_mut(&m) };
+        match self.kind {
+            0 => mk.fill(0),
+            1 | 2 if self.mask.len() == obs::MASK => mk.copy_from_slice(&self.mask),
+            _ => {}
         }
-        Ok(())
+        Ok(owned.map_or(0, |x| x.1 as i32))
     }
 }
 

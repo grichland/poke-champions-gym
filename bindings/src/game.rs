@@ -2,18 +2,18 @@
 //! step. A Game taken from the environment with views carries both seats' Battles (`env::views`), kept
 //! lazily: the rows of the steps taken are emitted when a view is asked for.
 
-use crate::tensors::{self, BatchBufs};
+use crate::tensors::{self, BatchBufs, SetsOwned, OBS_BUFFERS};
 use crate::view::PyBattle;
 use crate::{err, guarded, KIND_NONE, KIND_REPLACE, KIND_TURN, N_ACTIONS, N_TURN};
 use env::views::KIND_NONE as VIEW_NONE;
 use env::batch::{choice_of, turn_actions};
 use env::observe::{ObsBatch, ROWS_LEN, ROW_IDS_LEN};
 use env::views::{Source, Tracked, Views};
-use env::{sample_step, EnumOptions, Enumeration, Game, SlotSave};
+use env::{sample_step, EnumOptions, Enumeration, Game, OppSet, SlotSave};
 use cg_engine::sim::outcome::Seeded;
-use cg_engine::sim::state::{Winner, SIDES, SINGLES_TEAM as TEAM};
+use cg_engine::sim::state::{State, Winner, SIDES, SINGLES_TEAM as TEAM};
 use cg_engine::sim::{Choice, Kind, SideOptions};
-use obs::{FIELD, LAST, LAST_IDS, MASK, OPP_ACTIONS};
+use obs::{FIELD, LAST, LAST_IDS, MASK, OPP_ACTIONS, PREVIEW};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyList};
 use battle::ReqKind;
@@ -110,9 +110,9 @@ impl PyGame {
     }
 }
 
-/// Writes one Game's view of `seat` into entry `i` of `out`.
-fn observe(v: &Views, seat: usize, out: &mut ObsBatch<'_>, i: usize, damage: bool, oracle: bool) -> Result<(), String> {
-    v.observe(seat, out, i, damage, oracle)
+/// Writes one Game's view of `seat` into entry `i` of `out`: the fallbacks of `sets`.
+fn observe(v: &Views, st: &State, seat: usize, out: &mut ObsBatch<'_>, i: usize, damage: bool, oracle: bool, sets: Option<&OppSet>) -> Result<u32, String> {
+    v.observe(seat, out, i, damage, oracle, sets, Some(st))
 }
 
 #[pymethods]
@@ -159,16 +159,16 @@ impl PyGame {
         (k(&o[0]), k(&o[1]))
     }
 
-    /// bool[2, 11] as bytes: each seat's legal turn/replace actions.
+    /// bool[2, 14] as bytes: each seat's legal actions under the State (what `step` accepts).
     fn masks<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         let o = self.options();
-        PyBytes::new_with(py, SIDES * N_TURN, |b| {
+        PyBytes::new_with(py, SIDES * N_ACTIONS, |b| {
             let mut v = Vec::with_capacity(16);
             for s in 0..SIDES {
                 v.clear();
                 turn_actions(&o[s], &mut v);
                 for &a in &v {
-                    b[s * N_TURN + a as usize] = 1;
+                    b[s * N_ACTIONS + a as usize] = 1;
                 }
             }
             Ok(())
@@ -265,14 +265,18 @@ impl PyGame {
         Ok(PyBattle { b: *v.battle(seat), game: 0, seat: seat as u8, decision, kind, mask, truth: None, pool: None })
     }
 
-    /// Writes `seat`'s observation into eight writable C-contiguous buffers (rows f32[12,300], row_ids
-    /// i32[12,10], field f32[66], last f32[17], last_ids i32[4], mask u8[11], action_mask u8[71], opp_prior
-    /// f32[13]) and returns (seat, kind, decision): what `BatchEnv.observe_into` writes for this seat.
-    /// `oracle`: the oracle observation (CGError when the Game's teams are not known).
-    #[pyo3(signature = (seat, rows, row_ids, field, last, last_ids, mask, action_mask, opp_prior, damage = true, oracle = false))]
+    /// Writes `seat`'s observation into nine writable C-contiguous buffers (rows f32[6,309], row_ids
+    /// i32[6,8], field f32[86], last f32[45], last_ids i32[4], mask u8[14], opp_prior f32[14], opp_preview
+    /// i32[6], opp_preview_seen u8[6]) and returns (seat, kind, decision, set_fallbacks): what
+    /// `BatchEnv.observe_into` writes for this seat. `oracle`: the oracle observation (CGError when the
+    /// Game's teams are not known); else `opp_sets`: the caller's opponent sets as the truth, six buffers
+    /// (slot int8[3], moves int32[3,4], item int32[3], ability int32[3], nature uint8[3], points
+    /// uint8[3,6]) by their token row in the truth order.
+    #[pyo3(signature = (seat, rows, row_ids, field, last, last_ids, mask, opp_prior, opp_preview, opp_preview_seen, damage = true, oracle = false, opp_sets = None))]
     #[allow(clippy::too_many_arguments)]
     fn tensors_into(
         &mut self,
+        py: Python<'_>,
         seat: i64,
         rows: &Bound<'_, PyAny>,
         row_ids: &Bound<'_, PyAny>,
@@ -280,21 +284,24 @@ impl PyGame {
         last: &Bound<'_, PyAny>,
         last_ids: &Bound<'_, PyAny>,
         mask: &Bound<'_, PyAny>,
-        action_mask: &Bound<'_, PyAny>,
         opp_prior: &Bound<'_, PyAny>,
+        opp_preview: &Bound<'_, PyAny>,
+        opp_preview_seen: &Bound<'_, PyAny>,
         damage: bool,
         oracle: bool,
-    ) -> PyResult<(u8, u8, i64)> {
+        opp_sets: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<(u8, u8, i64, i32)> {
         let seat = Self::seat_of(seat)?;
-        let (mut s, mut k, mut d) = ([0u8; 1], [0u8; 1], [0i64; 1]);
+        let (mut s, mut k, mut d, mut fb) = ([0u8; 1], [0u8; 1], [0i64; 1], [0i32; 1]);
         let r = tensors::writable::<f32>(rows, "rows", ROWS_LEN)?;
         let i = tensors::writable::<i32>(row_ids, "row_ids", ROW_IDS_LEN)?;
         let f = tensors::writable::<f32>(field, "field", FIELD)?;
         let l = tensors::writable::<f32>(last, "last", LAST)?;
         let li = tensors::writable::<i32>(last_ids, "last_ids", LAST_IDS)?;
         let m = tensors::writable::<u8>(mask, "mask", MASK)?;
-        let a = tensors::writable::<u8>(action_mask, "action_mask", N_ACTIONS)?;
         let q = tensors::writable::<f32>(opp_prior, "opp_prior", OPP_ACTIONS)?;
+        let pv = tensors::writable::<i32>(opp_preview, "opp_preview", PREVIEW)?;
+        let ps = tensors::writable::<u8>(opp_preview_seen, "opp_preview_seen", PREVIEW)?;
         tensors::disjoint(&[
             tensors::span("rows", &r),
             tensors::span("row_ids", &i),
@@ -302,9 +309,13 @@ impl PyGame {
             tensors::span("last", &l),
             tensors::span("last_ids", &li),
             tensors::span("mask", &m),
-            tensors::span("action_mask", &a),
             tensors::span("opp_prior", &q),
+            tensors::span("opp_preview", &pv),
+            tensors::span("opp_preview_seen", &ps),
         ])?;
+        let sets = opp_sets.filter(|x| !x.is_none()).map(|x| SetsOwned::read(py, x, 1)).transpose()?;
+        let set = sets.as_ref().map(|x| x.game(0));
+        let st = self.game.state;
         let v = self.views_of(seat)?;
         if oracle && v.truth.is_none() {
             return Err(err(NO_TRUTH));
@@ -318,15 +329,17 @@ impl PyGame {
                 last: tensors::slice_mut(&l),
                 last_ids: tensors::slice_mut(&li),
                 mask: tensors::slice_mut(&m),
-                actions: tensors::slice_mut(&a),
+                opp_prior: tensors::slice_mut(&q),
+                opp_preview: tensors::slice_mut(&pv),
+                opp_preview_seen: tensors::slice_mut(&ps),
                 seat: &mut s,
                 kind: &mut k,
                 decision: &mut d,
-                opp_prior: tensors::slice_mut(&q),
+                set_fallbacks: &mut fb,
             }
         };
-        guarded(|| observe(v, seat, &mut out, 0, damage, oracle)).map_err(err)?;
-        Ok((s[0], k[0], d[0]))
+        guarded(|| observe(v, &st, seat, &mut out, 0, damage, oracle, set.as_ref())).map_err(err)?;
+        Ok((s[0], k[0], d[0], fb[0]))
     }
 
     /// Both sides' Pokémon from the State, in team-slot order (the picks, lead first; switch action 8 + i
@@ -370,13 +383,13 @@ struct Ptr<T>(*const T);
 unsafe impl<T> Send for Ptr<T> {}
 unsafe impl<T> Sync for Ptr<T> {}
 
-/// Writes the observation of `seats[i]` in `games[i]` into entry i of eleven writable C-contiguous buffers
-/// (the arrays of `BatchEnv.observe_into` with N = len(games)). The same Game may appear more than once.
-/// The views are built under the GIL; the observations are written without it, on `threads` threads.
-/// `oracle`: bytes, one per entry; a nonzero entry gets the oracle observation (CGError when that Game's
-/// teams are not known).
+/// Writes the observation of `seats[i]` in `games[i]` into entry i of twelve writable C-contiguous buffers
+/// (the arrays of `BatchEnv.observe_into` with N = len(games), same order). The same Game may appear more
+/// than once. The views are built under the GIL; the observations are written without it, on `threads`
+/// threads. `oracle`: bytes, one per entry; a nonzero entry gets the oracle observation (CGError when that
+/// Game's teams are not known). `opp_sets`, `set_fallbacks`: as `BatchEnv.observe_into`, per entry.
 #[pyfunction]
-#[pyo3(signature = (games, seats, rows, row_ids, field, last, last_ids, mask, action_mask, seat, kind, decision, opp_prior, threads = 1, damage = true, oracle = None))]
+#[pyo3(signature = (games, seats, rows, row_ids, field, last, last_ids, mask, opp_prior, opp_preview, opp_preview_seen, seat, kind, decision, threads = 1, damage = true, oracle = None, opp_sets = None, set_fallbacks = None))]
 #[allow(clippy::too_many_arguments)]
 pub fn games_tensors_into(
     py: Python<'_>,
@@ -388,14 +401,17 @@ pub fn games_tensors_into(
     last: &Bound<'_, PyAny>,
     last_ids: &Bound<'_, PyAny>,
     mask: &Bound<'_, PyAny>,
-    action_mask: &Bound<'_, PyAny>,
+    opp_prior: &Bound<'_, PyAny>,
+    opp_preview: &Bound<'_, PyAny>,
+    opp_preview_seen: &Bound<'_, PyAny>,
     seat: &Bound<'_, PyAny>,
     kind: &Bound<'_, PyAny>,
     decision: &Bound<'_, PyAny>,
-    opp_prior: &Bound<'_, PyAny>,
     threads: usize,
     damage: bool,
     oracle: Option<Bound<'_, PyBytes>>,
+    opp_sets: Option<&Bound<'_, PyAny>>,
+    set_fallbacks: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<()> {
     let n = games.len();
     if seats.len() != n {
@@ -406,7 +422,9 @@ pub fn games_tensors_into(
         return Err(err(format!("games_tensors: oracle has {} entries for {} games", oracle.len(), n)));
     }
     let on = |i: usize| oracle.get(i).map_or(false, |x| *x != 0);
-    let bufs = BatchBufs::get(n, [rows, row_ids, field, last, last_ids, mask, action_mask, seat, kind, decision, opp_prior])?;
+    let bufs: [&Bound<'_, PyAny>; OBS_BUFFERS] = [rows, row_ids, field, last, last_ids, mask, opp_prior, opp_preview, opp_preview_seen, seat, kind, decision];
+    let bufs = BatchBufs::get(n, bufs, set_fallbacks)?;
+    let sets = opp_sets.filter(|x| !x.is_none()).map(|x| SetsOwned::read(py, x, n)).transpose()?;
     // each distinct Game borrowed once, its views built
     let mut held: Vec<PyRefMut<'_, PyGame>> = Vec::new();
     let mut ptrs: Vec<*mut pyo3::ffi::PyObject> = Vec::new();
@@ -430,12 +448,15 @@ pub fn games_tensors_into(
         }
     }
     let views: Vec<Ptr<Views>> = held.iter().map(|g| Ptr(g.views.as_ref().and_then(|t| t.built()).expect("built") as *const Views)).collect();
+    let states: Vec<State> = held.iter().map(|g| g.game.state).collect();
     // the buffers stay held by `bufs` and were checked disjoint; the Games stay borrowed by `held`
     let out = unsafe { bufs.out() };
+    let sets = &sets;
     let work = |a: usize, mut part: ObsBatch<'_>| -> Result<(), String> {
         for k in 0..part.seat.len() {
             let v = unsafe { &*views[which[a + k]].0 };
-            observe(v, seats[a + k] as usize, &mut part, k, damage, on(a + k))?;
+            let set = sets.as_ref().map(|x| x.game(a + k));
+            observe(v, &states[which[a + k]], seats[a + k] as usize, &mut part, k, damage, on(a + k), set.as_ref())?;
         }
         Ok(())
     };
@@ -452,7 +473,7 @@ pub fn games_tensors_into(
                 let mut hs = Vec::new();
                 while a < n {
                     let k = per.min(n - a);
-                    let (part, tail) = split(rest, k);
+                    let (part, tail) = rest.split_at(k);
                     rest = tail;
                     let w = &work;
                     hs.push(sc.spawn(move || w(a, part)));
@@ -468,25 +489,6 @@ pub fn games_tensors_into(
 }
 
 const NO_TRUTH: &str = "oracle: the opposing team of this Game is not known (a Game from a live Battle holds the caller's guesses)";
-
-/// The first `g` entries of a batch and the rest.
-fn split(o: ObsBatch<'_>, g: usize) -> (ObsBatch<'_>, ObsBatch<'_>) {
-    let (r0, r1) = o.rows.split_at_mut(g * ROWS_LEN);
-    let (i0, i1) = o.row_ids.split_at_mut(g * ROW_IDS_LEN);
-    let (f0, f1) = o.field.split_at_mut(g * FIELD);
-    let (l0, l1) = o.last.split_at_mut(g * LAST);
-    let (d0, d1) = o.last_ids.split_at_mut(g * LAST_IDS);
-    let (m0, m1) = o.mask.split_at_mut(g * MASK);
-    let (a0, a1) = o.actions.split_at_mut(g * N_ACTIONS);
-    let (s0, s1) = o.seat.split_at_mut(g);
-    let (k0, k1) = o.kind.split_at_mut(g);
-    let (e0, e1) = o.decision.split_at_mut(g);
-    let (q0, q1) = o.opp_prior.split_at_mut(g * OPP_ACTIONS);
-    (
-        ObsBatch { rows: r0, row_ids: i0, field: f0, last: l0, last_ids: d0, mask: m0, actions: a0, seat: s0, kind: k0, decision: e0, opp_prior: q0 },
-        ObsBatch { rows: r1, row_ids: i1, field: f1, last: l1, last_ids: d1, mask: m1, actions: a1, seat: s1, kind: k1, decision: e1, opp_prior: q1 },
-    )
-}
 
 /// One opposing guess from a dict: slot, moves, item, ability, nature, points, gender. Unknown ids are
 /// rejected (the fallback is used).

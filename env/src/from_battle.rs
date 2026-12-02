@@ -97,29 +97,52 @@ fn item_ok(sp: SpeciesId, item: ItemId) -> Result<(), String> {
 }
 
 /// The abilities a set of `sp` may name: the species' own and its Mega forms' (Champions sets name the
-/// Mega's ability for a Mega Stone holder).
-fn abilities_of(sp: SpeciesId) -> Vec<AbilityId> {
+/// Mega's ability for a Mega Stone holder). `item`: only the Mega forms that item's stone gives (None: any).
+fn abilities_of(sp: SpeciesId, item: Option<ItemId>) -> Vec<AbilityId> {
     let mut v: Vec<AbilityId> = sp.data().abilities.iter().copied().filter(|a| a.0 != 0).collect();
     for i in 0..SPECIES.len() {
         let d = &SPECIES[i];
-        if d.mega_from == Some(sp) {
+        if d.mega_from == Some(sp) && item.map_or(true, |it| d.mega_stone == Some(it)) {
             v.extend(d.abilities.iter().copied().filter(|a| a.0 != 0));
         }
     }
     v
 }
 
-fn ability_ok(sp: SpeciesId, a: AbilityId) -> Result<(), String> {
-    if a.0 == 0 || !abilities_of(sp).contains(&a) {
+/// Whether a set of `sp` holding `item` may name `a` (a Mega form's ability only with its Mega Stone).
+fn ability_ok(sp: SpeciesId, a: AbilityId, item: ItemId) -> Result<(), String> {
+    if a.0 == 0 || !abilities_of(sp, None).contains(&a) {
         return Err(format!("{} cannot have {}", sp.id(), a.id()));
     }
+    if !abilities_of(sp, Some(item)).contains(&a) {
+        return Err(format!("{} has {} only as a Mega, and {} is not its Mega Stone", sp.id(), a.id(), item.id()));
+    }
     Ok(())
+}
+
+/// Moves and abilities that move an item from one Pokémon to another.
+const ITEM_MOVES: [&str; 5] = ["trick", "switcheroo", "thief", "covet", "bestow"];
+const ITEM_ABILITIES: [&str; 3] = ["pickpocket", "magician", "pickup"];
+
+/// Whether an item may have changed hands in this battle, so that an item the Battle shows on an opposing
+/// Pokémon need not be the one it brought: one of our brought sets (all six before the picks are known)
+/// has a move or ability that moves items (Trick, Switcheroo, Thief, Covet, Bestow, Pickpocket, Magician,
+/// Pickup), or one of theirs revealed one. The Battle keeps no record of the exchanges themselves.
+pub(crate) fn items_may_move(b: &Battle) -> bool {
+    let picked: Vec<usize> = b.picks.iter().flatten().map(|&p| p as usize).collect();
+    let idx: Vec<usize> = if picked.is_empty() { (0..b.n_own as usize).collect() } else { picked };
+    let ours = idx.iter().filter_map(|&i| b.sets.get(i)).any(|s| ITEM_ABILITIES.contains(&s.ability.id()) || s.moves.iter().flatten().any(|m| ITEM_MOVES.contains(&m.id())));
+    let theirs = b.sides[1].team.iter().any(|m| m.moves.iter().flatten().any(|x| ITEM_MOVES.contains(&x.id())) || [m.ability, m.base_ability].iter().flatten().any(|a| ITEM_ABILITIES.contains(&a.id())));
+    ours || theirs
 }
 
 /// The opposing Pokémon's set: what the Battle revealed wins over the guess; a bad guess falls back.
 /// Fallbacks: the legal guessed moves and the revealed ones (a Pokemon with none is an error); item: the
 /// one shown, else none; ability: the one shown, else the species' first; nature: Serious; points: none.
-fn opp_spec(m: &MonState, g: &OppGuess, rej: &mut Vec<Rejected>) -> Result<MonSpec, String> {
+/// `oracle` (the `opp_sets` path): no move at all is fine, and moves that contradict a revealed one fall
+/// back to the revealed moves only. `item_free`: the item shown may not be the one brought (an exchange,
+/// `items_may_move`, or another Pokémon's under Illusion), so a guess against it is kept and not counted.
+pub(crate) fn opp_spec(m: &MonState, g: &OppGuess, rej: &mut Vec<Rejected>, oracle: bool, item_free: bool) -> Result<MonSpec, String> {
     let sp = m.species.or(m.preview).ok_or_else(|| format!("preview slot {}: no species", g.slot))?;
     let name = species_name(sp);
     let mut bad = |field: &'static str, reason: String| rej.push(Rejected { mon: name.clone(), field, reason });
@@ -127,7 +150,11 @@ fn opp_spec(m: &MonState, g: &OppGuess, rej: &mut Vec<Rejected>) -> Result<MonSp
     let revealed: Vec<MoveId> = m.moves.iter().flatten().copied().collect();
     let mut moves: Vec<MoveId> = Vec::new();
     for &mv in &g.moves {
-        if mv.is_none() || moves.contains(&mv) {
+        if mv.is_none() {
+            continue;
+        }
+        if moves.contains(&mv) {
+            bad("moves", format!("{} guessed twice", mv.id()));
             continue;
         }
         if !obs::can_learn(sp, mv) {
@@ -135,6 +162,11 @@ fn opp_spec(m: &MonState, g: &OppGuess, rej: &mut Vec<Rejected>) -> Result<MonSp
             continue;
         }
         moves.push(mv);
+    }
+    if oracle && moves.len() >= 4 && revealed.iter().any(|mv| !moves.contains(mv)) {
+        let missing: Vec<&str> = revealed.iter().filter(|mv| !moves.contains(mv)).map(|mv| mv.id()).collect();
+        bad("moves", format!("{} used, not among the four guessed moves: the revealed moves only", missing.join(", ")));
+        moves = revealed.clone();
     }
     for &mv in &revealed {
         if !moves.contains(&mv) {
@@ -153,7 +185,7 @@ fn opp_spec(m: &MonState, g: &OppGuess, rej: &mut Vec<Rejected>) -> Result<MonSp
         bad("moves", format!("{} moves guessed; the first four kept", moves.len()));
         moves.truncate(4);
     }
-    if moves.is_empty() {
+    if moves.is_empty() && !oracle {
         return Err(format!("{}: no move known or guessed", sp.id()));
     }
     // item: what was shown wins
@@ -172,7 +204,13 @@ fn opp_spec(m: &MonState, g: &OppGuess, rej: &mut Vec<Rejected>) -> Result<MonSp
         }
         (Some(st), _) => st,
         (None, Some(x)) => match item_ok(sp, x) {
-            Ok(()) => x,
+            Ok(()) => match shown_item {
+                Some(s) if s != x && !item_free => {
+                    bad("item", format!("{} was shown, not {}", s.id(), x.id()));
+                    s
+                }
+                _ => x,
+            },
             Err(e) => {
                 bad("item", e);
                 shown_item.unwrap_or(ItemId::NONE)
@@ -183,14 +221,14 @@ fn opp_spec(m: &MonState, g: &OppGuess, rej: &mut Vec<Rejected>) -> Result<MonSp
     // ability as brought: what was shown wins
     // a Mega shows its form's ability, not the one it was brought with
     let mega = m.mega || m.form.map_or(false, |f| f.data().is_mega);
-    let shown_ab = m.base_ability.filter(|a| if mega { sp.data().abilities.contains(a) } else { abilities_of(sp).contains(a) });
+    let shown_ab = m.base_ability.filter(|a| if mega { sp.data().abilities.contains(a) } else { abilities_of(sp, None).contains(a) });
     let ability = match (shown_ab, g.ability) {
         (Some(a), Some(x)) if x != a => {
             bad("ability", format!("{} was shown, not {}", a.id(), x.id()));
             a
         }
         (Some(a), _) => a,
-        (None, Some(x)) => match ability_ok(sp, x) {
+        (None, Some(x)) => match ability_ok(sp, x, item) {
             Ok(()) => x,
             Err(e) => {
                 bad("ability", e);
@@ -333,9 +371,11 @@ pub fn state_from_battle(b: &Battle, kind: ReqKind, seat: usize, brought: &[OppG
         own_team[i] = own_spec(b, i, genders[i]);
     }
     let mut opp_team = [MonSpec::default(); 6];
+    // (Illusion: what the Battle saw is taken as true, see `UNKNOWN`)
+    let free = items_may_move(b);
     for (k, g) in order.iter().enumerate() {
         let _ = k;
-        opp_team[g.slot as usize] = opp_spec(&opp.team[g.slot as usize], g, &mut rej)?;
+        opp_team[g.slot as usize] = opp_spec(&opp.team[g.slot as usize], g, &mut rej, false, free)?;
     }
     let teams_by_side = [own_team, opp_team];
     let pick_own = [own_picks[0], own_picks[1], own_picks[2]];
@@ -875,4 +915,91 @@ pub fn game_from_builder(builder: &battle::Builder, kind: ReqKind, seq: i64, sea
     }
     let game = crate::Game { state: st, rng: Seeded::new(seed) };
     Ok((game, crate::views::Tracked::new(st, v), rej))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mon(sp: &str) -> MonState {
+        let s = SpeciesId::from_id(sp).unwrap();
+        MonState { species: Some(s), preview: Some(s), ..MonState::default() }
+    }
+
+    /// The first `n` moves `sp` can learn.
+    fn learnable(sp: &str, n: usize) -> Vec<MoveId> {
+        let s = SpeciesId::from_id(sp).unwrap();
+        (1..MOVES.len() as u16).map(MoveId).filter(|m| obs::can_learn(s, *m)).take(n).collect()
+    }
+
+    fn guess(moves: Vec<MoveId>, item: Option<&str>, ability: Option<&str>) -> OppGuess {
+        OppGuess { moves, item: item.map(|i| ItemId::from_id(i).unwrap()), ability: ability.map(|a| AbilityId::from_id(a).unwrap()), nature: Some(0), points: Some([0; 6]), ..OppGuess::default() }
+    }
+
+    #[test]
+    fn a_mega_ability_needs_its_stone() {
+        let mv = learnable("charizard", 4);
+        let m = mon("charizard");
+        let mut rej = Vec::new();
+        let s = opp_spec(&m, &guess(mv.clone(), Some("charizarditey"), Some("drought")), &mut rej, false, false).unwrap();
+        assert!(rej.is_empty(), "{:?}", rej);
+        assert_eq!(s.ability.id(), "drought");
+        for item in ["leftovers", "charizarditex"] {
+            let mut rej = Vec::new();
+            let s = opp_spec(&m, &guess(mv.clone(), Some(item), Some("drought")), &mut rej, false, false).unwrap();
+            assert_eq!(rej.len(), 1, "{}: {:?}", item, rej);
+            assert_eq!(s.ability, SpeciesId::from_id("charizard").unwrap().data().abilities[0]);
+        }
+    }
+
+    #[test]
+    fn duplicate_guessed_moves_are_counted() {
+        let mv = learnable("charizard", 3);
+        let mut rej = Vec::new();
+        let s = opp_spec(&mon("charizard"), &guess(vec![mv[0], mv[1], mv[0], mv[2]], None, None), &mut rej, false, false).unwrap();
+        assert_eq!(rej.len(), 1, "{:?}", rej);
+        assert_eq!(s.nmoves, 3);
+    }
+
+    #[test]
+    fn a_guess_against_the_shown_item_is_counted_unless_items_may_move() {
+        let mv = learnable("charizard", 4);
+        let left = ItemId::from_id("leftovers").unwrap();
+        for st in [ItemState::Held(left), ItemState::Gone(Some(left))] {
+            let m = MonState { item: st, ..mon("charizard") };
+            let mut rej = Vec::new();
+            let s = opp_spec(&m, &guess(mv.clone(), Some("choicescarf"), None), &mut rej, false, false).unwrap();
+            assert_eq!(rej.len(), 1, "{:?}", rej);
+            assert_eq!(s.item, left);
+            // an item may have changed hands (Trick, Thief, ...): the guess stands
+            let mut rej = Vec::new();
+            let s = opp_spec(&m, &guess(mv.clone(), Some("choicescarf"), None), &mut rej, false, true).unwrap();
+            assert!(rej.is_empty(), "{:?}", rej);
+            assert_eq!(s.item.id(), "choicescarf");
+        }
+        // nothing shown, or an item given away: any guess
+        for st in [ItemState::Unknown, ItemState::Gone(None)] {
+            let mut rej = Vec::new();
+            opp_spec(&MonState { item: st, ..mon("charizard") }, &guess(mv.clone(), Some("choicescarf"), None), &mut rej, false, false).unwrap();
+            assert!(rej.is_empty(), "{:?}", rej);
+        }
+    }
+
+    #[test]
+    fn a_revealed_move_outside_four_guessed_falls_back() {
+        let mv = learnable("charizard", 5);
+        let mut m = mon("charizard");
+        m.moves[0] = Some(mv[4]);
+        // the opp_sets path: the revealed moves only
+        let mut rej = Vec::new();
+        let s = opp_spec(&m, &guess(mv[..4].to_vec(), None, None), &mut rej, true, false).unwrap();
+        assert_eq!(rej.len(), 1, "{:?}", rej);
+        assert_eq!(&s.moves[..s.nmoves as usize], &[mv[4]]);
+        // game_from_battle: the revealed move replaces a guessed one
+        let mut rej = Vec::new();
+        let s = opp_spec(&m, &guess(mv[..4].to_vec(), None, None), &mut rej, false, false).unwrap();
+        assert_eq!(rej.len(), 1, "{:?}", rej);
+        assert_eq!(s.nmoves, 4);
+        assert!(s.moves.contains(&mv[4]));
+    }
 }

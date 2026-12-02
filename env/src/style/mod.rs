@@ -575,7 +575,7 @@ impl Player for StylePilot {
         self.est.reset(&v.b);
         let kind = self.kind;
         let est = &mut self.est;
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| players::view::with_opp_builds(v.build, || preview::picks(kind, &v.b, est)))).unwrap_or_else(|_| players::max_damage::preview_picks(b))
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| v.read(|| preview::picks(kind, &v.b, est)))).unwrap_or_else(|_| players::max_damage::preview_picks(b))
     }
     fn choose_move(&mut self, b: &Battle, kind: ReqKind, rng: &mut Rng) -> usize {
         self.choose(b, None, kind, rng)
@@ -602,7 +602,7 @@ impl StylePilot {
         let mut r2 = *rng;
         let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let v = self.view(b, truth);
-            players::view::with_opp_builds(v.build, || self.decide(b, &v, kind, &mut r2))
+            v.read(|| self.decide(b, &v, kind, &mut r2))
         }));
         let l = legal(b, kind);
         let (a, rule, reads) = match got {

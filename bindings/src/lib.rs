@@ -2,19 +2,20 @@
 //! (Python wraps them with `numpy.frombuffer` or `memoryview.cast`); actions arrive through the buffer
 //! protocol (int32 or int64). Every engine call is guarded: an error or a panic becomes `CGError`.
 //!
-//! One action space of 71 for every decision:
-//! - 0..4 move slot i; 4..8 move slot i with Mega Evolution; 8..11 switch to team slot 0..2 (turn, replace).
-//!   When only Struggle or a forced move is possible, action 0.
-//! - 11..71 team preview: `11 + lead * 10 + pair` (see `preview_picks`).
+//! The shared action space of 14 for every turn and replace decision (both players):
+//! - 0..4 move slot i; 4..8 move slot i with Mega Evolution; 8..11 switch to team slot (token row) 0..2;
+//!   11..14 never legal. A seat with no real choice (locked, charging, recharging, Struggle only) is not
+//!   asked.
+//! Team preview is not an action: each seat's picker answers it (`BatchEnv(picker=...)`); a "manual" seat's
+//! game waits at preview until `BatchEnv.pick` gives its picks.
 
 use battle::ReqKind;
-use env::batch::{each_turn_action, preview_action, preview_picks, Slot, N_PREVIEW_ACTIONS, N_TURN_ACTIONS};
+use env::batch::{each_turn_action, preview_action, Slot, N_TURN_ACTIONS};
 use env::ruleset::{GameType, Ruleset, DEFAULT_DOUBLES, DEFAULT_SINGLES, EMBEDDED};
 use env::teams::{mix, read_file, TeamMode, TeamPool};
-use env::{BatchEnv, EnvConfig, RequestKind, Rule};
+use env::{BatchEnv, EnvConfig, Picker, RequestKind, Rule};
 use env::builtin::{by_name, NAMES};
 use players::{Player, Rng};
-use cg_engine::sim::state::SINGLES_TEAM as TEAM;
 use pyo3::buffer::PyBuffer;
 use pyo3::create_exception;
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
@@ -34,8 +35,8 @@ use game::PyGame;
 create_exception!(_cg, CGError, PyRuntimeError, "An error from the CG engine or environment.");
 
 pub(crate) const N_TURN: usize = N_TURN_ACTIONS;
-const PREVIEW0: usize = N_TURN_ACTIONS;
-pub(crate) const N_ACTIONS: usize = N_TURN_ACTIONS + N_PREVIEW_ACTIONS;
+/// the public action space
+pub(crate) const N_ACTIONS: usize = obs::N_ACTIONS;
 
 const KIND_PREVIEW: u8 = 0;
 pub(crate) const KIND_TURN: u8 = 1;
@@ -81,15 +82,15 @@ pub(crate) fn read_ints(py: Python<'_>, obj: &Bound<'_, PyAny>, out: &mut Vec<i6
     Err(err("actions: need a C-contiguous int32 or int64 buffer"))
 }
 
-/// The action (one action space) built-in player `p` takes at game `g`'s pending decision: what
-/// `BuiltinPlayer` returns for the same Battle, with the player's source seeded
-/// `mix(mix(seed, g), decision)`. -2 when the player gives picks that are not three distinct indices.
+/// The action built-in player `p` takes at game `g`'s pending decision: what `BuiltinPlayer` returns for
+/// the same Battle, with the player's source seeded `mix(mix(seed, g), decision)`. -1 for a game waiting
+/// at team preview (no action), -2 when nothing is legal.
 fn builtin_action(p: &mut dyn Player, g: usize, s: &Slot, seed: u64) -> i32 {
     let seat = s.pending.seat as usize;
     let b = &s.seats.builders[seat].battle;
     let mut rng = Rng::new(mix(mix(seed, g as u64), s.decision));
     match s.pending.kind {
-        RequestKind::Preview => preview_action(p.teampreview(b, &mut rng)).map_or(-2, |a| a as i32 + PREVIEW0 as i32),
+        RequestKind::Preview => -1,
         k => {
             let rk = if k == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
             let truth = if p.wants_truth() { env::builtin::slot_truth(s, seat) } else { None };
@@ -113,6 +114,50 @@ fn check_name(name: &str) -> Result<(), String> {
     match by_name(name) {
         Some(_) => Ok(()),
         None => Err(format!("no built-in player {:?} ({})", name, NAMES.join(", "))),
+    }
+}
+
+/// A picker by name: "random", "manual", or a built-in player's name (kept for the process's life).
+fn picker_of(name: Option<&str>) -> Result<Picker, String> {
+    static NAMES: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    match name {
+        None | Some("random") => Ok(Picker::Random),
+        Some("manual") => Ok(Picker::Manual),
+        Some(n) => {
+            check_name(n)?;
+            let mut v = NAMES.lock().unwrap_or_else(|e| e.into_inner());
+            let s = match v.iter().find(|x| **x == n) {
+                Some(s) => *s,
+                None => {
+                    let s: &'static str = Box::leak(n.to_string().into_boxed_str());
+                    v.push(s);
+                    s
+                }
+            };
+            Ok(Picker::Builtin(s))
+        }
+    }
+}
+
+/// The `picker` argument: None, a name for both seats, or a pair (seat 0, seat 1) of names or None.
+fn pickers_arg(obj: Option<&Bound<'_, PyAny>>) -> PyResult<[Picker; 2]> {
+    let Some(o) = obj.filter(|o| !o.is_none()) else { return Ok([Picker::Random; 2]) };
+    if let Ok(s) = o.extract::<String>() {
+        let p = picker_of(Some(&s)).map_err(PyValueError::new_err)?;
+        return Ok([p, p]);
+    }
+    let v: Vec<Option<String>> = o.extract().map_err(|_| PyValueError::new_err("picker: None, a name (\"random\", \"manual\" or a built-in player), or a pair of them"))?;
+    if v.len() != 2 {
+        return Err(PyValueError::new_err(format!("picker: {} entries (one per seat)", v.len())));
+    }
+    Ok([picker_of(v[0].as_deref()).map_err(PyValueError::new_err)?, picker_of(v[1].as_deref()).map_err(PyValueError::new_err)?])
+}
+
+fn picker_name(p: Picker) -> String {
+    match p {
+        Picker::Random => "random".into(),
+        Picker::Manual => "manual".into(),
+        Picker::Builtin(n) => n.to_string(),
     }
 }
 
@@ -281,17 +326,22 @@ impl PyBatchEnv {
 #[pymethods]
 impl PyBatchEnv {
     /// `teams`: a teams.json path. `team_mode`: "real" (the sets as written; "as_given" is the same) or "stage3" (No Ability, no item, stage-3 moves).
-    /// `rule`: "battle" (what each seat may choose comes from its Battle; a seat locked into a move is not
-    /// asked) or "state" (the State's options, every deciding seat asked, for comparison).
+    /// `rule`: "battle" (what each seat may choose comes from its Battle) or "state" (the State's options).
+    /// Under both a seat with no real choice (locked, charging, recharging, Struggle only) is not asked.
     /// `threads`: worker threads `act` and `observe_into` step the games on (results do not depend on it).
     /// `strict_teams`: a team that cannot be read raises ValueError instead of being dropped.
     /// `team_weights`: None (uniform), [w] for both seats or [w_agent, w_other], one weight per team in the
     /// file. `agent_seat`: one 0/1 per game, the seat that draws first, from the first weights (default 0).
-    /// `replace_before_rows`: the live order, a replace request before the rows of its turn (False: after).
+    /// `replace_before_rows`: the live order, a replace request before the rows of its turn (False, the
+    /// default: after them, so it sees the turn's events).
     /// `ruleset`: None (default: the teams are only read), or a built-in ruleset's name or a ruleset file's
     /// path; teams failing it are not accepted.
+    /// `picker`: team preview, per seat: None or "random" (three seeded random picks, from the seed, the
+    /// game index and the episode), a built-in player's name (its `teampreview`), or "manual" (the game
+    /// waits at preview until `pick`); one value for both seats or a pair (seat 0, seat 1). Random and
+    /// built-in pickers answer inside the environment, so their games never wait at preview.
     #[new]
-    #[pyo3(signature = (teams, games, seed = 0, team_mode = "real", max_steps = 1000, rule = "battle", threads = 1, strict_teams = false, team_weights = None, agent_seat = None, replace_before_rows = true, ruleset = None))]
+    #[pyo3(signature = (teams, games, seed = 0, team_mode = "real", max_steps = 1000, rule = "battle", threads = 1, strict_teams = false, team_weights = None, agent_seat = None, replace_before_rows = false, ruleset = None, picker = None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -307,7 +357,9 @@ impl PyBatchEnv {
         agent_seat: Option<Vec<u8>>,
         replace_before_rows: bool,
         ruleset: Option<&str>,
+        picker: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
+        let pickers = pickers_arg(picker)?;
         if games == 0 {
             return Err(err("games must be at least 1"));
         }
@@ -341,7 +393,7 @@ impl PyBatchEnv {
         let env = py
             .detach(move || {
                 guarded(|| {
-                    let cfg = EnvConfig { games, seed, team_mode: mode, max_steps, auto_locked: rule == Rule::Battle, replace_before_rows, ..EnvConfig::default() };
+                    let cfg = EnvConfig { games, seed, team_mode: mode, max_steps, replace_before_rows, pickers, ..EnvConfig::default() };
                     let mut env = BatchEnv::with_agent(pool, cfg, rule, agent);
                     env.set_threads(threads);
                     Ok(env)
@@ -392,8 +444,8 @@ impl PyBatchEnv {
         PyBytes::new(py, self.env.agent_seats())
     }
 
-    /// Writes into `out` (a writable C-contiguous int32 or int64 buffer of length N) the action, in the one
-    /// action space, that built-in player `name` takes at every game's pending decision. The player's
+    /// Writes into `out` (a writable C-contiguous int32 or int64 buffer of length N) the action (0..10) that
+    /// built-in player `name` takes at every game's pending decision (-1 for a game waiting at preview). The player's
     /// source for game g's decision d is seeded `mix_seed(mix_seed(seed, g), d)` (seed None: the
     /// environment's seed). Runs without the GIL on the environment's workers. `games` (an int32 or
     /// int64 buffer of distinct game indices, any order): only those games are computed, balanced by
@@ -493,7 +545,7 @@ impl PyBatchEnv {
         self.env.games_done
     }
 
-    /// (seat uint8[N], kind uint8[N]); kind 0 preview, 1 turn, 2 replace.
+    /// (seat uint8[N], kind uint8[N]); kind 1 turn, 2 replace (0: waiting at preview, manual pickers only).
     fn pending<'py>(&self, py: Python<'py>) -> PyResult<(Bound<'py, PyBytes>, Bound<'py, PyBytes>)> {
         self.check()?;
         let n = self.env.len();
@@ -512,7 +564,7 @@ impl PyBatchEnv {
         Ok((seat, kind))
     }
 
-    /// bool[N, 71] as bytes (0 or 1), over the one action space.
+    /// bool[N, 14] as bytes (0 or 1): what `act` accepts (all 0 for a game waiting at preview).
     fn masks<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         self.check()?;
         PyBytes::new_with(py, self.env.len() * N_ACTIONS, |b| {
@@ -528,14 +580,18 @@ impl PyBatchEnv {
         Ok((s, k, self.masks(py)?))
     }
 
-    /// Every game's observation for its pending seat, written into eleven writable C-contiguous buffers:
-    /// rows f32[N,12,300], row_ids i32[N,12,10], field f32[N,66], last f32[N,17], last_ids i32[N,4],
-    /// mask u8[N,11], action_mask u8[N,71], seat u8[N], kind u8[N], decision i64[N], opp_prior f32[N,13].
-    /// Runs without the GIL on the environment's workers (`threads=None`), or on that many threads;
-    /// `damage=False` leaves the damage features at 0. `oracle`: bytes, one per game (or two per game,
-    /// seat 0 then seat 1, with `oracle_per_seat`); a nonzero entry gives that game's pending seat the
-    /// oracle observation (the opponent's brought team as it really is).
-    #[pyo3(signature = (rows, row_ids, field, last, last_ids, mask, action_mask, seat, kind, decision, opp_prior, threads = None, damage = true, oracle = None, oracle_per_seat = false))]
+    /// Every game's observation for its pending seat, written into twelve writable C-contiguous buffers:
+    /// rows f32[N,6,309], row_ids i32[N,6,8], field f32[N,86], last f32[N,45], last_ids i32[N,4],
+    /// mask u8[N,14] (what `act` accepts), opp_prior f32[N,14], opp_preview i32[N,6], opp_preview_seen
+    /// u8[N,6], seat u8[N], kind u8[N], decision i64[N]. Runs without the GIL on the environment's workers
+    /// (`threads=None`), or on that many threads; `damage=False` leaves the damage features at 0.
+    /// `oracle`: bytes, one per game (or two per game, seat 0 then seat 1, with `oracle_per_seat`); a
+    /// nonzero entry gives that game's pending seat the oracle observation (the opponent's brought team as
+    /// it really is). `opp_sets`: the caller's opponent sets for the other games, a sequence of six buffers
+    /// (slot int8[N,3], moves int32[N,3,4], item int32[N,3], ability int32[N,3], nature uint8[N,3], points
+    /// uint8[N,3,6]) indexed by their token row in the truth order (a game whose slots are all -1 gets the
+    /// player's view); `set_fallbacks` (a writable int32[N]) receives each game's fallback count.
+    #[pyo3(signature = (rows, row_ids, field, last, last_ids, mask, opp_prior, opp_preview, opp_preview_seen, seat, kind, decision, threads = None, damage = true, oracle = None, oracle_per_seat = false, opp_sets = None, set_fallbacks = None))]
     #[allow(clippy::too_many_arguments)]
     fn observe_into(
         &self,
@@ -546,29 +602,90 @@ impl PyBatchEnv {
         last: &Bound<'_, PyAny>,
         last_ids: &Bound<'_, PyAny>,
         mask: &Bound<'_, PyAny>,
-        action_mask: &Bound<'_, PyAny>,
+        opp_prior: &Bound<'_, PyAny>,
+        opp_preview: &Bound<'_, PyAny>,
+        opp_preview_seen: &Bound<'_, PyAny>,
         seat: &Bound<'_, PyAny>,
         kind: &Bound<'_, PyAny>,
         decision: &Bound<'_, PyAny>,
-        opp_prior: &Bound<'_, PyAny>,
         threads: Option<usize>,
         damage: bool,
         oracle: Option<Bound<'_, PyBytes>>,
         oracle_per_seat: bool,
+        opp_sets: Option<&Bound<'_, PyAny>>,
+        set_fallbacks: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<()> {
         let threads = threads.unwrap_or_else(|| self.env.threads());
         self.check()?;
-        let bufs = tensors::BatchBufs::get(self.env.len(), [rows, row_ids, field, last, last_ids, mask, action_mask, seat, kind, decision, opp_prior])?;
-        // the buffers stay held by `bufs` for the whole call and were checked disjoint
-        let out = unsafe { bufs.out() };
+        let n = self.env.len();
+        let bufs = tensors::BatchBufs::get(n, [rows, row_ids, field, last, last_ids, mask, opp_prior, opp_preview, opp_preview_seen, seat, kind, decision], set_fallbacks)?;
+        let sets = opp_sets.filter(|s| !s.is_none()).map(|s| tensors::SetsOwned::read(py, s, n)).transpose()?;
         let env = &self.env;
         let opt = tensors::options(threads, damage);
         let or = oracle.as_ref().map(|b| env::Oracle { mask: b.as_bytes(), per_seat: oracle_per_seat });
-        py.detach(move || guarded(|| env.observe_batch_oracle(out, opt, or))).map_err(err)
+        let bufs = &bufs;
+        let sets = sets.as_ref();
+        // the buffers stay held by `bufs` for the whole call and were checked disjoint
+        py.detach(move || guarded(|| env.observe_batch_sets(unsafe { bufs.out() }, opt, or, sets.map(|s| s.view())))).map_err(err)
     }
 
-    /// One action per game (int32 or int64 buffer of length N). Every action is checked before any game
-    /// moves; stepping runs without the GIL. With `opponent` (a built-in player's name), a game waiting on
+    /// Games waiting at team preview (manual pickers): (games int64[K], seats uint8[K]) as bytes.
+    fn previews<'py>(&self, py: Python<'py>) -> PyResult<(Bound<'py, PyBytes>, Bound<'py, PyBytes>)> {
+        self.check()?;
+        let p = self.env.previews();
+        let g: Vec<u8> = p.iter().flat_map(|(g, _)| (*g as i64).to_le_bytes()).collect();
+        let s: Vec<u8> = p.iter().map(|(_, s)| *s).collect();
+        Ok((PyBytes::new(py, &g), PyBytes::new(py, &s)))
+    }
+
+    /// Picks for games waiting at team preview: `games` (int32 or int64 buffer of distinct game indices),
+    /// `picks` (int32 or int64 buffer [K, 3]: roster indices 0..5, lead first). Each game's pending seat
+    /// takes its picks; the other seat's picker answers if it is not manual, and a game whose seats have
+    /// both picked starts and waits on its first decision. No other game moves; `results` and `labels`
+    /// keep the last `act`'s. Everything is checked before any game moves.
+    fn pick(&mut self, py: Python<'_>, games: &Bound<'_, PyAny>, picks: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.check()?;
+        let gs = read_games(py, games, self.env.len())?;
+        let mut v = Vec::new();
+        if !gs.is_empty() {
+            read_ints(py, picks, &mut v).map_err(|_| PyValueError::new_err("picks: need a C-contiguous int32 or int64 buffer"))?;
+        }
+        if v.len() != 3 * gs.len() {
+            return Err(PyValueError::new_err(format!("picks: {} values for {} games (three each)", v.len(), gs.len())));
+        }
+        let mut pk = Vec::with_capacity(gs.len());
+        for (i, c) in v.chunks_exact(3).enumerate() {
+            if c.iter().any(|&x| !(0..6).contains(&x)) {
+                return Err(PyValueError::new_err(format!("picks: game {}: {:?} (roster indices 0..5)", gs[i], c)));
+            }
+            pk.push([c[0] as u8, c[1] as u8, c[2] as u8]);
+        }
+        let env = &mut self.env;
+        let r = py.detach(|| match catch_unwind(AssertUnwindSafe(|| env.pick(&gs, &pk))) {
+            Ok(r) => r.map_err(|e| (e, false)),
+            Err(p) => Err((format!("engine panic: {}", panic_text(p)), true)),
+        });
+        match r {
+            Ok(()) => Ok(()),
+            Err((e, panicked)) => {
+                if panicked {
+                    self.broken = Some(e.clone());
+                }
+                Err(err(e))
+            }
+        }
+    }
+
+    /// Each seat's picker: ("random" | "manual" | a built-in name) x 2.
+    #[getter]
+    fn picker(&self) -> (String, String) {
+        let p = self.env.config().pickers;
+        (picker_name(p[0]), picker_name(p[1]))
+    }
+
+    /// One action per game (int32 or int64 buffer of length N), in the shared space: an action outside the
+    /// game's mask (11..13 always) is refused, as is a game waiting at preview (give its picks with `pick`).
+    /// Every action is checked before any game moves; stepping runs without the GIL. With `opponent` (a built-in player's name), a game waiting on
     /// the seat that is not its agent seat takes that player's action (seeded as in `builtin_into`, seed
     /// `opponent_seed` or the environment's) and its entry in `actions` is ignored.
     #[pyo3(signature = (actions, opponent = None, opponent_seed = None))]
@@ -600,15 +717,16 @@ impl PyBatchEnv {
         }
         for (g, &a) in ints.iter().enumerate() {
             let p = self.env.pending(g);
-            let ok = match p.kind {
-                RequestKind::Preview => (PREVIEW0 as i64..N_ACTIONS as i64).contains(&a),
-                _ => (0..N_TURN as i64).contains(&a),
-            };
-            if !ok {
+            if p.kind == RequestKind::Preview {
                 self.ints = ints;
-                return Err(err(format!("act: game {} seat {}: action {} is outside the {:?} actions", g, p.seat, a, p.kind)));
+                return Err(err(format!("act: game {} waits at team preview (seat {}): give its picks with pick()", g, p.seat)));
             }
-            self.acts[g] = if p.kind == RequestKind::Preview { (a as usize - PREVIEW0) as u16 } else { a as u16 };
+            if !(0..N_ACTIONS as i64).contains(&a) {
+                self.ints = ints;
+                return Err(err(format!("act: game {} seat {}: action {} is outside 0..{}", g, p.seat, a, N_ACTIONS)));
+            }
+            // 11..13 and anything outside the mask: `env.act` refuses it as illegal
+            self.acts[g] = a as u16;
         }
         self.ints = ints;
         let env = &mut self.env;
@@ -672,10 +790,11 @@ impl PyBatchEnv {
     }
 
     /// Labels of the decisions the last act completed, per game and seat, little-endian bytes:
-    /// (valid u8[N,2], decision i64[N,2], refused u8[N,2], own_action i16[N,2], opp_action i8[N,2],
-    /// opp_forced u8[N,2], opp_move i32[N,2], opp_shown u8[N,2], opp_prior f32[N,2,13], opp_picks i8[N,2,3],
-    /// opp_true_brought u8[N,2,6], opp_true_moves i32[N,2,6,4], opp_true_item i32[N,2,6],
-    /// opp_true_ability i32[N,2,6]).
+    /// (valid u8[N,2], decision i64[N,2], refused u8[N,2], own_action i8[N,2], opp_action i8[N,2],
+    /// opp_forced u8[N,2], opp_move i32[N,2], opp_shown u8[N,2], opp_prior f32[N,2,14], opp_true_slot
+    /// i8[N,2,3], opp_true_moves i32[N,2,3,4], opp_true_item i32[N,2,3], opp_true_ability i32[N,2,3],
+    /// opp_true_nature u8[N,2,3], opp_true_points u8[N,2,3,6]). Actions in the shared space; the truth by
+    /// their token row in the truth order, as `opp_sets` takes it.
     fn labels<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyBytes>>> {
         self.check()?;
         let l = self.env.labels();
@@ -692,37 +811,38 @@ impl PyBatchEnv {
             col(1, &|l, x| x[0] = l.valid as u8)?,
             col(8, &|l, x| x.copy_from_slice(&(l.decision as i64).to_le_bytes()))?,
             col(1, &|l, x| x[0] = l.refused as u8)?,
-            col(2, &|l, x| x.copy_from_slice(&l.own_action.to_le_bytes()))?,
+            col(1, &|l, x| x[0] = l.own_action as u8)?,
             col(1, &|l, x| x[0] = l.opp_action as u8)?,
             col(1, &|l, x| x[0] = l.opp_forced)?,
             col(4, &|l, x| x.copy_from_slice(&l.opp_move.to_le_bytes()))?,
             col(1, &|l, x| x[0] = l.opp_shown)?,
-            col(52, &|l, x| {
+            col(4 * env::N_OPP_ACTIONS, &|l, x| {
                 for (c, v) in x.chunks_exact_mut(4).zip(l.opp_prior) {
                     c.copy_from_slice(&v.to_le_bytes());
                 }
             })?,
             col(3, &|l, x| {
                 for i in 0..3 {
-                    x[i] = l.opp_picks[i] as u8;
+                    x[i] = l.opp_true_slot[i] as u8;
                 }
             })?,
-            col(6, &|l, x| x.copy_from_slice(&l.opp_true_brought))?,
-            col(96, &|l, x| {
+            col(48, &|l, x| {
                 for (c, v) in x.chunks_exact_mut(4).zip(l.opp_true_moves.iter().flatten()) {
                     c.copy_from_slice(&v.to_le_bytes());
                 }
             })?,
-            col(24, &|l, x| {
+            col(12, &|l, x| {
                 for (c, v) in x.chunks_exact_mut(4).zip(l.opp_true_item) {
                     c.copy_from_slice(&v.to_le_bytes());
                 }
             })?,
-            col(24, &|l, x| {
+            col(12, &|l, x| {
                 for (c, v) in x.chunks_exact_mut(4).zip(l.opp_true_ability) {
                     c.copy_from_slice(&v.to_le_bytes());
                 }
             })?,
+            col(3, &|l, x| x.copy_from_slice(&l.opp_true_nature))?,
+            col(18, &|l, x| x.copy_from_slice(l.opp_true_points.as_flattened()))?,
         ])
     }
 
@@ -739,17 +859,20 @@ impl PyBatchEnv {
         })
     }
 
-    /// The legal actions of game `g`'s pending decision, in the one action space.
+    /// The legal actions of game `g`'s pending decision (0..10; empty while it waits at preview).
     fn legal_actions(&self, g: i64) -> PyResult<Vec<usize>> {
         self.check()?;
         let g = self.game_index(g)?;
+        if self.env.pending(g).kind == RequestKind::Preview {
+            return Ok(vec![]);
+        }
         let mut v = Vec::new();
         self.env.legal_actions(g, &mut v);
-        let off = if self.env.pending(g).kind == RequestKind::Preview { PREVIEW0 } else { 0 };
-        Ok(v.into_iter().map(|a| a as usize + off).collect())
+        Ok(v.into_iter().map(|a| a as usize).collect())
     }
 
-    /// What the pending seat of game `g` knows (or `seat`'s): its Battle, with the request and its mask.
+    /// What the pending seat of game `g` knows (or `seat`'s): its Battle, with the request and its mask
+    /// (14 entries; kind 0 and an all-zero mask while it waits at preview: the Battle a picker reads).
     #[pyo3(signature = (g, seat = None))]
     fn battle(&self, g: i64, seat: Option<u8>) -> PyResult<view::PyBattle> {
         self.check()?;
@@ -761,19 +884,15 @@ impl PyBatchEnv {
         }
         let mut mask = vec![0u8; N_ACTIONS];
         if seat == p.seat {
-            let mut legal = Vec::with_capacity(16);
-            self.env.legal_actions(gi, &mut legal);
-            let off = if p.kind == RequestKind::Preview { PREVIEW0 } else { 0 };
-            for a in legal {
-                mask[off + a as usize] = 1;
-            }
+            self.env.action_mask(gi, &mut mask);
         }
         let truth = env::builtin::slot_truth(self.env.slot(gi), seat as usize);
         Ok(view::PyBattle { b: *self.env.battle(gi, seat as usize), game: gi, seat, decision: if seat == p.seat { self.env.slot(gi).decision as i64 } else { -1 }, kind: if seat == p.seat { kind_code(p.kind) } else { 3 }, mask, truth, pool: Some(self.env.pool_arc()) })
     }
 
     /// Counts since creation: refusals (orders the State refused that the Battle allowed), Battles that
-    /// allowed nothing, and seats not asked because they were locked into a move.
+    /// allowed nothing, and seats not asked because they had no real choice (locked, charging,
+    /// recharging, Struggle only).
     fn counters(&self) -> (u64, u64, u64) {
         let c = &self.env.counters;
         (c.refusals, c.battle_empty + c.refusal_fallbacks, c.auto)
@@ -828,24 +947,11 @@ impl PyBatchEnv {
     }
 }
 
-/// Picks (lead first, as roster indices 0..5) of a preview action in the one action space (11..71).
-#[pyfunction(name = "preview_picks")]
-fn py_preview_picks(action: i64) -> PyResult<(u8, u8, u8)> {
-    if !(PREVIEW0 as i64..N_ACTIONS as i64).contains(&action) {
-        return Err(err(format!("preview action {} outside 11..71", action)));
-    }
-    let p = preview_picks((action as usize - PREVIEW0) as u16).ok_or_else(|| err("bad preview action"))?;
-    Ok((p[0], p[1], p[2]))
-}
-
-/// The preview action (11..71) for picks (lead first); the order of the two back picks does not matter.
-#[pyfunction(name = "preview_action")]
-fn py_preview_action(picks: (u8, u8, u8)) -> PyResult<usize> {
-    let p: [u8; TEAM] = [picks.0, picks.1, picks.2];
-    if p.iter().any(|&x| x >= 6) || p[0] == p[1] || p[0] == p[2] || p[1] == p[2] {
-        return Err(err(format!("picks {:?}: need three distinct roster indices 0..5", p)));
-    }
-    preview_action(p).map(|a| a as usize + PREVIEW0).ok_or_else(|| err("bad picks"))
+/// Whether picks (lead first, roster indices) are three distinct indices 0..5.
+#[pyfunction(name = "picks_ok")]
+fn py_picks_ok(picks: (i64, i64, i64)) -> bool {
+    let p = [picks.0, picks.1, picks.2];
+    p.iter().all(|x| (0..6).contains(x)) && preview_action([p[0] as u8, p[1] as u8, p[2] as u8]).is_some()
 }
 
 /// A `ruleset` argument: a built-in name or a file path, loaded and checked against the environment's game
@@ -905,8 +1011,7 @@ fn _cg(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<view::PyPokemon>()?;
     m.add_class::<view::PyRustPlayer>()?;
     m.add("BUILTIN_PLAYERS", NAMES.to_vec())?;
-    m.add_function(wrap_pyfunction!(py_preview_picks, m)?)?;
-    m.add_function(wrap_pyfunction!(py_preview_action, m)?)?;
+    m.add_function(wrap_pyfunction!(py_picks_ok, m)?)?;
     m.add_function(wrap_pyfunction!(py_mix, m)?)?;
     m.add_function(wrap_pyfunction!(py_check_teams, m)?)?;
     m.add_function(wrap_pyfunction!(py_team_problems, m)?)?;
@@ -922,7 +1027,8 @@ fn _cg(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("CGError", m.py().get_type::<CGError>())?;
     m.add("N_ACTIONS", N_ACTIONS)?;
     m.add("N_TURN_ACTIONS", N_TURN)?;
-    m.add("PREVIEW0", PREVIEW0)?;
+    m.add("N_ROWS", obs::N_ROWS)?;
+    m.add("PREVIEW", obs::PREVIEW)?;
     m.add("KIND_PREVIEW", KIND_PREVIEW)?;
     m.add("KIND_TURN", KIND_TURN)?;
     m.add("KIND_REPLACE", KIND_REPLACE)?;

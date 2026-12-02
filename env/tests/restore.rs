@@ -16,7 +16,7 @@ fn pool_file(name: &str) -> TeamPool {
 }
 
 fn cfg(games: usize, seed: u64, checks: bool, rbr: bool) -> EnvConfig {
-    EnvConfig { games, seed, team_mode: TeamMode::AsGiven, max_steps: 400, checks, keep_records: checks, auto_locked: true, replace_before_rows: rbr }
+    EnvConfig { games, seed, team_mode: TeamMode::AsGiven, max_steps: 400, checks, keep_records: checks, auto_locked: true, replace_before_rows: rbr, pickers: [env::Picker::Manual; 2] }
 }
 
 /// A random legal action per game, each game drawing from its own source (`call`, game).
@@ -225,4 +225,23 @@ fn restore_refuses_what_it_cannot_do() {
     // the same teams read again: accepted
     let mut same = BatchEnv::new(Arc::new(common::pool()), cfg(4, 1, false, true));
     same.restore(0, &sv[0], 1).unwrap();
+}
+
+#[test]
+fn restore_into_a_game_its_pickers_just_started() {
+    let pool = Arc::new(common::pool());
+    let sv = saves(&pool, 9, true, false, 2);
+    let random = EnvConfig { pickers: [env::Picker::Random; 2], ..cfg(4, 1, false, true) };
+    let mut env = BatchEnv::new(pool.clone(), random);
+    // the pickers started every game: none has been played yet
+    assert!(!env.slot(0).in_preview && env.slot(0).steps == 0);
+    env.restore(0, &sv[0], 1).unwrap();
+    assert_eq!(env.slot(0).decision, sv[0].pending_decision());
+    assert!(env.restore(0, &sv[1], 1).unwrap_err().contains("being played"));
+    // once a seat has answered, the game is being played
+    let mut acts = Vec::new();
+    random_acts(&env, 1, &mut acts);
+    env.act(&acts).unwrap();
+    let busy = (1..4).find(|&g| !env.results()[g].done).unwrap();
+    assert!(env.restore(busy, &sv[1], 1).unwrap_err().contains("being played"));
 }

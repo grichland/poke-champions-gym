@@ -75,6 +75,24 @@ fn rule1_confusion_self_hit_is_the_last_named() {
 }
 
 #[test]
+fn confused_and_moved_is_no_self_hit() {
+    // "X is confused!" comes on every attempt: with no self-hit after it, the move went on
+    let mut t = T::new("gholdengo", "garchomp");
+    t.turn(1);
+    t.es(&[
+        r#"{"k":"volatile_hit","effect":"confusion","side":"opp","mon":"garchomp"}"#,
+        &mv("opp", "garchomp", "earthquake"),
+        &hp_own("gholdengo", 162, 100),
+    ]);
+    assert!(!t.bt().side(Side::Opp).now.confusion_hit);
+    // the live self-hit row
+    t.turn(2);
+    t.es(&[r#"{"k":"volatile_hit","effect":"confusion","side":"opp","mon":"garchomp"}"#, r#"{"k":"volatile_hit","effect":"confusion_self_hit"}"#]);
+    assert!(t.bt().side(Side::Opp).now.confusion_hit);
+    t.assert_clean();
+}
+
+#[test]
 fn silent_regenerator_on_switch_out() {
     let team = vec![
         set("gholdengo", None, "goodasgold", ["makeitrain", "shadowball", "nastyplot", "recover"], 162),

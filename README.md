@@ -17,17 +17,19 @@ Licence: MIT (`LICENSE`). Third-party notices: `THIRD_PARTY_NOTICES.md`.
   observation read a Battle, never the engine's state.
 - **Built-in players** (`players/`): `random`, `max_damage` and `tower`, and ports of the older Python
   players: `best_matchup_max_damage`, `disciplined`, `endgame`, `pilot_encore`, `pilot_weather`,
-  `pilot_hazard`, `pilot_priority`, `lookahead` (`env/src/lookahead.rs`), which searches one turn
-  ahead on the engine, and seven style pilots (`env/src/style/`): `pilot_stall`, `pilot_pivot`,
+  `pilot_hazard`, `pilot_priority`, `lookahead` and `lookahead2` (`env/src/lookahead.rs`), which search
+  one and two turns ahead on the engine, and seven style pilots (`env/src/style/`): `pilot_stall`, `pilot_pivot`,
   `pilot_sweeper`, `pilot_substitute`, `pilot_status`, `pilot_screens`, `pilot_trickroom` (see "Built-in
-  players" below). All
+  players" below). All nineteen (`cg.BUILTIN_PLAYERS`) are
   usable as opponents by name.
 - **Batched environment** (`env/`, `bindings/`, `python/champions_gym`): N games stepped together with
   strict turn-taking (each call asks one seat of each game for one decision), legal-action masks, results,
   snapshot and fork, outcome enumeration, optional worker threads (the same games for any thread count).
-- **Observation and labels** (`obs/`, `contracts/MODEL.md`): per decision, Pokémon rows `[12, 300]`, ids
-  `[12, 10]`, a field vector, the last turn, the action mask; and training labels (the opponent's action,
-  the true hidden sets) that are never inputs.
+- **Observation and labels** (`obs/`, `contracts/MODEL.md`, contract 0.7): per decision, Pokémon rows
+  `[6, 309]` (our three, their three), ids `[6, 8]`, a field vector `[86]`, the last turn `[45]`, the mask over the 14
+  shared actions, the opponent's action prior and preview; and training labels (the opponent's action,
+  the true hidden sets) that are never inputs. Unknown values are -1; the oracle (or the caller's
+  `opp_sets`) fills them.
 
 The game data is generated from Pokémon Showdown's `champions` mod at commit `c0845f33d`
 (`data/SOURCE.json`). Showdown is used only as a test reference by the development tools under `tools/`;
@@ -57,15 +59,16 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.7.1-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.8.0.dev0-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.7.1-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.8.0.dev0-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
+tells builds apart (0.8.0.dev0: observation 0.7 of `contracts/MODEL.md`, team preview answered by
+`picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
 
@@ -85,7 +88,7 @@ env = cg.BatchEnv(cg.TEAMS, 64, seed=1)  # 64 games, teams drawn from the shippe
 rng = random.Random(1)
 wins = [0, 0]
 while env.games_done < 500:
-    masks = env.masks()  # [64, 71]: legal actions of each game's pending decision
+    masks = env.masks()  # [64, 14]: legal actions of each game's pending decision
     env.act([rng.choice([a for a in range(cg.N_ACTIONS) if masks[g, a]]) for g in range(env.games)])
     r = env.results()  # games that ended during this act; they restart with new teams
     for g in range(env.games):
@@ -118,10 +121,35 @@ while env.games_done < 200:
 print(env.games_done, "games")
 ```
 
-At a replace request the seat's Battle does not yet hold the rows of that turn, as on the phone (the log
-is read on turn screens only): its rows are applied before its next turn request (`contracts/MODEL.md`
-section 1). `BatchEnv(..., replace_before_rows=False)` (`players_run --replace-after-rows`) gives each
-step's rows at once instead.
+Team preview is not a decision of the model: each seat's picker answers it inside the constructor and
+every `act`, so `observe_tensors`, `masks` and `act` only see turn (kind 1) and replace (kind 2)
+decisions. `BatchEnv(..., picker=None)` (the default) picks three at random, seeded from the env seed, the
+game and the episode (the same for any `threads`); `picker="tower"` (any built-in name, or a
+`BuiltinPlayer`) uses that player's `teampreview` in Rust; a callable `picker(battle) -> [lead, b, c]`
+(roster indices, the `Player.teampreview` signature, so a Player or its bound method works) is called from
+Python with the seat's Battle at preview; a pair `(seat 0's, seat 1's)` mixes them. A callable that raises
+(or gives picks that are not three different indices 0..5) inside `act` lets the error propagate once the
+act's steps are done; the picks it made before are kept and the games still at preview are asked again at
+the start of the next `act`, `observe`, `observe_tensors`, `masks`, `pending`, `legal_actions` or
+`builtin_actions*`, so after catching the error the environment goes on as before. In the constructor
+the error propagates and no environment is made:
+
+```python
+import champions_gym as cg
+
+def last_three(battle):  # the seat's Battle at preview -> three roster indices, lead first
+    assert battle.kind == cg.KIND_PREVIEW and len(battle.opponent_preview) == 6
+    return [5, 4, 3]
+
+env = cg.BatchEnv(cg.TEAMS, 8, seed=1, picker=(last_three, "tower"))
+print(env.picker[1], set(env.pending()[1].tolist()))  # tower {1}: every game waits at a turn
+```
+
+By default (`replace_before_rows=False`) each step's rows reach the seats' Battles at once, so a replace
+decision sees the turn that led to it. `BatchEnv(..., replace_before_rows=True)` is the live order: at a
+replace request the seat's Battle does not yet hold the rows of that turn, as on the phone (the log is read
+on turn screens only), and its rows are applied before its next turn request (`contracts/MODEL.md`
+section 1). `players_run` plays in the live order unless given `--replace-after-rows`.
 
 Teams that cannot be read are dropped with one warning and listed in `env.team_errors`
 (`strict_teams=True` raises instead). `team_weights` has one weight per team in the file, for both seats,
@@ -138,36 +166,65 @@ nothing between decisions, so a game left out of a call is as if that call had n
 opponent=)` computes only the games waiting on the opponent seat. Timings:
 `bench/results/2026-11-22-builtin-subset.txt`.
 
-### Oracle observation
+### Oracle observation and `opp_sets`
 
-For training only (a critic, a teacher, a check of what hidden information is worth):
-`env.observe_tensors(oracle=mask)` (`mask` True, bool[N] for each game's pending seat, or bool[N, 2] by
-seat), `Game.tensors(seat, oracle=True)` and `cg.game_tensors(games, seats, oracle=True or bool[N])`
-observe the chosen seats as if the opponent's brought team had been seen in full from turn 1. It is the
-ordinary observation of the seat's Battle with everything about the opponent's three brought Pokémon
-revealed, run through the same feature code:
+The observation has two fills of one layout (`contracts/MODEL.md` sections 2 and 10). The player's view
+knows only what was shown: every float that is unknown, or worked out from something unknown, is -1 (the
+opponent's stats, so every damage value, KO flag, incoming hit, speed relation and turn-order flag; their
+moves' real type and priority until their ability is shown; chance to hit and effectiveness until the
+abilities and items they read are shown; their grounded flag until their item and ability are; in the
+field, the opposing trap, their Mega left and the turns left of weather, terrain and screens while the
+item or ability they read is not shown), unknown ids are 0, and a brought opponent not yet seen is an
+empty row (all 0). `cg.FEATURES[id].missing` says which features can be -1.
 
-- the three brought are brought (F4-1), the other three not brought (F4-2) with only their preview species;
-- their four moves are the set's (revealed ones in their slots, the others in set order in the empty
-  slots, as `opp_true_moves`; unused ones at full PP); item and ability are the set's unless the Battle has
-  shown them, in which case the Battle's current reading stays (used up, knocked off, exchanged, Trace,
-  Skill Swap, a Mega form's ability);
-- their stats come from the set's nature and stat points in the current form: F2-4 is filled on their
-  rows, speeds are exact (`surely_faster`, `surely_slower`), and every damage feature (both sides' move
-  damage, effectiveness, KO flags, `incoming_hit`) uses their true stats, item and ability; `opp_prior`
-  is exact (all moves known, Mega Stone known, unbrought 0);
-- HP (a whole percent), status, boosts, volatiles, form, field, the last-turn block and the evidence
-  counters stay the Battle's: the oracle reveals sets, not the Battle's timeline (a `replace` request
-  before its turn's rows still shows the turn's start).
+For training (a critic, a teacher, stage 2 of a two-stage model): `env.observe_tensors(oracle=mask)` (`mask`
+True, bool[N] for each game's pending seat, or bool[N, 2] by seat), `Game.tensors(seat, oracle=True)` and
+`cg.game_tensors(games, seats, oracle=True or bool[N])` observe the chosen seats with the opponent's three
+brought sets as the truth: their rows 3..5 (their active, then the seen ones, then the unseen ones, each in
+preview order) hold the set's moves (revealed ones in their slots, the rest in the empty slots, as
+`opp_true_moves`), item, ability and stats from the nature and stat points; every -1 is filled; damage,
+speed and turn order use the true stats; `opp_prior` is exact. What the Battle has shown always wins (a
+used-up or knocked-off item, Trace, a Mega form's ability). HP (a whole percent), status, boosts,
+volatiles, the field (but for its -1 columns), the last turn and `mask` stay the Battle's. Nothing is kept: later observations, built-in
+players, Game views and restore are untouched. A Game from `game_from_battle` does not know the opposing
+team and raises CGError.
 
-Shapes, row order, `mask`, the action numbering and the labels are those of the ordinary observation, so
-actions and labels line up (an unrevealed opposing move's label still names the first empty slot of the
-ordinary row 6; `opp_move` gives its id). Team preview is not changed. Nothing is kept: the seats' Battles,
-later observations, built-in players, Game views and restore are untouched. A Game from
-`game_from_battle` does not know the opposing team and raises CGError. While the opponent's Illusion
-is up the oracle follows the Battle's attribution, and while transformed their active shows the moves
-the Battle shows (ours). Cost at 2,048 games, one thread: about 12.6 µs per game off, 17.5 with every
-game on (eight threads: 1.7 and 2.4); with the oracle off, within about 1 to 4% of before (machine noise of the same size).
+`opp_sets=` gives the same fill from the caller's sets instead of the game's truth (stage 1's prediction,
+or a heuristic's guess: stage 2 takes a build from any source, contracts/MODEL.md section 10, and scores
+with two heads of 14, ours and the opponent's predicted action):
+`cg.OppSets(slot, moves, item, ability, nature, points)` arrays indexed by their token row (index 0 = row 3),
+with a leading N in a batch (`cg.new_opp_sets(N)` makes empty ones, slot -1 = the player's view;
+`cg.NATURES` gives the nature order). Revealed facts always win; an illegal value, or one that contradicts
+what was shown, falls back (revealed moves only, the item shown or none, the ability shown or the
+species' first, neutral nature, no points) and is counted in `env.last_opp_sets_fallbacks` (int32[N]);
+the exact rules, with the Illusion, calling-move and moved-item exceptions, are in `contracts/MODEL.md`
+section 10. The labels' `opp_true_*` have the same form, and fed back they give exactly the oracle arrays,
+except `opp_prior` (with `oracle=True` it is the engine's options; with `opp_sets` it is worked out from the
+Battle and the sets, and never rules out a choice the game allows):
+
+```python
+import champions_gym as cg
+
+ahead, env = (cg.BatchEnv(cg.TEAMS, 16, seed=3) for _ in range(2))  # twins: same seed, same actions
+fed = same = fallbacks = 0
+for _ in range(50):
+    seats = env.pending()[0].tolist()
+    oracle = env.observe_tensors(oracle=True).rows.copy()
+    acts = ahead.builtin_actions("tower")
+    ahead.act(acts)  # one step ahead: its labels are the truth of env's pending decisions
+    lab = ahead.labels()
+    t = env.observe_tensors(opp_sets=lab.opp_sets(seats))  # games without a label get the player's view
+    for g in range(16):
+        if lab.valid[g, seats[g]] and not lab.refused[g, seats[g]]:
+            fed += 1
+            same += bool((t.rows[g] == oracle[g]).all())
+    fallbacks += int(env.last_opp_sets_fallbacks.sum())
+    env.act(acts)
+print(fed, "decisions fed their true sets,", same, "equal to the oracle,", fallbacks, "fallbacks")
+```
+
+Cost of the oracle (0.7 layout, one thread, `obs_speed`): about 2.8 µs per Battle for the player's fill and
+9.2 µs with the truth (`bench/results/2026-12-01-w3-obs-speed.jsonl`).
 
 ### Trees and lookahead
 
@@ -303,9 +360,11 @@ accepts it in place of a name. `env.observe_tensors()` returns every game's obse
 seat and `env.labels()` the labels of the decisions the last `act` completed; both are described in
 `contracts/MODEL.md` and in the docstrings of `champions_gym.obs` and `champions_gym.env`.
 
-The action space has 71 actions for every decision: 0-3 a move, 4-7 the same move with Mega Evolution,
-8-10 a switch to the first, second or third pick (the active one is never legal), 11-70 the 60 ordered
-team-preview picks.
+The action space has 14 actions for every decision, the same for both players (`cg.N_ACTIONS`): 0-3 a
+move, 4-7 the same move with Mega Evolution, 8-10 a switch to the first, second or third pick (rows 0-2 of
+the observation; the active one is never legal), 11-13 never legal. Team preview is not an action: it is
+`teampreview` (a Player) or the env's `picker`. A seat locked into a move, charging, recharging or left
+with Struggle only is not asked.
 
 ## Doubles
 
@@ -451,10 +510,15 @@ Measured on 18 Nov 2026 on an Intel i9-14900HX with 4,096 games in one `BatchEnv
 `champions_gym.live.Session` plays a live battle for a phone controller (`contracts/LIVE.md`): it takes the
 controller's messages in order, builds the Battle with the same Builder as training, and answers team
 preview with picks and each decision request with an order. Every argument is a keyword a config can pass:
-`player` is a built-in name (`champions_gym.live.builtin_names()`: twelve), a `"module:attr"` path to a class or
-factory (called with `player_args`, a dict), or any object with `teampreview(battle)` and
-`choose_move(battle)` (it gets the same `Battle` as `cg.Player`); an unknown player fails when the Session is
-made. `seed` seeds the built-in players; `log_dir` keeps every message and reply as JSON lines per battle,
+`player` is a built-in name (`champions_gym.live.builtin_names()`: the nineteen of `cg.BUILTIN_PLAYERS`), a `"module:attr"` path to a class or
+factory (called with `player_args`, a dict), or any object with `choose_move(battle)` and optionally
+`teampreview(battle)` (three roster indices; it gets the same `Battle` as `cg.Player`); an unknown player
+fails when the Session is made. A preview request goes to the player first: a built-in player answers
+with its own `teampreview`; another Player's `teampreview(battle)` is asked, and the Session's `fallback`
+built-in player (default "tower"; `fallback=None`: the first three roster indices) answers only when the
+Player has no `teampreview`, raises in it, or returns picks that are not three different indices 0..5 (the
+failure is listed in `anomalies`). `seed`
+seeds the built-in players; `log_dir` keeps every message and reply as JSON lines per battle,
 closed at `battle_end`. It never raises on bad input: it answers `{"error": ...}`. After a restart the
 controller sends the battle again with the picks in `battle_start.picks` and each answered request marked
 with the order the game took (`"played"`): the Player is not asked again (LIVE.md section 2, "Restart").
@@ -482,7 +546,7 @@ As a separate process: `python -m champions_gym.live --player tower [--player-ar
 ## Neural player
 
 `champions_gym.neural` puts a model behind the Player interface: the model supplies a small policy
-(`decide(arrays, slots, battles)` returning scores over the 71 actions, an `info` dict naming the contract and
+(`decide(arrays, slots, battles)` returning scores over the 14 actions, or 11, an `info` dict naming the contract and
 layout it was trained on, optionally `reset(slots)` and `observe(arrays, slots, actions)` for a model with
 memory), and CG's shell does the rest: the arrays of
 `cg.tensors(battle)`, the legal mask, argmax or seeded sampling, a built-in fallback when the policy fails or
@@ -493,7 +557,8 @@ a model with memory answers the same after a restart; replies carry `notes.model
 the `status` answer `player_status` (LIVE.md 0.9). The controller selects it with `player:
 "champions_gym.neural:load"` and `player_args: {policy: "pkg.mod:Factory", checkpoint: ..., device: "cpu"}`.
 `champions_gym.neural.evaluate(policy, opponent="tower", games=2000)` plays the same choice code over a
-`BatchEnv`. Neither needs numpy or torch; the policy may. Protocol, guarantees, log format and the checklist
+`BatchEnv`. Team preview is never the model's: a NeuralPlayer's `teampreview` gives its fallback player's
+picks, and `evaluate` uses the env's picker. Neither needs numpy or torch; the policy may. Protocol, guarantees, log format and the checklist
 before a model plays on the phone: `docs/neural-player.md`; an adapter for pcsa-former:
 `docs/examples/pcsa_former_policy.py`.
 

@@ -29,3 +29,15 @@ export PATH="$HOME/.cargo/bin:$LLVM_MINGW/bin:$PATH"
 export RUSTFLAGS="-L $(cygpath -w "$_shim")"
 export RUSTDOCFLAGS="$RUSTFLAGS"  # doctests link through rustdoc, which ignores RUSTFLAGS
 unset _repo _shim _builtins
+
+# pyo3 (cg-bindings, so `cargo build --workspace`) needs a Python 3 interpreter: the per-user 3.12, else
+# the Program Files one, unless PYO3_PYTHON is set (the Windows Store `python` alias is not one)
+if [ -z "$PYO3_PYTHON" ]; then
+    for _py in "$LOCALAPPDATA/Programs/Python/Python312/python.exe" "/c/Program Files/Python312/python.exe"; do
+        if [ -x "$_py" ]; then
+            export PYO3_PYTHON="$_py"
+            break
+        fi
+    done
+    unset _py
+fi

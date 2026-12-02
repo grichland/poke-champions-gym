@@ -1,0 +1,4 @@
+﻿rows 2457600, least > 0 in 1643035 (66.9%)
+least > most: 0   least != 0 where most == 0: 0   least > mean (allowed: mean counts misses): 208483
+least where > 0: min 0.0046 median 0.5886 max 2.0000, clipped at 2 in 127925
+ok

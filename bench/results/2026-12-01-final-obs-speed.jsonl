@@ -1,0 +1,9 @@
+{"bench":"obs","mode":"player","battles":3000,"calls":120000,"seconds":0.304,"calls_per_s":394617,"us_per_call":2.534,"capped":false,"seed":1,"sink":109880.0}
+{"bench":"obs","mode":"player_no_estimates","battles":3000,"calls":120000,"seconds":0.125,"calls_per_s":958969,"us_per_call":1.043,"capped":false,"seed":1,"sink":109880.0}
+{"bench":"obs","mode":"reveal","battles":3000,"calls":120000,"seconds":0.009,"calls_per_s":12957004,"us_per_call":0.077,"capped":false,"seed":1,"sink":424360.0}
+{"bench":"obs","mode":"oracle_no_estimates","battles":3000,"calls":120000,"seconds":0.207,"calls_per_s":580256,"us_per_call":1.723,"capped":false,"seed":1,"sink":109880.0}
+{"bench":"obs","mode":"oracle_active","battles":3000,"calls":120000,"seconds":0.432,"calls_per_s":277768,"us_per_call":3.600,"capped":false,"seed":1,"sink":109880.0}
+{"bench":"obs","mode":"oracle_bench","battles":3000,"calls":120000,"seconds":0.825,"calls_per_s":145481,"us_per_call":6.874,"capped":false,"seed":1,"sink":109880.0}
+{"bench":"obs","mode":"oracle","battles":3000,"calls":120000,"seconds":1.028,"calls_per_s":116735,"us_per_call":8.566,"capped":false,"seed":1,"sink":109880.0}
+{"bench":"obs","mode":"legal_only","battles":3000,"calls":120000,"seconds":0.017,"calls_per_s":7059654,"us_per_call":0.142,"capped":false,"seed":1,"sink":689760.0}
+{"bench":"obs","mode":"fill_only","battles":3000,"calls":120000,"seconds":0.004,"calls_per_s":30900757,"us_per_call":0.032,"capped":false,"seed":1,"sink":105680.0}

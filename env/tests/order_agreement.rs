@@ -1,0 +1,592 @@
+//! The oracle observation against the engine, over positions from real play (decision 28 and the 0.7
+//! opp_prior and decision-block rules):
+//! - `speed_and_turn_order_agree`: each active row's effective speed (F5-4) is the engine's speed of that
+//!   Pokémon, and no "first / last for sure" flag (F7-21.x, plain and Mega) is ever contradicted by the
+//!   engine stepping that pair of moves;
+//! - `decision_type_agrees`: at every replace request (rows read before it) the decision block's type and
+//!   flags (G10-x) are what the State knows;
+//! - `oracle_prior_holds_every_choice`: the oracle opp_prior (the engine's options) is exact and the
+//!   opposing choice a label records is always live in it; the obs computation (`opp_prior_oracle`, also
+//!   what `opp_sets` gives) and the player's view hold it too, but under Illusion. A move label is the
+//!   move's slot on the oracle row of the Pokémon really on the field (row 3, or under Illusion the
+//!   Illusion user's row), Illusion cases included.
+//! Every count is printed (run with `--nocapture`); a contradiction fails with its case.
+
+mod common;
+
+use battle::ReqKind;
+use cg_engine::sim::battle::{Sim, STRUGGLE};
+use cg_engine::sim::data::{conds, moves, MoveId, SelfSwitch, Stat};
+use cg_engine::sim::log::Row;
+use cg_engine::sim::outcome::Seeded;
+use cg_engine::sim::state::{ActionKind, State};
+use cg_engine::sim::{Choice, Kind};
+use env::observe::{ObsArrays, ROWS_LEN, ROW_IDS_LEN};
+use env::{BatchEnv, EnvConfig, ObsOptions, Oracle, Picker, RequestKind, TeamMode, TeamPool};
+use obs::layout::*;
+use obs::{vocab, DecisionType, FIELD, OPP_ACTIONS, ROW, ROW_IDS};
+use players::{by_name, Rng};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// The real teams and the mechanics / pilot pools that stress speed, priority and switching.
+fn pools() -> Vec<(&'static str, TeamPool)> {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../bench/data/pools/");
+    let mut out = vec![("real", common::pool())];
+    for name in ["pilot_trickroom", "pilot_priority", "pilot_weather", "pilot_pivot", "field", "stages", "items", "abilities", "traps", "pp", "imprison", "charges", "calls", "turn_end", "exchanges", "pilot_encore"] {
+        let p = TeamPool::from_file(&format!("{}{}.json", dir, name)).unwrap_or_else(|e| panic!("{}: {}", name, e));
+        out.push((name, p));
+    }
+    out
+}
+
+/// Plays `games` games of `pool` with players `a` and `b` (random picks), calling `seen` at every pending
+/// decision with the oracle and the player's observation of all games, and `labelled` after every `act`.
+#[allow(clippy::too_many_arguments)]
+fn play(pool: &TeamPool, seed: u64, games: u64, a: &str, b: &str, rbr: bool, mut seen: impl FnMut(&BatchEnv, usize, &ObsArrays, &ObsArrays), mut labelled: impl FnMut(&BatchEnv, usize, &[env::Label; 2])) {
+    let n = 8;
+    let cfg = EnvConfig { games: n, seed, team_mode: TeamMode::AsGiven, max_steps: 300, checks: false, keep_records: false, auto_locked: true, replace_before_rows: rbr, pickers: [Picker::Random; 2] };
+    let mut env = BatchEnv::new(Arc::new(pool.clone()), cfg);
+    let mut ps: Vec<[Box<dyn players::Player>; 2]> = (0..n).map(|_| [by_name(a).unwrap(), by_name(b).unwrap()]).collect();
+    let mut rng = Rng::new(seed);
+    let (mut ob_o, mut ob_p) = (ObsArrays::new(n), ObsArrays::new(n));
+    let ones = vec![1u8; n];
+    let mut legal = Vec::new();
+    while env.games_done < games {
+        env.observe_batch_oracle(ob_o.batch(), ObsOptions::default(), Some(Oracle { mask: &ones, per_seat: false })).unwrap();
+        env.observe_batch(ob_p.batch()).unwrap();
+        let mut acts = vec![0u16; n];
+        for g in 0..n {
+            let p = env.pending(g);
+            assert_ne!(p.kind, RequestKind::Preview, "random pickers never leave a preview");
+            seen(&env, g, &ob_o, &ob_p);
+            let seat = p.seat as usize;
+            let bt = env.battle(g, seat);
+            let rk = if p.kind == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
+            let act = ps[g][seat].choose_move(bt, rk, &mut rng) as u16;
+            env.legal_actions(g, &mut legal);
+            acts[g] = if legal.contains(&act) { act } else { legal[rng.below(legal.len())] };
+        }
+        env.act(&acts).unwrap();
+        for g in 0..n {
+            let l = env.labels()[g];
+            labelled(&env, g, &l);
+        }
+    }
+}
+
+fn row(ob: &ObsArrays, g: usize, r: usize) -> &[f32] {
+    &ob.rows[g * ROWS_LEN + r * ROW..g * ROWS_LEN + (r + 1) * ROW]
+}
+
+fn row_ids(ob: &ObsArrays, g: usize, r: usize) -> &[i32] {
+    &ob.row_ids[g * ROW_IDS_LEN + r * ROW_IDS..g * ROW_IDS_LEN + (r + 1) * ROW_IDS]
+}
+
+/// The engine's speed of the active Pokémon of `side` (getStat('spe'), before Trick Room's negation).
+fn engine_speed(st: &State, side: usize) -> u32 {
+    let mut s = *st;
+    let mut o = Seeded::new(0);
+    let slot = s.sides[side].single_slot();
+    let mut sim = Sim::with_log(&mut s, &mut o, None);
+    sim.get_stat(side, slot, Stat::Spe, false, false)
+}
+
+/// Whether `seat` acted before the other side in these rows (its first move, charge, "can't" or confusion
+/// row comes first); None when neither acted.
+fn we_first(rows: &[Row], seat: usize) -> Option<bool> {
+    rows.iter().find_map(|r| match r {
+        Row::Move { p, .. } | Row::Cant { p, .. } | Row::Prepare { p, .. } => Some(p.0 as usize == seat),
+        Row::VolatileActed { p, c, .. } if *c == conds::CONFUSION => Some(p.0 as usize == seat),
+        _ => None,
+    })
+}
+
+#[derive(Default, Debug)]
+struct Order {
+    decisions: u64,
+    speed_rows: u64,
+    speed_clipped: u64,
+    pairs: u64,
+    mega_pairs: u64,
+    forks: u64,
+    first_set: u64,
+    last_set: u64,
+    mega_first_set: u64,
+    mega_last_set: u64,
+    /// pairs where the flag held in the fork (we moved first / last as claimed)
+    first_held: u64,
+    last_held: u64,
+    /// their only choice was Struggle, a recharge or a locked move outside their slots: not one of their moves
+    their_forced: u64,
+    /// our move not found among the row's move ids (copied moves while transformed)
+    unmapped: u64,
+    /// the Mega pair differs from the plain pair although the engine says we cannot Mega Evolve
+    mega_pair_differs: u64,
+    speed_mismatch: BTreeMap<String, u64>,
+    /// explained: an Unburden doubling the Battle cannot date (the feature leaves it out)
+    unburden_undated: u64,
+    /// active rows of a transformed Pokémon (the engine's `transformed`), ours / theirs
+    transformed_own: u64,
+    transformed_opp: u64,
+    /// of theirs, the player's fill knew its speed (its item shown)
+    transformed_speed_known: u64,
+    /// a transformed row whose stats (F2-4, oracle or player) are not the engine's, or whose player
+    /// fill shows what it cannot know
+    transform_wrong: Vec<String>,
+    contradictions: Vec<String>,
+}
+
+/// The stats an active battles with as the engine has them (HP its own max HP; the rest its storedStats,
+/// copied ones while transformed), scaled as F2-4.
+fn engine_stats(st: &State, side: usize) -> [f32; 6] {
+    let m = st.single_mon(side);
+    let mut out = [0f32; 6];
+    out[0] = m.maxhp as f32;
+    for i in 0..5 {
+        out[i + 1] = m.stats[i] as f32;
+    }
+    out.map(|x| (x / 400.0).clamp(0.0, 2.0))
+}
+
+/// `ob`: the oracle fill; `pl`: the player's fill of the same decision.
+fn check_order(env: &BatchEnv, g: usize, ob: &ObsArrays, pl: &ObsArrays, t: &mut Order, pool: &str) {
+    let s = env.slot(g);
+    let p = s.pending;
+    let seat = p.seat as usize;
+    let st = s.game.state;
+    // (a) speed of each active row
+    for r in 0..obs::N_ROWS {
+        let f = row(ob, g, r);
+        if f[F3_9] != 1.0 {
+            continue;
+        }
+        let side = if r < obs::OUR_ROWS { seat } else { 1 - seat };
+        if st.single_mon(side).fainted {
+            continue;
+        }
+        let v = engine_speed(&st, side);
+        let want = (v as f32 / 400.0).clamp(0.0, 4.0);
+        t.speed_rows += 1;
+        t.speed_clipped += (v >= 1600) as u64;
+        // Unburden after an item loss the Battle cannot date (it left the field since its first entry): the
+        // feature leaves the doubling out, the engine knows whether it holds
+        let b = env.battle(g, seat);
+        let bw = b.active(if r < obs::OUR_ROWS { battle::Side::Own } else { battle::Side::Opp });
+        let undated = st.single_mon(side).ability == cg_engine::sim::data::abilities::UNBURDEN && bw.map_or(false, |w| b.mon(w).entries > 1 && matches!(b.mon(w).item, battle::ItemState::Gone(_)));
+        if (f[F5_4] - want).abs() > 1e-5 && undated {
+            t.unburden_undated += 1;
+        } else if (f[F5_4] - want).abs() > 1e-5 {
+            let key = format!("{} row {}: obs {} engine {}; {}", pool, r, f[F5_4] * 400.0, v, battle_note(env.battle(g, seat)));
+            *t.speed_mismatch.entry(key).or_default() += 1;
+        }
+        // a transformed active: the stats and speed it battles with, in both fills and from both seats
+        if st.single_mon(side).transformed {
+            let want_st = engine_stats(&st, side);
+            let p = row(pl, g, r);
+            let ours = r < obs::OUR_ROWS;
+            if ours {
+                t.transformed_own += 1;
+            } else {
+                t.transformed_opp += 1;
+            }
+            let ctx = || format!("{} row {} turn {}: oracle {:?} player {:?} speed {} / {} engine {:?} {}; {}", pool, r, st.turn, &f[F2_4_1..F2_4_1 + 6], &p[F2_4_1..F2_4_1 + 6], f[F5_4], p[F5_4], want_st, v, battle_note(env.battle(g, seat)));
+            if f[F2_4_1..F2_4_1 + 6] != want_st[..] {
+                t.transform_wrong.push(format!("oracle stats: {}", ctx()));
+            }
+            // the player's fill: ours copied their five stats and speed (-1); theirs copied ours (known),
+            // its speed known once its item is shown; HP its own
+            let (hp, five) = (p[F2_4_1], &p[F2_4_1 + 1..F2_4_1 + 6]);
+            let ok = if ours {
+                hp == want_st[0] && five.iter().all(|x| *x == -1.0) && p[F5_4] == -1.0
+            } else {
+                hp == -1.0 && five == &want_st[1..] && (p[F5_4] == -1.0 || p[F5_4] == f[F5_4])
+            };
+            if !ok {
+                t.transform_wrong.push(format!("player fill: {}", ctx()));
+            }
+            t.transformed_speed_known += (!ours && p[F5_4] != -1.0) as u64;
+        }
+    }
+    if p.kind != RequestKind::Turn {
+        return;
+    }
+    t.decisions += 1;
+    let opts = st.options();
+    let (ours, theirs) = (opts[seat], opts[1 - seat]);
+    if ours.kind != Kind::Turn || theirs.kind != Kind::Turn {
+        return;
+    }
+    if theirs.struggle || theirs.forced.is_some() {
+        t.their_forced += 1;
+        return;
+    }
+    let Some(r0) = (0..obs::OUR_ROWS).find(|&r| row(ob, g, r)[F3_9] == 1.0) else { return };
+    let (f, ids) = (row(ob, g, r0), row_ids(ob, g, r0));
+    let mon = st.single_mon(seat);
+    let their: Vec<Choice> = theirs.choices().into_iter().filter(|c| matches!(c, Choice::Move { index, .. } if *index != STRUGGLE)).collect();
+    for i in 0..4 {
+        if !ours.moves[i] {
+            continue;
+        }
+        let mv = mon.moves[i].id;
+        let Some(j) = (0..4).find(|&j| ids[F7_13 + j] == vocab::mv(Some(mv))) else {
+            t.unmapped += 1;
+            continue;
+        };
+        let base = MOVE_BASE + MOVE_STRIDE * j;
+        let flags = [(f[base + F7_21_1], f[base + F7_21_2]), (f[base + F7_21_3], f[base + F7_21_4])];
+        if !ours.mega && flags[0] != flags[1] {
+            t.mega_pair_differs += 1;
+        }
+        for mega in [false, true] {
+            if mega && !ours.mega {
+                continue;
+            }
+            let (first, last) = flags[mega as usize];
+            for c in &their {
+                if mega {
+                    t.mega_pairs += 1;
+                } else {
+                    t.pairs += 1;
+                }
+                let (fs, ls) = (first == 1.0, last == 1.0);
+                match (mega, fs, ls) {
+                    (false, true, _) => t.first_set += 1,
+                    (false, _, true) => t.last_set += 1,
+                    (true, true, _) => t.mega_first_set += 1,
+                    (true, _, true) => t.mega_last_set += 1,
+                    _ => {}
+                }
+                if !fs && !ls {
+                    continue;
+                }
+                let mut ch = [None; 2];
+                ch[seat] = Some(Choice::Move { index: i as u8, mega });
+                ch[1 - seat] = Some(*c);
+                for k in 0..2u64 {
+                    let mut s2 = st;
+                    let mut o = Seeded::new(g as u64 * 7919 + st.turn as u64 * 31 + i as u64 * 5 + k);
+                    let mut rows = Vec::with_capacity(64);
+                    if s2.step_logged(ch, &mut o, &mut rows).is_err() {
+                        continue;
+                    }
+                    t.forks += 1;
+                    let Some(us) = we_first(&rows, seat) else { continue };
+                    let their_mv = match c {
+                        Choice::Move { index, mega } => format!("{}{}", st.single_mon(1 - seat).moves[*index as usize].id.id(), if *mega { "+mega" } else { "" }),
+                        _ => String::new(),
+                    };
+                    let tr = st.field.pseudo[..st.field.npseudo as usize].iter().any(|c| c.id == conds::TRICKROOM);
+                    let (sp, sq) = (engine_speed(&st, seat), engine_speed(&st, 1 - seat));
+                    let shown: Vec<String> = rows.iter().take(8).map(|r| format!("{:?}", r)).collect();
+                    let case = || format!("{} turn {} seat {}: our {}{} vs their {} (first {} last {}); speeds {} vs {} (obs {}), trick room {}; rows {}", pool, st.turn, seat, mv.id(), if mega { "+mega" } else { "" }, their_mv, first, last, sp, sq, f[F5_4] * 400.0, tr, shown.join(" | "));
+                    if fs {
+                        if us {
+                            t.first_held += 1;
+                        } else {
+                            t.contradictions.push(format!("first for sure, moved after: {}", case()));
+                        }
+                    }
+                    if ls {
+                        if !us {
+                            t.last_held += 1;
+                        } else {
+                            t.contradictions.push(format!("last for sure, moved before: {}", case()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn speed_and_turn_order_agree() {
+    let mut t = Order::default();
+    for (k, (name, pool)) in pools().iter().enumerate() {
+        let games = if *name == "real" { 60 } else { 12 };
+        for (a, b) in [("random", "max_damage"), ("max_damage", "random")] {
+            play(pool, 100 + k as u64, games, a, b, false, |env, g, ob, pl| check_order(env, g, ob, pl, &mut t, name), |_, _, _| {});
+        }
+    }
+    let mut c = std::mem::take(&mut t.contradictions);
+    eprintln!("order agreement: {:?}", t);
+    eprintln!("speed: {} active rows, {} clipped at 4, {} explained (undated Unburden), {} mismatches", t.speed_rows, t.speed_clipped, t.unburden_undated, t.speed_mismatch.values().sum::<u64>());
+    eprintln!("transform: {} of our active rows, {} of theirs ({} with the speed known in the player's fill), {} wrong", t.transformed_own, t.transformed_opp, t.transformed_speed_known, t.transform_wrong.len());
+    eprintln!("turn order: {} decisions, {} pairs + {} Mega pairs, {} forks; first set {} (held {}), last set {} (held {}), Mega first {} Mega last {}, contradictions {}", t.decisions, t.pairs, t.mega_pairs, t.forks, t.first_set, t.first_held, t.last_set, t.last_held, t.mega_first_set, t.mega_last_set, c.len());
+    assert!(t.decisions > 2000, "{:?}", t);
+    assert!(t.first_set > 100 && t.last_set > 100 && t.mega_first_set + t.mega_last_set > 0, "the flags must fire: {:?}", t);
+    c.truncate(20);
+    assert!(c.is_empty(), "turn order contradicted:\n{}", c.join("\n"));
+    assert!(t.speed_mismatch.is_empty(), "effective speed differs from the engine: {:?}", t.speed_mismatch);
+    assert!(t.transformed_own > 20 && t.transformed_opp > 20, "too few transformed actives: {} {}", t.transformed_own, t.transformed_opp);
+    let mut w = std::mem::take(&mut t.transform_wrong);
+    w.truncate(20);
+    assert!(w.is_empty(), "a transformed active's stats:
+{}", w.join("
+"));
+}
+
+/// The decision type the State knows for `seat`'s replace request.
+fn engine_type(st: &State, seat: usize) -> DecisionType {
+    let m = st.single_mon(seat);
+    if st.single_pos(seat).slot_cond(conds::REVIVALBLESSING).is_some() {
+        DecisionType::Revival
+    } else if m.fainted || m.hp == 0 {
+        DecisionType::Fainted
+    } else if !m.switch_flag_move.is_none() && m.switch_flag_move.data().self_switch != SelfSwitch::No {
+        DecisionType::Pivot
+    } else {
+        DecisionType::ForcedExit
+    }
+}
+
+#[derive(Default, Debug)]
+struct Decisions {
+    replaces: u64,
+    by_type: BTreeMap<String, u64>,
+    opp_yet: u64,
+    opp_replacing: u64,
+    passes_on: u64,
+    passes_checked: u64,
+    wrong: Vec<String>,
+}
+
+fn check_decision(env: &BatchEnv, g: usize, ob: &ObsArrays, t: &mut Decisions, pool: &str) {
+    let s = env.slot(g);
+    if s.pending.kind != RequestKind::Replace {
+        return;
+    }
+    let seat = s.pending.seat as usize;
+    let st = s.game.state;
+    let f = &ob.field[g * FIELD..(g + 1) * FIELD];
+    let k = (0..5).find(|&i| f[G10_1 + i] == 1.0).expect("one decision type");
+    let types = [DecisionType::Turn, DecisionType::Pivot, DecisionType::ForcedExit, DecisionType::Revival, DecisionType::Fainted];
+    let got = types[k];
+    let want = engine_type(&st, seat);
+    t.replaces += 1;
+    *t.by_type.entry(format!("{:?}", want)).or_default() += 1;
+    let ctx = || format!("{} seed-game {} turn {} seat {} (switch_flag_move {})", pool, g, st.turn, seat, st.single_mon(seat).switch_flag_move.id());
+    if got != want {
+        t.wrong.push(format!("type obs {:?} engine {:?}: {}", got, want, ctx()));
+    }
+    // the opposing active still has an action queued this turn
+    let o = 1 - seat;
+    let yet = !st.single_mon(o).fainted && st.queue.as_slice().iter().any(|a| a.side as usize == o && matches!(a.kind, ActionKind::Move | ActionKind::Switch));
+    let opp_replacing = st.options()[o].kind == Kind::Replace;
+    t.opp_yet += yet as u64;
+    t.opp_replacing += opp_replacing as u64;
+    if (f[G10_2_1] == 1.0) != yet {
+        t.wrong.push(format!("opp_yet_to_act obs {} engine {}: {}", f[G10_2_1], yet, ctx()));
+    }
+    if (f[G10_2_2] == 1.0) != opp_replacing {
+        t.wrong.push(format!("opp_replacing_too obs {} engine {}: {}", f[G10_2_2], opp_replacing, ctx()));
+    }
+    // passes on: Shed Tail always; Baton Pass with a boost or a volatile it copies
+    let m = st.single_mon(seat);
+    if want == DecisionType::Pivot {
+        let pk = (seat, st.sides[seat].single_slot());
+        let pass = match m.switch_flag_move {
+            x if x == moves::SHEDTAIL => Some(true),
+            x if x == moves::BATONPASS => Some(m.boosts.iter().any(|b| *b != 0) || st.vols(pk).iter().any(|v| !v.id.data().no_copy)),
+            _ => Some(false),
+        };
+        if let Some(pass) = pass {
+            t.passes_checked += 1;
+            t.passes_on += pass as u64;
+            if (f[G10_2_3] == 1.0) != pass {
+                t.wrong.push(format!("passes_on obs {} engine {}: {}", f[G10_2_3], pass, ctx()));
+            }
+        }
+    } else if f[G10_2_3] != 0.0 {
+        t.wrong.push(format!("passes_on set outside a pivot: {}", ctx()));
+    }
+}
+
+#[test]
+fn decision_type_agrees() {
+    let mut t = Decisions::default();
+    for (k, (name, pool)) in pools().iter().enumerate() {
+        let games = if *name == "real" { 60 } else { 12 };
+        for (a, b) in [("random", "random"), ("random", "max_damage")] {
+            play(pool, 200 + k as u64, games, a, b, false, |env, g, _, ob| check_decision(env, g, ob, &mut t, name), |_, _, _| {});
+        }
+    }
+    let mut w = std::mem::take(&mut t.wrong);
+    eprintln!("decision agreement: {:?}, disagreements {}", t, w.len());
+    assert!(t.replaces > 500, "{:?}", t);
+    for k in ["Pivot", "Fainted", "ForcedExit"] {
+        assert!(t.by_type.get(k).copied().unwrap_or(0) > 0, "no {} replace met: {:?}", k, t);
+    }
+    w.truncate(20);
+    assert!(w.is_empty(), "decision block differs from the State:\n{}", w.join("\n"));
+}
+
+/// Both actives as the Battle shows them: moves, PP left, volatiles, lock.
+fn battle_note(b: &battle::Battle) -> String {
+    let mut out = String::new();
+    for side in [battle::Side::Own, battle::Side::Opp] {
+        let Some(w) = b.active(side) else { continue };
+        let a = &b.side(side).active;
+        let mv: Vec<&str> = b.mon(w).moves.iter().map(|m| m.map_or("-", |m| m.id())).collect();
+        let vols: Vec<&str> = a.vols.iter().flatten().map(|v| v.cond.id()).collect();
+        let m = b.mon(w);
+        let mv: Vec<&str> = if a.transformed.is_some() { a.t_moves.iter().map(|m| m.map_or("-", |m| m.id())).collect() } else { mv };
+        out += &format!("{:?}: {:?} {:?} item {:?} ability {:?} boosts {:?} moves {:?} pp {:?} vols {:?} lock {:?} choice {:?} last {:?}; ", side, m.form.or(m.species).map(|x| x.id()), m.status, m.item, m.ability.map(|x| x.id()), a.boosts, mv, b.pp_left(w), vols, a.lock, a.choice_lock, a.last_move);
+    }
+    out
+}
+
+#[derive(Default, Debug)]
+struct Prior {
+    labels: u64,
+    turn: u64,
+    replace: u64,
+    /// the oracle observation's opp_prior (the engine's) gave the recorded choice 0
+    oracle_misses: Vec<String>,
+    oracle_not_exact: u64,
+    /// the obs computation with the truth (`opp_prior_oracle`, as `opp_sets` gives it) gave it 0
+    obs_truth_misses: BTreeMap<String, u64>,
+    /// the player's view gave it 0, by class (its move slots are not the truth's: expected)
+    player_misses: BTreeMap<String, u64>,
+    /// decisions where the obs computation with the truth differs from the engine's
+    obs_truth_differs: u64,
+    /// move labels checked against the oracle row of the engine's active, and those under Illusion (the
+    /// engine's active is not the one the Battle shows)
+    slot_checked: u64,
+    slot_checked_illusion: u64,
+    /// switches to the disguised-as Pokémon (entry 8) under Illusion
+    disguise_switches: u64,
+    slot_misses: Vec<String>,
+    examples: Vec<String>,
+}
+
+#[test]
+fn oracle_prior_holds_every_choice() {
+    let mut t = Prior::default();
+    for (k, (name, pool)) in pools().iter().enumerate() {
+        let games = if *name == "real" { 60 } else { 16 };
+        for rbr in [false, true] {
+            let notes: std::cell::RefCell<std::collections::HashMap<(usize, u64), String>> = Default::default();
+            let stored: std::cell::RefCell<std::collections::HashMap<(usize, u64), ([f32; OPP_ACTIONS], [f32; OPP_ACTIONS], [f32; OPP_ACTIONS], RequestKind, [bool; 4])>> = Default::default();
+            // the oracle move ids of the engine's active's row, whether it is not the one shown, and whether
+            // either is transformed
+            let real: std::cell::RefCell<std::collections::HashMap<(usize, u64), ([i32; 4], bool, bool)>> = Default::default();
+            play(
+                pool,
+                300 + k as u64,
+                games,
+                "random",
+                "random",
+                rbr,
+                |env, g, ob_o, ob_p| {
+                    let p = env.pending(g);
+                    let seat = p.seat as usize;
+                    let at = |ob: &ObsArrays| {
+                        let mut x = [0f32; OPP_ACTIONS];
+                        x.copy_from_slice(&ob.opp_prior[g * OPP_ACTIONS..(g + 1) * OPP_ACTIONS]);
+                        x
+                    };
+                    let mut q = [0f32; OPP_ACTIONS];
+                    let rk = if p.kind == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
+                    obs::opp_prior_oracle(env.battle(g, seat), &env.truth(g, seat).unwrap(), rk, &mut q);
+                    let b = env.battle(g, seat);
+                    let shown = b.active(battle::Side::Opp).map_or([false; 4], |w| {
+                        let a = &b.side(battle::Side::Opp).active;
+                        (if a.transformed.is_some() { a.t_moves } else { b.mon(w).moves }).map(|m| m.is_some())
+                    });
+                    stored.borrow_mut().insert((g, env.slot(g).decision), (at(ob_o), q, at(ob_p), p.kind, shown));
+                    let s = env.slot(g);
+                    let o = 1 - seat;
+                    if let (Some(pk), Some(t)) = (s.picks[o], env.truth(g, seat)) {
+                        let st = &s.game.state;
+                        let shown_slot = b.active(battle::Side::Opp).map(|w| w.slot);
+                        if let Some(z) = env::labels::true_active(st, o, pk) {
+                            let rows = obs::row_order_with(b, Some(&t));
+                            if let Some(r) = (obs::THEIR_FIRST_ROW..rows.len()).find(|&r| rows[r].map_or(false, |w| w.slot == z)) {
+                                let ids = row_ids(ob_o, g, r);
+                                let mv = [ids[3], ids[4], ids[5], ids[6]];
+                                let tr = b.side(battle::Side::Opp).active.transformed.is_some() || st.single_mon(o).transformed;
+                                real.borrow_mut().insert((g, s.decision), (mv, shown_slot.is_some() && shown_slot != Some(z), tr));
+                            }
+                        }
+                    }
+                    notes.borrow_mut().insert((g, env.slot(g).decision), battle_note(env.battle(g, seat)));
+                },
+                |env, g, labs| {
+                    for (seat, l) in labs.iter().enumerate().filter(|(_, l)| l.valid && !l.refused) {
+                        let Some((eng, q, pl, kind, shown)) = stored.borrow().get(&(g, l.decision)).copied() else { continue };
+                        t.labels += 1;
+                        if kind == RequestKind::Replace {
+                            t.replace += 1;
+                        } else {
+                            t.turn += 1;
+                        }
+                        let a = l.opp_action as usize;
+                        let mv = MoveId(l.opp_move as u16).id();
+                        if let Some((ids, up, tr)) = real.borrow().get(&(g, l.decision)).copied() {
+                            if kind == RequestKind::Turn && a < 8 && l.opp_move != 0 && mv != "struggle" && !tr {
+                                if let Some(j) = ids.iter().position(|&x| x == l.opp_move) {
+                                    t.slot_checked += 1;
+                                    t.slot_checked_illusion += up as u64;
+                                    if a % 4 != j {
+                                        t.slot_misses.push(format!("{} game {} decision {}: {} at entry {}, oracle row slot {} (illusion {})", name, g, l.decision, mv, a, j, up));
+                                    }
+                                }
+                            }
+                            if up && kind == RequestKind::Turn && a == 8 {
+                                t.disguise_switches += 1;
+                            }
+                        }
+                        let case = || format!("{} rbr {} game {} decision {} action {} move {} forced {} engine {:?} obs {:?} player {:?}; {}", name, rbr, g, l.decision, a, mv, l.opp_forced, eng, q, pl, notes.borrow().get(&(g, l.decision)).cloned().unwrap_or_default());
+                        if eng.iter().any(|x| *x != 0.0 && *x != 1.0) {
+                            t.oracle_not_exact += 1;
+                        }
+                        if eng[a] == 0.0 {
+                            t.oracle_misses.push(case());
+                        }
+                        if eng != q {
+                            t.obs_truth_differs += 1;
+                        }
+                        let class = if a < 4 { "move" } else if a < 8 { "mega" } else { "switch" };
+                        let class = if mv == "struggle" { "struggle" } else { class };
+                        let s = env.slot(g);
+                        let illusion = s.picks[1 - seat].map_or(false, |pk| pk.iter().any(|&i| s.rosters[1 - seat][i as usize].ability == cg_engine::sim::data::abilities::ILLUSION));
+                        let class = format!("{}{}", if illusion { "illusion:" } else { "" }, class);
+                        if q[a] == 0.0 && env::labels::prior_miss_reason(l, &q).is_none() {
+                            *t.obs_truth_misses.entry(class.clone()).or_default() += 1;
+                            if t.examples.len() < 12 && !illusion {
+                                t.examples.push(case());
+                            }
+                        }
+                        if pl[a] == 0.0 {
+                            // (every empty slot of the player's view is live: a move not shown yet never misses)
+                            let unshown = a < 8 && !shown[a % 4] && mv != "struggle";
+                            *t.player_misses.entry(if unshown { format!("{}:not_shown_slot", class) } else { class.clone() }).or_default() += 1;
+                            if t.examples.len() < 12 && !illusion {
+                                t.examples.push(format!("player: {}", case()));
+                            }
+                        }
+                    }
+                },
+            );
+        }
+    }
+    let mut m = std::mem::take(&mut t.oracle_misses);
+    eprintln!("opp_prior agreement: {:#?}", t);
+    eprintln!("{} labels ({} turn, {} replace): engine prior misses {}, not exact {}; obs-with-truth misses {:?}; player view misses {:?}", t.labels, t.turn, t.replace, m.len(), t.oracle_not_exact, t.obs_truth_misses, t.player_misses);
+    assert!(t.labels > 5000, "{:?}", t);
+    assert_eq!(t.oracle_not_exact, 0);
+    // the move labels name the slot of the engine's active's oracle row, under Illusion too
+    assert!(t.slot_misses.is_empty(), "move labels off the oracle row:
+{}", t.slot_misses[..t.slot_misses.len().min(20)].join("
+"));
+    assert!(t.slot_checked > 5000 && t.slot_checked_illusion > 0, "{} {}", t.slot_checked, t.slot_checked_illusion);
+    // the obs computation with the truth needs no exception but Illusion (a Pokemon shown doing what another did)
+    assert!(t.obs_truth_misses.keys().all(|k| k.starts_with("illusion:")), "obs opp_prior with the truth ruled out a choice: {:?} {:#?}", t.obs_truth_misses, t.examples);
+    // and so does the player's view
+    assert!(t.player_misses.keys().all(|k| k.starts_with("illusion:")), "the player's opp_prior ruled out a choice: {:?} {:#?}", t.player_misses, t.examples);
+    m.truncate(20);
+    assert!(m.is_empty(), "the oracle opp_prior ruled out the recorded choice:\n{}", m.join("\n"));
+}

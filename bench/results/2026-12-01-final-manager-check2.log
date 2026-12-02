@@ -1,0 +1,11 @@
+﻿oracle -1 by feature: {('F3-4.3', 'ours'): 129, ('F3-4.3', 'theirs'): 144, ('F3-4.5', 'theirs'): 14, ('F3-4.5', 'ours'): 13}
+plain != oracle (plain real) by feature: {('F7-2', 'theirs'): 118, ('F7-15.1', 'theirs'): 166, ('F7-15.2', 'theirs'): 166, ('F7-7', 'theirs'): 176, ('F7-14', 'theirs'): 102, ('F7-16', 'theirs'): 14, ('F7-18', 'theirs'): 45, ('F7-17', 'theirs'): 16, ('F7-8.1', 'theirs'): 4}
+  ('F7-2', 'theirs') step,game,row,plain,oracle = (2, 222, 3, 1.0, 0.0)
+  ('F7-15.1', 'theirs') step,game,row,plain,oracle = (2, 222, 3, 0.6000000238418579, 0.0)
+  ('F7-15.2', 'theirs') step,game,row,plain,oracle = (2, 222, 3, 0.6000000238418579, 0.0)
+  ('F7-7', 'theirs') step,game,row,plain,oracle = (2, 222, 3, 0.9166666865348816, 1.0)
+  ('F7-14', 'theirs') step,game,row,plain,oracle = (4, 251, 3, 1.0, 0.0)
+  ('F7-16', 'theirs') step,game,row,plain,oracle = (4, 251, 3, 0.949999988079071, 1.0)
+  ('F7-18', 'theirs') step,game,row,plain,oracle = (4, 251, 3, 0.5, 0.25)
+  ('F7-17', 'theirs') step,game,row,plain,oracle = (106, 248, 3, 0.5, 0.5714285969734192)
+  ('F7-8.1', 'theirs') step,game,row,plain,oracle = (272, 180, 3, 1.0, 0.0)

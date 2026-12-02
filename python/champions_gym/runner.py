@@ -4,7 +4,7 @@ gets its seat's Battle."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import List, Optional, Union
+from typing import Any, List, Optional, Union
 
 from .env import N_ACTIONS, BatchEnv, mix_seed
 from .player import BuiltinPlayer, Player
@@ -39,6 +39,16 @@ def _player(p: Union[Player, str], seed: int) -> Player:
     return BuiltinPlayer(p, seed) if isinstance(p, str) else p
 
 
+def _picker(p: Player) -> Any:
+    """A Player's team preview as a BatchEnv picker: a built-in one by name (in Rust), else its
+    `teampreview`; seeded random picks when it has none."""
+    if isinstance(p, BuiltinPlayer):
+        return p.name
+    if type(p).teampreview is Player.teampreview or not callable(getattr(p, "teampreview", None)):
+        return None
+    return p.teampreview
+
+
 def play_games(
     p0: Union[Player, str],
     p1: Union[Player, str],
@@ -53,13 +63,14 @@ def play_games(
     """`p0` plays seat 0 and `p1` seat 1 in `n_games` games, `batch` at a time. A Player may be given by
     the name of a built-in one (`BUILTIN_PLAYERS`). Each batch slot plays one game; slots that
     finished early are stepped with their first legal action until the batch is done. `teams`: a teams.json
-    path, or None for the pool shipped with the package."""
+    path, or None for the pool shipped with the package. Team preview: each Player's `teampreview` (a
+    built-in one's in Rust), or seeded random picks for a Player without one."""
     players = (_player(p0, mix_seed(seed, 100)), _player(p1, mix_seed(seed, 101)))
     out = MatchResult()
     rnd = 0
     while len(out.games) < n_games:
         b = min(batch, n_games - len(out.games))
-        env = BatchEnv(teams, b, mix_seed(seed, rnd), team_mode, max_steps, rule)
+        env = BatchEnv(teams, b, mix_seed(seed, rnd), team_mode, max_steps, rule, picker=(_picker(players[0]), _picker(players[1])))
         rnd += 1
         finished = [False] * b
         left = b

@@ -34,7 +34,7 @@ def main():
     a = ap.parse_args()
     n = a.games
     env = cg.BatchEnv(cg.TEAMS, n, seed=a.seed, threads=a.threads)
-    for _ in range(2 * a.turns + 2):  # both seats' decisions, preview first
+    for _ in range(2 * a.turns):  # both seats' decisions (preview is answered by the picker)
         env.act(env.builtin_actions("tower"))
     _, kind = env.pending()
     rng = random.Random(a.seed)

@@ -136,7 +136,7 @@ class FaultyPolicy:
         if f in ("illegal", "illegal_high"):
             out = []
             for r in range(n):
-                m = memoryview(arrays.action_mask).cast("B")[r * N_ACTIONS : (r + 1) * N_ACTIONS]
+                m = memoryview(arrays.mask).cast("B")[r * N_ACTIONS : (r + 1) * N_ACTIONS]
                 out.append([(good["scores"][r][a] if f == "illegal_high" else float("-inf")) if m[a] else 1e9 for a in range(N_ACTIONS)])
             return {"scores": out}
         return good

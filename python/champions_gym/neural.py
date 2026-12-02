@@ -11,15 +11,18 @@ The policy protocol (docs/neural-player.md):
 
     policy.info -> dict (or a method returning it): "contract" (MODEL.md version), "layout_hash",
         "shapes", "vocab" it was trained with; optional "model_id", "model_hash", "requery_refused".
-    policy.decide(arrays, slots, battles) -> {"scores": [B][71], "value": [B] (optional),
+    policy.decide(arrays, slots, battles) -> {"scores": [B][14], "value": [B] (optional),
         "extras": [B] dicts (optional)}
         arrays: a `champions_gym.Tensors` with a leading batch axis B (what `BatchEnv.observe_tensors()`
-        gives), kind per row in arrays.kind. slots: B ints, one per game history (a model with memory
-        keeps one history per slot). battles: B Battles, read on access (may be ignored).
-        scores: logits in the one action space of 71 (0..10 for turn/replace rows, 11..70 for preview
-        rows); a row may also be 11 wide (turn/replace) or 60 wide (preview). Higher is better; -inf is
-        "never"; entries outside the legal mask are ignored whatever they hold.
+        gives), kind per row in arrays.kind (1 turn, 2 replace). slots: B ints, one per game history (a
+        model with memory keeps one history per slot). battles: B Battles, read on access (may be ignored).
+        scores: logits in the shared action space of 14 (contracts/MODEL.md section 5; 11..13 are never
+        legal); a row may also be 11 wide (padded with -inf). Higher is better; -inf is "never"; entries
+        outside the legal mask (`arrays.mask`) are ignored whatever they hold.
     policy.reset(slots) (optional): a new game starts in these slots.
+
+Team preview is not a model decision: a NeuralPlayer's `teampreview` gives its fallback built-in player's
+picks (seeded random picks without a fallback), and `evaluate` uses the environment's picker.
 
 The shell applies the legal mask itself, takes the argmax (ties: lowest action) or samples
 softmax(scores / temperature), and falls back to a built-in player when the policy fails. No numpy or
@@ -41,10 +44,10 @@ import sys
 import threading
 import time
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from . import _cg
-from .env import KIND_NAMES, KIND_PREVIEW, KIND_REPLACE, KIND_TURN, N_ACTIONS, N_TURN_ACTIONS, PREVIEW0, BatchEnv, mix_seed, preview_picks
+from .env import KIND_NAMES, KIND_PREVIEW, KIND_REPLACE, KIND_TURN, N_ACTIONS, N_TURN_ACTIONS, BatchEnv, mix_seed
 from .obs import DTYPES, FEATURES, MOVE_STRIDE, SHAPES, VOCAB, Tensors, new_tensors, tensors
 from .player import BuiltinPlayer, Player
 
@@ -53,14 +56,14 @@ try:
 except ImportError:
     np = None
 
-MODEL_CONTRACT = "0.6"  # contracts/MODEL.md section 7
+MODEL_CONTRACT = "0.7"  # contracts/MODEL.md section 11
 INPUT_BLOCKS = ("rows", "row_ids", "field", "last", "last_ids")
-N_PREVIEW = N_ACTIONS - PREVIEW0
-# fields that describe the request, not the Battle: they differ between a turn and its replace request,
-# and with the mask after a refusal
-_REQUEST_FIELDS = ("G1-2.1", "G1-7.1", "G1-7.2")
-_KEY_FIELDS = ("rows", "row_ids", "field", "last", "last_ids", "opp_prior", "kind", "seat")
-_STATE_FIELDS = ("rows", "row_ids", "field", "last", "last_ids", "opp_prior")
+# fields that describe the request, not the Battle: they differ between a turn and its replace request
+# (the decision block, trapped)
+_REQUEST_FIELDS = ("G10-1", "G10-2.1", "G10-2.2", "G10-2.3", "G1-2.2")
+_KEY_FIELDS = ("rows", "row_ids", "field", "last", "last_ids", "opp_prior", "opp_preview", "opp_preview_seen", "kind", "seat")
+# the Battle's arrays (opp_prior depends on the request too: at a replace only their replacements count)
+_STATE_FIELDS = ("rows", "row_ids", "field", "last", "last_ids", "opp_preview", "opp_preview_seen")
 _FMT = {"float32": "f", "int32": "i", "uint8": "B", "int64": "q"}
 
 
@@ -229,15 +232,13 @@ def _rows_of(x: Any, n: int, what: str) -> List[Any]:
 
 
 def _full_row(row: Any, kind: int) -> List[float]:
-    """A policy's row as 71 floats in the one action space."""
+    """A policy's row as 14 floats in the shared action space (an 11-wide row is padded with -inf)."""
     row = [float(v) for v in row]
     if len(row) == N_ACTIONS:
         return row
-    if len(row) == N_TURN_ACTIONS and kind != KIND_PREVIEW:
+    if len(row) == N_TURN_ACTIONS:
         return row + [float("-inf")] * (N_ACTIONS - N_TURN_ACTIONS)
-    if len(row) == N_PREVIEW and kind == KIND_PREVIEW:
-        return [float("-inf")] * PREVIEW0 + row
-    raise ValueError("a %s row of %d scores (want 71, or %d)" % (KIND_NAMES.get(kind, kind), len(row), N_PREVIEW if kind == KIND_PREVIEW else N_TURN_ACTIONS))
+    raise ValueError("a %s row of %d scores (want %d, or %d)" % (KIND_NAMES.get(kind, kind), len(row), N_ACTIONS, N_TURN_ACTIONS))
 
 
 def select(scores: Sequence[float], legal: Sequence[int], mode: str = "argmax", rng: Optional[random.Random] = None, temperature: float = 1.0):
@@ -416,6 +417,19 @@ class Shell:
             return legal[0]
         return a if a in legal else legal[0]
 
+    def picks(self, s: int, battle: Any) -> Tuple[List[int], str]:
+        """Team preview for slot `s` (not a model decision): ``(picks, by)``, the fallback built-in
+        player's picks, or seeded random ones without a fallback (or when it fails)."""
+        if self.fallback_name is not None:
+            try:
+                p = [int(x) for x in BuiltinPlayer(self.fallback_name, mix_seed(self.seed, s)).teampreview(battle)]
+                if len(p) == 3 and _cg.picks_ok(tuple(p)):
+                    return p, self.fallback_name
+            except Exception:  # the fallback must not fail either
+                pass
+        rng = random.Random(mix_seed(mix_seed(self.seed, s), int(battle.decision) & 0xFFFFFFFFFFFFFFFF))
+        return rng.sample(range(6), 3), "random"
+
     def decide(self, batch: Tensors, slots: Sequence[int], battles: Any = None, turns: Optional[Sequence[int]] = None) -> List[Choice]:
         """One choice per row of `batch`: `slots[r]` names its game history; `battles[r]` (read only when the
         policy or the fallback needs it) its Battle; `turns[r]` its turn number for the log."""
@@ -423,7 +437,7 @@ class Shell:
         kinds = [int(batch.kind[r]) for r in range(n)]
         legal = []
         for r in range(n):
-            m = _row_list(batch.action_mask, r, N_ACTIONS)
+            m = _row_list(batch.mask, r, N_ACTIONS)
             legal.append([a for a in range(N_ACTIONS) if m[a]])
         recs: List[Dict[str, Any]] = [{} for _ in range(n)]
         scores: List[Optional[List[float]]] = [None] * n
@@ -517,7 +531,7 @@ class Shell:
                 if legal[r]:
                     action = self._fallback(s, battles[r] if battles is not None else None, legal[r])
                 else:
-                    action = 0 if kinds[r] != KIND_PREVIEW else PREVIEW0
+                    action = 0
                 rec["fallback"] = {"reason": rec.get("fallback", "unknown"), "player": self.fallback_name}
                 self._count.inc("fallbacks")
                 reason = re.sub(r"\d+(\.\d+)?", "N", str(rec["fallback"]["reason"]))[:80]
@@ -527,13 +541,12 @@ class Shell:
             st.scores, st.value, st.extras = scores[r], values[r], extras[r]
             self._count.inc("decisions")
             k = kinds[r]
-            lo, hi = (PREVIEW0, N_ACTIONS) if k == KIND_PREVIEW else (0, N_TURN_ACTIONS)
             full = {
                 "turn": None if turns is None else turns[r],
                 "decision": int(batch.decision[r]),
                 "kind": KIND_NAMES.get(k, k),
                 "legal": legal[r],
-                "scores": _r(scores[r][lo:hi]) if scores[r] is not None else None,
+                "scores": _r(scores[r][:N_TURN_ACTIONS]) if scores[r] is not None else None,
                 "action": action,
                 "value": _r(values[r]),
                 "ms": rec.get("ms"),
@@ -560,7 +573,7 @@ def _shell_observe(self: Shell, batch: Tensors, slots: Sequence[int], actions: S
     for r in range(n):
         st = self.slot(slots[r])
         k = int(batch.kind[r])
-        m = _row_list(batch.action_mask, r, N_ACTIONS)
+        m = _row_list(batch.mask, r, N_ACTIONS)
         legal = [a for a in range(N_ACTIONS) if m[a]]
         key = _cache_key(batch, r)
         same = st.key == key and st.legal is not None and set(legal) <= set(st.legal)
@@ -612,8 +625,6 @@ class _One:
 def _order(battle: Any, action: int) -> Optional[Dict[str, Any]]:
     """What the action is on the screen (the Session sends the same)."""
     try:
-        if action >= PREVIEW0:
-            return {"picks": list(preview_picks(action))}
         if action < 8:
             return {"kind": "move", "move": battle.available_moves[action % 4], "mega": action >= 4}
         return {"kind": "switch", "mon": battle.available_switches[action - 8]}
@@ -657,12 +668,13 @@ class NeuralPlayer(Player):
 
     `mode` "argmax" (default; a pure function of the Battles seen and the checkpoint) or "sample"
     (softmax(scores / `temperature`), drawn from `seed`, the slot and the decision's number in the game).
-    `fallback`: a built-in player that answers when the policy raises, returns a wrong shape, NaN or +inf
+    `fallback`: a built-in player that answers team preview (`teampreview`; seeded random picks when None)
+    and answers when the policy raises, returns a wrong shape, NaN or +inf
     on a legal action, or no finite legal score. Time: a call over `timeout_s` is used and logged as slow;
     `slow_limit` slow calls in a row, or one over `hard_timeout_s`, or `max_errors` failures in a row hand
     the rest of that battle to the fallback. `log_dir`: one JSON line per decision, a file per battle
     (`<tag>.neural.jsonl` under a Session). The policy's `info` is checked against this CG build at
-    construction (ModelMismatch unless `allow_mismatch`), then one warm-up preview and turn decision run.
+    construction (ModelMismatch unless `allow_mismatch`), then one warm-up turn decision runs.
 
     Session hooks (LIVE.md section 3): `new_battle(tag, resend)`, `battle_end(result)`,
     `observe(battle, action, how)` for a request answered without asking (a restart's replay), `status()`
@@ -824,13 +836,15 @@ class NeuralPlayer(Player):
 
     # the Player interface ---------------------------------------------------------------------------------
     def action_for(self, battle: Any) -> int:
+        if battle.kind == KIND_PREVIEW:
+            raise ValueError("team preview is answered by teampreview(battle), not an action")
         with self._lock:
             s = self._slot_of(battle)
             t = tensors(battle)
             rec_extra = {}
             if int(t.kind) != int(battle.kind):
                 rec_extra["anomaly"] = "arrays kind %d, request kind %d" % (int(t.kind), int(battle.kind))
-            if bytes(t.action_mask) != bytes(battle.mask) or (battle.kind != KIND_PREVIEW and bytes(t.mask) != bytes(battle.mask)[:N_TURN_ACTIONS]):
+            if bytes(t.mask) != bytes(battle.mask):
                 rec_extra["anomaly"] = "arrays mask differs from the request's"
                 self.shell._count.inc("mask_mismatch")
             c = self.shell.decide(stack([t]), [s], _One(battle), [int(battle.turn)])[0]
@@ -848,7 +862,14 @@ class NeuralPlayer(Player):
             return a
 
     def teampreview(self, battle: Any) -> List[int]:
-        return list(preview_picks(self.action_for(battle)))
+        """Team preview is not asked of the policy: the fallback player's picks (`Shell.picks`). A new
+        battle starts here outside a Session."""
+        with self._lock:
+            s = self._slot_of(battle)
+            picks, by = self.shell.picks(s, battle)
+            self.last = None
+            self._write(s, {"type": "preview", "t": round(time.time(), 3), "decision": int(battle.decision), "picks": picks, "by": by})
+            return picks
 
     def choose_move(self, battle: Any) -> int:
         return self.action_for(battle)
@@ -861,6 +882,9 @@ class NeuralPlayer(Player):
         with self._lock:
             s = self._slot_of(battle)
             d = int(battle.decision)
+            if battle.kind == KIND_PREVIEW:  # not a model decision: no memory step
+                self._write(s, {"type": "observed", "how": how, "t": round(time.time(), 3), "decision": d, "kind": "preview", "picks": action, "step": False})
+                return
             seen = self._seen.setdefault(s, set())
             rec = {"type": "observed", "how": how, "t": round(time.time(), 3), "turn": int(battle.turn), "decision": d,
                    "kind": KIND_NAMES.get(int(battle.kind), int(battle.kind)), "action": action}  # fmt: skip
@@ -905,11 +929,11 @@ class NeuralPlayer(Player):
 
 
 def warm_up(shell: Shell, slot: int = 0) -> List[float]:
-    """One preview and one turn decision on a fixed game, through the shell's checks; the slot is cleared
-    after. Returns the two times in ms. Raises when the policy fails or returns the wrong shape."""
+    """One turn decision on a fixed game, through the shell's checks; the slot is cleared after. Returns
+    the time in ms (a list of one). Raises when the policy fails or returns the wrong shape."""
     env = BatchEnv(None, 1, seed=1, threads=1)
     times = []
-    for want in (KIND_PREVIEW, KIND_TURN):
+    for want in (KIND_TURN,):
         while int(env.observe()[1][0]) != want:
             env.act(env.builtin_actions("max_damage"))
         t = env.observe_tensors()
@@ -917,7 +941,7 @@ def warm_up(shell: Shell, slot: int = 0) -> List[float]:
         out = shell.policy.decide(t, [slot], _One(env.battle(0)))
         times.append(round((time.perf_counter() - t0) * 1000.0, 1))
         row = _full_row(_rows_of(out["scores"], 1, "scores")[0], want)
-        legal = [a for a in range(N_ACTIONS) if _row_list(t.action_mask, 0, N_ACTIONS)[a]]
+        legal = [a for a in range(N_ACTIONS) if _row_list(t.mask, 0, N_ACTIONS)[a]]
         a, why = select(row, legal)
         if a is None:
             raise ModelMismatch("warm-up %s decision: %s" % (KIND_NAMES[want], why))
@@ -1010,19 +1034,21 @@ def evaluate(policy: Any, opponent: str = "tower", games: int = 10000, seed: int
              teams: Optional[str] = None, team_weights: Any = None, team_mode: str = "real", max_steps: int = 1000,
              replace_before_rows: bool = True, mode: str = "argmax", temperature: float = 1.0, fallback: Optional[str] = "tower",
              log_dir: Optional[str] = None, record: bool = False, allow_mismatch: bool = False, time_limit_s: Optional[float] = None,
-             policy_args: Optional[Dict[str, Any]] = None) -> EvalResult:  # fmt: skip
+             policy_args: Optional[Dict[str, Any]] = None, picker: Any = None) -> EvalResult:  # fmt: skip
     """The policy against built-in player `opponent` over a BatchEnv of `batch` game slots. Slot g plays an
     equal share of `games` (counted games only; the rest of a slot's games are played with its first legal
     action and not counted) in seat g % 2, so seats are balanced and short games are not over-counted.
     Choices go through the same `Shell.decide` as `NeuralPlayer`; time limits are not applied (a batch call
     is not one live decision). `log_dir`: one JSON line per policy decision in one file. `time_limit_s`:
-    stop when reached and report the games finished."""
+    stop when reached and report the games finished. Team preview is the environment's (`picker`, as in
+    `BatchEnv`; default seeded random picks for both seats), never the policy's. `replace_before_rows`
+    defaults to True here: the live order the policy will play in."""
     policy = make_policy(policy, policy_args=policy_args) if isinstance(policy, str) else policy
     shell = Shell(policy, mode, temperature, seed, fallback, None, None, 1, 1 << 30, False, allow_mismatch)
     n = max(1, min(batch, games))
     quota = [games // n + (1 if g < games % n else 0) for g in range(n)]
     seats = [g % 2 for g in range(n)]
-    env = BatchEnv(teams, n, seed, team_mode, max_steps, "battle", threads, False, team_weights, seats, replace_before_rows)
+    env = BatchEnv(teams, n, seed, team_mode, max_steps, "battle", threads, False, team_weights, seats, replace_before_rows, picker=picker)
     counted = [0] * n
     episode = [0] * n
     res = {"wins": 0, "losses": 0, "ties": 0, "truncated": 0}
@@ -1058,7 +1084,7 @@ def evaluate(policy: Any, opponent: str = "tower", games: int = 10000, seed: int
             if int(buf.seat[g]) != seats[g]:
                 continue
             if counted[g] >= quota[g]:
-                acts[g] = _row_list(buf.action_mask, g, N_ACTIONS).index(1)
+                acts[g] = _row_list(buf.mask, g, N_ACTIONS).index(1)
             else:
                 ours.append(g)
         if ours:

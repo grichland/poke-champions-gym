@@ -48,7 +48,7 @@ struct Run {
 
 /// `games` games of `name` against `other` (alternating seats), every check on.
 fn play(name: &str, other: &str, games: u64, seed: u64, replace_before_rows: bool) -> Run {
-    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: true, keep_records: true, auto_locked: true, replace_before_rows };
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: true, keep_records: true, auto_locked: true, replace_before_rows, pickers: [env::Picker::Manual; 2] };
     let mut env = BatchEnv::with_rule(Arc::new(common::pool()), cfg, Rule::Battle);
     let mut ps = [by_name(name).unwrap(), by_name(other).unwrap()];
     let mut lg = Vec::new();
@@ -141,7 +141,7 @@ fn same_seed_same_games() {
 
 /// Every turn and replace Battle of `games` games, with the request kind.
 fn battles(games: u64, seed: u64) -> Vec<(Battle, ReqKind)> {
-    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true };
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true, pickers: [env::Picker::Manual; 2] };
     let mut env = BatchEnv::new(Arc::new(common::pool()), cfg);
     let mut ps = [by_name("tower").unwrap(), by_name("max_damage").unwrap()];
     let mut out = vec![];
@@ -246,7 +246,7 @@ fn pair_pool(t0: &str, t1: &str) -> TeamPool {
 
 /// Seat 0 (lookahead) against random on fixed teams; its Battles and choices until the game ends.
 fn seat0_record(pool: TeamPool, seed: u64) -> Vec<(Battle, usize)> {
-    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true };
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true, pickers: [env::Picker::Manual; 2] };
     let mut env = BatchEnv::with_agent(Arc::new(pool), cfg, Rule::Battle, vec![0]);
     let mut ps = [by_name("lookahead").unwrap(), by_name("random").unwrap()];
     let mut out = vec![];

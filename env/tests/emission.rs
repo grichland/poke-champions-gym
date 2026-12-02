@@ -20,7 +20,7 @@ use std::sync::Arc;
 /// Plays `games` games of two named Players through the environment with every check on.
 fn play(a: &str, b: &str, games: u64, seed: u64) -> env::Counters {
     let pool = Arc::new(common::pool());
-    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: true, keep_records: true, auto_locked: true, replace_before_rows: true };
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: true, keep_records: true, auto_locked: true, replace_before_rows: true, pickers: [env::Picker::Manual; 2] };
     let mut env = BatchEnv::new(pool, cfg);
     let mut ps = [by_name(a).unwrap(), by_name(b).unwrap()];
     let mut rng = [Rng::new(seed), Rng::new(seed ^ 1)];

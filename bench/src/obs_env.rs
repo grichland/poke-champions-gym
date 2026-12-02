@@ -2,8 +2,9 @@
 //!
 //! Check mode: `games` games of two named Players (A in seat 0 in even games, seat 1 in odd), N at a
 //! time, each choosing from its own Battle. At every decision `observe_batch` fills all N games and each
-//! entry is checked: finite, inside each feature's range, ids inside their vocabulary, the 11-mask equal
-//! to `battle::legal` of the seat's Battle (0 at preview). Run twice with the same seed: the hash of every
+//! entry is checked: finite, inside each feature's range, ids inside their vocabulary, the 14-mask equal
+//! to the environment's legal actions (0 at preview; `mask_vs_action_mask` counts where it differs from
+//! `battle::legal` of the seat's Battle). Run twice with the same seed: the hash of every
 //! tensor must agree. Prints a summary with, per feature id, how many observations had it non-zero.
 //!
 //! Speed mode (`--speed`): random actions from the action mask, N games, alternating rounds of the loop
@@ -14,11 +15,11 @@
 
 use battle::{legal, ReqKind};
 use env::batch::preview_action;
-use env::observe::{ObsBatch, ObsOptions, ROWS_LEN, ROW_IDS_LEN};
+use env::observe::{ObsArrays, ObsOptions, ROWS_LEN, ROW_IDS_LEN};
 use env::teams::{mix, TeamMode, TeamPool};
-use env::{BatchEnv, EnvConfig, RequestKind, N_ALL_ACTIONS};
+use env::{BatchEnv, EnvConfig, RequestKind};
 use obs::layout::*;
-use obs::{vocab, Block, FIELD, LAST, LAST_IDS, MASK};
+use obs::{vocab, Block, FIELD, LAST, LAST_IDS, MASK, OPP_ACTIONS};
 use env::builtin::by_name;
 use players::Rng;
 use std::io::Write;
@@ -29,52 +30,7 @@ fn arg(v: &[String], k: &str) -> Option<String> {
     v.iter().position(|a| a == k).and_then(|i| v.get(i + 1)).cloned()
 }
 
-struct Bufs {
-    rows: Vec<f32>,
-    row_ids: Vec<i32>,
-    field: Vec<f32>,
-    last: Vec<f32>,
-    last_ids: Vec<i32>,
-    mask: Vec<u8>,
-    actions: Vec<u8>,
-    seat: Vec<u8>,
-    kind: Vec<u8>,
-    decision: Vec<i64>,
-    opp_prior: Vec<f32>,
-}
-
-impl Bufs {
-    fn new(n: usize) -> Bufs {
-        Bufs {
-            rows: vec![0.0; n * ROWS_LEN],
-            row_ids: vec![0; n * ROW_IDS_LEN],
-            field: vec![0.0; n * FIELD],
-            last: vec![0.0; n * LAST],
-            last_ids: vec![0; n * LAST_IDS],
-            mask: vec![0; n * MASK],
-            actions: vec![0; n * N_ALL_ACTIONS],
-            seat: vec![0; n],
-            kind: vec![0; n],
-            decision: vec![0; n],
-            opp_prior: vec![0.0; n * 13],
-        }
-    }
-    fn out(&mut self) -> ObsBatch<'_> {
-        ObsBatch {
-            rows: &mut self.rows,
-            row_ids: &mut self.row_ids,
-            field: &mut self.field,
-            last: &mut self.last,
-            last_ids: &mut self.last_ids,
-            mask: &mut self.mask,
-            actions: &mut self.actions,
-            seat: &mut self.seat,
-            kind: &mut self.kind,
-            decision: &mut self.decision,
-            opp_prior: &mut self.opp_prior,
-        }
-    }
-}
+type Bufs = ObsArrays;
 
 /// Feature index of each element of a block's last axis.
 fn owners(block: Block, len: usize) -> Vec<usize> {
@@ -95,7 +51,7 @@ fn vocab_size(id: &str) -> usize {
     match id {
         "F1-3" | "L2-2.1" | "L2-2.2" => vocab::SPECIES_VOCAB,
         "F2-6" => vocab::ITEM_VOCAB,
-        "F2-7" | "F8-10" => vocab::ABILITY_VOCAB,
+        "F2-7" => vocab::ABILITY_VOCAB,
         _ => vocab::MOVE_VOCAB,
     }
 }
@@ -135,11 +91,11 @@ struct Check {
     mask_violations: [u64; 3],
     violation_examples: Vec<String>,
     /// observations with each opp_prior entry non-zero
-    prior_nonzero: [u64; 13],
+    prior_nonzero: [u64; OPP_ACTIONS],
 }
 
 fn run_check(pool: Arc<TeamPool>, a: &str, b: &str, games: u64, n: usize, seed: u64) -> Check {
-    let cfg = EnvConfig { games: n, seed, team_mode: team_mode(), max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true };
+    let cfg = EnvConfig { games: n, seed, team_mode: team_mode(), max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true, pickers: [env::Picker::Manual; 2] };
     let mut env = BatchEnv::new(pool, cfg);
     let mut ps: Vec<[Box<dyn players::Player>; 2]> = (0..n).map(|g| if g % 2 == 0 { [by_name(a).unwrap(), by_name(b).unwrap()] } else { [by_name(b).unwrap(), by_name(a).unwrap()] }).collect();
     let mut rngs: Vec<[Rng; 2]> = (0..n).map(|g| [Rng::new(mix(seed, 2 * g as u64)), Rng::new(mix(seed, 2 * g as u64 + 1))]).collect();
@@ -153,14 +109,15 @@ fn run_check(pool: Arc<TeamPool>, a: &str, b: &str, games: u64, n: usize, seed: 
     let mut legal_v = Vec::new();
     let mut hit = vec![false; FEATURES.len()];
     while c.games < games {
-        env.observe_batch(buf.out()).unwrap();
+        env.observe_batch(buf.batch()).unwrap();
         fnv(&mut c.hash, bytes(&buf.rows));
         fnv(&mut c.hash, bytes(&buf.row_ids));
         fnv(&mut c.hash, bytes(&buf.field));
         fnv(&mut c.hash, bytes(&buf.last));
         fnv(&mut c.hash, bytes(&buf.last_ids));
         fnv(&mut c.hash, &buf.mask);
-        fnv(&mut c.hash, &buf.actions);
+        fnv(&mut c.hash, bytes(&buf.opp_preview));
+        fnv(&mut c.hash, &buf.opp_preview_seen);
         fnv(&mut c.hash, bytes(&buf.opp_prior));
         for g in 0..n {
             let p = env.pending(g);
@@ -212,14 +169,15 @@ fn run_check(pool: Arc<TeamPool>, a: &str, b: &str, games: u64, n: usize, seed: 
                 }
             }
             let m = &buf.mask[g * MASK..(g + 1) * MASK];
-            let want: Vec<bool> = if preview { vec![false; MASK] } else { legal(bt, rk).mask.to_vec() };
+            env.legal_actions(g, &mut legal_v);
+            let want: Vec<bool> = (0..MASK).map(|x| !preview && legal_v.contains(&(x as u16))).collect();
             if m.iter().map(|&x| x == 1).collect::<Vec<_>>() != want {
-                bad(format!("mask {:?} vs legal {:?}", m, want), &mut c);
+                bad(format!("mask {:?} vs legal actions {:?}", m, want), &mut c);
             }
             if m.iter().any(|&x| x == 1) {
                 hit[mask_feat] = true;
             }
-            let pr = &buf.opp_prior[g * 13..(g + 1) * 13];
+            let pr = &buf.opp_prior[g * OPP_ACTIONS..(g + 1) * OPP_ACTIONS];
             if !pr.iter().all(|x| x.is_finite() && (0.0..=1.0).contains(x)) {
                 bad(format!("opp_prior {:?}", pr), &mut c);
             }
@@ -227,8 +185,7 @@ fn run_check(pool: Arc<TeamPool>, a: &str, b: &str, games: u64, n: usize, seed: 
                 c.prior_nonzero[k] += (*x != 0.0) as u64;
             }
             if !preview {
-                let am = &buf.actions[g * N_ALL_ACTIONS..g * N_ALL_ACTIONS + MASK];
-                c.mask_vs_actions += (am != m) as u64;
+                c.mask_vs_actions += (m[..battle::N_ACTIONS].iter().map(|&x| x == 1).collect::<Vec<_>>() != legal(bt, rk).mask.to_vec()) as u64;
             }
             for (k, h) in hit.iter().enumerate() {
                 if *h {
@@ -370,7 +327,7 @@ fn speed_main(v: &[String]) {
     let mut buf = Bufs::new(n);
     let mut rng = Rng::new(seed);
     let mut acts = vec![0u16; n];
-    let mut row = [0u8; N_ALL_ACTIONS];
+    let mut row = [0u8; MASK];
     // per mode: decisions, wall seconds, seconds inside observe_batch, games finished
     let mut tot = [[0f64; 4]; 2];
     let per_round = secs / rounds as f64;
@@ -384,14 +341,13 @@ fn speed_main(v: &[String]) {
         while t0.elapsed().as_secs_f64() < per_round {
             if with {
                 let t = Instant::now();
-                env.observe_batch_with(buf.out(), opt).unwrap();
+                env.observe_batch_with(buf.batch(), opt).unwrap();
                 in_obs += t.elapsed().as_secs_f64();
             }
             for g in 0..n {
                 env.action_mask(g, &mut row);
-                let legal: Vec<usize> = (0..N_ALL_ACTIONS).filter(|&a| row[a] == 1).collect();
-                let a = legal[rng.below(legal.len())];
-                acts[g] = if a >= env::PREVIEW0 { (a - env::PREVIEW0) as u16 } else { a as u16 };
+                let legal: Vec<usize> = (0..MASK).filter(|&a| row[a] == 1).collect();
+                acts[g] = legal[rng.below(legal.len())] as u16;
             }
             env.act(&acts).unwrap();
         }

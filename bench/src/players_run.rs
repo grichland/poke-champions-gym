@@ -130,7 +130,7 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
         for p in players.iter_mut() {
             p.use_pool(&pool.teams);
         }
-        let cfg = EnvConfig { games: 1, seed, team_mode: a.team_mode, max_steps: 1000, checks: a.checks, keep_records: true, auto_locked: true, replace_before_rows: a.replace_before_rows };
+        let cfg = EnvConfig { games: 1, seed, team_mode: a.team_mode, max_steps: 1000, checks: a.checks, keep_records: true, auto_locked: true, replace_before_rows: a.replace_before_rows, pickers: [env::Picker::Manual; 2] };
         let rule = if a.state_rule { Rule::State } else { Rule::Battle };
         let mut env = if a.teams_a.is_some() { BatchEnv::with_agent(pool.clone(), cfg, rule, vec![assign as u8]) } else { BatchEnv::with_rule(pool.clone(), cfg, rule) };
         let mut done = 0usize;
@@ -197,8 +197,8 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
                     let bt = env.battle(0, k);
                     if let Some(w) = bt.active(battle::Side::Opp) {
                         let vols: Vec<&str> = bt.side(battle::Side::Opp).active.vols.iter().flatten().map(|v| v.cond.id()).collect();
-                        let mut pr = [0f32; 13];
-                        obs::opp_prior(bt, &mut pr);
+                        let mut pr = [0f32; obs::OPP_ACTIONS];
+                        obs::opp_prior(bt, ReqKind::Turn, &mut pr);
                         eprintln!("  BATTLE seat{} opp moves {:?} pp {:?} lock {:?} vols {:?} item {:?} ability {:?} prior {:?}", k, bt.mon(w).moves.map(|m| m.map(|x| x.id())), bt.pp_left(w), bt.side(battle::Side::Opp).active.lock, vols, bt.mon(w).item, bt.mon(w).ability.map(|a| a.id()), pr);
                     }
                 }

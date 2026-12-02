@@ -74,7 +74,7 @@ def main():
                 while time.perf_counter() - t0 < per:
                     x = time.perf_counter()
                     if with_obs:
-                        mask = env.observe_tensors(out=buf).action_mask
+                        mask = env.observe_tensors(out=buf).mask
                     else:
                         mask = env.masks()
                     y = time.perf_counter()

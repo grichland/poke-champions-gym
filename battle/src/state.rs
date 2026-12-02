@@ -151,6 +151,9 @@ pub struct Active {
     /// the game refused a switch while this opposing Pokémon was on the field: it traps by something
     /// not shown (Shadow Tag, Arena Trap, Magnet Pull)
     pub trapped_by: Option<Who>,
+    /// our own Illusion user entered disguised (another brought Pokémon of ours had not fainted) and no
+    /// `-end illusion` row has come since (own side only)
+    pub illusion: bool,
 }
 
 /// A weather, terrain or room.
@@ -160,6 +163,8 @@ pub struct Timed {
     pub start: u16,
     /// who set it (rule 3), when an `ability` or `move` row came before it
     pub by: Option<Who>,
+    /// the setter's item when it began: Unknown with no setter, or while that item is not shown
+    pub item: ItemState,
 }
 
 /// Side conditions the Battle tracks, in this order.
@@ -176,6 +181,8 @@ pub struct SideCond {
     pub start: u16,
     pub layers: u8,
     pub by: Option<Who>,
+    /// the setter's item when it began (as `Timed::item`)
+    pub item: ItemState,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -351,6 +358,17 @@ pub struct Battle {
 }
 
 impl Battle {
+    /// `w`'s item when it set what is up now, for each effect it set while that item was not known.
+    pub fn setter_item_shown(&mut self, w: Who, item: ItemState) {
+        let f = &mut self.field;
+        let timed = f.weather.iter_mut().chain(f.terrain.iter_mut()).chain(f.rooms.iter_mut().flatten()).map(|t| (t.by, &mut t.item));
+        let sides = self.sides.iter_mut().flat_map(|s| s.conds.iter_mut().flatten()).map(|c| (c.by, &mut c.item));
+        for (by, it) in timed.chain(sides) {
+            if by == Some(w) && *it == ItemState::Unknown {
+                *it = item;
+            }
+        }
+    }
     pub fn side(&self, s: Side) -> &SideState {
         &self.sides[s.idx()]
     }

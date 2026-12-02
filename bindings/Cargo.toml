@@ -9,6 +9,10 @@ description = "pyo3 extension for champions_gym: the batched environment and per
 name = "_cg"
 path = "src/lib.rs"
 crate-type = ["cdylib"]
+# a Python extension: its test binary would need the Python DLL at run time, and it holds no Rust tests
+# (champions_gym's pytest suite covers it)
+test = false
+doctest = false
 
 [dependencies]
 pyo3 = { version = "0.29.3", features = ["extension-module"] }

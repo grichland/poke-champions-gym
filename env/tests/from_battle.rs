@@ -76,7 +76,7 @@ fn first_choices(o: &[cg_engine::sim::SideOptions; SIDES]) -> [Option<Choice>; S
 /// One configuration: a pool, two players, games to play.
 fn run(pool: TeamPool, players: [&str; 2], games: u64, seed: u64, t: &mut Tally) {
     for rbr in [false, true] {
-        let cfg = EnvConfig { games: 32, seed: seed + rbr as u64, team_mode: TeamMode::AsGiven, replace_before_rows: rbr, ..EnvConfig::default() };
+        let cfg = EnvConfig { games: 32, seed: seed + rbr as u64, team_mode: TeamMode::AsGiven, replace_before_rows: rbr, pickers: [env::Picker::Manual; 2], ..EnvConfig::default() };
         let mut env = BatchEnv::new(Arc::new(pool.clone()), cfg);
         let mut ps = [by_name(players[0]).unwrap(), by_name(players[1]).unwrap()];
         let mut rng = Rng::new(seed ^ 5);

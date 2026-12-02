@@ -62,7 +62,7 @@ def _check_subsets(env, name, seed, full, rng):
 
 
 def test_same_answers_every_name():
-    """Over real play (preview, turn and replace decisions), every name's subset actions equal its full
+    """Over real play (turn and replace decisions; preview is never asked), every name's subset actions equal its full
     call's, for 1 and 8 threads."""
     n = 40
     envs = [cg.BatchEnv(TEAMS, n, seed=SEED + 21, threads=t) for t in (1, 8)]
@@ -83,7 +83,7 @@ def test_same_answers_every_name():
         for e in envs:
             e.act(acts)
         assert envs[0]._e.observe() == envs[1]._e.observe()
-    assert kinds == {cg.KIND_PREVIEW, cg.KIND_TURN, cg.KIND_REPLACE}, kinds
+    assert kinds == {cg.KIND_TURN, cg.KIND_REPLACE}, kinds
     assert checks == 16 * len(NAMES) * 2
 
 

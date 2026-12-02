@@ -1,150 +1,212 @@
-id,name,index,size,repeats,encoding,scale_range,source,sides,belief_overwrites,notes,current_index,change
-F1-1,pokemon.identity.type,0-17,18,1,multi-hot,0/1,dex lookup,both,no,1-2 types of the current form; temporary types when changed in battle,0-17,
-F1-2.1,pokemon.identity.base_stat.hp,18,1,1,float,"base/255, clip 1",dex lookup,both,no,of the current form (Mega after Mega Evolution),18,
-F1-2.2,pokemon.identity.base_stat.atk,19,1,1,float,"base/255, clip 1",dex lookup,both,no,of the current form (Mega after Mega Evolution),19,
-F1-2.3,pokemon.identity.base_stat.def,20,1,1,float,"base/255, clip 1",dex lookup,both,no,of the current form (Mega after Mega Evolution),20,
-F1-2.4,pokemon.identity.base_stat.spa,21,1,1,float,"base/255, clip 1",dex lookup,both,no,of the current form (Mega after Mega Evolution),21,
-F1-2.5,pokemon.identity.base_stat.spd,22,1,1,float,"base/255, clip 1",dex lookup,both,no,of the current form (Mega after Mega Evolution),22,
-F1-2.6,pokemon.identity.base_stat.spe,23,1,1,float,"base/255, clip 1",dex lookup,both,no,of the current form (Mega after Mega Evolution),23,
-F1-3,pokemon.identity.species_id,ids[0],1,1,embedding 32d,"vocab 1519, 0=pad",dex lookup,both,no,"form name, so a Mega or a Rotom form has its own id",ids[0],
-F2-1,pokemon.build.item_known,24,1,1,binary,0/1,observed,both,no,ours always 1,24,
-F2-2,pokemon.build.item_gone,25,1,1,binary,0/1,observed,both,no,theirs: only when the item is known to be gone,25,
-F2-3,pokemon.build.ability_known,26,1,1,binary,0/1,observed,both,no,ours always 1,26,
-F2-4.1,pokemon.build.stat.hp,27,1,1,float,"stat/400, clip 2",ours: exact; theirs: computed midpoint,own (0 on their rows),no,theirs = midpoint of the possible range for the species,27,their rows now 0 (ours only)
-F2-4.2,pokemon.build.stat.atk,28,1,1,float,"stat/400, clip 2",ours: exact; theirs: computed midpoint,own (0 on their rows),no,theirs = midpoint of the possible range for the species,28,their rows now 0 (ours only)
-F2-4.3,pokemon.build.stat.def,29,1,1,float,"stat/400, clip 2",ours: exact; theirs: computed midpoint,own (0 on their rows),no,theirs = midpoint of the possible range for the species,29,their rows now 0 (ours only)
-F2-4.4,pokemon.build.stat.spa,30,1,1,float,"stat/400, clip 2",ours: exact; theirs: computed midpoint,own (0 on their rows),no,theirs = midpoint of the possible range for the species,30,their rows now 0 (ours only)
-F2-4.5,pokemon.build.stat.spd,31,1,1,float,"stat/400, clip 2",ours: exact; theirs: computed midpoint,own (0 on their rows),no,theirs = midpoint of the possible range for the species,31,their rows now 0 (ours only)
-F2-4.6,pokemon.build.stat.spe,32,1,1,float,"stat/400, clip 2",ours: exact; theirs: computed midpoint,own (0 on their rows),no,theirs = midpoint of the possible range for the species,32,their rows now 0 (ours only)
-F2-5,pokemon.build.is_own,33,1,1,binary,0/1,constant,both,no,,33,
-F2-6,pokemon.build.item_id,ids[1],1,1,embedding 16d,"vocab 238, 0=unknown",observed,both,no,theirs: revealed item only; a held Mega stone shows here,ids[1],
-F2-7,pokemon.build.ability_id,ids[2],1,1,embedding 16d,"vocab 318, 0=unknown",observed,both,no,theirs: revealed ability only,ids[2],
-F3-1,pokemon.condition.hp_fraction,34,1,1,float,0-1,observed,both,no,their unseen members = 1,34,
-F3-2,pokemon.condition.status,35-40,6,1,one-hot,0/1,observed,both,no,brn frz par psn slp tox,35-40,
-F3-3,pokemon.condition.status_counter,41,1,1,float,"turns/5, clip 1",observed,both,no,sleep / toxic turns,41,
-F3-4.1,pokemon.condition.boost.atk,42,1,1,float,"log2(multiplier)/2, -1..1",observed,both,no,,42,
-F3-4.2,pokemon.condition.boost.def,43,1,1,float,"log2(multiplier)/2, -1..1",observed,both,no,,43,
-F3-4.3,pokemon.condition.boost.spa,44,1,1,float,"log2(multiplier)/2, -1..1",observed,both,no,,44,
-F3-4.4,pokemon.condition.boost.spd,45,1,1,float,"log2(multiplier)/2, -1..1",observed,both,no,,45,
-F3-4.5,pokemon.condition.boost.spe,46,1,1,float,"log2(multiplier)/2, -1..1",observed,both,no,,46,
-F3-4.6,pokemon.condition.boost.accuracy,47,1,1,float,"log2(multiplier)/2, -1..1",observed,both,no,,47,
-F3-4.7,pokemon.condition.boost.evasion,48,1,1,float,"log2(multiplier)/2, -1..1",observed,both,no,,48,
-F3-5,pokemon.condition.volatile,49-135,87,1,multi-hot,0/1,observed,both,no,"all 87 kept (user, 17 Nov): Encore, Taunt, Substitute, Leech Seed, Yawn, traps, Protect variants, ability states ...",49-135,
-F3-6.1,pokemon.condition.first_turn_out,136,1,1,binary,0/1,observed,both,no,,136,
-F3-6.2,pokemon.condition.preparing,137,1,1,binary,0/1,observed,both,no,charging a two-turn move,137,
-F3-6.3,pokemon.condition.must_recharge,138,1,1,binary,0/1,observed,both,no,,138,
-F3-7,pokemon.condition.protect_counter,139,1,1,float,"count/3, clip 1",observed,both,no,,139,
-F3-8,pokemon.condition.turns_on_field,140,1,1,float,"turns/10, clip 1",battle log,both,no,active only,140,
-F3-9,pokemon.condition.is_active,141,1,1,binary,0/1,observed,both,no,,141,
-F3-11,pokemon.condition.is_mega,142,1,1,binary,0/1,observed,both,no,the only Mega feature in the proposed set,143,
-F4-1,pokemon.knowledge.brought,143,1,1,binary,0/1,observed,both,no,theirs: seen in battle,144,
-F4-2,pokemon.knowledge.not_brought,144,1,1,binary,0/1,observed,opp,no,preview member once 3 others are revealed,145,
-F4-4,pokemon.knowledge.was_lead,145,1,1,binary,0/1,battle log,both,no,set for our lead in team-preview observations,147,
-F5-1.1,pokemon.matchup.surely_faster,146,1,1,binary,0/1,computed from bounds,both,yes,"vs the opposing active; swapped under Trick Room; their speed range = 0 investment -nature to max +nature, x1.5 if no item seen",148,
-F5-1.2,pokemon.matchup.surely_slower,147,1,1,binary,0/1,computed from bounds,both,yes,,149,
-F5-3.1,pokemon.matchup.incoming_hit.mean,148,1,1,float,"share of current HP, 0-2",computed (damage calculator),both,yes,best of the opposing active's known moves; the only damage information for bench rows,152,
-F5-3.2,pokemon.matchup.incoming_hit.max,149,1,1,float,"share of current HP, 0-2",computed (damage calculator),both,yes,,153,
-F6-1,pokemon.evidence.biggest_hit_taken,150,1,1,float,"fraction of max HP, clip 1",battle log,both,no,,154,
-F6-2.1,pokemon.evidence.moved_first_count,151,1,1,float,"count/5, clip 1",battle log,both,no,,155,
-F6-2.2,pokemon.evidence.moved_second_count,152,1,1,float,"count/5, clip 1",battle log,both,no,,156,
-F6-3,pokemon.evidence.entry_count,153,1,1,float,"count/4, clip 1",battle log,both,no,,157,
-F7-1,pokemon.move.fact.type,154+36*slot+0..17,18,4,one-hot,0/1,dex lookup,both,no,,158+40*slot+0..17,
-F7-2,pokemon.move.fact.category,154+36*slot+18..20,3,4,one-hot,0/1,dex lookup,both,no,physical special status,158+40*slot+18..20,
-F7-3,pokemon.move.fact.power,154+36*slot+21,1,4,float,"power x hits /150, clip 2",dex lookup,both,no,,158+40*slot+21,
-F7-4,pokemon.move.fact.accuracy,154+36*slot+22,1,4,float,0-1,dex lookup,both,no,never-miss = 1,158+40*slot+22,
-F7-5,pokemon.move.fact.priority,154+36*slot+23,1,4,float,"priority/5, -1.5..1.5",dex lookup,both,no,,158+40*slot+23,
-F7-6.1,pokemon.move.fact.is_pivot,154+36*slot+24,1,4,binary,0/1,dex lookup,both,no,,158+40*slot+24,
-F7-6.2,pokemon.move.fact.is_setup,154+36*slot+25,1,4,binary,0/1,dex lookup,both,no,,158+40*slot+25,
-F7-6.3,pokemon.move.fact.is_heal_or_drain,154+36*slot+26,1,4,binary,0/1,dex lookup,both,no,,158+40*slot+26,
-F7-7,pokemon.move.state.pp_fraction,154+36*slot+27,1,4,float,0-1,observed,both,no,,158+40*slot+27,
-F7-8.1,pokemon.move.state.disabled,154+36*slot+28,1,4,binary,0/1,observed,both,no,our active only,158+40*slot+28,"CG review, 17 Nov: also set on their active when the log has shown it; never from a guessed item (the move named by Disable)"
-F7-8.2,pokemon.move.state.locked_in,154+36*slot+29,1,4,binary,0/1,observed,both,no,our active only,158+40*slot+29,"CG review, 17 Nov: also set on their active when the log has shown it; never from a guessed item (the move they are Encored into or locked into, e.g. Outrage)"
-F7-8.3,pokemon.move.state.known,154+36*slot+30,1,4,binary,0/1,observed,both,no,theirs: revealed,158+40*slot+30,
-F7-9,pokemon.move.damage.effectiveness,154+36*slot+31,1,4,float,"multiplier/4, 0-1",dex lookup (type chart),both,no,vs the opposing active,158+40*slot+31,
-F7-10.1,pokemon.move.damage.mean,154+36*slot+32,1,4,float,"fraction of defender max HP, clip 2",computed (damage calculator),both,yes,includes accuracy and hit count; theirs: weakest spread,158+40*slot+32,
-F7-10.2,pokemon.move.damage.max,154+36*slot+33,1,4,float,"fraction of defender max HP, clip 2",computed (damage calculator),both,yes,"theirs: strongest spread, x1.5 if item unrevealed",158+40*slot+33,
-F7-11.1,pokemon.move.damage.ko_on_mean,154+36*slot+34,1,4,binary,0/1,computed (damage calculator),both,yes,,158+40*slot+34,
-F7-11.2,pokemon.move.damage.ko_on_max,154+36*slot+35,1,4,binary,0/1,computed (damage calculator),both,yes,,158+40*slot+35,
-F7-13,pokemon.move.move_id,ids[3:7],1,4,embedding 32d,"vocab 955, 0=empty",ours: known; theirs: revealed,both,no,our active's slots follow the legal-action order,ids[3:7],
-F9-1.1,pokemon.timer.encore_elapsed,298,1,1,float,"turns/3, clip 1",battle log,both,no,"turns since Encore began on this Pokemon; 0 when absent. The volatile bit says it is there, not how long is left",new,"new: proposed by the CG review, 17 Nov"
-F9-1.2,pokemon.timer.taunt_elapsed,299,1,1,float,"turns/3, clip 1",battle log,both,no,turns since Taunt began on this Pokemon; 0 when absent,new,"new: proposed by the CG review, 17 Nov"
-F8-10,pokemon.extra.possible_ability_id,ids[7:10],3,1,embedding 16d each,"vocab 318, 0=pad",dex lookup,both,no,ours: the held ability only,ids[7:10],
-G1-1,field.global.turn,0,1,1,float,"turn/30, clip 1",observed,both,no,,0,
-G1-2.1,field.global.forced_switch,1,1,1,binary,0/1,observed,both,no,,1,
-G1-2.2,field.global.trapped,2,1,1,binary,0/1,observed,both,no,,2,
-G1-4.1,field.global.alive_count.own,3,1,1,float,count/3,observed,both,no,,6,
-G1-4.2,field.global.alive_count.opp,4,1,1,float,count/3,observed,both,no,,7,
-G1-5,field.global.revealed_count.opp,5,1,1,float,count/3,observed,both,no,,8,
-G1-7.1,field.global.legal_move_count,6,1,1,float,moves/4,observed,both,no,,11,
-G1-7.2,field.global.legal_switch_count,7,1,1,float,switches/2,observed,both,no,,12,
-G2-1,field.weather.kind,8-11,4,1,one-hot,0/1,observed,both,no,sun rain sand snow,16-19,
-G2-2,field.weather.is_strong,12,1,1,binary,0/1,observed,both,no,,20,
-G2-4,field.terrain.kind,13-16,4,1,one-hot,0/1,observed,both,no,electric grassy misty psychic,22-25,
-G2-5,field.terrain.elapsed,17,1,1,float,turns/8,observed,both,no,,26,
-G2-6.1,field.room.trick_room,18,1,1,binary,0/1,observed,both,no,,27,
-G2-6.2,field.room.gravity,19,1,1,binary,0/1,observed,both,no,,28,
-G2-6.3,field.room.magic_room,20,1,1,binary,0/1,observed,both,no,,29,
-G2-6.4,field.room.wonder_room,21,1,1,binary,0/1,observed,both,no,,30,
-G2-7,field.room.trick_room_elapsed,22,1,1,float,turns/5,observed,both,no,,31,
-G3-1.1,field.side.own.reflect,23,1,1,binary,0/1,observed,own,no,,32,
-G3-1.2,field.side.own.light_screen,24,1,1,binary,0/1,observed,own,no,,33,
-G3-1.3,field.side.own.aurora_veil,25,1,1,binary,0/1,observed,own,no,,34,
-G3-1.4,field.side.own.tailwind,26,1,1,binary,0/1,observed,own,no,,35,
-G3-1.5,field.side.own.safeguard,27,1,1,binary,0/1,observed,own,no,,36,
-G3-1.6,field.side.own.mist,28,1,1,binary,0/1,observed,own,no,,37,
-G3-1.7,field.side.own.stealth_rock,29,1,1,binary,0/1,observed,own,no,,38,
-G3-1.8,field.side.own.spikes_layers,30,1,1,float,layers/3,observed,own,no,,39,
-G3-1.9,field.side.own.toxic_spikes_layers,31,1,1,float,layers/2,observed,own,no,,40,
-G3-1.10,field.side.own.sticky_web,32,1,1,binary,0/1,observed,own,no,,41,
-G3-2.1,field.side.own.reflect_elapsed,33,1,1,float,turns/8,observed,own,no,,42,
-G3-2.2,field.side.own.light_screen_elapsed,34,1,1,float,turns/8,observed,own,no,,43,
-G3-2.3,field.side.own.aurora_veil_elapsed,35,1,1,float,turns/8,observed,own,no,,44,
-G3-2.4,field.side.own.tailwind_elapsed,36,1,1,float,turns/4,observed,own,no,,45,
-G3-2.5,field.side.own.safeguard_elapsed,37,1,1,float,turns/5,observed,own,no,,46,
-G3-3.1,field.side.opp.reflect,38,1,1,binary,0/1,observed,opp,no,,47,
-G3-3.2,field.side.opp.light_screen,39,1,1,binary,0/1,observed,opp,no,,48,
-G3-3.3,field.side.opp.aurora_veil,40,1,1,binary,0/1,observed,opp,no,,49,
-G3-3.4,field.side.opp.tailwind,41,1,1,binary,0/1,observed,opp,no,,50,
-G3-3.5,field.side.opp.safeguard,42,1,1,binary,0/1,observed,opp,no,,51,
-G3-3.6,field.side.opp.mist,43,1,1,binary,0/1,observed,opp,no,,52,
-G3-3.7,field.side.opp.stealth_rock,44,1,1,binary,0/1,observed,opp,no,,53,
-G3-3.8,field.side.opp.spikes_layers,45,1,1,float,layers/3,observed,opp,no,,54,
-G3-3.9,field.side.opp.toxic_spikes_layers,46,1,1,float,layers/2,observed,opp,no,,55,
-G3-3.10,field.side.opp.sticky_web,47,1,1,binary,0/1,observed,opp,no,,56,
-G3-4.1,field.side.opp.reflect_elapsed,48,1,1,float,turns/8,observed,opp,no,,57,
-G3-4.2,field.side.opp.light_screen_elapsed,49,1,1,float,turns/8,observed,opp,no,,58,
-G3-4.3,field.side.opp.aurora_veil_elapsed,50,1,1,float,turns/8,observed,opp,no,,59,
-G3-4.4,field.side.opp.tailwind_elapsed,51,1,1,float,turns/4,observed,opp,no,,60,
-G3-4.5,field.side.opp.safeguard_elapsed,52,1,1,float,turns/5,observed,opp,no,,61,
-G6-1.1,field.tendency.own.switch_rate,53,1,1,float,"count/turns, clip 1",battle log,own,no,,99,
-G6-1.2,field.tendency.own.protect_rate,54,1,1,float,"count/turns, clip 1",battle log,own,no,,100,
-G6-1.3,field.tendency.own.setup_rate,55,1,1,float,"count/turns, clip 1",battle log,own,no,,101,
-G6-1.4,field.tendency.own.attack_rate,56,1,1,float,"count/turns, clip 1",battle log,own,no,,102,
-G6-2.1,field.tendency.opp.switch_rate,57,1,1,float,"count/turns, clip 1",battle log,opp,no,,103,
-G6-2.2,field.tendency.opp.protect_rate,58,1,1,float,"count/turns, clip 1",battle log,opp,no,,104,
-G6-2.3,field.tendency.opp.setup_rate,59,1,1,float,"count/turns, clip 1",battle log,opp,no,,105,
-G6-2.4,field.tendency.opp.attack_rate,60,1,1,float,"count/turns, clip 1",battle log,opp,no,,106,
-G9-1,field.weather.turns_since_start,61,1,1,float,"turns/8, clip 1",battle log,both,no,counted from the turn the log showed the weather begin; 0 with no weather. Unlike G2-3 it is not capped at one turn,new,"new: proposed by the CG review, 17 Nov"
-G9-2.1,field.pending.own.wish,62,1,1,binary,0/1,battle log,own,no,a Wish made last turn will heal this side's active at the end of this turn,new,"new: proposed by the CG review, 17 Nov"
-G9-2.2,field.pending.own.future_sight,63,1,1,float,"turns until it lands/2, 0 when none",battle log,own,no,a Future Sight or Doom Desire is on its way to this side's active,new,"new: proposed by the CG review, 17 Nov"
-G9-3.1,field.pending.opp.wish,64,1,1,binary,0/1,battle log,opp,no,a Wish made last turn will heal this side's active at the end of this turn,new,"new: proposed by the CG review, 17 Nov"
-G9-3.2,field.pending.opp.future_sight,65,1,1,float,"turns until it lands/2, 0 when none",battle log,opp,no,a Future Sight or Doom Desire is on its way to this side's active,new,"new: proposed by the CG review, 17 Nov"
-L1-1,last_turn.own.action,0-2,3,1,one-hot,0/1,battle log,own,no,"move, switch, none",0-2,
-L1-2.2,last_turn.own.moved_first,3,1,1,binary,0/1,battle log,own,no,,4,
-L1-3.1,last_turn.own.damage_taken,4,1,1,float,"HP fraction, clip 2",battle log,own,no,,5,
-L1-3.2,last_turn.own.faint_count,5,1,1,float,count/3,battle log,own,no,,6,
-L1-3.3,last_turn.own.revealed_item,6,1,1,binary,0/1,battle log,own,no,,7,
-L1-3.4,last_turn.own.revealed_ability,7,1,1,binary,0/1,battle log,own,no,,8,
-L1-4,last_turn.opp.action,8-10,3,1,one-hot,0/1,battle log,opp,no,"move, switch, none",9-11,
-L1-5.2,last_turn.opp.moved_first,11,1,1,binary,0/1,battle log,opp,no,,13,
-L1-6.1,last_turn.opp.damage_taken,12,1,1,float,"HP fraction, clip 2",battle log,opp,no,,14,
-L1-6.2,last_turn.opp.faint_count,13,1,1,float,count/3,battle log,opp,no,,15,
-L1-6.3,last_turn.opp.revealed_item,14,1,1,binary,0/1,battle log,opp,no,,16,
-L1-6.4,last_turn.opp.revealed_ability,15,1,1,binary,0/1,battle log,opp,no,,17,
-L3-2,last_turn.is_first_turn,16,1,1,binary,0/1,observed,both,no,,19,
-L2-1.1,last_turn.own.move_id,last_ids[0],1,1,embedding 32d,"vocab 955, 0=none",battle log,own,no,shares the move embedding table,last_ids[0],
-L2-2.1,last_turn.own.switch_in_species_id,last_ids[1],1,1,embedding 32d,"vocab 1519, 0=none",battle log,own,no,shares the species embedding table,last_ids[1],
-L2-1.2,last_turn.opp.move_id,last_ids[2],1,1,embedding 32d,"vocab 955, 0=none",battle log,opp,no,shares the move embedding table,last_ids[2],
-L2-2.2,last_turn.opp.switch_in_species_id,last_ids[3],1,1,embedding 32d,"vocab 1519, 0=none",battle log,opp,no,shares the species embedding table,last_ids[3],
-M1-1,action_mask.legal,0-10,11,1,bool mask,0/1,observed (request),own,no,"moves 1-4, moves 1-4 with Mega, switches to bench 1-3; masks the policy output",0-10,
-M2-1,learnset_table.species_x_move,0--1,0,1,bool table (fixed buffer),0/1,dex lookup,opp,no,"[1519, 955]; limits the opponent-move head to their active's learnset plus revealed moves",0--1,
+id,name,index,size,repeats,encoding,scale_range,source,sides,belief_overwrites,notes,current_index,change,missing
+F1-1,pokemon.identity.type,0-17,18,1,multi-hot,0/1,dex lookup,both,no,1-2 types of the current form; temporary types when changed in battle,0-17,,no
+F1-2.1,pokemon.identity.base_stat.hp,18,1,1,float,"base/255, clip 1",dex lookup,both,no,of the current form (Mega after Mega Evolution),18,,no
+F1-2.2,pokemon.identity.base_stat.atk,19,1,1,float,"base/255, clip 1",dex lookup,both,no,of the current form (Mega after Mega Evolution),19,,no
+F1-2.3,pokemon.identity.base_stat.def,20,1,1,float,"base/255, clip 1",dex lookup,both,no,of the current form (Mega after Mega Evolution),20,,no
+F1-2.4,pokemon.identity.base_stat.spa,21,1,1,float,"base/255, clip 1",dex lookup,both,no,of the current form (Mega after Mega Evolution),21,,no
+F1-2.5,pokemon.identity.base_stat.spd,22,1,1,float,"base/255, clip 1",dex lookup,both,no,of the current form (Mega after Mega Evolution),22,,no
+F1-2.6,pokemon.identity.base_stat.spe,23,1,1,float,"base/255, clip 1",dex lookup,both,no,of the current form (Mega after Mega Evolution),23,,no
+F1-3,pokemon.identity.species_id,ids[0],1,1,embedding 32d,"vocab 1519, 0=pad",dex lookup,both,no,"form name, so a Mega or a Rotom form has its own id",ids[0],,no
+F2-2,pokemon.build.item_gone,24,1,1,binary,0/1,observed,both,no,theirs: only when the item is known to be gone,25,,no
+F2-4.1,pokemon.build.stat.hp,25,1,1,float,"stat/400, clip 2",ours: exact; theirs: truth only,both,no,"ours exact; theirs the true stat with the truth, else -1",27,theirs -1 without the truth (was 0),yes
+F2-4.2,pokemon.build.stat.atk,26,1,1,float,"stat/400, clip 2",ours: exact; theirs: truth only,both,no,"ours exact; theirs the true stat with the truth, else -1",28,theirs -1 without the truth (was 0),yes
+F2-4.3,pokemon.build.stat.def,27,1,1,float,"stat/400, clip 2",ours: exact; theirs: truth only,both,no,"ours exact; theirs the true stat with the truth, else -1",29,theirs -1 without the truth (was 0),yes
+F2-4.4,pokemon.build.stat.spa,28,1,1,float,"stat/400, clip 2",ours: exact; theirs: truth only,both,no,"ours exact; theirs the true stat with the truth, else -1",30,theirs -1 without the truth (was 0),yes
+F2-4.5,pokemon.build.stat.spd,29,1,1,float,"stat/400, clip 2",ours: exact; theirs: truth only,both,no,"ours exact; theirs the true stat with the truth, else -1",31,theirs -1 without the truth (was 0),yes
+F2-4.6,pokemon.build.stat.spe,30,1,1,float,"stat/400, clip 2",ours: exact; theirs: truth only,both,no,"ours exact; theirs the true stat with the truth, else -1",32,theirs -1 without the truth (was 0),yes
+F2-5,pokemon.build.is_own,31,1,1,binary,0/1,constant,both,no,,33,,no
+F2-6,pokemon.build.item_id,ids[1],1,1,embedding 16d,"vocab 238, 0=unknown",observed,both,no,theirs: revealed item only; a held Mega stone shows here,ids[1],,no
+F2-7,pokemon.build.ability_id,ids[2],1,1,embedding 16d,"vocab 318, 0=unknown",observed,both,no,theirs: revealed ability only,ids[2],,no
+F3-1,pokemon.condition.hp_fraction,32,1,1,float,0-1,observed,both,no,opposing HP stays whole-percent; a row of theirs not yet seen is empty (0),34,,no
+F3-2,pokemon.condition.status,33-38,6,1,one-hot,0/1,observed,both,no,brn frz par psn slp tox,35-40,,no
+F3-3,pokemon.condition.status_counter,39,1,1,float,"turns/5, clip 1",observed,both,no,"sleep turns lost /5, bad-poison turns /5",41,,no
+F3-4.1,pokemon.condition.boost.atk,40,1,1,float,"log2(multiplier)/2, -1..1",observed,both,no,,42,,no
+F3-4.2,pokemon.condition.boost.def,41,1,1,float,"log2(multiplier)/2, -1..1",observed,both,no,,43,,no
+F3-4.3,pokemon.condition.boost.spa,42,1,1,float,"log2(multiplier)/2, -1..1",observed,both,no,,44,,no
+F3-4.4,pokemon.condition.boost.spd,43,1,1,float,"log2(multiplier)/2, -1..1",observed,both,no,,45,,no
+F3-4.5,pokemon.condition.boost.spe,44,1,1,float,"log2(multiplier)/2, -1..1",observed,both,no,,46,,no
+F3-4.6,pokemon.condition.boost.accuracy,45,1,1,float,"log2(multiplier)/2, -1..1",observed,both,no,,47,,no
+F3-4.7,pokemon.condition.boost.evasion,46,1,1,float,"log2(multiplier)/2, -1..1",observed,both,no,,48,,no
+F3-5,pokemon.condition.volatile,47-106,60,1,multi-hot,0/1,observed,both,no,60 bits in the order of obs/src/vols.rs VOLS; the 27 bits nothing legal in Reg M-C can set are gone; illusion is set on our own rows while our Illusion user is disguised (docs/investigation/findings/obs07-dead-volatiles.md),49-135,87 -> 60 bits: the 27 dead bits removed; the rest keep their meaning and order; illusion now read for our rows,no
+F3-6.1,pokemon.condition.first_turn_out,107,1,1,binary,0/1,observed,both,no,,136,,no
+F3-6.2,pokemon.condition.preparing,108,1,1,binary,0/1,observed,both,no,charging a two-turn move,137,,no
+F3-6.3,pokemon.condition.must_recharge,109,1,1,binary,0/1,observed,both,no,,138,,no
+F3-7,pokemon.condition.protect_counter,110,1,1,float,"count/3, clip 1",observed,both,no,,139,,no
+F3-8,pokemon.condition.turns_on_field,111,1,1,float,"turns/10, clip 1",battle log,both,no,active only,140,,no
+F3-9,pokemon.condition.is_active,112,1,1,binary,0/1,observed,both,no,,141,,no
+F3-11,pokemon.condition.is_mega,113,1,1,binary,0/1,observed,both,no,the only Mega feature in the proposed set,142,,no
+F4-4,pokemon.knowledge.was_lead,114,1,1,binary,0/1,battle log,both,no,set for our lead in team-preview observations,145,,no
+F6-1,pokemon.evidence.biggest_hit_taken,115,1,1,float,"fraction of max HP, clip 1",battle log,both,no,,150,,no
+F6-2.1,pokemon.evidence.moved_first_count,116,1,1,float,"count/5, clip 1",battle log,both,no,,151,,no
+F6-2.2,pokemon.evidence.moved_second_count,117,1,1,float,"count/5, clip 1",battle log,both,no,,152,,no
+F5-1.1,pokemon.matchup.surely_faster,118,1,1,binary,0/1,computed from bounds,both,yes,"vs the opposing active by effective speed (F5-4), Trick Room applied; exact with the truth, else -1",146,-1 without the truth; exact with it,yes
+F5-1.2,pokemon.matchup.surely_slower,119,1,1,binary,0/1,computed from bounds,both,yes,"vs the opposing active as F5-1.1; exact with the truth, else -1",147,-1 without the truth; exact with it,yes
+F5-4,pokemon.matchup.effective_speed,120,1,1,float,"speed/400, clip 0..4",computed (players::view::speed),both,no,"speed with boosts, paralysis, Tailwind, item and ability (Unburden, Slow Start, Protosynthesis / Quark Drive on Speed, as legal in Reg M-C); theirs -1 without the truth",new,new in 0.7,yes
+F5-5.1,pokemon.matchup.incoming.min_frac,121,1,1,float,"fraction of max HP, clip 2",computed (damage calculator),both,yes,"the opposing active's best known move into this row by Hit::min_frac (lowest roll, fewest hits); -1 without the truth",new,new in 0.7,yes
+F5-5.2,pokemon.matchup.incoming.max_frac,122,1,1,float,"fraction of max HP, clip 2",computed (damage calculator),both,yes,"the opposing active's best known move into this row by Hit::max_frac (highest roll, most hits); -1 without the truth",new,new in 0.7,yes
+F10-1,pokemon.switch_in.hazard_loss,123,1,1,float,"fraction of max HP, 0-1",computed (side hazards),both,no,"Stealth Rock 1/8 x Rock effectiveness plus Spikes 1/8, 1/6, 1/4 when grounded; 0 with Heavy-Duty Boots or Magic Guard; theirs -1 without the truth",new,new in 0.7,yes
+F10-2,pokemon.switch_in.ko_on_entry,124,1,1,binary,0/1,computed (side hazards),both,no,hazard loss >= current HP fraction; theirs -1 without the truth,new,new in 0.7,yes
+F7-14,pokemon.move.fact.real_type,125+42*slot+0..17,18,4,one-hot,0/1,"computed (dex + ability, weather, item)",both,no,"the type the move has when used (-ate abilities, Weather Ball ...); their moves -1 until their ability is shown",new,new in 0.7,yes
+F7-2,pokemon.move.fact.category,125+42*slot+18..20,3,4,one-hot,0/1,dex lookup,both,no,physical special status,154+36*slot+18..20,,no
+F7-15.1,pokemon.move.fact.power_fewest_hits,125+42*slot+21,1,4,float,"power x hits /150, clip 2",dex lookup,both,no,"hits from the dex: single 1, fixed n, 2-5 -> 2, multi-accuracy and escalating as hit_counts without abilities",new,new in 0.7,no
+F7-15.2,pokemon.move.fact.power_most_hits,125+42*slot+22,1,4,float,"power x hits /150, clip 2",dex lookup,both,no,as F7-15.1 with the most hits (2-5 -> 5),new,new in 0.7,no
+F7-16,pokemon.move.fact.real_accuracy,125+42*slot+23,1,4,float,0-1,computed (estimate::accuracy),both,no,chance to hit the opposing active (never-miss = 1); -1 until the opposing active's ability (and item where read) is shown,new,new in 0.7,yes
+F7-17,pokemon.move.fact.real_priority,125+42*slot+24,1,4,float,"(priority + 7) / 14, 0-1",computed (dex + ability),both,no,"priority when used (Prankster, Gale Wings, Triage ...); their moves -1 until their ability is shown",new,new in 0.7,yes
+F7-6.1,pokemon.move.fact.is_pivot,125+42*slot+25,1,4,binary,0/1,dex lookup,both,no,,154+36*slot+24,,no
+F7-6.2,pokemon.move.fact.is_setup,125+42*slot+26,1,4,binary,0/1,dex lookup,both,no,,154+36*slot+25,,no
+F7-6.3,pokemon.move.fact.is_heal_or_drain,125+42*slot+27,1,4,binary,0/1,dex lookup,both,no,,154+36*slot+26,,no
+F7-7,pokemon.move.state.pp_fraction,125+42*slot+28,1,4,float,0-1,observed,both,no,,154+36*slot+27,,no
+F7-8.1,pokemon.move.state.disabled,125+42*slot+29,1,4,binary,0/1,observed,both,no,our active only,154+36*slot+28,,no
+F7-8.2,pokemon.move.state.locked_in,125+42*slot+30,1,4,binary,0/1,observed,both,no,our active only,154+36*slot+29,,no
+F7-18,pokemon.move.damage.real_effectiveness,125+42*slot+31,1,4,float,"multiplier/4, 0-1",computed (type chart + abilities),both,no,"vs the opposing active with the real type, ability immunities included; status moves 0; -1 until the opposing active's ability (and item where read) is shown",new,new in 0.7,yes
+F7-19.1,pokemon.move.damage.min,125+42*slot+32,1,4,float,"fraction of defender max HP, clip 2",computed (damage calculator),both,yes,"Hit::min_frac: lowest roll x fewest hits, no crit, no accuracy; status moves 0; -1 without the truth",new,new in 0.7,yes
+F7-19.2,pokemon.move.damage.max,125+42*slot+33,1,4,float,"fraction of defender max HP, clip 2",computed (damage calculator),both,yes,Hit::max_frac: highest roll x most hits; -1 without the truth,new,new in 0.7,yes
+F7-20.1,pokemon.move.damage.ko_on_min,125+42*slot+34,1,4,binary,0/1,computed (damage calculator),both,yes,min >= defender current HP fraction; no healing between; -1 without the truth,new,new in 0.7,yes
+F7-20.2,pokemon.move.damage.ko_on_max,125+42*slot+35,1,4,binary,0/1,computed (damage calculator),both,yes,max >= defender current HP fraction; no healing between; -1 without the truth,new,new in 0.7,yes
+F7-20.3,pokemon.move.damage.two_hit_ko_on_min,125+42*slot+36,1,4,binary,0/1,computed (damage calculator),both,yes,2 x min >= defender current HP fraction; no healing between; -1 without the truth,new,new in 0.7,yes
+F7-20.4,pokemon.move.damage.two_hit_ko_on_max,125+42*slot+37,1,4,binary,0/1,computed (damage calculator),both,yes,2 x max >= defender current HP fraction; no healing between; -1 without the truth,new,new in 0.7,yes
+F7-21.1,pokemon.move.order.first_for_sure,125+42*slot+38,1,4,binary,0/1,computed (priority + effective speed),both,no,before every move of the opposing active in every case; -1 without the truth,new,new in 0.7,yes
+F7-21.2,pokemon.move.order.last_for_sure,125+42*slot+39,1,4,binary,0/1,computed (priority + effective speed),both,no,after every move of the opposing active in every case; -1 without the truth,new,new in 0.7,yes
+F7-21.3,pokemon.move.order.mega_first_for_sure,125+42*slot+40,1,4,binary,0/1,computed (priority + effective speed),both,no,as F7-21.1 if used with Mega Evolution (equal to it when it cannot Mega Evolve now); -1 without the truth,new,new in 0.7,yes
+F7-21.4,pokemon.move.order.mega_last_for_sure,125+42*slot+41,1,4,binary,0/1,computed (priority + effective speed),both,no,as F7-21.2 if used with Mega Evolution (equal to it when it cannot Mega Evolve now); -1 without the truth,new,new in 0.7,yes
+F7-13,pokemon.move.move_id,ids[3:7],1,4,embedding 32d,"vocab 955, 0=empty",ours: known; theirs: revealed,both,no,our active's slots follow the legal-action order,ids[3:7],,no
+F9-1.1,pokemon.timer.encore_elapsed,293,1,1,float,"turns/3, clip 1",battle log,both,no,"turns since Encore began on this Pokemon; 0 when absent. The volatile bit says it is there, not how long is left",298,,no
+F9-1.2,pokemon.timer.taunt_elapsed,294,1,1,float,"turns/3, clip 1",battle log,both,no,turns since Taunt began on this Pokemon; 0 when absent,299,,no
+F6-3,pokemon.evidence.entry_count,295,1,1,float,"count/4, clip 1",battle log,both,no,times it entered the field (as in 0.6),153,returns in 0.7 as in 0.6,no
+F3-12,pokemon.condition.ability_changed,296,1,1,binary,0/1,battle log,both,no,"active only: its ability now is not its own (Skill Swap, Role Play, Trace, Mummy, Entrainment, Worry Seed, Simple Beam, Transform...); from the rows, so the same in both fills",new,new in 0.7 (addendum),no
+F3-13,pokemon.condition.grounded,297,1,1,binary,0/1,computed (players::view::grounded),both,no,"active: on the field now; bench: as it would enter (its own ability, no volatiles); theirs -1 until item and ability are known",new,new in 0.7 (addendum),yes
+F4-5,pokemon.knowledge.hp_estimated,298,1,1,binary,0/1,battle log,both,no,its HP is the Battle's estimate after a silent heal (the opponent's Regenerator) until an HP row,new,new in 0.7 (addendum),no
+F4-6,pokemon.knowledge.pp_uncertain,299,1,1,binary,0/1,battle log,both,no,a locked move went on while confused: a silent end of the lock may have been missed (PP),new,new in 0.7 (addendum),no
+F9-1.3,pokemon.timer.confusion_elapsed,300,1,1,float,"turns/4, clip 1",battle log,both,no,turns since confusion began; active only; 0 when absent,new,new in 0.7 (addendum),no
+F9-1.4,pokemon.timer.disable_elapsed,301,1,1,float,"turns/4, clip 1",battle log,both,no,turns since Disable began; active only; 0 when absent,new,new in 0.7 (addendum),no
+F9-1.5,pokemon.timer.partial_trap_elapsed,302,1,1,float,"turns/5, clip 1",battle log,both,no,"turns since a partial trap (Bind, Wrap, Fire Spin, Whirlpool, Sand Tomb, Infestation, Snap Trap) began; active only",new,new in 0.7 (addendum),no
+F9-1.6,pokemon.timer.yawn_elapsed,303,1,1,float,"turns/2, clip 1",battle log,both,no,turns since Yawn began (2 turns); active only,new,new in 0.7 (addendum),no
+F9-1.7,pokemon.timer.magnet_rise_elapsed,304,1,1,float,"turns/5, clip 1",battle log,both,no,turns since Magnet Rise began (5 turns); active only,new,new in 0.7 (addendum),no
+F9-1.8,pokemon.timer.heal_block_elapsed,305,1,1,float,"turns/2, clip 1",battle log,both,no,turns since Heal Block began (Psychic Noise: 2 turns; the Heal Block move is not legal); active only,new,new in 0.7 (addendum),no
+F9-1.9,pokemon.timer.throat_chop_elapsed,306,1,1,float,"turns/2, clip 1",battle log,both,no,turns since Throat Chop silenced it (2 turns); active only,new,new in 0.7 (addendum),no
+F9-1.10,pokemon.timer.syrup_bomb_elapsed,307,1,1,float,"turns/4, clip 1",battle log,both,no,turns since Syrup Bomb began (duration 4); active only,new,new in 0.7 (addendum),no
+F9-1.11,pokemon.timer.uproar_elapsed,308,1,1,float,"turns/3, clip 1",battle log,both,no,turns since its Uproar began (3 turns); active only,new,new in 0.7 (addendum),no
+F3-14,pokemon.condition.last_move_id,ids[7],1,1,embedding 32d,"vocab 955, 0=none",battle log,both,no,"the last move its active used (Encore, Disable, Torment, Choice reads); active only, 0 otherwise",new,new in 0.7 (addendum),no
+G10-1,field.decision.type,0-4,5,1,one-hot,0/1,observed (request + log),own,no,"normal turn, our own pivot move, forced exit, Revival Blessing choice, fainted replacement",new,new in 0.7,no
+G10-2.1,field.decision.opp_yet_to_act,5,1,1,binary,0/1,battle log,opp,no,the opposing active has yet to act this turn,new,new in 0.7,no
+G10-2.2,field.decision.opp_replacing_too,6,1,1,binary,0/1,observed,opp,no,the opponent is choosing a replacement at the same moment,new,new in 0.7,no
+G10-2.3,field.decision.passes_on,7,1,1,binary,0/1,battle log,own,no,"the outgoing Pokemon passes something on (Baton Pass boosts, Shed Tail Substitute)",new,new in 0.7,no
+G1-1,field.global.turn,8,1,1,float,"turn/30, clip 1",observed,both,no,,0,,no
+G1-2.2,field.global.trapped,9,1,1,binary,0/1,observed,both,no,,2,,no
+G1-4.1,field.global.alive_count.own,10,1,1,float,count/3,observed,both,no,,3,,no
+G1-4.2,field.global.alive_count.opp,11,1,1,float,count/3,observed,both,no,,4,,no
+G2-1,field.weather.kind,12-15,4,1,one-hot,0/1,observed,both,no,sun rain sand snow,8-11,,no
+G2-2,field.weather.is_strong,16,1,1,binary,0/1,observed,both,no,,12,,no
+G2-4,field.terrain.kind,17-20,4,1,one-hot,0/1,observed,both,no,electric grassy misty psychic,13-16,,no
+G2-5,field.terrain.elapsed,21,1,1,float,turns/8,observed,both,no,,17,,no
+G2-6.1,field.room.trick_room,22,1,1,binary,0/1,observed,both,no,,18,,no
+G2-6.2,field.room.gravity,23,1,1,binary,0/1,observed,both,no,,19,,no
+G2-6.3,field.room.magic_room,24,1,1,binary,0/1,observed,both,no,,20,,no
+G2-6.4,field.room.wonder_room,25,1,1,binary,0/1,observed,both,no,,21,,no
+G2-7,field.room.trick_room_elapsed,26,1,1,float,turns/5,observed,both,no,,22,,no
+G3-1.1,field.side.own.reflect,27,1,1,binary,0/1,observed,own,no,,23,,no
+G3-1.2,field.side.own.light_screen,28,1,1,binary,0/1,observed,own,no,,24,,no
+G3-1.3,field.side.own.aurora_veil,29,1,1,binary,0/1,observed,own,no,,25,,no
+G3-1.4,field.side.own.tailwind,30,1,1,binary,0/1,observed,own,no,,26,,no
+G3-1.5,field.side.own.safeguard,31,1,1,binary,0/1,observed,own,no,,27,,no
+G3-1.7,field.side.own.stealth_rock,32,1,1,binary,0/1,observed,own,no,,29,,no
+G3-1.8,field.side.own.spikes_layers,33,1,1,float,layers/3,observed,own,no,,30,,no
+G3-1.9,field.side.own.toxic_spikes_layers,34,1,1,float,layers/2,observed,own,no,,31,,no
+G3-1.10,field.side.own.sticky_web,35,1,1,binary,0/1,observed,own,no,,32,,no
+G3-2.1,field.side.own.reflect_elapsed,36,1,1,float,turns/8,observed,own,no,,33,,no
+G3-2.2,field.side.own.light_screen_elapsed,37,1,1,float,turns/8,observed,own,no,,34,,no
+G3-2.3,field.side.own.aurora_veil_elapsed,38,1,1,float,turns/8,observed,own,no,,35,,no
+G3-2.4,field.side.own.tailwind_elapsed,39,1,1,float,turns/4,observed,own,no,,36,,no
+G3-2.5,field.side.own.safeguard_elapsed,40,1,1,float,turns/5,observed,own,no,,37,,no
+G3-3.1,field.side.opp.reflect,41,1,1,binary,0/1,observed,opp,no,,38,,no
+G3-3.2,field.side.opp.light_screen,42,1,1,binary,0/1,observed,opp,no,,39,,no
+G3-3.3,field.side.opp.aurora_veil,43,1,1,binary,0/1,observed,opp,no,,40,,no
+G3-3.4,field.side.opp.tailwind,44,1,1,binary,0/1,observed,opp,no,,41,,no
+G3-3.5,field.side.opp.safeguard,45,1,1,binary,0/1,observed,opp,no,,42,,no
+G3-3.7,field.side.opp.stealth_rock,46,1,1,binary,0/1,observed,opp,no,,44,,no
+G3-3.8,field.side.opp.spikes_layers,47,1,1,float,layers/3,observed,opp,no,,45,,no
+G3-3.9,field.side.opp.toxic_spikes_layers,48,1,1,float,layers/2,observed,opp,no,,46,,no
+G3-3.10,field.side.opp.sticky_web,49,1,1,binary,0/1,observed,opp,no,,47,,no
+G3-4.1,field.side.opp.reflect_elapsed,50,1,1,float,turns/8,observed,opp,no,,48,,no
+G3-4.2,field.side.opp.light_screen_elapsed,51,1,1,float,turns/8,observed,opp,no,,49,,no
+G3-4.3,field.side.opp.aurora_veil_elapsed,52,1,1,float,turns/8,observed,opp,no,,50,,no
+G3-4.4,field.side.opp.tailwind_elapsed,53,1,1,float,turns/4,observed,opp,no,,51,,no
+G3-4.5,field.side.opp.safeguard_elapsed,54,1,1,float,turns/5,observed,opp,no,,52,,no
+G6-1.1,field.tendency.own.switch_rate,55,1,1,float,"count/turns, clip 1",battle log,own,no,,53,,no
+G6-1.2,field.tendency.own.protect_rate,56,1,1,float,"count/turns, clip 1",battle log,own,no,,54,,no
+G6-1.3,field.tendency.own.setup_rate,57,1,1,float,"count/turns, clip 1",battle log,own,no,,55,,no
+G6-1.4,field.tendency.own.attack_rate,58,1,1,float,"count/turns, clip 1",battle log,own,no,,56,,no
+G6-2.1,field.tendency.opp.switch_rate,59,1,1,float,"count/turns, clip 1",battle log,opp,no,,57,,no
+G6-2.2,field.tendency.opp.protect_rate,60,1,1,float,"count/turns, clip 1",battle log,opp,no,,58,,no
+G6-2.3,field.tendency.opp.setup_rate,61,1,1,float,"count/turns, clip 1",battle log,opp,no,,59,,no
+G6-2.4,field.tendency.opp.attack_rate,62,1,1,float,"count/turns, clip 1",battle log,opp,no,,60,,no
+G9-1,field.weather.turns_since_start,63,1,1,float,"turns/8, clip 1",battle log,both,no,counted from the turn the log showed the weather begin; 0 with no weather. Unlike G2-3 it is not capped at one turn,61,,no
+G9-2.1,field.pending.own.wish,64,1,1,binary,0/1,battle log,own,no,a Wish made last turn will heal this side's active at the end of this turn,62,,no
+G9-2.2,field.pending.own.future_sight,65,1,1,float,"turns until it lands/2, 0 when none",battle log,own,no,a Future Sight or Doom Desire is on its way to this side's active,63,,no
+G9-3.1,field.pending.opp.wish,66,1,1,binary,0/1,battle log,opp,no,a Wish made last turn will heal this side's active at the end of this turn,64,,no
+G9-3.2,field.pending.opp.future_sight,67,1,1,float,"turns until it lands/2, 0 when none",battle log,opp,no,a Future Sight or Doom Desire is on its way to this side's active,65,,no
+G1-2.3,field.global.opp_trapped,68,1,1,binary,0/1,computed (Battle),opp,no,"the opposing active cannot switch out (a trap on it, Fairy Lock, our Shadow Tag / Arena Trap / Magnet Pull; not a Ghost, Shed Shell, Run Away); -1 while a trap applies and their item or ability is not known",new,new in 0.7 (addendum),yes
+G1-8.1,field.global.own_can_mega,69,1,1,binary,0/1,observed,own,no,our side has not Mega Evolved and an alive brought Pokemon of ours holds its own Mega Stone,new,new in 0.7 (addendum),no
+G1-8.2,field.global.opp_can_mega,70,1,1,binary,0/1,observed,opp,no,"the same for them: 0 once they Mega Evolved or none of their alive brought Pokemon could hold a stone; 1 with a revealed stone on an alive one; else -1 without the truth",new,new in 0.7 (addendum),yes
+G2-8.1,field.room.gravity_elapsed,71,1,1,float,turns/5,observed,both,no,,new,new in 0.7 (addendum),no
+G2-8.2,field.room.magic_room_elapsed,72,1,1,float,turns/5,observed,both,no,,new,new in 0.7 (addendum),no
+G2-8.3,field.room.wonder_room_elapsed,73,1,1,float,turns/5,observed,both,no,,new,new in 0.7 (addendum),no
+G9-4,field.weather.turns_left,74,1,1,float,"turns/8, 0-1",computed (Battle),both,no,"end-of-turn passes left, this turn's included: 5, or 8 when its setter holds the rock; strong weathers 1; 0 with none; -1 while the setter's item is not known",new,new in 0.7 (addendum),yes
+G2-9,field.terrain.turns_left,75,1,1,float,"turns/8, 0-1",computed (Battle),both,no,"as G9-4: 5, or 8 when its setter holds a Terrain Extender",new,new in 0.7 (addendum),yes
+G3-5.1,field.side.own.reflect_turns_left,76,1,1,float,"turns/8, 0-1",computed (Battle),own,no,"end-of-turn passes left, this turn's included; 5, or 8 when its setter holds Light Clay; -1 while the setter's item is not known",new,new in 0.7 (addendum),yes
+G3-5.2,field.side.own.light_screen_turns_left,77,1,1,float,"turns/8, 0-1",computed (Battle),own,no,"end-of-turn passes left, this turn's included; 5, or 8 when its setter holds Light Clay; -1 while the setter's item is not known",new,new in 0.7 (addendum),yes
+G3-5.3,field.side.own.aurora_veil_turns_left,78,1,1,float,"turns/8, 0-1",computed (Battle),own,no,"end-of-turn passes left, this turn's included; 5, or 8 when its setter holds Light Clay; -1 while the setter's item is not known",new,new in 0.7 (addendum),yes
+G3-5.4,field.side.own.tailwind_turns_left,79,1,1,float,"turns/8, 0-1",computed (Battle),own,no,"end-of-turn passes left, this turn's included; Tailwind lasts 4",new,new in 0.7 (addendum),no
+G3-5.5,field.side.own.safeguard_turns_left,80,1,1,float,"turns/8, 0-1",computed (Battle),own,no,"end-of-turn passes left, this turn's included; Safeguard lasts 5",new,new in 0.7 (addendum),no
+G3-6.1,field.side.opp.reflect_turns_left,81,1,1,float,"turns/8, 0-1",computed (Battle),opp,no,"end-of-turn passes left, this turn's included; 5, or 8 when its setter holds Light Clay; -1 while the setter's item is not known",new,new in 0.7 (addendum),yes
+G3-6.2,field.side.opp.light_screen_turns_left,82,1,1,float,"turns/8, 0-1",computed (Battle),opp,no,"end-of-turn passes left, this turn's included; 5, or 8 when its setter holds Light Clay; -1 while the setter's item is not known",new,new in 0.7 (addendum),yes
+G3-6.3,field.side.opp.aurora_veil_turns_left,83,1,1,float,"turns/8, 0-1",computed (Battle),opp,no,"end-of-turn passes left, this turn's included; 5, or 8 when its setter holds Light Clay; -1 while the setter's item is not known",new,new in 0.7 (addendum),yes
+G3-6.4,field.side.opp.tailwind_turns_left,84,1,1,float,"turns/8, 0-1",computed (Battle),opp,no,"end-of-turn passes left, this turn's included; Tailwind lasts 4",new,new in 0.7 (addendum),no
+G3-6.5,field.side.opp.safeguard_turns_left,85,1,1,float,"turns/8, 0-1",computed (Battle),opp,no,"end-of-turn passes left, this turn's included; Safeguard lasts 5",new,new in 0.7 (addendum),no
+L1-1,last_turn.own.action,0-2,3,1,one-hot,0/1,battle log,own,no,"move, switch, none",0-2,,no
+L1-2.2,last_turn.own.moved_first,3,1,1,binary,0/1,battle log,own,no,,3,,no
+L1-3.1,last_turn.own.damage_taken,4,1,1,float,"HP fraction, clip 2",battle log,own,no,,4,,no
+L1-3.2,last_turn.own.faint_count,5,1,1,float,count/3,battle log,own,no,,5,,no
+L1-3.3,last_turn.own.revealed_item,6,1,1,binary,0/1,battle log,own,no,,6,,no
+L1-3.4,last_turn.own.revealed_ability,7,1,1,binary,0/1,battle log,own,no,,7,,no
+L1-4,last_turn.opp.action,8-10,3,1,one-hot,0/1,battle log,opp,no,"move, switch, none",8-10,,no
+L1-5.2,last_turn.opp.moved_first,11,1,1,binary,0/1,battle log,opp,no,,11,,no
+L1-6.1,last_turn.opp.damage_taken,12,1,1,float,"HP fraction, clip 2",battle log,opp,no,,12,,no
+L1-6.2,last_turn.opp.faint_count,13,1,1,float,count/3,battle log,opp,no,,13,,no
+L1-6.3,last_turn.opp.revealed_item,14,1,1,binary,0/1,battle log,opp,no,,14,,no
+L1-6.4,last_turn.opp.revealed_ability,15,1,1,binary,0/1,battle log,opp,no,,15,,no
+L3-2,last_turn.is_first_turn,16,1,1,binary,0/1,observed,both,no,,16,,no
+L4-1.1,last_turn.own.missed,17,1,1,binary,0/1,battle log,own,no,"its move missed",new,new in 0.7 (addendum),no
+L4-1.2,last_turn.own.failed,18,1,1,binary,0/1,battle log,own,no,"its move failed",new,new in 0.7 (addendum),no
+L4-1.3,last_turn.own.protected,19,1,1,binary,0/1,battle log,own,no,"its move was blocked by the target's protection",new,new in 0.7 (addendum),no
+L4-1.4,last_turn.own.hits,20,1,1,float,"hits/5, clip 1",battle log,own,no,"hits of a multi-hit move",new,new in 0.7 (addendum),no
+L4-1.5,last_turn.own.eff_super,21,1,1,binary,0/1,battle log,own,no,"effectiveness row: super effective (x2 or x4)",new,new in 0.7 (addendum),no
+L4-1.6,last_turn.own.eff_resisted,22,1,1,binary,0/1,battle log,own,no,"effectiveness row: resisted (x0.5 or x0.25)",new,new in 0.7 (addendum),no
+L4-1.7,last_turn.own.eff_immune,23,1,1,binary,0/1,battle log,own,no,"effectiveness row: no effect",new,new in 0.7 (addendum),no
+L4-1.8,last_turn.own.cant_asleep,24,1,1,binary,0/1,battle log,own,no,"could not move: asleep",new,new in 0.7 (addendum),no
+L4-1.9,last_turn.own.cant_frozen,25,1,1,binary,0/1,battle log,own,no,"could not move: frozen",new,new in 0.7 (addendum),no
+L4-1.10,last_turn.own.cant_paralysed,26,1,1,binary,0/1,battle log,own,no,"could not move: fully paralysed",new,new in 0.7 (addendum),no
+L4-1.11,last_turn.own.cant_flinched,27,1,1,binary,0/1,battle log,own,no,"could not move: flinched",new,new in 0.7 (addendum),no
+L4-1.12,last_turn.own.cant_other,28,1,1,binary,0/1,battle log,own,no,"could not move for another reason (Truant, attraction, recharge, Disable, Taunt, Imprison, no PP...)",new,new in 0.7 (addendum),no
+L4-1.13,last_turn.own.hurt_by_confusion,29,1,1,binary,0/1,battle log,own,no,"hurt itself in its confusion",new,new in 0.7 (addendum),no
+L4-1.14,last_turn.own.dragged_in,30,1,1,binary,0/1,battle log,own,no,"dragged in (Roar, Whirlwind, Dragon Tail, Circle Throw, Red Card)",new,new in 0.7 (addendum),no
+L4-2.1,last_turn.opp.missed,31,1,1,binary,0/1,battle log,opp,no,"its move missed",new,new in 0.7 (addendum),no
+L4-2.2,last_turn.opp.failed,32,1,1,binary,0/1,battle log,opp,no,"its move failed",new,new in 0.7 (addendum),no
+L4-2.3,last_turn.opp.protected,33,1,1,binary,0/1,battle log,opp,no,"its move was blocked by the target's protection",new,new in 0.7 (addendum),no
+L4-2.4,last_turn.opp.hits,34,1,1,float,"hits/5, clip 1",battle log,opp,no,"hits of a multi-hit move",new,new in 0.7 (addendum),no
+L4-2.5,last_turn.opp.eff_super,35,1,1,binary,0/1,battle log,opp,no,"effectiveness row: super effective (x2 or x4)",new,new in 0.7 (addendum),no
+L4-2.6,last_turn.opp.eff_resisted,36,1,1,binary,0/1,battle log,opp,no,"effectiveness row: resisted (x0.5 or x0.25)",new,new in 0.7 (addendum),no
+L4-2.7,last_turn.opp.eff_immune,37,1,1,binary,0/1,battle log,opp,no,"effectiveness row: no effect",new,new in 0.7 (addendum),no
+L4-2.8,last_turn.opp.cant_asleep,38,1,1,binary,0/1,battle log,opp,no,"could not move: asleep",new,new in 0.7 (addendum),no
+L4-2.9,last_turn.opp.cant_frozen,39,1,1,binary,0/1,battle log,opp,no,"could not move: frozen",new,new in 0.7 (addendum),no
+L4-2.10,last_turn.opp.cant_paralysed,40,1,1,binary,0/1,battle log,opp,no,"could not move: fully paralysed",new,new in 0.7 (addendum),no
+L4-2.11,last_turn.opp.cant_flinched,41,1,1,binary,0/1,battle log,opp,no,"could not move: flinched",new,new in 0.7 (addendum),no
+L4-2.12,last_turn.opp.cant_other,42,1,1,binary,0/1,battle log,opp,no,"could not move for another reason (Truant, attraction, recharge, Disable, Taunt, Imprison, no PP...)",new,new in 0.7 (addendum),no
+L4-2.13,last_turn.opp.hurt_by_confusion,43,1,1,binary,0/1,battle log,opp,no,"hurt itself in its confusion",new,new in 0.7 (addendum),no
+L4-2.14,last_turn.opp.dragged_in,44,1,1,binary,0/1,battle log,opp,no,"dragged in (Roar, Whirlwind, Dragon Tail, Circle Throw, Red Card)",new,new in 0.7 (addendum),no
+L2-1.1,last_turn.own.move_id,last_ids[0],1,1,embedding 32d,"vocab 955, 0=none",battle log,own,no,shares the move embedding table,last_ids[0],,no
+L2-2.1,last_turn.own.switch_in_species_id,last_ids[1],1,1,embedding 32d,"vocab 1519, 0=none",battle log,own,no,shares the species embedding table,last_ids[1],,no
+L2-1.2,last_turn.opp.move_id,last_ids[2],1,1,embedding 32d,"vocab 955, 0=none",battle log,opp,no,shares the move embedding table,last_ids[2],,no
+L2-2.2,last_turn.opp.switch_in_species_id,last_ids[3],1,1,embedding 32d,"vocab 1519, 0=none",battle log,opp,no,shares the species embedding table,last_ids[3],,no
+M3-1,action_mask.legal,0-13,14,1,bool mask,0/1,observed (request),own,no,"shared space: 0-3 moves, 4-7 moves with Mega, 8-10 switch to token row 0-2, 11-13 never legal",new,new in 0.7,no
+M2-1,learnset_table.species_x_move,0--1,0,1,bool table (fixed buffer),0/1,dex lookup,opp,no,"[1519, 955]; limits the opponent-move head to their active's learnset plus revealed moves",0--1,,no

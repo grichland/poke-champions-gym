@@ -52,7 +52,7 @@ def test_play_games_and_seed():
 
 
 def test_builtin_actions_any_threads():
-    """builtin_actions equals BuiltinPlayer game by game and is the same for 1 and 6 threads, at preview,
+    """builtin_actions equals BuiltinPlayer game by game and is the same for 1 and 6 threads, at
     turn and replace decisions."""
     kinds = {}
     for name in ("lookahead", "lookahead@samples=2,replies=3"):
@@ -73,7 +73,7 @@ def test_builtin_actions_any_threads():
             acts = [a[g] if rng.random() < 0.8 else rng.choice(_legal(m, g)) for g in range(env.games)]
             for e in envs:
                 e.act(acts)
-    assert kinds.get(cg.KIND_PREVIEW, 0) > 50 and kinds.get(cg.KIND_TURN, 0) > 500 and kinds.get(cg.KIND_REPLACE, 0) > 50, kinds
+    assert kinds.get(cg.KIND_PREVIEW, 0) == 0 and kinds.get(cg.KIND_TURN, 0) > 500 and kinds.get(cg.KIND_REPLACE, 0) > 50, kinds
 
 
 def test_act_with_opponent():
