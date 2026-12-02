@@ -1,0 +1,3 @@
+{"name":"acc_metalsound","trials":40000,"counts":{"hit":40000},"wall_s":39.706,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"crit_r3","trials":40000,"counts":{"no":20220,"crit":19780},"wall_s":43.012,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"protect_chain","trials":40000,"counts":{"FS":26576,"SF":11966,"SS":1458},"wall_s":83.188,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}

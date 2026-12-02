@@ -103,6 +103,8 @@ pub struct ActiveMove {
     pub bypass_protect: bool,
     /// moveHitData typeMod of the current hit
     pub type_mod: i8,
+    /// moveHitData typeMod per target (index pk_code), read after the hits (Weakness Policy)
+    pub type_mods: [i8; 8],
     /// auraBooster (Fairy Aura, Dark Aura): the holder that boosts, or NO_MON
     pub aura_booster: u8,
     /// ruinedAtk, ruinedDef, ruinedSpA, ruinedSpD: the Ruin ability holder that weakens, or NO_MON
@@ -164,6 +166,7 @@ impl ActiveMove {
             parental_bond: false,
             bypass_protect: false,
             type_mod: 0,
+            type_mods: [0; 8],
             aura_booster: NO_MON,
             ruined: [NO_MON; 4],
             aura_break: false,
@@ -564,6 +567,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
         }
         self.mon_at_mut(user).last_move_used = mv;
+        self.mon_at_mut(user).last_move_used_type = Type::Typeless;
         let base_target = am.target;
         let mut target = match target_in {
             Tgt::Some(p) => Some(p),
@@ -595,6 +599,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
         run_field_hook(self.s, Hook::ModifyMove);
         self.sync_active(&am);
+        // Showdown's lastMoveUsed is this ActiveMove: it carries the modified type
+        self.mon_at_mut(user).last_move_used_type = am.ty;
         if base_target != am.target {
             target = self.random_target(user, am.id, am.target);
         }
@@ -760,6 +766,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 if t.0 != user.0 && self.mon_at(t).fainted {
                     t = self.random_target(user, am.id, am.target)?;
                 }
+                // getSmartTargets: no adjacent ally in singles, so the move does not split (Rage Fist then counts
+                // every hit, and a miss has its row)
+                am.smart = false;
                 // a future attack is aimed at the slot: a fainted target keeps it
                 if self.mon_at(t).fainted && !am.has_flag(flag::FUTUREMOVE) {
                     return None;
@@ -934,6 +943,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         // 0. semi-invulnerability
         let inv = if am.id == moves::HELPINGHAND {
             R::True
+        } else if self.pos_has_vol(t, conds::COMMANDING) {
+            R::False
         } else if am.id == moves::TOXIC && self.has_type_pk(user, Type::Poison) {
             R::True
         } else {
@@ -1258,7 +1269,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         if am.multihit.1 > 0 && !am.data().smart_target && !(am.hit == 1 && am.parental_bond) {
             self.row(Row::Hits { n: (hit - 1) as u8, p: who(t) });
         }
-        if am.total_damage > 0 {
+        // Struggle recoils even when a target took 0 damage (a substitute, Disguise)
+        let struggle_zero = am.data().struggle_recoil && damage == R::Num(0) && matches!(tcopy, T::P(_));
+        if am.total_damage > 0 || struggle_zero {
             self.apply_recoil(user, am.total_damage as f64, am);
         }
         if let T::P(tp) = tcopy {
@@ -1320,7 +1333,12 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         // 0. semi-invulnerability
         let mut keep = Vec::new();
         for &t in &ts {
-            let inv = if am.id == moves::HELPINGHAND || (am.id == moves::TOXIC && self.has_type_pk(user, Type::Poison)) {
+            let inv = if am.id == moves::HELPINGHAND {
+                R::True
+            } else if self.pos_has_vol(t, conds::COMMANDING) {
+                // a Tatsugiri inside Dondozo dodges everything
+                R::False
+            } else if am.id == moves::TOXIC && self.has_type_pk(user, Type::Poison) {
                 R::True
             } else {
                 let mut ctx = Ctx::with_move(Some(t), Some(user), am);
@@ -1578,7 +1596,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         self.each_event(Hook::Update);
         let user_out = self.mon_at(user).hp == 0;
         self.resolve_faints(false, false, user_out);
-        if am.total_damage > 0 {
+        let struggle_zero = am.data().struggle_recoil && damage.iter().zip(&tcopy).any(|(d, t)| *d == R::Num(0) && matches!(t, T::P(_)));
+        if am.total_damage > 0 || struggle_zero {
             self.apply_recoil(user, am.total_damage as f64, am);
         }
         for (i, t) in tcopy.iter().enumerate() {
@@ -2101,7 +2120,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             self.faint_by(user, Some(user), true);
         }
         if md == Md::Primary && d.self_switch != SelfSwitch::No && !am.no_self_switch {
-            if self.can_switch(user.0) {
+            if self.can_switch(user.0) && !self.pos_has_vol(user, conds::COMMANDED) {
                 did = R::True;
             } else {
                 did = combine(did, R::False);
@@ -2126,6 +2145,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.still();
             }
         } else if md == Md::Primary && d.self_switch != SelfSwitch::No && !am.no_self_switch && self.mon_at(user).hp > 0
+            && !self.pos_has_vol(user, conds::COMMANDED)
             && (self.can_switch(user.0) || am.id == moves::REVIVALBLESSING)
         {
             let m = self.mon_at_mut(user);
@@ -2307,6 +2327,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let mut draws = HitDraws { crit, roll: 0 };
         let input = self.hit_input_bp(user, t, am, &draws, bp);
         am.type_mod = input.type_mod.clamp(-6, 6) as i8;
+        am.type_mods[super::events::pk_code(t) as usize & 7] = am.type_mod;
         if am.type_mod != 0 && self.logging() {
             let how = match am.type_mod {
                 1 => How::Super,

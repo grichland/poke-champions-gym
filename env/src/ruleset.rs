@@ -1,7 +1,7 @@
 //! A ruleset (data/rulesets/*.json, made by tools/data/gen_ruleset.js): game type, team and bring sizes, what
 //! is legal as bitsets over table ids, clauses, stat point limits, learnsets and the table fields the regulation
 //! changes. Read once when a team pool loads; battles only see the overrides it hands to the engine's start.
-//! The Reg M-C files are built in; any other ruleset is read from a JSON path.
+//! The Reg M-D files are built in; any other ruleset is read from a JSON path.
 
 use crate::teams::Json;
 use cg_engine::sim::data::generated::{FORMAT as TABLES_FORMAT, TABLES_HASH};
@@ -11,11 +11,11 @@ use cg_engine::sim::state::{LEVEL, SINGLES_TEAM};
 
 /// The rulesets built into CG: (name, JSON).
 pub const EMBEDDED: [(&str, &str); 2] = [
-    ("regmc-singles", include_str!("../../data/rulesets/regmc-singles.json")),
-    ("regmc-doubles", include_str!("../../data/rulesets/regmc-doubles.json")),
+    ("regmd-singles", include_str!("../../data/rulesets/regmd-singles.json")),
+    ("regmd-doubles", include_str!("../../data/rulesets/regmd-doubles.json")),
 ];
-pub const DEFAULT_SINGLES: &str = "regmc-singles";
-pub const DEFAULT_DOUBLES: &str = "regmc-doubles";
+pub const DEFAULT_SINGLES: &str = "regmd-singles";
+pub const DEFAULT_DOUBLES: &str = "regmd-doubles";
 
 /// Showdown handlers whose source changed against data/handlers.json and whose change the engine's code was
 /// reviewed against ("moves/<id> onBasePower", as a ruleset file's `changed_handlers` names them). A ruleset
@@ -586,12 +586,12 @@ mod tests {
         for (name, _) in EMBEDDED {
             let r = Ruleset::load(name).unwrap();
             assert_eq!(r.name, name);
-            assert_eq!(r.species.count(), 382);
-            assert_eq!(r.team_species.count(), 293);
-            assert_eq!(r.moves.count(), 515);
-            assert_eq!(r.items.count(), 166);
+            assert_eq!(r.species.count(), 414);
+            assert_eq!(r.team_species.count(), 319);
+            assert_eq!(r.moves.count(), 525);
+            assert_eq!(r.items.count(), 178);
             assert_eq!(r.abilities.count(), 317);
-            assert_eq!(r.learnsets.iter().flatten().map(Bits::count).sum::<usize>(), 17364);
+            assert_eq!(r.learnsets.iter().flatten().map(Bits::count).sum::<usize>(), 18865);
             assert!(r.overrides.is_empty());
             assert_eq!((r.stat_total, r.stat_per_stat, r.item_clause), (Some(66.0), Some(32.0), 1));
         }
@@ -602,7 +602,7 @@ mod tests {
         assert!(s.require(GameType::Singles).is_ok() && d.require(GameType::Doubles).is_ok());
         assert!(s.require(GameType::Doubles).unwrap_err().contains("singles"));
         assert!(d.require(GameType::Singles).unwrap_err().contains("doubles"));
-        assert!(Ruleset::load("regzz-singles").unwrap_err().contains("regmc-singles"));
+        assert!(Ruleset::load("regzz-singles").unwrap_err().contains("regmd-singles"));
     }
 
     #[test]

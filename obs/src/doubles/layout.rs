@@ -3,7 +3,7 @@
 //! generated from these tables (`columns_markdown`).
 
 /// The version of contracts/MODEL-DOUBLES.md these tables implement.
-pub const CONTRACT_VERSION: &str = "0.2";
+pub const CONTRACT_VERSION: &str = "0.3";
 
 /// One column group of a float array.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -32,12 +32,14 @@ macro_rules! cols {
 }
 
 /// Shown volatiles (`rows` R_VOLS), in this order: every condition the doubles view keeps on a Pokémon.
-pub const VOL_NAMES: [&str; 46] = [
+/// The last two are Commander's: Tatsugiri inside Dondozo (commanding) and that Dondozo (commanded).
+pub const VOL_NAMES: [&str; 48] = [
     "aquaring", "attract", "charge", "confusion", "curse", "disable", "dragoncheer", "encore", "flashfire", "focusenergy",
     "gastroacid", "healblock", "imprison", "ingrain", "leechseed", "magnetrise", "mustrecharge", "octolock", "partiallytrapped",
     "powershift", "powertrick", "saltcure", "smackdown", "stockpile", "substitute", "syrupbomb", "taunt", "torment", "uproar",
     "yawn", "trapped", "protosynthesis", "quarkdrive", "banefulbunker", "beakblast", "destinybond", "electrify", "endure",
     "focuspunch", "followme", "helpinghand", "kingsshield", "protect", "ragepowder", "roost", "spikyshield",
+    "commanding", "commanded",
 ];
 
 /// Side conditions with a flag (`field` F_SIDE_OWN / F_SIDE_OPP), in this order.
@@ -78,7 +80,7 @@ cols! { ROW_COLS, ROW;
     R_STATUS = "status", 6, 0.0, 1.0, "one-hot brn frz par psn slp tox";
     R_STATS = "stats", 6, 0.0, 2.0, "ours: stats hp atk def spa spd spe / 400 (clip 2); theirs 0 (unknown)";
     R_BOOSTS = "boosts", 7, -1.0, 1.0, "stat stages atk def spa spd spe acc eva as log2(multiplier) / 2 (clip -1..1); 0 off the field";
-    R_VOLS = "volatiles", 46, 0.0, 1.0, "shown volatiles (multi-hot, order VOL_NAMES); on the field only";
+    R_VOLS = "volatiles", 48, 0.0, 1.0, "shown volatiles (multi-hot, order VOL_NAMES); on the field only. commanding: a Tatsugiri inside its ally Dondozo (it cannot be hit and does not act); commanded: that Dondozo (+2 to five stats once, cannot switch out)";
     R_MEGA = "mega", 2, 0.0, 1.0, "is a Mega form now; Mega Evolution possible (ours: 1 or 0; theirs: 1 stone shown, 0.5 item unknown and the species has a Mega, else 0; 0 once its side has Mega Evolved)";
     R_KNOWN = "known", 3, 0.0, 1.0, "item known, item known to be gone or none, ability known";
     R_MOVES = "moves", 4 * SLOT_W, -1.5, 2.0, "4 move slots x 27 (layout below): known, pp fraction (PP left / the slot's maximum PP; 0 for theirs), power x hits / 150 (clip 2), accuracy (1 never misses), priority / 5, spread (hits more than one), category one-hot (3), type one-hot (18). Ours: the move slots; theirs: moves shown, in the order shown";

@@ -4,7 +4,7 @@
 
 use crate::Block;
 
-pub const ROW_LEN: usize = 309;
+pub const ROW_LEN: usize = 312;
 pub const ROWIDS_LEN: usize = 8;
 pub const FIELD_LEN: usize = 86;
 pub const LAST_LEN: usize = 45;
@@ -12,7 +12,7 @@ pub const LASTIDS_LEN: usize = 4;
 pub const MASK_LEN: usize = 14;
 pub const TABLE_LEN: usize = 0;
 /// first float of move slot 0 in a Pokémon row
-pub const MOVE_BASE: usize = 125;
+pub const MOVE_BASE: usize = 128;
 /// floats per move slot
 pub const MOVE_STRIDE: usize = 42;
 
@@ -65,25 +65,25 @@ pub static FEATURES: [Feature; 211] = [
     Feature { id: "F3-4.5", name: "pokemon.condition.boost.spe", block: Block::Row, offset: 44, size: 1, repeats: 1, slot: false, encoding: "float", scale: "log2(multiplier)/2, -1..1", lo: -1.0, hi: 1.0, missing: false },
     Feature { id: "F3-4.6", name: "pokemon.condition.boost.accuracy", block: Block::Row, offset: 45, size: 1, repeats: 1, slot: false, encoding: "float", scale: "log2(multiplier)/2, -1..1", lo: -1.0, hi: 1.0, missing: false },
     Feature { id: "F3-4.7", name: "pokemon.condition.boost.evasion", block: Block::Row, offset: 46, size: 1, repeats: 1, slot: false, encoding: "float", scale: "log2(multiplier)/2, -1..1", lo: -1.0, hi: 1.0, missing: false },
-    Feature { id: "F3-5", name: "pokemon.condition.volatile", block: Block::Row, offset: 47, size: 60, repeats: 1, slot: false, encoding: "multi-hot", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F3-6.1", name: "pokemon.condition.first_turn_out", block: Block::Row, offset: 107, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F3-6.2", name: "pokemon.condition.preparing", block: Block::Row, offset: 108, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F3-6.3", name: "pokemon.condition.must_recharge", block: Block::Row, offset: 109, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F3-7", name: "pokemon.condition.protect_counter", block: Block::Row, offset: 110, size: 1, repeats: 1, slot: false, encoding: "float", scale: "count/3, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F3-8", name: "pokemon.condition.turns_on_field", block: Block::Row, offset: 111, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/10, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F3-9", name: "pokemon.condition.is_active", block: Block::Row, offset: 112, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F3-11", name: "pokemon.condition.is_mega", block: Block::Row, offset: 113, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F4-4", name: "pokemon.knowledge.was_lead", block: Block::Row, offset: 114, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F6-1", name: "pokemon.evidence.biggest_hit_taken", block: Block::Row, offset: 115, size: 1, repeats: 1, slot: false, encoding: "float", scale: "fraction of max HP, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F6-2.1", name: "pokemon.evidence.moved_first_count", block: Block::Row, offset: 116, size: 1, repeats: 1, slot: false, encoding: "float", scale: "count/5, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F6-2.2", name: "pokemon.evidence.moved_second_count", block: Block::Row, offset: 117, size: 1, repeats: 1, slot: false, encoding: "float", scale: "count/5, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F5-1.1", name: "pokemon.matchup.surely_faster", block: Block::Row, offset: 118, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: -1.0, hi: 1.0, missing: true },
-    Feature { id: "F5-1.2", name: "pokemon.matchup.surely_slower", block: Block::Row, offset: 119, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: -1.0, hi: 1.0, missing: true },
-    Feature { id: "F5-4", name: "pokemon.matchup.effective_speed", block: Block::Row, offset: 120, size: 1, repeats: 1, slot: false, encoding: "float", scale: "speed/400, clip 0..4", lo: -1.0, hi: 4.0, missing: true },
-    Feature { id: "F5-5.1", name: "pokemon.matchup.incoming.min_frac", block: Block::Row, offset: 121, size: 1, repeats: 1, slot: false, encoding: "float", scale: "fraction of max HP, clip 2", lo: -1.0, hi: 2.0, missing: true },
-    Feature { id: "F5-5.2", name: "pokemon.matchup.incoming.max_frac", block: Block::Row, offset: 122, size: 1, repeats: 1, slot: false, encoding: "float", scale: "fraction of max HP, clip 2", lo: -1.0, hi: 2.0, missing: true },
-    Feature { id: "F10-1", name: "pokemon.switch_in.hazard_loss", block: Block::Row, offset: 123, size: 1, repeats: 1, slot: false, encoding: "float", scale: "fraction of max HP, 0-1", lo: -1.0, hi: 1.0, missing: true },
-    Feature { id: "F10-2", name: "pokemon.switch_in.ko_on_entry", block: Block::Row, offset: 124, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: -1.0, hi: 1.0, missing: true },
+    Feature { id: "F3-5", name: "pokemon.condition.volatile", block: Block::Row, offset: 47, size: 63, repeats: 1, slot: false, encoding: "multi-hot", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F3-6.1", name: "pokemon.condition.first_turn_out", block: Block::Row, offset: 110, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F3-6.2", name: "pokemon.condition.preparing", block: Block::Row, offset: 111, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F3-6.3", name: "pokemon.condition.must_recharge", block: Block::Row, offset: 112, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F3-7", name: "pokemon.condition.protect_counter", block: Block::Row, offset: 113, size: 1, repeats: 1, slot: false, encoding: "float", scale: "count/3, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F3-8", name: "pokemon.condition.turns_on_field", block: Block::Row, offset: 114, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/10, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F3-9", name: "pokemon.condition.is_active", block: Block::Row, offset: 115, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F3-11", name: "pokemon.condition.is_mega", block: Block::Row, offset: 116, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F4-4", name: "pokemon.knowledge.was_lead", block: Block::Row, offset: 117, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F6-1", name: "pokemon.evidence.biggest_hit_taken", block: Block::Row, offset: 118, size: 1, repeats: 1, slot: false, encoding: "float", scale: "fraction of max HP, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F6-2.1", name: "pokemon.evidence.moved_first_count", block: Block::Row, offset: 119, size: 1, repeats: 1, slot: false, encoding: "float", scale: "count/5, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F6-2.2", name: "pokemon.evidence.moved_second_count", block: Block::Row, offset: 120, size: 1, repeats: 1, slot: false, encoding: "float", scale: "count/5, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F5-1.1", name: "pokemon.matchup.surely_faster", block: Block::Row, offset: 121, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: -1.0, hi: 1.0, missing: true },
+    Feature { id: "F5-1.2", name: "pokemon.matchup.surely_slower", block: Block::Row, offset: 122, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: -1.0, hi: 1.0, missing: true },
+    Feature { id: "F5-4", name: "pokemon.matchup.effective_speed", block: Block::Row, offset: 123, size: 1, repeats: 1, slot: false, encoding: "float", scale: "speed/400, clip 0..4", lo: -1.0, hi: 4.0, missing: true },
+    Feature { id: "F5-5.1", name: "pokemon.matchup.incoming.min_frac", block: Block::Row, offset: 124, size: 1, repeats: 1, slot: false, encoding: "float", scale: "fraction of max HP, clip 2", lo: -1.0, hi: 2.0, missing: true },
+    Feature { id: "F5-5.2", name: "pokemon.matchup.incoming.max_frac", block: Block::Row, offset: 125, size: 1, repeats: 1, slot: false, encoding: "float", scale: "fraction of max HP, clip 2", lo: -1.0, hi: 2.0, missing: true },
+    Feature { id: "F10-1", name: "pokemon.switch_in.hazard_loss", block: Block::Row, offset: 126, size: 1, repeats: 1, slot: false, encoding: "float", scale: "fraction of max HP, 0-1", lo: -1.0, hi: 1.0, missing: true },
+    Feature { id: "F10-2", name: "pokemon.switch_in.ko_on_entry", block: Block::Row, offset: 127, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: -1.0, hi: 1.0, missing: true },
     Feature { id: "F7-14", name: "pokemon.move.fact.real_type", block: Block::Row, offset: 0, size: 18, repeats: 4, slot: true, encoding: "one-hot", scale: "0/1", lo: -1.0, hi: 1.0, missing: true },
     Feature { id: "F7-2", name: "pokemon.move.fact.category", block: Block::Row, offset: 18, size: 3, repeats: 4, slot: true, encoding: "one-hot", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
     Feature { id: "F7-15.1", name: "pokemon.move.fact.power_fewest_hits", block: Block::Row, offset: 21, size: 1, repeats: 4, slot: true, encoding: "float", scale: "power x hits /150, clip 2", lo: 0.0, hi: 2.0, missing: false },
@@ -108,22 +108,22 @@ pub static FEATURES: [Feature; 211] = [
     Feature { id: "F7-21.3", name: "pokemon.move.order.mega_first_for_sure", block: Block::Row, offset: 40, size: 1, repeats: 4, slot: true, encoding: "binary", scale: "0/1", lo: -1.0, hi: 1.0, missing: true },
     Feature { id: "F7-21.4", name: "pokemon.move.order.mega_last_for_sure", block: Block::Row, offset: 41, size: 1, repeats: 4, slot: true, encoding: "binary", scale: "0/1", lo: -1.0, hi: 1.0, missing: true },
     Feature { id: "F7-13", name: "pokemon.move.move_id", block: Block::RowIds, offset: 3, size: 1, repeats: 4, slot: false, encoding: "embedding 32d", scale: "vocab 955, 0=empty", lo: 0.0, hi: 1000000000.0, missing: false },
-    Feature { id: "F9-1.1", name: "pokemon.timer.encore_elapsed", block: Block::Row, offset: 293, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/3, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F9-1.2", name: "pokemon.timer.taunt_elapsed", block: Block::Row, offset: 294, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/3, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F6-3", name: "pokemon.evidence.entry_count", block: Block::Row, offset: 295, size: 1, repeats: 1, slot: false, encoding: "float", scale: "count/4, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F3-12", name: "pokemon.condition.ability_changed", block: Block::Row, offset: 296, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F3-13", name: "pokemon.condition.grounded", block: Block::Row, offset: 297, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: -1.0, hi: 1.0, missing: true },
-    Feature { id: "F4-5", name: "pokemon.knowledge.hp_estimated", block: Block::Row, offset: 298, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F4-6", name: "pokemon.knowledge.pp_uncertain", block: Block::Row, offset: 299, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F9-1.3", name: "pokemon.timer.confusion_elapsed", block: Block::Row, offset: 300, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/4, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F9-1.4", name: "pokemon.timer.disable_elapsed", block: Block::Row, offset: 301, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/4, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F9-1.5", name: "pokemon.timer.partial_trap_elapsed", block: Block::Row, offset: 302, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/5, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F9-1.6", name: "pokemon.timer.yawn_elapsed", block: Block::Row, offset: 303, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/2, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F9-1.7", name: "pokemon.timer.magnet_rise_elapsed", block: Block::Row, offset: 304, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/5, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F9-1.8", name: "pokemon.timer.heal_block_elapsed", block: Block::Row, offset: 305, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/2, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F9-1.9", name: "pokemon.timer.throat_chop_elapsed", block: Block::Row, offset: 306, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/2, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F9-1.10", name: "pokemon.timer.syrup_bomb_elapsed", block: Block::Row, offset: 307, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/4, clip 1", lo: 0.0, hi: 1.0, missing: false },
-    Feature { id: "F9-1.11", name: "pokemon.timer.uproar_elapsed", block: Block::Row, offset: 308, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/3, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F9-1.1", name: "pokemon.timer.encore_elapsed", block: Block::Row, offset: 296, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/3, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F9-1.2", name: "pokemon.timer.taunt_elapsed", block: Block::Row, offset: 297, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/3, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F6-3", name: "pokemon.evidence.entry_count", block: Block::Row, offset: 298, size: 1, repeats: 1, slot: false, encoding: "float", scale: "count/4, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F3-12", name: "pokemon.condition.ability_changed", block: Block::Row, offset: 299, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F3-13", name: "pokemon.condition.grounded", block: Block::Row, offset: 300, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: -1.0, hi: 1.0, missing: true },
+    Feature { id: "F4-5", name: "pokemon.knowledge.hp_estimated", block: Block::Row, offset: 301, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F4-6", name: "pokemon.knowledge.pp_uncertain", block: Block::Row, offset: 302, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F9-1.3", name: "pokemon.timer.confusion_elapsed", block: Block::Row, offset: 303, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/4, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F9-1.4", name: "pokemon.timer.disable_elapsed", block: Block::Row, offset: 304, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/4, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F9-1.5", name: "pokemon.timer.partial_trap_elapsed", block: Block::Row, offset: 305, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/5, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F9-1.6", name: "pokemon.timer.yawn_elapsed", block: Block::Row, offset: 306, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/2, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F9-1.7", name: "pokemon.timer.magnet_rise_elapsed", block: Block::Row, offset: 307, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/5, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F9-1.8", name: "pokemon.timer.heal_block_elapsed", block: Block::Row, offset: 308, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/2, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F9-1.9", name: "pokemon.timer.throat_chop_elapsed", block: Block::Row, offset: 309, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/2, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F9-1.10", name: "pokemon.timer.syrup_bomb_elapsed", block: Block::Row, offset: 310, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/4, clip 1", lo: 0.0, hi: 1.0, missing: false },
+    Feature { id: "F9-1.11", name: "pokemon.timer.uproar_elapsed", block: Block::Row, offset: 311, size: 1, repeats: 1, slot: false, encoding: "float", scale: "turns/3, clip 1", lo: 0.0, hi: 1.0, missing: false },
     Feature { id: "F3-14", name: "pokemon.condition.last_move_id", block: Block::RowIds, offset: 7, size: 1, repeats: 1, slot: false, encoding: "embedding 32d", scale: "vocab 955, 0=none", lo: 0.0, hi: 1000000000.0, missing: false },
     Feature { id: "G10-1", name: "field.decision.type", block: Block::Field, offset: 0, size: 5, repeats: 1, slot: false, encoding: "one-hot", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
     Feature { id: "G10-2.1", name: "field.decision.opp_yet_to_act", block: Block::Field, offset: 5, size: 1, repeats: 1, slot: false, encoding: "binary", scale: "0/1", lo: 0.0, hi: 1.0, missing: false },
@@ -280,24 +280,24 @@ pub const F3_4_5: usize = 44;
 pub const F3_4_6: usize = 45;
 pub const F3_4_7: usize = 46;
 pub const F3_5: usize = 47;
-pub const F3_6_1: usize = 107;
-pub const F3_6_2: usize = 108;
-pub const F3_6_3: usize = 109;
-pub const F3_7: usize = 110;
-pub const F3_8: usize = 111;
-pub const F3_9: usize = 112;
-pub const F3_11: usize = 113;
-pub const F4_4: usize = 114;
-pub const F6_1: usize = 115;
-pub const F6_2_1: usize = 116;
-pub const F6_2_2: usize = 117;
-pub const F5_1_1: usize = 118;
-pub const F5_1_2: usize = 119;
-pub const F5_4: usize = 120;
-pub const F5_5_1: usize = 121;
-pub const F5_5_2: usize = 122;
-pub const F10_1: usize = 123;
-pub const F10_2: usize = 124;
+pub const F3_6_1: usize = 110;
+pub const F3_6_2: usize = 111;
+pub const F3_6_3: usize = 112;
+pub const F3_7: usize = 113;
+pub const F3_8: usize = 114;
+pub const F3_9: usize = 115;
+pub const F3_11: usize = 116;
+pub const F4_4: usize = 117;
+pub const F6_1: usize = 118;
+pub const F6_2_1: usize = 119;
+pub const F6_2_2: usize = 120;
+pub const F5_1_1: usize = 121;
+pub const F5_1_2: usize = 122;
+pub const F5_4: usize = 123;
+pub const F5_5_1: usize = 124;
+pub const F5_5_2: usize = 125;
+pub const F10_1: usize = 126;
+pub const F10_2: usize = 127;
 pub const F7_14: usize = 0;
 pub const F7_2: usize = 18;
 pub const F7_15_1: usize = 21;
@@ -322,22 +322,22 @@ pub const F7_21_2: usize = 39;
 pub const F7_21_3: usize = 40;
 pub const F7_21_4: usize = 41;
 pub const F7_13: usize = 3;
-pub const F9_1_1: usize = 293;
-pub const F9_1_2: usize = 294;
-pub const F6_3: usize = 295;
-pub const F3_12: usize = 296;
-pub const F3_13: usize = 297;
-pub const F4_5: usize = 298;
-pub const F4_6: usize = 299;
-pub const F9_1_3: usize = 300;
-pub const F9_1_4: usize = 301;
-pub const F9_1_5: usize = 302;
-pub const F9_1_6: usize = 303;
-pub const F9_1_7: usize = 304;
-pub const F9_1_8: usize = 305;
-pub const F9_1_9: usize = 306;
-pub const F9_1_10: usize = 307;
-pub const F9_1_11: usize = 308;
+pub const F9_1_1: usize = 296;
+pub const F9_1_2: usize = 297;
+pub const F6_3: usize = 298;
+pub const F3_12: usize = 299;
+pub const F3_13: usize = 300;
+pub const F4_5: usize = 301;
+pub const F4_6: usize = 302;
+pub const F9_1_3: usize = 303;
+pub const F9_1_4: usize = 304;
+pub const F9_1_5: usize = 305;
+pub const F9_1_6: usize = 306;
+pub const F9_1_7: usize = 307;
+pub const F9_1_8: usize = 308;
+pub const F9_1_9: usize = 309;
+pub const F9_1_10: usize = 310;
+pub const F9_1_11: usize = 311;
 pub const F3_14: usize = 7;
 pub const G10_1: usize = 0;
 pub const G10_2_1: usize = 5;
@@ -466,7 +466,7 @@ pub const M2_1: usize = 0;
 // width of each feature wider than one element (move-slot features: per slot)
 pub const F1_1_LEN: usize = 18;
 pub const F3_2_LEN: usize = 6;
-pub const F3_5_LEN: usize = 60;
+pub const F3_5_LEN: usize = 63;
 pub const F7_14_LEN: usize = 18;
 pub const F7_2_LEN: usize = 3;
 pub const G10_1_LEN: usize = 5;

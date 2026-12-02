@@ -2,6 +2,7 @@
 //! its documented range, ids inside their vocabularies, the mask the environment's, every condition the
 //! view shows encoded; the same arrays for any thread count; labels match what was asked.
 
+use cg_engine::sim::log::Row;
 use env::doubles::observe::{DLabel, DObsBufs};
 use env::doubles::{DConfig, DKind, DoublesEnv};
 use env::teams::{mix, TeamPool};
@@ -197,7 +198,8 @@ fn same_arrays_at_one_and_eight_threads() {
 /// An opposing Illusion user on the field is shown as the Pokémon it imitated when it came in (the last one
 /// behind it in the party order then) until the disguise breaks, then as itself; every other opposing
 /// Pokémon on the field as itself. When the imitated Pokémon comes in while the disguise holds, the Illusion
-/// user is found out and shown as itself.
+/// user is found out and shown as itself, also when it came in and left again (fainted and was replaced)
+/// between two decisions.
 #[test]
 fn illusion_is_shown_as_its_disguise() {
     let mut p = TeamPool::from_file(concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/rig/data/doubles/teams.json")).unwrap();
@@ -233,11 +235,23 @@ fn illusion_is_shown_as_its_disguise() {
                     let shown = s.views[c].sides[1].at(pos);
                     disguised += 1;
                     let ep = s.episode as usize;
+                    let key = (g * 1000 + ep, o, slot);
+                    // the steps since the last decision: one that brought it in starts its disguise afresh
+                    let rows = &s.act_rows;
+                    let came = rows.iter().rposition(|r| matches!(*r, Row::Enter { p, .. } if p == (o as u8, slot as u8)));
+                    if came.is_some() {
+                        entered.remove(&key);
+                    }
                     // no disguise the view can show (the imitated one on the field): itself
                     let at_entry = players::doubles::view::disguised_as(&s.state, o, slot, &[]).map_or(picks[slot], |t| picks[t]) as usize;
-                    let e = entered.entry((g * 1000 + ep, o, slot)).or_insert(Some(at_entry));
-                    // the imitated Pokémon on the field itself: the Illusion user is found out
-                    let imitated_out = e.map_or(false, |x| (0..4).any(|t| picks[t] as usize == x && s.state.sides[o].pos_of_slot(t).is_some()));
+                    let e = entered.entry(key).or_insert(Some(at_entry));
+                    // the imitated Pokémon itself on the field, or come in since (it may have fainted and been
+                    // replaced in the same act, with no decision between): the Illusion user is found out
+                    let on_field = |x: usize| (0..4).any(|t| picks[t] as usize == x && s.state.sides[o].pos_of_slot(t).is_some());
+                    let came_in = |x: usize| {
+                        rows[came.map_or(0, |i| i + 1)..].iter().any(|r| matches!(*r, Row::Enter { p, .. } if p.0 == o as u8 && picks[p.1 as usize % 4] as usize == x))
+                    };
+                    let imitated_out = e.map_or(false, |x| on_field(x) || came_in(x));
                     if imitated_out {
                         *e = Some(picks[slot] as usize);
                     }

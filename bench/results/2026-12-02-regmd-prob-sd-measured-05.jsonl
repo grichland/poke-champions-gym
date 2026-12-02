@@ -1,0 +1,3 @@
+{"name":"acc_thunder_sun","trials":40000,"counts":{"hit":20207,"miss":19793},"wall_s":47.054,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"speedtie_entry","trials":40000,"counts":{"p2":19948,"p1":20052},"wall_s":15.475,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"ab_shedskin","trials":40000,"counts":{"none":26802,"cure":13198},"wall_s":36.271,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}

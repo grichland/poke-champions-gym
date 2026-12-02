@@ -33,7 +33,7 @@ def _fmt(arr):
 
 def test_shapes_and_dtypes():
     want = {
-        "rows": (6, 309), "row_ids": (6, 8), "field": (86,), "last": (45,), "last_ids": (4,), "mask": (14,), "opp_prior": (14,),
+        "rows": (6, 312), "row_ids": (6, 8), "field": (86,), "last": (45,), "last_ids": (4,), "mask": (14,), "opp_prior": (14,),
         "opp_preview": (6,), "opp_preview_seen": (6,), "seat": (), "kind": (), "decision": (),
     }  # fmt: skip
     assert cg.Tensors._fields == tuple(want) and cg.SHAPES == want
@@ -71,7 +71,7 @@ def test_shapes_and_dtypes():
 
 
 def test_layout_covers_every_column():
-    for block, width in (("rows", 309), ("field", 86), ("last", 45), ("row_ids", 8), ("last_ids", 4), ("mask", 14)):
+    for block, width in (("rows", 312), ("field", 86), ("last", 45), ("row_ids", 8), ("last_ids", 4), ("mask", 14)):
         cols = []
         for f in cg.FEATURES.values():
             if f.block == block:

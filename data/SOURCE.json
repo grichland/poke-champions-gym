@@ -1,6 +1,6 @@
 {
-"counts": {"moves":515,"natures":25,"species":392},
+"counts": {"moves":525,"natures":25,"species":424},
 "generator": "tools/data/gen_data.js",
 "legality": "species and moves without isNonstandard in Dex.mod(\"champions\")",
-"showdown": {"commit":"c0845f33d381402dfcb18ce324c20a94f18af075","format":"gen9championsbssregmc","mod":"champions","repository":"https://github.com/smogon/pokemon-showdown"}
+"showdown": {"commit":"8a85dddf9860477b66a2fb5f42389b0469ec6599","format":"gen9championsbssregmd","mod":"champions","repository":"https://github.com/smogon/pokemon-showdown"}
 }

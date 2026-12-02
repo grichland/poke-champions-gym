@@ -11,7 +11,7 @@ legal mask after it (model.py:317-329, decide.py), and returns log(pi) over the 
 shell's argmax is then the greedy action of decide.choose, and sampling at temperature 1 is the training
 policy. Team preview is not asked: the NeuralPlayer's fallback player picks (contracts/MODEL.md section 4).
 
-Contract 0.7 (contracts/MODEL.md): the arrays are rows [6, 309], row_ids [6, 8], field [86], last [45],
+Contract 0.7 (contracts/MODEL.md): the arrays are rows [6, 312], row_ids [6, 8], field [86], last [45],
 last_ids [4], mask [14], opp_prior [14], opp_preview [6], opp_preview_seen [6]; there is no `action_mask`
 and no preview row. A pcsa-former checkpoint trained on 0.6 (rows [12, 301], 71 actions, preview head)
 cannot load under 0.7: pcsa_former.checkpoint.load refuses its layout, and CG's self-check refuses its

@@ -35,7 +35,8 @@ pub(super) fn status(c: &mut Ctx) -> Pick {
     // 1: the right status for the target (C3 has dropped what cannot work)
     // no status on a foe our attacks are about to finish
     let finish = k.foe_hp <= 0.4 || c.best_ko().is_some() || k.best_exp() >= 0.6 * k.foe_hp;
-    if foe_status(c) == Status::None && foe_item(c) != Some("lumberry") && !finish {
+    // (an Orb holder statuses itself at the end of the turn)
+    if foe_status(c) == Status::None && !matches!(foe_item(c), Some("lumberry" | "toxicorb" | "flameorb")) && !finish {
         let asleep = b.sides[1].team.iter().any(|m| m.status == Status::Slp && !m.fainted);
         let threat = k.t >= 0.3 || foe_setup_threat(c);
         let nuzzle_ok = para_lands(c);

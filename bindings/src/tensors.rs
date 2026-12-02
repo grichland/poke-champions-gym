@@ -50,7 +50,7 @@ pub fn span<T: Element>(name: &'static str, b: &PyBuffer<T>) -> (&'static str, u
     (name, b.buf_ptr() as usize, b.len_bytes())
 }
 
-/// The observation buffers of N entries, in this order: rows f32[N,6,309], row_ids i32[N,6,8], field
+/// The observation buffers of N entries, in this order: rows f32[N,6,312], row_ids i32[N,6,8], field
 /// f32[N,86], last f32[N,45], last_ids i32[N,4], mask u8[N,14], opp_prior f32[N,14], opp_preview i32[N,6],
 /// opp_preview_seen u8[N,6], seat u8[N], kind u8[N], decision i64[N].
 pub const OBS_BUFFERS: usize = 12;

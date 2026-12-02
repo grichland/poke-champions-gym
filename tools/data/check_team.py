@@ -2,7 +2,7 @@
 and natures from data/). A team file is a list of teams, each a list of Showdown sets (species, item, ability,
 moves, nature, evs, ...). Standard library only.
 
-usage: python tools/data/check_team.py <teams.json> [more files] --ruleset regmc-singles [--show 10]
+usage: python tools/data/check_team.py <teams.json> [more files] --ruleset regmd-singles [--show 10]
 Exit status 1 when a team fails."""
 
 import argparse

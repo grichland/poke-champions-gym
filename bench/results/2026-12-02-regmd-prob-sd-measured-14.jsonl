@@ -1,0 +1,3 @@
+{"name":"acc_frostbreath","trials":40000,"counts":{"hit":40000},"wall_s":44.702,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"sec_bodyslam","trials":40000,"counts":{"none":28117,"par":11883},"wall_s":43.686,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"trap_turns","trials":40000,"counts":{"4":19886,"5":20114},"wall_s":233.118,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}

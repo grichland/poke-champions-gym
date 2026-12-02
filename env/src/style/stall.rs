@@ -60,7 +60,10 @@ pub(super) fn stall(c: &mut Ctx) -> Pick {
         }
     }
     // 2: status the target (not one nearly down)
-    let skip = matches!(foe_item(c), Some("lumberry")) || matches!(foe_ability(c), Some("guts" | "synchronize" | "marvelscale" | "quickfeet")) || matches!(k.pred, Pred::Switch(_));
+    // (an Orb holder statuses itself; Toxic Boost and Flare Boost gain from it)
+    let skip = matches!(foe_item(c), Some("lumberry" | "toxicorb" | "flameorb"))
+        || matches!(foe_ability(c), Some("guts" | "synchronize" | "marvelscale" | "quickfeet" | "toxicboost" | "flareboost"))
+        || matches!(k.pred, Pred::Switch(_));
     if foe_status(c) == Status::None && !skip && k.foe_hp >= STATUS_FOE_HP {
         if !matches!(foe_ability(c), Some("poisonheal" | "magicguard")) {
             if let Some(i) = c.find(&["toxic"]) {

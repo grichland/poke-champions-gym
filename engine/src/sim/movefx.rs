@@ -44,6 +44,15 @@ pub const IMPLEMENTED_MOVES: &[&str] = &[
     // stage 5: moves that need items
     "acrobatics", "belch", "bugbite", "corrosivegas", "covet", "fling", "knockoff", "pluck", "poltergeist", "recycle",
     "stuffcheeks", "teatime", "thief", "trick", "switcheroo",
+    // Reg M-D (Magma Storm, Thunder Cage, Mist Ball and Luster Purge have no handlers of their own; Order Up's
+    // boost needs a commanded volatile, which only doubles Commander gives)
+    "conversion", "conversion2", "crushgrip", "doodle", "dragonenergy", "orderup",
+];
+
+/// Showdown's type names in dex.types.names() order (the type chart's), for Conversion 2's draw
+const TYPE_NAMES: [&str; 18] = [
+    "Bug", "Dark", "Dragon", "Electric", "Fairy", "Fighting", "Fire", "Flying", "Ghost", "Grass", "Ground", "Ice",
+    "Normal", "Poison", "Psychic", "Rock", "Steel", "Water",
 ];
 
 const PROTECTS: [MoveId; 6] = [moves::PROTECT, moves::DETECT, moves::KINGSSHIELD, moves::SPIKYSHIELD, moves::BANEFULBUNKER, moves::ENDURE];
@@ -375,8 +384,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             moves::SHEDTAIL => {
                 let m = *self.mon_at(t);
-                if !self.can_switch(t.0) || self.has_vol(t, conds::SUBSTITUTE) || m.hp <= (m.maxhp + 1) / 2 {
-                    let why = if self.can_switch(t.0) { Fx::Move(am.id) } else { Fx::None };
+                let cant = !self.can_switch(t.0) || self.pos_has_vol(t, conds::COMMANDED);
+                if cant || self.has_vol(t, conds::SUBSTITUTE) || m.hp <= (m.maxhp + 1) / 2 {
+                    let why = if cant { Fx::None } else { Fx::Move(am.id) };
                     self.row(Row::Fail { p: Some(who(t)), why });
                     return R::NotFail;
                 }
@@ -491,7 +501,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             moves::ENDEAVOR => self.mon_at(user).hp < self.mon_at(t).hp,
             moves::LEECHSEED => !self.has_type_pk(t, Type::Grass),
-            moves::OCTOLOCK => !self.has_type_pk(t, Type::Ghost),
+            moves::BLOCK | moves::MEANLOOK | moves::OCTOLOCK => self.run_trapping_immunity(t),
             moves::TRICK | moves::SWITCHEROO => !self.has_ability(t, abilities::STICKYHOLD),
             moves::WORRYSEED => {
                 let a = self.mon_at(t).ability;
@@ -763,7 +773,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 Some(R::Undef)
             }
             moves::SPIRITSHACKLE => {
-                if self.is_active_pk(user) {
+                if self.is_active_pk(user) && self.run_trapping_immunity(t) {
                     self.add_volatile(t, conds::TRAPPED, Some(user), eff, true);
                 }
                 Some(R::Undef)
@@ -869,7 +879,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::Undef
             }
             moves::BATONPASS => {
-                if !self.can_switch(t.0) {
+                if !self.can_switch(t.0) || self.pos_has_vol(t, conds::COMMANDED) {
                     self.row(Row::Fail { p: Some(who(t)), why: Fx::None });
                     self.still();
                     R::NotFail
@@ -995,6 +1005,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             moves::INSTRUCT => self.instruct(t, user),
             moves::JAWLOCK => {
+                if !self.run_trapping_immunity(user) || !self.run_trapping_immunity(t) || self.has_vol(user, conds::TRAPPED) || self.has_vol(t, conds::TRAPPED) {
+                    return Some(R::False);
+                }
                 self.add_volatile(user, conds::TRAPPED, Some(t), eff, true);
                 self.add_volatile(t, conds::TRAPPED, Some(user), eff, true);
                 R::Undef
@@ -1078,6 +1091,67 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                             }
                         }
                     }
+                }
+                R::Undef
+            }
+            moves::CONVERSION => {
+                // the type of the first move slot, as the dex has it
+                let ty = self.mon_at(t).moves[0].id.data().ty;
+                if self.has_type_pk(t, ty) {
+                    return Some(R::False);
+                }
+                self.mon_at_mut(t).set_types(&[ty]);
+                self.types_row(t, Fx::Move(am.id));
+                R::Undef
+            }
+            moves::CONVERSION2 => {
+                // a type that resists or is immune to the target's last move, drawn among those the user lacks
+                let m = *self.mon_at(t);
+                if m.last_move_used.is_none() {
+                    return Some(R::False);
+                }
+                let atk = if m.last_move_used_type == Type::Typeless { m.last_move_used.data().ty } else { m.last_move_used_type };
+                let user_types = self.get_types(user, false);
+                let mut names: Vec<&'static str> = Vec::new();
+                let mut types: Vec<Type> = Vec::new();
+                for (i, name) in TYPE_NAMES.iter().enumerate() {
+                    let ty = ALL_TYPES[i];
+                    if user_types.has(ty) || !atk.is_real() {
+                        continue;
+                    }
+                    let v = TYPE_CHART[atk as usize][i];
+                    if v < 0 || v == IMMUNE {
+                        names.push(name);
+                        types.push(ty);
+                    }
+                }
+                if types.is_empty() {
+                    return Some(R::False);
+                }
+                let site = Site { effect: Effect::One(EffectRef::Move(am.id)), ..self.ds(Site::new(Key::Pick, Some(user.0 as u8)), user, None) };
+                // one candidate is certain: no draw (contract 5, as the oracle reports it)
+                let ty = if types.len() == 1 { types[0] } else { types[self.o.sample_str(&site, &names)] };
+                self.mon_at_mut(user).set_types(&[ty]);
+                self.types_row(user, Fx::Move(am.id));
+                R::Undef
+            }
+            moves::DOODLE => {
+                // the user and its allies take the target's ability
+                let ta = self.mon_at(t).ability;
+                let mut ok = false;
+                if ta.data().flags & aflag::FAILROLEPLAY == 0 {
+                    for q in self.s.side_allies(user.0, false) {
+                        let qa = self.mon_at(q).ability;
+                        if qa == ta || qa.data().flags & aflag::CANTSUPPRESS != 0 {
+                            continue;
+                        }
+                        ok |= self.set_ability_by(q, ta, None, Fx::Move(am.id));
+                    }
+                }
+                if !ok {
+                    self.row(Row::Fail { p: Some(who(user)), why: Fx::None });
+                    self.still();
+                    return Some(R::NotFail);
                 }
                 R::Undef
             }
@@ -1482,7 +1556,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
                 [40.0, 60.0, 80.0, 120.0, 150.0][(ratio as usize).min(4)]
             }
-            moves::ERUPTION | moves::WATERSPOUT => bp * um.hp as f64 / um.maxhp as f64,
+            moves::ERUPTION | moves::WATERSPOUT | moves::DRAGONENERGY => bp * um.hp as f64 / um.maxhp as f64,
             moves::FLAIL | moves::REVERSAL => {
                 let ratio = ((um.hp as u32 * 48 / um.maxhp as u32) as i32).max(1);
                 if ratio < 2 {
@@ -1524,9 +1598,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
                 p.min(150.0)
             }
-            moves::HARDPRESS => {
+            moves::HARDPRESS | moves::CRUSHGRIP => {
+                let top = if am.id == moves::CRUSHGRIP { 120 } else { 100 };
                 let x = (tm.hp as u64 * 4096 / tm.maxhp as u64) as u64;
-                let v = ((100 * (100 * x) + 2048 - 1) / 4096) / 100;
+                let v = ((top * (100 * x) + 2048 - 1) / 4096) / 100;
                 if v == 0 {
                     1.0
                 } else {
@@ -1777,8 +1852,12 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
     }
 
-    /// singleEvent('AfterMoveSecondarySelf'): Fell Stinger
+    /// singleEvent('AfterMoveSecondarySelf'): Fell Stinger, Order Up
     pub fn move_after_move_secondary_self(&mut self, user: Pk, t: Pk, am: &ActiveMove) {
+        if am.id == moves::ORDERUP {
+            self.order_up_boost(user);
+            return;
+        }
         if am.id == moves::FELLSTINGER {
             let tm = self.mon_at(t);
             if tm.fainted || tm.hp == 0 {
@@ -1787,10 +1866,34 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
     }
 
-    /// singleEvent('DisableMove') of a move slot (Champions Fake Out, First Impression)
+    /// Order Up's onAfterMoveSecondarySelf: a commanded Dondozo gains +1 by its Tatsugiri's form (Curly
+    /// Attack, Droopy Defense, Stretchy Speed), from the Tatsugiri that went inside even if it has fainted
+    // provisional (Showdown 8a85ddd): the form of a Tatsugiri that fainted inside still counts
+    fn order_up_boost(&mut self, user: Pk) {
+        let Some(v) = self.pos_vol(user, conds::COMMANDED) else { return };
+        let Some(t) = pk_of(v.source) else { return };
+        let sp = self.mon_at(t).base_species.data();
+        if sp.base_species != species::TATSUGIRI {
+            return;
+        }
+        let stat = match sp.forme {
+            "Droopy" => 1,
+            "Stretchy" => 4,
+            _ => 0,
+        };
+        self.boost(&[(stat, 1)], user, Some(user), Eff::Move(moves::ORDERUP), false, false);
+    }
+    /// singleEvent('DisableMove') of a move slot (Champions Fake Out, First Impression, Last Resort)
     pub fn move_disable_move(&mut self, p: Pk, mv: MoveId) {
         if (mv == moves::FAKEOUT || mv == moves::FIRSTIMPRESSION) && self.mon_at(p).active_move_actions > 0 {
             self.disable_move(p, mv);
+        }
+        // Champions: disabled while it would fail (fewer than two moves, or another move not used yet)
+        if mv == moves::LASTRESORT {
+            let m = self.mon_at(p);
+            if m.nmoves < 2 || m.moves().iter().any(|ms| !ms.used && ms.id != moves::LASTRESORT) {
+                self.disable_move(p, mv);
+            }
         }
     }
 

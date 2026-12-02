@@ -162,12 +162,13 @@ def test_dropped_teams_have_reasons():
 
 # sha256 over (seat, kind, masks, team_ids, results) of 600 random acts, recorded under contract 0.7 (the
 # 14-wide masks, team preview answered by the default random picker); an agent seat without weights and the
-# thread count change nothing
+# thread count change nothing. Re-pinned 2 Dec 2026 for Reg M-D (Rock Slide 95% / flinch 20%, the M-D engine
+# rules; the same values before and after the rig fixes)
 GOLDEN = {
-    (7, 1, "real"): "03467afdc79d013e9cd932a87497769a4fcc6381c96f71dad3d935b01bd77256",
-    (7, 4, "real"): "03467afdc79d013e9cd932a87497769a4fcc6381c96f71dad3d935b01bd77256",
-    (123, 1, "real"): "22f909f558a5d3774d4eb1eb5071753ea36b249c84ff7684c2b42f15d9e4daf4",
-    (5, 1, "stage3"): "e05b8ff43495686936a83325f985ab68667d87083d8753a4f5249d20ebb80855",
+    (7, 1, "real"): "b2b7fc95f771a84a6652fb508673d9eb49f966422837a7e911dee453fcbcdf5c",
+    (7, 4, "real"): "b2b7fc95f771a84a6652fb508673d9eb49f966422837a7e911dee453fcbcdf5c",
+    (123, 1, "real"): "8d3de8fb94cc597c3d4f0940d18e89ae3e5cbaff136b44b79b3c1aaddfd4cfe9",
+    (5, 1, "stage3"): "45f1a0b645e3a5d2e65189d26a2107ebe7f57bdf33e2cf1034e52e332ff9705f",
 }
 
 
@@ -193,10 +194,10 @@ def _digest(seed, threads, team_mode, **kw):
 
 # the same in the live order (a replace request before the rows of its turn)
 GOLDEN_LIVE = {
-    (7, 1, "real"): "9f596811fcb0dab2b479894f9c581eb227ccd3ded64a4b005ac8b9f6b8ac741a",
-    (7, 4, "real"): "9f596811fcb0dab2b479894f9c581eb227ccd3ded64a4b005ac8b9f6b8ac741a",
-    (123, 1, "real"): "5cd64fbc204858ec4f9082d4bb2ed5c2a95c10557d8171167397e1bb66fa976c",
-    (5, 1, "stage3"): "815987e440605437763b50f2ecb44ecd86587428fdcdd65a276a38f6195d4ee5",
+    (7, 1, "real"): "8aaa067ca8f5ed18de04ae11b6a6d7f93181b5b77c5ddb0e0f1e087382f8bdb1",
+    (7, 4, "real"): "8aaa067ca8f5ed18de04ae11b6a6d7f93181b5b77c5ddb0e0f1e087382f8bdb1",
+    (123, 1, "real"): "fe3df4263d3d199846788f81a67f8ca9a40b02494f8c1c595a342a0f8b80158a",
+    (5, 1, "stage3"): "145bf3450e814fbbdafeb9163a1d1596fb8d2c19f0742696eb54457c579654f7",
 }
 
 

@@ -123,6 +123,8 @@ pub const IMPLEMENTED_CONDS: &[&str] = &[
     "flashfire", "unburden", "protosynthesis", "quarkdrive", "truant", "gastroacid", "imprison",
     // stage 5: the conditions of items
     "choicelock", "metronome", "gem", "fling",
+    // Commander (doubles)
+    "commanded", "commanding",
 ];
 
 fn mask_of(handlers: &[&str]) -> u128 {

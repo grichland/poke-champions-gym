@@ -66,3 +66,22 @@ stockpile1, stockpile2, stockpile3, minimize, roost, powertrick, typechange, typ
 illusion, kingsshield, spikyshield, banefulbunker, glaiverush, followme, ragepowder, imprison.
 
 `illusion` is 0 on the opponent's rows (never shown while it lasts).
+
+## Re-run under Reg M-D (2 Dec 2026)
+
+The same check against `data/rulesets/regmd-singles.json` (and regmd-doubles, the same result), with the
+M-D `data/ids.json` and learnsets; script `bench/results/2026-12-02-view-deadvols.py`, log
+`bench/results/2026-12-02-view-deadvols-regmd-singles.log`.
+
+- **Revived, 3:** `magmastorm` (Magma Storm, legal and learnable: Heatran), `thundercage` (Thunder Cage:
+  Regieleki), `slowstart` (Regigigas has Slow Start).
+- **Still dead, 24:** the other 10 moves (none legal), Protosynthesis and Quark Drive with their stat bits (no
+  legal holder; Booster Energy is not legal either), Ice Face (no legal holder, Eiscue-Noice not legal).
+- None of M-D's new moves, items or the new ability (Special Order) sets a removed bit. Doodle copies an
+  ability, which still needs a legal holder.
+
+So `N_VOLS` is 63 and a Pokémon row 312 floats; the three bits return at their places in pcsa's order
+(`magmastorm` after `infestation`, `thundercage` after `snaptrap`, `slowstart` after `flashfire`), and every
+row column after F3-5 moves by 3. The Battle keeps no volatile for Slow Start: its bit is read as
+`players::view::slow_start` (the ability shown, counter 5 from entry), from the Battle as shown, so it is
+the same in both fills.

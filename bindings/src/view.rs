@@ -247,7 +247,7 @@ impl PyBattle {
     fn tensors<'py>(slf: &Bound<'py, Self>, damage: bool) -> PyResult<Bound<'py, PyAny>> {
         slf.py().import("champions_gym.obs")?.getattr("battle_tensors")?.call1((slf, damage))
     }
-    /// Writes the observation into nine writable C-contiguous buffers (rows f32[6,309], row_ids i32[6,8],
+    /// Writes the observation into nine writable C-contiguous buffers (rows f32[6,312], row_ids i32[6,8],
     /// field f32[86], last f32[45], last_ids i32[4], mask u8[14], opp_prior f32[14], opp_preview i32[6],
     /// opp_preview_seen u8[6]) and returns the fallbacks of `opp_sets`. `mask` is this Battle's `mask` at
     /// its turn or replace request (all 0 at preview; the Battle's own legal actions with no request).

@@ -265,7 +265,7 @@ impl PyGame {
         Ok(PyBattle { b: *v.battle(seat), game: 0, seat: seat as u8, decision, kind, mask, truth: None, pool: None })
     }
 
-    /// Writes `seat`'s observation into nine writable C-contiguous buffers (rows f32[6,309], row_ids
+    /// Writes `seat`'s observation into nine writable C-contiguous buffers (rows f32[6,312], row_ids
     /// i32[6,8], field f32[86], last f32[45], last_ids i32[4], mask u8[14], opp_prior f32[14], opp_preview
     /// i32[6], opp_preview_seen u8[6]) and returns (seat, kind, decision, set_fallbacks): what
     /// `BatchEnv.observe_into` writes for this seat. `oracle`: the oracle observation (CGError when the

@@ -35,8 +35,8 @@ pub enum Call {
 }
 
 /// Abilities with no effect in singles: a brought Pokémon's ability is changed to one of these.
-const INERT_ABILITIES: [&str; 14] = [
-    "ballfetch", "honeygather", "illuminate", "propellertail", "stalwart", "telepathy", "minus", "plus", "friendguard", "healer", "battery",
+const INERT_ABILITIES: [&str; 13] = [
+    "ballfetch", "honeygather", "illuminate", "propellertail", "telepathy", "minus", "plus", "friendguard", "healer", "battery",
     "powerspot", "steelyspirit", "curiousmedicine",
 ];
 

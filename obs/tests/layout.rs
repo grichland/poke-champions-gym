@@ -18,14 +18,16 @@ fn len(b: Block) -> usize {
 
 #[test]
 fn totals_match_the_csv() {
-    assert_eq!((ROW_LEN, ROWIDS_LEN, FIELD_LEN, LAST_LEN, LASTIDS_LEN, MASK_LEN), (309, 8, 86, 45, 4, 14));
+    // Reg M-D revived three volatile bits (60 -> 63): every row column after F3-5 moved by 3
+    assert_eq!((ROW_LEN, ROWIDS_LEN, FIELD_LEN, LAST_LEN, LASTIDS_LEN, MASK_LEN), (312, 8, 86, 45, 4, 14));
     assert_eq!(FEATURES.len(), 211);
-    assert_eq!((MOVE_BASE, MOVE_STRIDE), (125, 42));
+    assert_eq!((F3_5, F3_5_LEN, F3_6_1), (47, 63, 110));
+    assert_eq!((MOVE_BASE, MOVE_STRIDE), (128, 42));
     assert_eq!(MOVE_BASE + 4 * MOVE_STRIDE, F9_1_1);
     assert_eq!(F3_5_LEN, obs::vols::N_VOLS);
     assert_eq!(FEATURES.iter().filter(|f| f.missing).count(), 38);
     // the addendum appended to each block: what was there keeps its offset
-    assert_eq!((F9_1_2, F6_3, F9_1_11, F3_14), (294, 295, 308, 7));
+    assert_eq!((F9_1_2, F6_3, F9_1_11, F3_14), (297, 298, 311, 7));
     assert_eq!((G9_3_2, G1_2_3, G3_6_5), (67, 68, 85));
     assert_eq!((L3_2, L4_1_1, L4_1_14, L4_2_1, L4_2_14), (16, 17, 30, 31, 44));
 }

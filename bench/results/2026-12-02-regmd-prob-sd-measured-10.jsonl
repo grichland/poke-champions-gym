@@ -1,0 +1,3 @@
+{"name":"crit_r1","trials":40000,"counts":{"no":38356,"crit":1644},"wall_s":44.447,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"par_full","trials":40000,"counts":{"moves":34977,"cant":5023},"wall_s":41.464,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"move_sleeptalk","trials":40000,"counts":{"swordsdance":13445,"curse":13327,"bodyslam":13228},"wall_s":44.12,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}

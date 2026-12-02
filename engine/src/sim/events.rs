@@ -624,6 +624,12 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// speedSort of handlers with Showdown's comparePriority; a tie of two draws a `speedtie`.
     fn sort_handlers(&mut self, hs: &mut [Option<H>], left_to_right: bool, fast_exit: bool) {
+        self.sort_handlers_by(hs, |h| h, left_to_right, fast_exit);
+    }
+
+    /// sort_handlers over items that carry a handler (`h` reads it): a runEvent over several targets keeps each
+    /// handler's target index with it.
+    fn sort_handlers_by<T: Copy>(&mut self, hs: &mut [Option<T>], h: fn(&T) -> &H, left_to_right: bool, fast_exit: bool) {
         let n = hs.len();
         if n < 2 {
             return;
@@ -648,9 +654,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         };
         if left_to_right || fast_exit {
             // Array.prototype.sort: stable, no draws (compareLeftToRightOrder, compareRedirectOrder)
-            let mut v: Vec<H> = hs.iter().flatten().copied().collect();
+            let mut v: Vec<T> = hs.iter().flatten().copied().collect();
             if fast_exit {
                 v.sort_by(|a, b| {
+                    let (a, b) = (h(a), h(b));
                     let pa = (b.priority - a.priority) as f64;
                     let mut d = if pa != 0.0 { pa } else { (b.speed - a.speed) as f64 };
                     if d == 0.0 {
@@ -661,20 +668,20 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     d.partial_cmp(&0.0).unwrap()
                 });
             } else {
-                v.sort_by(|a, b| cmp(a, b).partial_cmp(&0.0).unwrap());
+                v.sort_by(|a, b| cmp(h(a), h(b)).partial_cmp(&0.0).unwrap());
             }
-            for (i, h) in v.into_iter().enumerate() {
-                hs[i] = Some(h);
+            for (i, x) in v.into_iter().enumerate() {
+                hs[i] = Some(x);
             }
             return;
         }
         let mut sorted = 0;
         while sorted + 1 < n {
-            let mut next = [0usize; MAX_H];
+            let mut next = vec![0usize; n];
             let mut nn = 1;
             next[0] = sorted;
             for i in sorted + 1..n {
-                let d = cmp(hs[next[0]].as_ref().unwrap(), hs[i].as_ref().unwrap());
+                let d = cmp(h(hs[next[0]].as_ref().unwrap()), h(hs[i].as_ref().unwrap()));
                 if d < 0.0 {
                     continue;
                 }
@@ -693,16 +700,16 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             if nn > 1 && self.s.active_n > 1 {
                 // doubles: every tie is one `shuffle` of the tied handlers
-                let items: Vec<String> = hs[sorted..sorted + nn].iter().map(|h| handler_label(h.as_ref().unwrap())).collect();
+                let items: Vec<String> = hs[sorted..sorted + nn].iter().map(|x| handler_label(h(x.as_ref().unwrap()))).collect();
                 let site = Site::new(Key::Shuffle, None);
                 let perm = self.o.shuffle(&site, "handler", &items);
-                let old: Vec<Option<H>> = hs[sorted..sorted + nn].to_vec();
+                let old: Vec<Option<T>> = hs[sorted..sorted + nn].to_vec();
                 for (k, &i) in perm.iter().enumerate() {
                     hs[sorted + k] = old[i];
                 }
             } else if nn == 2 {
-                let a = hs[sorted].unwrap();
-                let b = hs[sorted + 1].unwrap();
+                let a = *h(hs[sorted].as_ref().unwrap());
+                let b = *h(hs[sorted + 1].as_ref().unwrap());
                 let ea = a.effect();
                 let eb = b.effect();
                 let site = Site { effect: Effect::Pair(ea, eb), ..Site::new(Key::SpeedTie, None) };
@@ -729,7 +736,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 let end = sorted + nn;
                 let side = pk_of(self.s.active_pokemon).map(|p| p.0 as u8);
                 for i in sorted..end - 1 {
-                    let (a, b) = (hs[i].unwrap(), hs[i + 1].unwrap());
+                    let (a, b) = (*h(hs[i].as_ref().unwrap()), *h(hs[i + 1].as_ref().unwrap()));
                     let site = Site {
                         effect: Effect::Pair(a.effect(), b.effect()),
                         args: Some((i as i32, end as i32)),
@@ -880,10 +887,17 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             let n = self.collect(e, Some(t), source, &mut hs);
             all.extend(hs[..n].iter().flatten().map(|h| (i, *h)));
         }
-        // compareLeftToRightOrder (a stable sort)
-        all.sort_by(|(ia, a), (ib, b)| {
-            a.order.partial_cmp(&b.order).unwrap().then(b.priority.partial_cmp(&a.priority).unwrap()).then(ia.cmp(ib))
-        });
+        if matches!(e, Ev::Invulnerability | Ev::TryHit | Ev::DamagingHit) {
+            // compareLeftToRightOrder (a stable sort)
+            all.sort_by(|(ia, a), (ib, b)| {
+                a.order.partial_cmp(&b.order).unwrap().then(b.priority.partial_cmp(&a.priority).unwrap()).then(ia.cmp(ib))
+            });
+        } else {
+            // speedSort with comparePriority (AfterMoveSecondary): the holders' speed counts, ties are drawn
+            let mut v: Vec<Option<(usize, H)>> = all.into_iter().map(Some).collect();
+            self.sort_handlers_by(&mut v, |x| &x.1, false, false);
+            all = v.into_iter().flatten().collect();
+        }
         for (i, h) in all {
             let r0 = relays[i];
             if !r0.truthy() && !(r0 == R::Num(0) && e == Ev::DamagingHit) {

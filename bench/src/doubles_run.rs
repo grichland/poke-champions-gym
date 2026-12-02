@@ -6,7 +6,7 @@
 //! teams) and battles start under it, as `DoublesEnv` in Python does.
 //!
 //! Usage: doubles_run --a max_damage --b random --games 2000 [--seed 1] [--threads 8] [--cap 300]
-//!        [--slots 1024] [--teams tools/rig/data/doubles/teams.json] [--ruleset regmc-doubles|PATH|none]
+//!        [--slots 1024] [--teams tools/rig/data/doubles/teams.json] [--ruleset regmd-doubles|PATH|none]
 //!        [--keep-unimplemented] [--problems] [--fired]
 //! Prints one summary line; `--problems` adds the engine's problems (panics, errors, effects not
 //! implemented) with examples; `--fired` how often each rule of `tower` fired (both seats together) and, when

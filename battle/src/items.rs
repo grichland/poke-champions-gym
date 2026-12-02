@@ -4,8 +4,13 @@ use cg_engine::sim::data::*;
 
 /// Legal items, other than Berries, that are used up when they act: those whose Showdown handlers call
 /// `useItem` or that are Gems (data/items.ts at the pinned commit).
-pub const SPENT_NON_BERRIES: [&str; 10] =
-    ["ejectbutton", "electricseed", "focussash", "grassyseed", "mentalherb", "mistyseed", "normalgem", "psychicseed", "redcard", "whiteherb"];
+pub const SPENT_NON_BERRIES: [&str; 13] = [
+    "adrenalineorb", "ejectbutton", "electricseed", "focussash", "grassyseed", "mentalherb", "mirrorherb", "mistyseed", "normalgem", "psychicseed",
+    "redcard", "weaknesspolicy", "whiteherb",
+];
+
+/// Items whose use raises the holder's stats: the boost rows after their item row are theirs.
+pub const BOOST_ITEMS: [&str; 3] = ["weaknesspolicy", "adrenalineorb", "mirrorherb"];
 
 /// LIVE.md 5.7: whether an item is gone after a `Held Item` row (`item` with `what: activated`).
 pub fn spent_when_activated(item: ItemId) -> bool {

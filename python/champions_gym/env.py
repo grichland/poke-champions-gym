@@ -46,8 +46,12 @@ mix_seed = _cg.mix_seed
 #: Whether three roster indices are a valid team-preview answer (three different indices 0..5).
 picks_ok = _cg.picks_ok
 
-#: The team pool shipped with the package: 430 six-Pokémon teams in Showdown's set format (JSON).
+#: The team pool shipped with the package: 430 six-Pokémon teams in Showdown's set format (JSON), from the Reg M-C
+#: ladder, all legal in Reg M-D, with none of the Pokémon, items or Megas M-D added. The default pool.
 TEAMS: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "teams.json")
+#: 430 generated Reg M-D singles teams, each with two of the Pokémon M-D added and M-D's items and Mega stones
+#: (tools/rig/gen/doubles_teams.py --format gen9championsbssregmd --focus md).
+TEAMS_REGMD: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "teams_regmd.json")
 
 _NP_TYPES = {"?": "bool", "B": "uint8", "b": "int8", "H": "<u2", "Q": "<u8", "I": "<u4", "h": "<i2", "i": "<i4", "q": "<i8", "f": "<f4"}
 
@@ -438,7 +442,7 @@ class BatchEnv:
     (the State's options, every deciding seat asked; for comparison).
 
     `ruleset`: None (default) only reads the teams, so any readable pool works (synthetic teams, stat
-    points above 32). A name in `RULESETS` (e.g. "regmc-singles") or a ruleset file's path (data/rulesets/)
+    points above 32). A name in `RULESETS` (e.g. "regmd-singles") or a ruleset file's path (data/rulesets/)
     makes each team pass it (legal species, moves, items and abilities, learnsets, Species and Item Clause,
     stat points) to be used. A doubles ruleset is refused.
 
@@ -678,7 +682,7 @@ class BatchEnv:
         """Effects the engine has no code for, noted since creation: ``games`` (games where one was noted),
         ``steps`` (steps that noted one) and ``effects`` {"move <id> at <hook>": games}. Such an effect is
         played as if absent (a new regulation's move without engine code plays as a plain move); this only
-        counts it. Zero for every Reg M-C team."""
+        counts it. Zero for the shipped pools (`TEAMS`, `TEAMS_REGMD`)."""
         g, s, e = self._e.unimplemented()
         return {"games": g, "steps": s, "effects": dict(e)}
 

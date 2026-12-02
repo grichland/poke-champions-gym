@@ -48,7 +48,7 @@ element.
 
 | Array | Shape | dtype | Contents |
 |---|---|---|---|
-| `rows` | [6, 309] | f32 | Pokémon rows: 0..3 ours, 3..6 theirs (order below) |
+| `rows` | [6, 312] | f32 | Pokémon rows: 0..3 ours, 3..6 theirs (order below) |
 | `row_ids` | [6, 8] | i32 | per row: species, item, ability, 4 moves, the active's last move used |
 | `field` | [86] | f32 | field vector, starting with the decision block (G10-x) |
 | `last` | [45] | f32 | last completed turn, and how each side's action went (L4-x) |
@@ -100,16 +100,16 @@ protected, hits, effectiveness, the reason it could not move, confusion self-hit
 
 Column offsets: `obs::layout` (one constant per feature id, e.g. `layout::F3_1`, `<ID>_LEN` for features
 wider than one, and `FEATURES` with block, offset, size, encoding, range and `missing`). Move-slot features
-sit at `MOVE_BASE + MOVE_STRIDE * slot + offset` (125 + 42 * slot).
+sit at `MOVE_BASE + MOVE_STRIDE * slot + offset` (128 + 42 * slot).
 
 Id vocabularies (`obs::vocab`), every one with 0 reserved:
 
 | Vocabulary | Size | Numbering |
 |---|---|---|
-| species | 393 | 0 pad / unknown; `SpeciesId(i)` is i + 1 (392 species and forms, Megas included) |
-| moves | 516 | 0 empty / none / unknown; `MoveId(i)` is i (515 moves) |
-| items | 168 | 0 unknown; 1 known to hold nothing; `ItemId(i)` is i + 1 (166 items) |
-| abilities | 319 | 0 unknown / pad; `AbilityId(i)` is i (318 abilities, "No Ability" included) |
+| species | 425 | 0 pad / unknown; `SpeciesId(i)` is i + 1 (424 species and forms, Megas included) |
+| moves | 526 | 0 empty / none / unknown; `MoveId(i)` is i (525 moves) |
+| items | 180 | 0 unknown; 1 known to hold nothing; `ItemId(i)` is i + 1 (178 items) |
+| abilities | 320 | 0 unknown / pad; `AbilityId(i)` is i (319 abilities, "No Ability" included) |
 
 The learnset table (M2-1) is fixed, not part of each observation: `obs::learnset_table(&mut [u8])` fills a
-[393, 516] u8 table (species id x move id, 1 = can learn).
+[425, 526] u8 table (species id x move id, 1 = can learn).

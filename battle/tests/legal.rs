@@ -482,8 +482,89 @@ fn replace_after_a_faint() {
 }
 
 #[test]
-fn champions_has_no_assault_vest_and_one_choice_item() {
-    assert!(ItemId::from_id("assaultvest").is_none());
-    let choice: Vec<_> = ITEMS.iter().filter(|i| i.is_choice).map(|i| i.id).collect();
-    assert_eq!(choice, ["choicescarf"]);
+fn champions_choice_items_are_band_scarf_specs() {
+    // Reg M-D adds Choice Band and Choice Specs; the generic Choice lock covers all three
+    let mut choice: Vec<_> = ITEMS.iter().filter(|i| i.is_choice).map(|i| i.id).collect();
+    choice.sort();
+    assert_eq!(choice, ["choiceband", "choicescarf", "choicespecs"]);
+}
+
+#[test]
+fn assault_vest_blocks_status_moves() {
+    // Gholdengo with an Assault Vest: Nasty Plot and Recover are out, its attacks stay
+    let mut team = team();
+    team[0] = set("gholdengo", Some("assaultvest"), "goodasgold", ["makeitrain", "shadowball", "nastyplot", "recover"], 162);
+    let mut t = T::from_team(team.clone(), [0, 1, 2], "gholdengo", "corviknight");
+    t.turn(1);
+    assert_eq!(moves_mask(&t.legal()), [true, true, false, false]);
+    assert_eq!(legal::move_blocked(t.bt(), 2), Some("Assault Vest"));
+    // Magic Room lifts the block
+    t.e(r#"{"k":"field","effect":"magicroom","what":"start"}"#);
+    assert_eq!(moves_mask(&t.legal()), [true; 4]);
+    // every move a status move: Struggle
+    team[0] = set("gholdengo", Some("assaultvest"), "goodasgold", ["nastyplot", "recover", "protect", "trick"], 162);
+    let mut t = T::from_team(team.clone(), [0, 1, 2], "gholdengo", "corviknight");
+    t.turn(1);
+    let l = t.legal();
+    assert_eq!(l.forced, Some(Forced::Struggle));
+    assert_eq!(moves_mask(&l), [true, false, false, false]);
+    // Klutz lifts it
+    team[0] = set("gholdengo", Some("assaultvest"), "klutz", ["makeitrain", "shadowball", "nastyplot", "recover"], 162);
+    let mut t = T::from_team(team, [0, 1, 2], "gholdengo", "corviknight");
+    t.turn(1);
+    assert_eq!(moves_mask(&t.legal()), [true; 4]);
+    // ... unless Gastro Acid suppresses Klutz (as the engine's options)
+    t.e(&vol("own", "gholdengo", "gastroacid"));
+    assert_eq!(moves_mask(&t.legal()), [true, true, false, false]);
+    t.assert_clean();
+}
+
+#[test]
+fn last_resort_waits_for_the_other_moves() {
+    let mut team = team();
+    team[0] = set("gholdengo", Some("leftovers"), "goodasgold", ["makeitrain", "lastresort", "shadowball", "recover"], 162);
+    let mut t = T::from_team(team.clone(), [0, 1, 2], "gholdengo", "corviknight");
+    t.turn(1);
+    assert_eq!(moves_mask(&t.legal()), [true, false, true, true]);
+    assert_eq!(legal::move_blocked(t.bt(), 1), Some("Last Resort"));
+    for (k, m) in [(2, "makeitrain"), (3, "shadowball")] {
+        t.e(&mv("own", "gholdengo", m));
+        t.turn(k);
+        assert!(!t.legal().mask[1]);
+    }
+    t.e(&mv("own", "gholdengo", "recover"));
+    t.turn(4);
+    assert_eq!(moves_mask(&t.legal()), [true; 4]);
+    // leaving the field starts the count again
+    t.es(&[r#"{"k":"withdraw","side":"own","mon":"gholdengo"}"#, r#"{"k":"enter","side":"own","mon":"garchomp"}"#]);
+    t.turn(5);
+    t.es(&[r#"{"k":"withdraw","side":"own","mon":"garchomp"}"#, r#"{"k":"enter","side":"own","mon":"gholdengo"}"#]);
+    t.turn(6);
+    assert!(!t.legal().mask[1]);
+    t.assert_clean();
+    // a set of Last Resort alone: never usable, Struggle
+    team[0] = set("gholdengo", Some("leftovers"), "goodasgold", ["lastresort", "", "", ""], 162);
+    team[0].moves.truncate(1);
+    let mut t = T::from_team(team, [0, 1, 2], "gholdengo", "corviknight");
+    t.turn(1);
+    assert_eq!(t.legal().forced, Some(Forced::Struggle));
+}
+
+#[test]
+fn klutz_under_gastro_acid_keeps_the_choice_lock() {
+    let mut team = team();
+    team[0] = set("gholdengo", Some("choicescarf"), "klutz", ["makeitrain", "shadowball", "nastyplot", "recover"], 162);
+    let mut t = T::from_team(team.clone(), [0, 1, 2], "gholdengo", "corviknight");
+    t.turn(1);
+    t.e(&mv("own", "gholdengo", "shadowball"));
+    t.turn(2);
+    // Klutz: the Scarf does nothing, no lock
+    assert_eq!(moves_mask(&t.legal()), [true; 4]);
+    // under Gastro Acid the Scarf acts: the move used then locks it
+    let mut t = T::from_team(team, [0, 1, 2], "gholdengo", "corviknight");
+    t.turn(1);
+    t.es(&[&vol("own", "gholdengo", "gastroacid"), &mv("own", "gholdengo", "shadowball")]);
+    t.turn(2);
+    assert_eq!(moves_mask(&t.legal()), [false, true, false, false]);
+    t.assert_clean();
 }

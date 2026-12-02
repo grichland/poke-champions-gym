@@ -1,0 +1,3 @@
+{"name":"acc_rockslide","trials":40000,"counts":{"hit":38001,"miss":1999},"wall_s":50.636,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"speedtie_residual","trials":40000,"counts":{"p2":19884,"p1":20116},"wall_s":37.916,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"ab_moody","trials":40000,"counts":{"def+spd-":1986,"spd+spa-":1920,"atk+def-":1980,"atk+spe-":2019,"spa+spe-":2046,"spd+atk-":1979,"spa+def-":2100,"spd+spe-":1990,"atk+spa-":1997,"spa+atk-":2002,"def+spe-":2011,"spe+spa-":1977,"spe+atk-":2017,"spe+spd-":1934,"def+spa-":1939,"def+atk-":2007,"atk+spd-":2024,"spe+def-":2036,"spd+def-":2000,"spa+spd-":2036},"wall_s":34.679,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}

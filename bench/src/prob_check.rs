@@ -627,6 +627,11 @@ fn situations() -> Vec<Sc> {
     v.push(sc("roll", "damage roll").cls(roll_cls).fix(&[Key::Crit]).rr((0..16).map(|i| (i.to_string(), Rat::new(1, 16))).collect()).refs("moves.rs:1640 range(0,16)", "sim/battle.ts:2407-2409 random(16); champions scripts.ts:225"));
     // multi-hit counts
     let h_cls: Classify = |c| c.hits().map_or("none".into(), |n| n.to_string());
+    // the Champions balance patch (Reg M-D): Rock Slide 95; Screech, Metal Sound, Steel Wing and Frost Breath 100
+    v.push(sc("acc_rockslide", "accuracy (Reg M-D)").p1(set("garchomp", "roughskin", "", &["rockslide"])).cls(acc_cls).r(&[("hit", 95, 100), ("miss", 5, 100)]).refs(accs, "data/mods/champions/moves.ts rockslide accuracy 95"));
+    for (name, mv) in [("acc_screech", "screech"), ("acc_metalsound", "metalsound"), ("acc_steelwing", "steelwing"), ("acc_frostbreath", "frostbreath")] {
+        v.push(sc(name, "accuracy (Reg M-D)").p1(set("garchomp", "roughskin", "", &[mv])).cls(acc_cls).r(&[("hit", 1, 1)]).refs(accs, "data/mods/champions/moves.ts accuracy 100"));
+    }
     v.push(sc("hits_2to5", "multi-hit count").p1(set("garchomp", "roughskin", "", &["bulletseed"])).p2(set("skarmory", "sturdy", "", &["swordsdance"]))
         .cls(h_cls).r(&[("2", 7, 20), ("3", 7, 20), ("4", 3, 20), ("5", 3, 20)]).refs("moves.rs:1024", "data/mods/champions/scripts.ts:439"));
     v.push(sc("hits_skilllink", "multi-hit count").p1(set("garchomp", "skilllink", "", &["bulletseed"])).p2(set("skarmory", "sturdy", "", &["swordsdance"]))
@@ -640,6 +645,8 @@ fn situations() -> Vec<Sc> {
     // Air Slash and Fire Fang have accuracy 95: the reference includes the miss
     v.push(sc("sec_airslash", "secondary (flinch)").p1(set("garchomp", "roughskin", "", &["airslash"])).cls(flinch2).r(&[("flinch", 285, 1000), ("none", 715, 1000)]).refs(sec, "data/moves.ts airslash secondary 30 (x acc 95)"));
     v.push(sc("sec_airslash_sg", "secondary (Serene Grace)").p1(set("garchomp", "serenegrace", "", &["airslash"])).cls(flinch2).r(&[("flinch", 570, 1000), ("none", 430, 1000)]).refs(sec, "data/abilities.ts serenegrace (60 x acc 95)"));
+    // Rock Slide (Reg M-D): flinch 20 x acc 95
+    v.push(sc("sec_rockslide", "secondary (flinch, Reg M-D)").p1(set("garchomp", "roughskin", "", &["rockslide"])).cls(flinch2).r(&[("flinch", 190, 1000), ("none", 810, 1000)]).refs(sec, "data/mods/champions/moves.ts rockslide secondary 20 (x acc 95)"));
     v.push(sc("sec_kingsrock", "secondary (King's Rock)").p1(set("garchomp", "roughskin", "kingsrock", &["earthquake"])).cls(flinch2).r(&[("flinch", 10, 100), ("none", 90, 100)]).refs("items.rs (ModifyMove adds 10% flinch) + moves.rs:1516", "data/items.ts kingsrock onModifyMove push {chance 10, flinch}"));
     v.push(sc("sec_kingsrock_sg", "secondary (King's Rock + Serene Grace)").p1(set("garchomp", "serenegrace", "kingsrock", &["earthquake"])).cls(flinch2).r(&[("flinch", 20, 100), ("none", 80, 100)]).refs("moves.rs:1508", "items.ts kingsrock onModifyMovePriority -1 runs before serenegrace -2: 20"));
     v.push(sc("sec_stench", "secondary (Stench)").p1(set("garchomp", "stench", "", &["earthquake"])).cls(flinch2).r(&[("flinch", 10, 100), ("none", 90, 100)]).refs("abilities.rs (Stench ModifyMove) + moves.rs:1516", "data/abilities.ts stench onModifyMove push {chance 10, flinch}"));

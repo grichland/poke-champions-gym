@@ -16,9 +16,9 @@ class MyPolicy:
     info = {                                  # or a method info() returning the dict
         "contract": "0.7",                    # contracts/MODEL.md version the model was trained on
         "layout_hash": "...",                 # champions_gym.neural.layout_hash() at training time
-        "shapes": {"rows": [6, 309], "row_ids": [6, 8], "field": [86], "last": [45], "last_ids": [4],
+        "shapes": {"rows": [6, 312], "row_ids": [6, 8], "field": [86], "last": [45], "last_ids": [4],
                    "mask": [14], "opp_prior": [14]},  # any of champions_gym.SHAPES; the first five required
-        "vocab": {"species": 393, "items": 168, "abilities": 319, "moves": 516},
+        "vocab": {"species": 425, "items": 180, "abilities": 320, "moves": 526},
         "model_id": "runs/x/iter-00092.pt",   # optional: logged with every decision
         "model_hash": "001fc79980c7e7b7",     # optional
         "requery_refused": False,             # optional, see 2.4
@@ -49,7 +49,8 @@ class MyPolicy:
 - `layout_hash()` is the sha256 of `repr(sorted((id, block, first column, size, repeats, stride)))` over the
   input features of `champions_gym.FEATURES`. It is pcsa-former's own layout hash (`layout.py:87`), so a
   pcsa-former checkpoint's stored hash compares directly: `8b8a8fa7…5adaad` for the 0.6 feature list,
-  `2225b6f9…85fd81` for 0.7 (with the 1 Dec addendum; `8f1de8b8…493061` before it). A checkpoint trained
+  `a55a9cda…bbbba3` for 0.7 (with Reg M-D's three volatile bits, 2 Dec; `2225b6f9…85fd81` with the 1 Dec
+  addendum under Reg M-C, `8f1de8b8…493061` before it). A checkpoint trained
   on 0.6 cannot load under 0.7 (contract, layout hash and shapes all differ).
 - **Team preview is not the model's.** The policy is never asked at preview: a NeuralPlayer's
   `teampreview(battle)` returns its fallback built-in player's picks (seeded random picks with

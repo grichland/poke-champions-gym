@@ -373,7 +373,8 @@ pub fn estimate_mode(field: &FieldView, atk: &Fighter, mv: MoveId, def: &Fighter
         "reckless" if d.recoil.0 > 0 || d.has_crash_damage => 4915,
         "sheerforce" if !d.secondaries.is_empty() => 5325,
         "sandforce" if field.sand() && matches!(ty, Type::Rock | Type::Ground | Type::Steel) => 5325,
-        "toxicboost" if physical && matches!(atk.status, Status::Psn | Status::Tox) => 6144,
+        // Champions: Toxic Boost is 2x
+        "toxicboost" if physical && matches!(atk.status, Status::Psn | Status::Tox) => 8192,
         "flareboost" if !physical && atk.status == Status::Brn => 6144,
         _ => 4096,
     };
@@ -475,8 +476,21 @@ pub fn estimate_mode(field: &FieldView, atk: &Fighter, mv: MoveId, def: &Fighter
         _ => 4096,
     };
     am = chain(am, am_up);
+    // Champions: the boost stays through Mega Evolution, read from the volatile whatever the ability is now
+    // (provisional, Showdown 8a85ddd: through any change of ability)
     if atk.vols & vf::FLASHFIRE != 0 && ty == Type::Fire {
         am = chain(am, 6144);
+    }
+    // Slow Start halves ModifyAtk while its counter runs: the move's category, run on the user (Foul Play
+    // too, though it reads the target's Attack)
+    if physical && atk.vols & vf::SLOWSTART != 0 {
+        am = chain(am, 2048);
+    }
+    // ModifyAtk / ModifySpA by the move's category (Body Press is boosted by Choice Band)
+    match atk.it() {
+        "choiceband" if physical => am = chain(am, 6144),
+        "choicespecs" if !physical => am = chain(am, 6144),
+        _ => {}
     }
     let am_down = match def.ab() {
         "thickfat" if matches!(ty, Type::Fire | Type::Ice) => 2048,
@@ -498,6 +512,10 @@ pub fn estimate_mode(field: &FieldView, atk: &Fighter, mv: MoveId, def: &Fighter
     }
     if def.ab() == "furcoat" && !spd_used {
         defense = modify(defense, 8192);
+    }
+    // a known Assault Vest (ModifySpD: the special defence the move targets, as the engine's event)
+    if def.it() == "assaultvest" && d_stat == Stat::Spd {
+        defense = modify(defense, 6144);
     }
 
     // weather

@@ -1,11 +1,11 @@
 // Showdown's measured frequencies for the situations of bench/src/prob_check.rs: each trial is a new battle
 // with its own sodium seed, played with Showdown's own PRNG; outcomes are read from the protocol log.
-// Usage: node sd_prob.js OUT.jsonl TRIALS [name,name,...] [--format gen9championsbssregmc]
+// Usage: node sd_prob.js OUT.jsonl TRIALS [name,name,...] [--format gen9championsbssregmd]
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const SD = process.env.SHOWDOWN_DIR || 'C:/Users/user/Code/pokemon_champions/pcsa/.tools/vendor/pokemon-showdown';
+const SD = process.env.SHOWDOWN_DIR || require('path').join(require('os').homedir(), 'tools', 'pokemon-showdown');
 const {Battle} = require(path.join(SD, 'dist', 'sim', 'battle'));
 // `--format <showdown format>` anywhere in the arguments, taken out of them
 function takeFormat(argv, dflt) {
@@ -15,7 +15,7 @@ function takeFormat(argv, dflt) {
   return argv.splice(i, 2)[1];
 }
 const ARGS = process.argv.slice(2);
-const FORMAT = takeFormat(ARGS, 'gen9championsbssregmc');
+const FORMAT = takeFormat(ARGS, 'gen9championsbssregmd');
 
 const set = (species, ability, item, moves, gender = 'M') =>
   ({species, ability, item, moves, nature: 'Serious', evs: {hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0}, level: 50, gender});
@@ -52,6 +52,10 @@ sc('acc70_evap6', {p1: fb('roughskin', ''), setup: b => { b.p2.active[0].boosts.
 sc('acc_widelens', {p1: fb('roughskin', 'widelens'), cls: acc});
 sc('acc_sheercold', {p1: set('garchomp', 'roughskin', '', ['sheercold']), cls: acc});
 sc('acc_thunder_sun', {p1: set('garchomp', 'drought', '', ['thunder']), cls: acc});
+// the Champions balance patch (Reg M-D): Rock Slide 95 (flinch 20); Screech, Metal Sound, Steel Wing, Frost Breath 100
+sc('acc_rockslide', {p1: set('garchomp', 'roughskin', '', ['rockslide']), cls: acc});
+for (const m of ['screech', 'metalsound', 'steelwing', 'frostbreath']) sc('acc_' + m, {p1: set('garchomp', 'roughskin', '', [m]), cls: acc});
+sc('sec_rockslide', {p1: set('garchomp', 'roughskin', '', ['rockslide']), cls: flinch2});
 sc('tripleaxel', {p1: set('garchomp', 'roughskin', '', ['tripleaxel']), p2: set('skarmory', 'sturdy', '', SDANCE), cls: L => (miss1(L) ? '0' : hits(L) || '1?')});
 sc('popbomb', {p1: set('garchomp', 'roughskin', '', ['populationbomb']), p2: set('skarmory', 'sturdy', '', SDANCE), cls: L => (miss1(L) ? '0' : hits(L) || '1?')});
 sc('crit_r1', {cls: L => (has(L, /^\|-crit\|/) ? 'crit' : 'no')});
@@ -159,7 +163,7 @@ for (const s of S) {
     const l = trial(s, i);
     counts[l] = (counts[l] || 0) + 1;
   }
-  const row = {name: s.name, trials, counts, wall_s: (Date.now() - t0) / 1000, showdown: 'c0845f33d', format: FORMAT};
+  const row = {name: s.name, trials, counts, wall_s: (Date.now() - t0) / 1000, showdown: '8a85dddf9', format: FORMAT};
   fs.appendFileSync(out, JSON.stringify(row) + '\n');
   console.log(JSON.stringify(row));
 }

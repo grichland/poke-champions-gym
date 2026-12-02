@@ -36,7 +36,7 @@ function write(name, obj) {
 
 fs.mkdirSync(OUT, {recursive: true});
 
-// Species: the registry's rows (for M-C the 392 ids without isNonstandard).
+// Species: the registry's rows (for M-D the 424 ids without isNonstandard).
 const species = {};
 const tableSpecies = C.rows(ch, reg, 'species');
 let kept = tableSpecies.filter((s) => s.isNonstandard).length;

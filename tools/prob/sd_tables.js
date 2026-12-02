@@ -1,10 +1,10 @@
 // Compares CG's per-move random-event numbers (prob_check --tables) with Showdown's Champions dex:
 // accuracy, crit ratio, willCrit, multihit, multiaccuracy, OHKO, secondary chances, self chance.
-// Usage: node sd_tables.js CG_TABLES.json OUT.json [--format gen9championsbssregmc]
+// Usage: node sd_tables.js CG_TABLES.json OUT.json [--format gen9championsbssregmd]
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const SD = process.env.SHOWDOWN_DIR || 'C:/Users/user/Code/pokemon_champions/pcsa/.tools/vendor/pokemon-showdown';
+const SD = process.env.SHOWDOWN_DIR || require('path').join(require('os').homedir(), 'tools', 'pokemon-showdown');
 const {Dex} = require(path.join(SD, 'dist', 'sim', 'dex'));
 // `--format <showdown format>` anywhere in the arguments, taken out of them
 function takeFormat(argv, dflt) {
@@ -14,7 +14,7 @@ function takeFormat(argv, dflt) {
   return argv.splice(i, 2)[1];
 }
 const ARGS = process.argv.slice(2);
-const DEX = Dex.forFormat(takeFormat(ARGS, 'gen9championsbssregmc'));
+const DEX = Dex.forFormat(takeFormat(ARGS, 'gen9championsbssregmd'));
 
 const [cgPath, outPath] = ARGS;
 const cg = JSON.parse(fs.readFileSync(cgPath, 'utf8'));

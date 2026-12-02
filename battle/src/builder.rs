@@ -1253,6 +1253,10 @@ impl Builder {
 
     fn spend_pp(&mut self, w: Who, i: usize, n: u8) {
         let a = &mut self.battle.sides[w.side.idx()].active;
+        // any PP taken (a use, Pressure, Spite, Grudge) marks the slot used, as deductPP does
+        if a.slot == Some(w.slot) && !a.out {
+            a.used[i] = true;
+        }
         if a.slot == Some(w.slot) && a.transformed.is_some() {
             a.t_pp_used[i] = a.t_pp_used[i].saturating_add(n).min(5);
             return;
@@ -2004,16 +2008,12 @@ impl Builder {
         if w.side == Side::Own && mon.ability.is_some() && mon.ability != Some(f) {
             self.anomaly(format!("own ability changed from {} it did not have", from));
         }
+        // Flash Fire's boost stays when the ability changes: in the game through Mega Evolution (Reg M-D
+        // patch); provisional (Showdown 8a85ddd): through any other change too, until it leaves the field
         self.battle.mon_mut(w).ability = Some(t);
-        self.ability_gone(w, t);
-    }
-
-    /// What an ability started ends with it, without a row, when another takes its place (Flash Fire's boost).
-    fn ability_gone(&mut self, w: Who, now: AbilityId) {
-        if now.id() != "flashfire" {
-            if let Some(c) = Cond::from_id("flashfire") {
-                self.remove_vol(w, c);
-            }
+        let at = self.effect_start();
+        if let Some(a) = self.active_mut(w) {
+            a.ability_turn = Some(at);
         }
     }
 
@@ -2081,9 +2081,15 @@ impl Builder {
             self.anomaly(format!("unknown item {}", item));
             return;
         };
+        // the boost rows after Weakness Policy, Adrenaline Orb or Mirror Herb are the item's (a stat at its
+        // limit is then the holder's attempt)
+        if matches!(what, ItemWhat::Activated | ItemWhat::Used) && items::BOOST_ITEMS.contains(&it.id()) {
+            self.battle.ctx.last_actor = Some(w);
+        }
         match what {
             ItemWhat::Activated => {
-                if matches!(it.id(), "leftovers" | "blacksludge") {
+                // end-of-turn items: Leftovers, Black Sludge, an Orb's status (its row comes before the status)
+                if matches!(it.id(), "leftovers" | "blacksludge" | "toxicorb" | "flameorb") {
                     self.battle.ctx.residual = true;
                 }
                 // the Berry just eaten acting on its eater: not the eater's own item
@@ -2215,7 +2221,6 @@ impl Builder {
         if ab[0].0 != 0 && ab[1..].iter().all(|a| a.0 == 0) {
             mon.ability = Some(ab[0]);
             mon.base_ability = Some(ab[0]);
-            self.ability_gone(w, ab[0]);
         }
     }
 
@@ -2243,6 +2248,7 @@ impl Builder {
             a.transformed = Some(sp);
             a.t_moves = moves;
             a.t_pp_used = [0; 4];
+            a.used = [false; 4];
         }
         // and its ability, as far as it is known
         if let Some(f) = foe {
@@ -2461,16 +2467,19 @@ impl Builder {
         }
         // in the screen's order, with the uses counted so far
         let mut used = [0u8; 4];
+        let mut spent = [false; 4];
         for i in 0..4 {
             if let Some(m) = moves[i] {
                 if let Some(j) = a.t_moves.iter().position(|x| *x == Some(m)) {
                     used[i] = a.t_pp_used[j];
+                    spent[i] = a.used[j];
                 }
             }
         }
         let a = &mut self.battle.sides[0].active;
         a.t_moves = moves;
         a.t_pp_used = used;
+        a.used = spent;
     }
 
     fn revive(&mut self, m: &Mon) {

@@ -1,0 +1,30 @@
+nightmare              dead  move nightmare: legal False, learnable False
+laserfocus             dead  move laserfocus: legal False, learnable False
+telekinesis            dead  move telekinesis: legal False, learnable False
+embargo                dead  move embargo: legal False, learnable False
+tarshot                dead  move tarshot: legal False, learnable False
+magmastorm             LIVE  move magmastorm: legal True, learnable True
+clamp                  dead  move clamp: legal False, learnable False
+thundercage            LIVE  move thundercage: legal True, learnable True
+defensecurl            dead  move defensecurl: legal False, learnable False
+silktrap               dead  move silktrap: legal False, learnable False
+burningbulwark         dead  move burningbulwark: legal False, learnable False
+obstruct               dead  move obstruct: legal False, learnable False
+magiccoat              dead  move magiccoat: legal False, learnable False
+protosynthesis         dead  ability protosynthesis: holders []
+protosynthesisatk      dead  ability protosynthesis: holders []
+protosynthesisdef      dead  ability protosynthesis: holders []
+protosynthesisspa      dead  ability protosynthesis: holders []
+protosynthesisspd      dead  ability protosynthesis: holders []
+protosynthesisspe      dead  ability protosynthesis: holders []
+quarkdrive             dead  ability quarkdrive: holders []
+quarkdriveatk          dead  ability quarkdrive: holders []
+quarkdrivedef          dead  ability quarkdrive: holders []
+quarkdrivespa          dead  ability quarkdrive: holders []
+quarkdrivespd          dead  ability quarkdrive: holders []
+quarkdrivespe          dead  ability quarkdrive: holders []
+slowstart              LIVE  ability slowstart: holders ['regigigas']
+iceface                dead  ability iceface: holders []; form eiscuenoice: form legal False
+
+regmd-singles: 3 revived ['magmastorm', 'thundercage', 'slowstart']; 24 dead
+Booster Energy legal: False

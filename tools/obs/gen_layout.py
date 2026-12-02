@@ -19,7 +19,7 @@ BLOCKS = {  # (name prefix, kind) -> Rust block
     ("action_mask", "float"): "Mask",
     ("learnset_table", "float"): "Table",
 }
-TOTALS = {"Row": 309, "RowIds": 8, "Field": 86, "Last": 45, "LastIds": 4, "Mask": 14, "Table": 0}
+TOTALS = {"Row": 312, "RowIds": 8, "Field": 86, "Last": 45, "LastIds": 4, "Mask": 14, "Table": 0}
 N_FEATURES = 211
 MOVE_STRIDE = 42
 

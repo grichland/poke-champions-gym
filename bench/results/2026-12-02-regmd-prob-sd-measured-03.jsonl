@@ -1,0 +1,3 @@
+{"name":"acc_widelens","trials":40000,"counts":{"hit":30788,"miss":9212},"wall_s":47.557,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"direclaw","trials":40000,"counts":{"none":27949,"psn":3925,"slp":4021,"par":4105},"wall_s":43.678,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"ab_cursedbody","trials":40000,"counts":{"none":27915,"disable":12085},"wall_s":43.476,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}

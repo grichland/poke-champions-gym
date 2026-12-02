@@ -1,0 +1,3 @@
+{"name":"acc70_evap6","trials":40000,"counts":{"miss":30805,"hit":9195},"wall_s":41.469,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"triattack","trials":40000,"counts":{"none":32012,"frz":2587,"par":2695,"brn":2706},"wall_s":40.547,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"ab_effectspore","trials":40000,"counts":{"par":4052,"psn":3502,"none":27994,"slp":4452},"wall_s":39.448,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}

@@ -7,7 +7,7 @@
 `Tensors` fields (a batch adds a leading N axis):
 
 ================ ============ ======= ==========================================================
-rows             [6, 309]     float32 Pokémon rows: 0..3 ours (pick order, row 0 = our lead),
+rows             [6, 312]     float32 Pokémon rows: 0..3 ours (pick order, row 0 = our lead),
                                       3..6 theirs (row 3 = their active, then the ones seen)
 row_ids          [6, 8]       int32   per row: species, item, ability, 4 moves, last move used (0 = unknown)
 field            [86]         float32 field vector (decision type first)

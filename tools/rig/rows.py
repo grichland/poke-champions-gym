@@ -403,19 +403,25 @@ def en_items(rows, extra):
             items.append(("volatile_acted", w, r["effect"]))
         elif k == "boost":
             by = r.get("by", "")
+            s = fx_src(by)
             for st, v in r["stats"].items():
+                # an item's boost: Showdown names the item on every boost line ([from] item: X, Weakness Policy,
+                # Mirror Herb), the engine once per row
+                if s and s[0] == "item":
+                    items.append(("item", w, s[1]))
                 if by in ("move:bellydrum", "ability:angerpoint"):
                     items.append(("boost", w, f"{st}="))
                 else:
                     items.append(("boost", w, f"{st}{'+' if v > 0 else '-'}{abs(v)}"))
-            s = fx_src(by)
-            if s and s[0] == "item":
-                src = (s[0], w, s[1])
         elif k == "boost_limit":
             for st in r["stats"]:
                 items.append(("boost_limit", w, st + ("+" if r["dir"] == "up" else "-")))
         elif k == "boost_reset":
             items.append(("boost_reset", w if r["what"] != "field" else "", r["what"]))
+            s = fx_src(r.get("by", ""))
+            if s and r["what"] == "copy":
+                # Costar: `-copyboost|holder|ally|[from] ability: Costar`
+                src = (s[0], w, s[1])
         elif k == "blocked":
             what = r.get("by", "")
             items.append(("blocked", w, what.split(":", 1)[1] if ":" in what else what))
@@ -482,18 +488,35 @@ def en_items(rows, extra):
 
 
 def canon_runs(items):
-    """Sorts each run of boost and boost-limit items on one Pokémon: the engine's tables keep no key order."""
-    out = list(items)
+    """Sorts each run of boost and boost-limit items on one Pokémon: the engine's tables keep no key order. An
+    item's boost is a unit of two (the item, then the boost: Showdown names the item on every line)."""
+    BOOSTS = ("boost", "boost_limit")
+
+    def unit_at(k):
+        """(length, who) of the boost unit starting at k, or None."""
+        if k < len(items) and items[k][0] in BOOSTS:
+            return 1, items[k][1]
+        if (k + 1 < len(items) and items[k][0] == "item" and items[k + 1][0] in BOOSTS
+                and items[k][1] == items[k + 1][1]):
+            return 2, items[k][1]
+        return None
+
+    out = []
     i = 0
-    while i < len(out):
-        if out[i][0] in ("boost", "boost_limit"):
-            j = i
-            while j < len(out) and out[j][0] in ("boost", "boost_limit") and out[j][1] == out[i][1]:
-                j += 1
-            out[i:j] = sorted(out[i:j])
-            i = j
-        else:
+    while i < len(items):
+        u = unit_at(i)
+        if u is None:
+            out.append(items[i])
             i += 1
+            continue
+        units = []
+        who = u[1]
+        while u is not None and u[1] == who:
+            units.append(tuple(items[i:i + u[0]]))
+            i += u[0]
+            u = unit_at(i)
+        for x in sorted(units):
+            out.extend(x)
     return out
 
 

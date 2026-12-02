@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Records seeded random doubles battles on the Showdown oracle alone (CONTRACT.md section 11).
 
-Each battle: two teams from tools/rig/data/teams.json (six each, legal in Reg M-C; --teams for another file such
+Each battle: two teams from tools/rig/data/teams.json (six each, legal in Reg M-D; --teams for another file such
 as tools/rig/data/doubles/teams.json), four of six brought at random (the first two lead), then uniformly random
 legal choices per position until the battle ends. --weighted still draws legal choices at random but favours the
 moves that matter in doubles (tools/rig/gen/doubles_pool.js) and sensible targets: support moves, spread attacks,
@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import driver  # noqa: E402
 
 REPO = driver.REPO
-FORMAT = "gen9championsvgc2026regmc"
+FORMAT = "gen9championsvgc2026regmd"
 MAX_STEPS = 400  # a battle that runs longer is cut off (type "end", "capped": true)
 
 

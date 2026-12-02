@@ -421,6 +421,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let ev = if hook == Hook::Update { Some(Ev::Update) } else { None };
         for (side, pos) in self.speed_order_for(ev) {
             run_field_hook(self.s, hook);
+            // commanding's onBeforeTurn: Tatsugiri inside Dondozo does nothing this turn
+            if hook == Hook::BeforeTurn {
+                if let Some(p) = self.s.at(side, pos) {
+                    if self.pos_has_vol(p, conds::COMMANDING) {
+                        self.cancel_action(p.0 as u8, p.1 as u8);
+                    }
+                }
+            }
             if hook == Hook::Update && self.any_handler(Ev::Update) {
                 let Some(p) = self.s.at(side, pos) else { continue };
                 let mut ctx = Ctx::new(Some(p), None, Eff::None);
@@ -485,7 +493,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
     }
 
-    fn cancel_action(&mut self, side: u8, slot: u8) {
+    /// queue.cancelAction(pokemon): every action of the Pokémon but its runSwitch
+    pub(crate) fn cancel_action(&mut self, side: u8, slot: u8) {
         let mut i = 0;
         while i < self.s.queue.len as usize {
             let a = self.s.queue.list[i];
@@ -743,7 +752,15 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     // randomFoe() || foe.active[0]
                     return self.s.at(1 - user.0, 0);
                 }
-                self.pick_target(user, mv, c)
+                // Champions (Showdown fa76963): never a commanding Tatsugiri. provisional (Showdown 8a85ddd): with
+                // no other foe the move has no target (Showdown's sample of an empty list throws)
+                let mut f = Pks::default();
+                for q in c {
+                    if !self.pos_has_vol(q, conds::COMMANDING) {
+                        f.push(q);
+                    }
+                }
+                self.pick_target(user, mv, f)
             }
         }
     }
@@ -763,21 +780,22 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
     }
 
-    /// battle.getTarget (doubles): the Pokémon at the chosen location while it fits the move and has not
-    /// fainted, else a random target.
+    /// battle.getTarget (doubles, Champions): the Pokémon at the chosen location while it fits the move, has
+    /// not fainted and is not a commanding Tatsugiri, else a random target.
+    // provisional (Showdown 8a85ddd): the redirection from a commanding Tatsugiri is the Champions mod's (fa76963)
     pub fn get_target_d(&mut self, user: Pk, mv: MoveId, t: Target, loc: i8, orig: Option<Pk>) -> Option<Pk> {
         let d = mv.data();
         let tracks = d.tracks_target || self.has_ability(user, abilities::STALWART) || self.has_ability(user, abilities::PROPELLERTAIL);
         if tracks {
             if let Some(o) = orig {
-                if self.mon_at(o).is_active {
+                if self.mon_at(o).is_active && !self.pos_has_vol(o, conds::COMMANDING) {
                     return Some(o);
                 }
             }
         }
         if d.smart_target {
             if let Some(c) = self.s.at_loc(user, loc) {
-                if !self.mon_at(c).fainted {
+                if !self.mon_at(c).fainted && !self.pos_has_vol(c, conds::COMMANDING) {
                     return Some(c);
                 }
             }
@@ -792,7 +810,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let pos = self.s.pos_of(user).unwrap_or(0);
         if t != Target::RandomNormal && self.s.valid_target_loc(pos, loc, t) {
             if let Some(x) = self.s.at_loc(user, loc) {
-                if self.mon_at(x).fainted {
+                let out = self.mon_at(x).fainted || self.pos_has_vol(x, conds::COMMANDING);
+                if out {
                     if x.0 == user.0 {
                         if t == Target::AdjacentAllyOrSelf {
                             return Some(user);
@@ -1147,7 +1166,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let nm = self.mon_at(p).nmoves as usize;
         for i in 0..nm {
             let id = self.mon_at(p).moves[i].id;
-            if id == moves::FAKEOUT || id == moves::FIRSTIMPRESSION {
+            if id == moves::FAKEOUT || id == moves::FIRSTIMPRESSION || id == moves::LASTRESORT {
                 self.move_disable_move(p, id);
             } else {
                 run_move_hook(self.s, id, Hook::DisableMove);
@@ -1340,6 +1359,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             x.volatiles = from.volatiles;
             x.nvolatiles = from.nvolatiles;
             x.opp_boosts = from.opp_boosts;
+            x.mirror_boosts = from.mirror_boosts;
         }
         // runEvent('Swap', target, pokemon), then ('Swap', pokemon, target): Healing Wish's onSwap
         for q in [target, Some(p)].iter().flatten().copied().collect::<Vec<_>>() {
@@ -1462,6 +1482,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
         m.last_move = MoveId::NONE;
         m.last_move_used = MoveId::NONE;
+        m.last_move_used_type = Type::Typeless;
         m.move_this_turn = MoveId::NONE;
         m.move_last_turn_result = MoveResult::Undefined;
         m.move_this_turn_result = MoveResult::Undefined;
@@ -1550,6 +1571,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let mk = masks();
         if hook == Hook::End {
             self.ability_end(p, mon.ability);
+            self.item_end(p);
         }
         if mk.abilities_unimpl[mon.ability.0 as usize] & hook.bit() != 0 {
             self.s.unimpl.note(EffectRef::Ability(mon.ability), hook);

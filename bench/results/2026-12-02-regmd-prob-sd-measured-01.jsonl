@@ -1,0 +1,3 @@
+{"name":"acc70_accm1","trials":40000,"counts":{"miss":19346,"hit":20654},"wall_s":43.812,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"sec_kingsrock_sg","trials":40000,"counts":{"none":32194,"flinch":7806},"wall_s":47.544,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}
+{"name":"ab_static","trials":40000,"counts":{"none":27898,"par":12102},"wall_s":39.837,"showdown":"8a85dddf9","format":"gen9championsbssregmd"}

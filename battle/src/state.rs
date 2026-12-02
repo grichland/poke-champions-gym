@@ -154,6 +154,12 @@ pub struct Active {
     /// our own Illusion user entered disguised (another brought Pokémon of ours had not fainted) and no
     /// `-end illusion` row has come since (own side only)
     pub illusion: bool,
+    /// the turn an `ability_change` row gave it its current ability while on the field (Skill Swap, Role
+    /// Play, Trace, Entrainment, Doodle...): an ability that starts then starts its counters then (Slow Start)
+    pub ability_turn: Option<u16>,
+    /// per move slot (the copied ones while transformed): PP was taken from it since it entered (or
+    /// transformed), as the engine's `MoveSlot.used` (Champions Last Resort)
+    pub used: [bool; 4],
 }
 
 /// A weather, terrain or room.

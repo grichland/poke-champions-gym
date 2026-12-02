@@ -566,6 +566,128 @@ fn opp_prior_entries() {
     assert_eq!(p[0], 1.0);
 }
 
+/// Reg M-D: a shown Assault Vest rules out the opponent's status moves; an unknown item does not.
+#[test]
+fn opp_prior_assault_vest() {
+    let mut g = start();
+    g.evs(vec![mv(opp("rotomwash"), "willowisp"), turn(2), mv(opp("rotomwash"), "hydropump"), turn(3)]);
+    let mut p = [0f32; obs::OPP_ACTIONS];
+    obs::opp_prior(g.battle(), ReqKind::Turn, &mut p);
+    assert_eq!(&p[..4], &[1.0, 1.0, 1.0, 1.0]);
+    g.ev(Event::Item { who: Some(opp("rotomwash")), item: "assaultvest".into(), what: ItemWhat::Activated, of: None });
+    obs::opp_prior(g.battle(), ReqKind::Turn, &mut p);
+    // Will-O-Wisp is out; the empty slots may hold an attack
+    assert_eq!(&p[..4], &[0.0, 1.0, 1.0, 1.0]);
+    // a lock the Battle believes in on a status move does not bring it back under a shown Vest
+    let mut h = G::new(gold(), &PREVIEW);
+    h.picks([1, 0, 2]);
+    h.evs(vec![enter(own("garchomp")), enter(opp("rotomwash")), turn(1), mv(opp("rotomwash"), "hydropump"), mv(opp("rotomwash"), "willowisp")]);
+    h.evs(vec![mv(opp("rotomwash"), "voltswitch"), mv(opp("rotomwash"), "protect"), turn(2)]);
+    h.ev(Event::Item { who: Some(opp("rotomwash")), item: "assaultvest".into(), what: ItemWhat::Activated, of: None });
+    h.b.battle.sides[1].active.lock = Lock::Locked { mv: m("willowisp"), uses: 1, last: 1 };
+    obs::opp_prior(h.battle(), ReqKind::Turn, &mut p);
+    let wisp = h.battle().mon(opp_w(0)).moves.iter().position(|x| *x == Some(m("willowisp"))).unwrap();
+    assert_eq!(wisp, 1);
+    assert_eq!(&p[..4], &[1.0, 0.0, 1.0, 0.0]);
+    // Magic Room suppresses the Vest
+    g.ev(Event::Field { effect: "magicroom".into(), what: StartEnd::Start });
+    obs::opp_prior(g.battle(), ReqKind::Turn, &mut p);
+    assert_eq!(&p[..4], &[1.0, 1.0, 1.0, 1.0]);
+}
+
+/// Reg M-D revives three volatile bits: Magma Storm's and Thunder Cage's partial traps and Slow Start.
+#[test]
+fn reg_md_volatile_bits() {
+    let mut team = gold();
+    team[5] = set("regigigas", Some("leftovers"), "slowstart", ["bodyslam", "protect", "substitute", "earthquake"]);
+    let mut g = G::new(team, &PREVIEW);
+    g.picks([5, 0, 1]);
+    g.evs(vec![enter(own("regigigas")), Event::Ability { who: own("regigigas"), ability: "slowstart".into() }, enter(opp("rotomwash")), turn(1)]);
+    g.evs(vec![vol(own("regigigas"), "magmastorm", None), vol(opp("rotomwash"), "thundercage", None)]);
+    no_anomalies(&g);
+    let o = g.obs(ReqKind::Turn);
+    let v = |o: &obs::ObsBuffers, r: usize, name: &str| row(o, r, F3_5 + obs::vols::VOLS.iter().position(|(n, _)| *n == name).unwrap());
+    assert_eq!((v(&o, 0, "slowstart"), v(&o, 0, "partiallytrapped"), v(&o, 0, "magmastorm"), v(&o, 0, "thundercage")), (1.0, 1.0, 1.0, 0.0));
+    assert_eq!((v(&o, 3, "slowstart"), v(&o, 3, "partiallytrapped"), v(&o, 3, "thundercage"), v(&o, 3, "magmastorm")), (0.0, 1.0, 1.0, 0.0));
+    // a lead's counter runs out at the end of turn 5
+    g.evs(vec![turn(2), turn(3), turn(4), turn(5)]);
+    assert_eq!(v(&g.obs(ReqKind::Turn), 0, "slowstart"), 1.0);
+    g.ev(turn(6));
+    assert_eq!(v(&g.obs(ReqKind::Turn), 0, "slowstart"), 0.0);
+}
+
+/// Champions Last Resort in `opp_prior`: out while a revealed move of theirs has not been used since it
+/// entered; unrevealed slots block nothing.
+#[test]
+fn opp_prior_last_resort() {
+    let mut g = start();
+    g.evs(vec![mv(opp("rotomwash"), "hydropump"), turn(2), mv(opp("rotomwash"), "lastresort"), turn(3)]);
+    let mut p = [0f32; obs::OPP_ACTIONS];
+    obs::opp_prior(g.battle(), ReqKind::Turn, &mut p);
+    assert_eq!(&p[..4], &[1.0, 1.0, 1.0, 1.0]);
+    g.evs(vec![withdraw(opp("rotomwash")), enter(opp("snorlax")), turn(4), withdraw(opp("snorlax")), enter(opp("rotomwash")), turn(5)]);
+    obs::opp_prior(g.battle(), ReqKind::Turn, &mut p);
+    assert_eq!(&p[..4], &[1.0, 0.0, 1.0, 1.0]);
+    g.evs(vec![mv(opp("rotomwash"), "hydropump"), turn(6)]);
+    obs::opp_prior(g.battle(), ReqKind::Turn, &mut p);
+    assert_eq!(&p[..4], &[1.0, 1.0, 1.0, 1.0]);
+}
+
+/// Slow Start's bit: from a mid-battle switch-in or replacement, restarted by a change of ability on the
+/// field, off under Gastro Acid, and the same in both fills (read from the Battle as shown).
+#[test]
+fn slow_start_bit_counts_and_fills_agree() {
+    let bit = F3_5 + obs::vols::VOLS.iter().position(|(n, _)| *n == "slowstart").unwrap();
+    let mut team = gold();
+    team[5] = set("regigigas", Some("leftovers"), "slowstart", ["bodyslam", "protect", "substitute", "earthquake"]);
+    // switched in during turn 2: halved to the end of turn 7
+    let mut g = G::new(team.clone(), &PREVIEW);
+    g.picks([1, 5, 0]);
+    g.evs(vec![enter(own("garchomp")), enter(opp("rotomwash")), turn(1), turn(2)]);
+    g.evs(vec![withdraw(own("garchomp")), enter(own("regigigas")), Event::Ability { who: own("regigigas"), ability: "slowstart".into() }]);
+    for k in 3..=7 {
+        g.ev(turn(k));
+        assert_eq!(row(&g.obs(ReqKind::Turn), 0, bit), 0.0, "bench row");
+        assert_eq!(row(&g.obs(ReqKind::Turn), 1, bit), 1.0, "turn {}", k);
+    }
+    g.ev(turn(8));
+    assert_eq!(row(&g.obs(ReqKind::Turn), 1, bit), 0.0);
+    no_anomalies(&g);
+    // a replacement after a faint in turn 2: the same count
+    let mut g = G::new(team.clone(), &PREVIEW);
+    g.picks([1, 5, 0]);
+    g.evs(vec![enter(own("garchomp")), enter(opp("rotomwash")), turn(1), turn(2), Event::Faint { who: own("garchomp") }]);
+    g.evs(vec![enter(own("regigigas")), Event::Ability { who: own("regigigas"), ability: "slowstart".into() }, turn(3)]);
+    g.evs(vec![turn(4), turn(5), turn(6), turn(7)]);
+    assert_eq!(row(&g.obs(ReqKind::Turn), 1, bit), 1.0);
+    g.ev(turn(8));
+    assert_eq!(row(&g.obs(ReqKind::Turn), 1, bit), 0.0);
+    no_anomalies(&g);
+    // Slow Start gained on the field in turn 3 (Skill Swap): halved to the end of turn 7, not 5; Gastro Acid
+    // stops it
+    let mut g = start();
+    g.evs(vec![turn(2), turn(3), Event::AbilityChange { who: own("garchomp"), from: "roughskin".into(), to: "slowstart".into() }]);
+    g.evs(vec![turn(4), turn(5), turn(6), turn(7)]);
+    assert_eq!(row(&g.obs(ReqKind::Turn), 0, bit), 1.0);
+    g.ev(vol(own("garchomp"), "gastroacid", None));
+    assert_eq!(row(&g.obs(ReqKind::Turn), 0, bit), 0.0);
+    // their Regigigas, its ability not shown: 0 in both fills; once its entry row shows it, 1 in both
+    let mut sets = truth_sets();
+    sets[0].species = SpeciesId::from_id("regigigas").unwrap();
+    sets[0].ability = AbilityId::from_id("slowstart").unwrap();
+    let mut pv = PREVIEW;
+    pv[0] = "regigigas";
+    let t = Truth::of(&sets, [0, 1, 2]);
+    let mut g = G::new(gold(), &pv);
+    g.picks([1, 0, 2]);
+    g.evs(vec![enter(own("garchomp")), enter(opp("regigigas")), turn(1)]);
+    let (p, x) = both(g.battle(), ReqKind::Turn, &t);
+    assert_eq!((row(&p, 3, bit), row(&x, 3, bit)), (0.0, 0.0));
+    g.ev(Event::Ability { who: opp("regigigas"), ability: "slowstart".into() });
+    let (p, x) = both(g.battle(), ReqKind::Turn, &t);
+    assert_eq!((row(&p, 3, bit), row(&x, 3, bit)), (1.0, 1.0));
+}
+
 #[test]
 fn field_block() {
     let mut g = start();
@@ -689,6 +811,6 @@ fn learnset_table() {
     // a Mega uses its base species' learnset
     let mz = SpeciesId::from_id("garchompmegaz").unwrap();
     assert!(obs::can_learn(mz, m("earthquake")));
-    // the sizes follow the tables (393, 516, 168, 319 under Reg M-C)
+    // the sizes follow the tables (425, 526, 180, 320 under Reg M-D)
     assert_eq!((vocab::SPECIES_VOCAB, vocab::MOVE_VOCAB, vocab::ITEM_VOCAB, vocab::ABILITY_VOCAB), (SPECIES.len() + 1, MOVES.len(), ITEMS.len() + 1, ABILITIES.len()));
 }

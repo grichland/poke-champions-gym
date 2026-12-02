@@ -1,6 +1,6 @@
 # champions-gym (CG)
 
-CG is a simulator of Pokémon Champions Ranked Singles (Showdown format `[Gen 9 Champions] BSS Reg M-C`:
+CG is a simulator of Pokémon Champions Ranked Singles (Showdown format `[Gen 9 Champions] BSS Reg M-D`:
 bring 3 of 6, level 50, Mega Evolution, Item Clause) written in Rust, with a batched Python environment
 for reinforcement learning. Every random event goes through one outcome source, so games are reproducible
 from a seed, can be forked, and can list every outcome of a step with its probability.
@@ -26,7 +26,7 @@ Licence: MIT (`LICENSE`). Third-party notices: `THIRD_PARTY_NOTICES.md`.
   strict turn-taking (each call asks one seat of each game for one decision), legal-action masks, results,
   snapshot and fork, outcome enumeration, optional worker threads (the same games for any thread count).
 - **Observation and labels** (`obs/`, `contracts/MODEL.md`, contract 0.7): per decision, Pokémon rows
-  `[6, 309]` (our three, their three), ids `[6, 8]`, a field vector `[86]`, the last turn `[45]`, the mask over the 14
+  `[6, 312]` (our three, their three), ids `[6, 8]`, a field vector `[86]`, the last turn `[45]`, the mask over the 14
   shared actions, the opponent's action prior and preview; and training labels (the opponent's action,
   the true hidden sets) that are never inputs. Unknown values are -1; the oracle (or the caller's
   `opp_sets`) fills them.
@@ -59,15 +59,16 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.8.0.dev0-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev0-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.8.0.dev0-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev0-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.8.0.dev0: observation 0.7 of `contracts/MODEL.md`, team preview answered by
+tells builds apart (0.9.0.dev0: Regulation M-D (new species, items, Megas, Commander in doubles; observation 0.7
+with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `contracts/MODEL.md`, team preview answered by
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
@@ -368,11 +369,12 @@ with Struggle only is not asked.
 
 ## Doubles
 
-`cg.DoublesEnv(teams=None, games=N, seed=0, threads=1, max_steps=1000, ruleset="regmc-doubles")` runs N
-doubles games of Regulation M-C (Showdown `[Gen 9 Champions] VGC 2026 Reg M-C`: bring 4 of 6, two leads,
-level 50, one Mega Evolution per side; `teams` None: `cg.DOUBLES_TEAMS`, 300 legal doubles teams), with the
-same guarantees as `BatchEnv`: one pending decision per game, seeded, the same games for any thread count, a
-finished game reported by `results()` and restarted from the pool.
+`cg.DoublesEnv(teams=None, games=N, seed=0, threads=1, max_steps=1000, ruleset="regmd-doubles")` runs N
+doubles games of Regulation M-D (Showdown `[Gen 9 Champions] VGC 2026 Reg M-D`: bring 4 of 6, two leads,
+level 50, one Mega Evolution per side; `teams` None: `cg.DOUBLES_TEAMS`, 300 legal doubles teams built under
+Reg M-C; `cg.DOUBLES_TEAMS_REGMD` holds 300 generated teams with M-D's new Pokémon, items and Megas, 45 of them
+with Dondozo and a Commander Tatsugiri), with the same guarantees as `BatchEnv`: one pending decision per game,
+seeded, the same games for any thread count, a finished game reported by `results()` and restarted from the pool.
 
 The built-in tower player against max damage, with the observation a model would read
 (`docs/examples/doubles_quickstart.py`):
@@ -380,7 +382,7 @@ The built-in tower player against max damage, with the observation a model would
 ```python
 import champions_gym as cg
 
-env = cg.DoublesEnv(games=256, seed=1, threads=4)  # ruleset "regmc-doubles", the shipped 300-team pool
+env = cg.DoublesEnv(games=256, seed=1, threads=4)  # ruleset "regmd-doubles", the shipped 300-team pool
 wins = done = 0
 while done < 1000:
     seat, kind, pos = env.pending()  # who is asked: seat, 0 preview / 1 turn / 2 replace, 0 left / 1 right
@@ -398,7 +400,7 @@ while done < 1000:
 print("tower vs max_damage: %d games, tower won %.1f%%" % (done, 100.0 * wins / done))
 ```
 
-**Ruleset.** `ruleset` is a built-in name (`regmc-doubles`, compiled into the package) or the path of a ruleset
+**Ruleset.** `ruleset` is a built-in name (`regmd-doubles`, compiled into the package) or the path of a ruleset
 file; None only reads the teams. The pool's teams are checked against it (legal species, moves, items and
 abilities, learnsets, clauses, stat points); a team that fails is dropped and listed in `team_errors`
 (`strict_teams=True` refuses the pool instead), and battles start under its PP changes. A singles ruleset is
@@ -470,12 +472,13 @@ for one set. Exactness is claimed only for what the tapes cover.
 - No doubles phone or live play: the `Battle`, live session and LIVE contract are singles only.
 - No lookahead, trees, pilots or game views for doubles.
 - No opponent labels in the doubles observation (the singles `opp_action`, `opp_prior` and truth labels).
-- Effects with no legal Reg M-C holder are written after Showdown but not checked by any tape: Costar,
-  Propeller Tail, Storm Drain, Dancer, Lunar Dance, Eject Pack.
+- Effects that had no legal holder in Reg M-C, when the tapes were recorded, are written after Showdown but not
+  checked by any tape: Costar, Propeller Tail, Storm Drain, Dancer, Lunar Dance, Eject Pack. Reg M-D gives Costar
+  (Flamigo) and Storm Drain (Tatsugiri) legal holders.
 
 `./target/release/doubles_run.exe --a max_damage --b random --games 20000 --threads 16` prints a one-line
 summary (win rates by seat, turns, truncations by cause, refusals, battles/s, decisions/s); `--ruleset NAME|PATH|none`
-(default `regmc-doubles`) as in Python.
+(default `regmd-doubles`) as in Python.
 
 ## Tests
 
@@ -579,7 +582,7 @@ before a model plays on the phone: `docs/neural-player.md`; an adapter for pcsa-
 | `obs/` | Rust: the observation and the learnset table |
 | `env/` | Rust: the batched environment, labels, outcome enumeration, team pool; the `lookahead` player and the by-name registry of every built-in (`env/src/builtin.rs`) |
 | `bindings/` | Rust + pyo3: the `_cg` extension |
-| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped pool of 430 teams |
+| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped pool of 430 teams (Reg M-C ladder, legal in M-D); `data/teams_regmd.json` 430 generated M-D teams with M-D's new content |
 | `python/tests/` | Python tests |
 | `bench/` | benchmarks and long checks, with recorded results |
 | `rig/`, `tools/` | development only: the Showdown comparison rig, data generators, build scripts |

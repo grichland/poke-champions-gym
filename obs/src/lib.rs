@@ -61,7 +61,7 @@ const _: () = assert!(MASK == N_ACTIONS && battle::N_ACTIONS <= N_ACTIONS);
 #[repr(C)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct ObsBuffers {
-    /// [6, 309] f32
+    /// [6, 312] f32
     pub rows: [[f32; ROW]; N_ROWS],
     /// [6, 8] i32
     pub row_ids: [[i32; ROW_IDS]; N_ROWS],
@@ -97,7 +97,7 @@ impl Default for ObsBuffers {
     }
 }
 
-/// The same arrays as caller-provided flat slices (rows 6*309, row_ids 6*8, field 86, last 45, last_ids 4,
+/// The same arrays as caller-provided flat slices (rows 6*312, row_ids 6*8, field 86, last 45, last_ids 4,
 /// mask 14, opp_prior 14, opp_preview 6, opp_preview_seen 6), e.g. one entry of a batch held by numpy.
 pub struct ObsOut<'a> {
     pub rows: &'a mut [f32],
@@ -509,17 +509,23 @@ fn opp_prior_into(b: &Battle, rows: &[Option<Who>; N_ROWS], dec: &Decision, out:
         _ => None,
     };
     // an empty slot may hold any move not shown yet (the truth puts the rest of the set there in set order)
+    // a shown Assault Vest (not suppressed) rules out status moves; an unknown item does not
+    let vest = matches!(m.item, ItemState::Held(i) if i.id() == "assaultvest") && !battle::legal::ignores_item(b, w);
     for j in 0..4 {
         out[j] = match mv[j] {
             Some(x) => {
                 let disabled = vol(a, conds::DISABLE).map_or(false, |v| v.detail == VolDetail::Move(x));
-                b01(!disabled && pp[j] != Some(0))
+                // Champions Last Resort: out while a revealed move (any, with the truth) is unused or it has
+                // fewer than two
+                let last_resort = x.id() == "lastresort" && battle::legal::last_resort_blocked(&mv, &a.used, exact);
+                b01(!disabled && pp[j] != Some(0) && !(vest && battle::legal::vest_blocks(x)) && !last_resort)
             }
             None => b01(!exact),
         };
     }
-    // a believed lock's move is live (entry 0 when it is not in the slots)
-    if let Some(x) = believed {
+    // a believed lock's move is live (entry 0 when it is not in the slots); a status move under a shown
+    // Assault Vest stays out (then Struggle, below)
+    if let Some(x) = believed.filter(|x| !(vest && battle::legal::vest_blocks(*x))) {
         out[mv.iter().position(|y| *y == Some(x)).unwrap_or(0)] = 1.0;
     }
     let form = m.form.or(m.species).or(m.preview);
@@ -866,7 +872,7 @@ const TIMERS: [(Cond, usize, f32); 9] = [
     (conds::PARTIALLYTRAPPED, F9_1_5, 5.0),
     (conds::YAWN, F9_1_6, 2.0),
     (conds::MAGNETRISE, F9_1_7, 5.0),
-    // only Psychic Noise sets it in Reg M-C (2 turns)
+    // only Psychic Noise sets it in Reg M-D (2 turns)
     (conds::HEALBLOCK, F9_1_8, 2.0),
     (conds::THROATCHOP, F9_1_9, 2.0),
     (conds::SYRUPBOMB, F9_1_10, 4.0),
@@ -1148,7 +1154,9 @@ impl<'a> Ctx<'a> {
             for i in 0..N_BOOSTS {
                 f[F3_4_1 + i] = boost_scalar(a.boosts[i], i >= 5);
             }
-            vols::write(b, w, a, &mut f[F3_5..F3_5 + vols::N_VOLS]);
+            // from the Battle as shown: the same in both fills (Slow Start's bit needs its ability shown, as
+            // its entry row does)
+            vols::write(self.orig, w, a, &mut f[F3_5..F3_5 + vols::N_VOLS]);
             f[F3_6_1] = b01(a.move_actions == 0);
             f[F3_6_2] = b01(matches!(a.lock, Lock::Charging { .. }));
             f[F3_6_3] = b01(matches!(a.lock, Lock::Recharge { .. }));
@@ -1160,7 +1168,7 @@ impl<'a> Ctx<'a> {
             if let Some(v) = vol(a, conds::TAUNT) {
                 f[F9_1_2] = clip(b.elapsed(v.start) as f32 / 3.0, 0.0, 1.0);
             }
-            // the other timed volatiles legal in Reg M-C, each over its duration
+            // the other timed volatiles legal in Reg M-D, each over its duration
             for (c, at, d) in TIMERS {
                 if let Some(v) = vol(a, c) {
                     f[at] = clip(b.elapsed(v.start) as f32 / d, 0.0, 1.0);

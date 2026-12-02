@@ -154,6 +154,8 @@ pub struct Mon {
     pub is_started: bool,
     pub last_move: MoveId,
     pub last_move_used: MoveId,
+    /// lastMoveUsed.type after ModifyType (Conversion 2); Typeless: the move's own type
+    pub last_move_used_type: Type,
     pub move_this_turn: MoveId,
     pub active_turns: u16,
     pub active_move_actions: u16,
@@ -251,6 +253,8 @@ pub struct Position {
     pub nslot_conds: u8,
     /// Opportunist's abilityState.boosts (None when it has no table)
     pub opp_boosts: Option<super::events::Boosts>,
+    /// Mirror Herb's itemState.boosts: the foes' raised stages to copy (None when nothing is recorded)
+    pub mirror_boosts: Option<super::events::Boosts>,
 }
 
 impl Position {

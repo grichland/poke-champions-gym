@@ -32,11 +32,15 @@ random legal item each (a Mega stone only on its species, no item twice on a tea
 pool. --focus5 weights them to rare item, Mega and ability rules: Mega-capable species and stones more often, an
 ability from that file's item_abilities list half the time, and moves from its item_moves and interacting lists.
 --real plays the teams of tools/rig/data/teams.json exactly as written (items, abilities, moves, spreads,
-natures), three of six brought at random.
+natures), three of six brought at random; --teams plays another team file instead (such as the Reg M-D pool
+python/champions_gym/data/teams_regmd.json). Showdown runs from SHOWDOWN_DIR under node RIG_NODE (default
+~/tools/node-v26.13.1-win-x64/node.exe when it exists, else `node` on PATH).
 
     python tools/rig/driver.py --sim --stage5 --battles 500 --seed 1 --out tools/rig/results/sim5.jsonl.gz
     python tools/rig/driver.py --sim --focus5 --battles 500 --seed 1 --out tools/rig/results/sim5f.jsonl.gz
     python tools/rig/driver.py --sim --real --battles 500 --seed 1 --out tools/rig/results/real.jsonl.gz
+    python tools/rig/driver.py --sim --real --teams python/champions_gym/data/teams_regmd.json --battles 500 \\
+        --seed 1 --out tools/rig/results/real-regmd.jsonl.gz
 """
 import argparse
 import gzip
@@ -45,6 +49,7 @@ import os
 import queue
 import random
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -54,7 +59,19 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rows as rowcmp  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-NODE = os.environ.get("RIG_NODE", r"C:\Users\user\Code\pokemon_champions\pcsa\.tools\node\node.exe")
+
+
+def _default_node():
+    """RIG_NODE, else ~/tools/node-v26.13.1-win-x64/node.exe when it exists, else `node` on PATH."""
+    if os.environ.get("RIG_NODE"):
+        return os.environ["RIG_NODE"]
+    home = os.path.join(os.path.expanduser("~"), "tools", "node-v26.13.1-win-x64", "node.exe")
+    if os.path.isfile(home):
+        return home
+    return shutil.which("node") or "node"
+
+
+NODE = _default_node()
 ORACLE = os.path.join(REPO, "tools", "showdown-oracle", "oracle.js")
 # RIG_ENGINE: another engine command, its arguments separated by "|" (tests use a stand-in)
 ENGINE = os.environ.get("RIG_ENGINE", os.path.join(REPO, "target", "release", "rig.exe" if os.name == "nt" else "rig"))
@@ -496,7 +513,7 @@ class SimRun:
 
     def __init__(self, args):
         self.args = args
-        with open(TEAMS, encoding="utf-8") as f:
+        with open(args.teams, encoding="utf-8") as f:
             self.teams = json.load(f)
         with open(PLAIN_MOVES, encoding="utf-8") as f:
             self.plain = json.load(f)["moves"]
@@ -741,6 +758,9 @@ def main():
     ap.add_argument("--focus5", action="store_true",
                     help="stage-5 battles weighted to rare item, Mega and ability interactions")
     ap.add_argument("--real", action="store_true", help="the real teams of teams.json exactly as written")
+    ap.add_argument("--teams", default=TEAMS,
+                    help="team file (a list of six-set teams): the --real teams, and the donors of stat points, "
+                         "natures and (stages 1 to 3) species")
     ap.add_argument("--trace", action="store_true", help="also write every identical step (kind trace)")
     ap.add_argument("--rows", action="store_true",
                     help="the engine records battle-log rows; compare them with Showdown's lines (rows.py)")

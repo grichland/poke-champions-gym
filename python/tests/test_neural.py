@@ -18,9 +18,10 @@ from champions_gym.live import Session
 HERE = os.path.dirname(os.path.abspath(__file__))
 SMALL = os.path.join(HERE, "data", "live-phone-battle.jsonl")
 MODEL_MD = os.path.join(HERE, "..", "..", "contracts", "MODEL.md")
-# CG's hash of the 0.7 feature list (rows [6, 309], field [86], row_ids [6, 8], last [45]). pcsa_former.layout's hash of
-# the 0.6 list was 8b8a8fa7...225adaad (runs/league-20261118-f/config.json); a 0.6 checkpoint cannot load.
-LAYOUT_HASH_07 = "2225b6f936a0bf9d00dc0ea46492874d29cdfeb7821f8dc3c51049a51a85fd81"
+# CG's hash of the 0.7 feature list (rows [6, 312], field [86], row_ids [6, 8], last [45]; Reg M-D's 63 volatile
+# bits). pcsa_former.layout's hash of the 0.6 list was 8b8a8fa7...225adaad (runs/league-20261118-f/config.json);
+# a 0.6 checkpoint cannot load.
+LAYOUT_HASH_07 = "a55a9cda6596f83d7b90a957dc66b5256e4a320c9c7602e3b2ccd3b706bbbba3"
 
 
 def selfplay(seed, a="tower", b="max_damage", live_order=True):
@@ -45,7 +46,7 @@ def test_layout_hash_and_contract_version():
             m = re.search(r"^Version (\d+\.\d+)", f.read(), re.M)
         assert m and m.group(1) == N.MODEL_CONTRACT, m
     c = N.contract()
-    assert c["contract"] == "0.7" and c["vocab"] == cg.VOCAB and c["shapes"]["rows"] == [6, 309]
+    assert c["contract"] == "0.7" and c["vocab"] == cg.VOCAB and c["shapes"]["rows"] == [6, 312]
     assert c["shapes"]["mask"] == [14] and c["shapes"]["opp_prior"] == [14] and c["shapes"]["opp_preview"] == [6]
     assert "action_mask" not in c["shapes"]
     assert N.check_info(E.UniformPolicy().info) == []

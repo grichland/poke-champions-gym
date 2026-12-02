@@ -743,7 +743,7 @@ def test_without_numpy():
         "pick = lambda b: [3, 1, 0]\n"
         "ahead, env = cg.BatchEnv(None, 12, seed=5, picker=pick), cg.BatchEnv(None, 12, seed=5, picker=pick)\n"
         "t = env.observe_tensors()\n"
-        "assert isinstance(t.rows, memoryview) and t.rows.shape == (12, 6, 309) and t.mask.shape == (12, 14)\n"
+        "assert isinstance(t.rows, memoryview) and t.rows.shape == (12, 6, 312) and t.mask.shape == (12, 14)\n"
         "assert t.opp_preview.shape == (12, 6) and t.opp_preview_seen.format == 'B'\n"
         "assert list(env.battle(0, 1).picks) == [3, 1, 0]\n"
         "o = cg.new_opp_sets(4); assert o.slot.tolist() == [[-1] * 3] * 4 and o.points.shape == (4, 3, 6)\n"

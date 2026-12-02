@@ -581,7 +581,7 @@ impl PyBatchEnv {
     }
 
     /// Every game's observation for its pending seat, written into twelve writable C-contiguous buffers:
-    /// rows f32[N,6,309], row_ids i32[N,6,8], field f32[N,86], last f32[N,45], last_ids i32[N,4],
+    /// rows f32[N,6,312], row_ids i32[N,6,8], field f32[N,86], last f32[N,45], last_ids i32[N,4],
     /// mask u8[N,14] (what `act` accepts), opp_prior f32[N,14], opp_preview i32[N,6], opp_preview_seen
     /// u8[N,6], seat u8[N], kind u8[N], decision i64[N]. Runs without the GIL on the environment's workers
     /// (`threads=None`), or on that many threads; `damage=False` leaves the damage features at 0.

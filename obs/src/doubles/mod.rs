@@ -719,6 +719,11 @@ impl<'a> Ctx<'a> {
         let ally = self.pos_row[1 - pos].filter(|_| self.alive[1 - pos]);
         let foes = [self.pos_row[2].filter(|_| self.alive[2]), self.pos_row[3].filter(|_| self.alive[3])];
         let nfoes = foes.iter().flatten().count();
+        // a commanding Tatsugiri is never hit (it still makes a move spread): a move aimed at it goes to the
+        // other foe
+        let hit_ok = |r: Option<usize>| r.filter(|&r| !mon(self.v, r).vols().contains(&conds::COMMANDING));
+        let (hfoes, hally) = ([hit_ok(foes[0]), hit_ok(foes[1])], hit_ok(ally));
+        let nhit = hfoes.iter().flatten().count();
         for slot in 0..4usize {
             let Some(&mv) = moves.get(slot) else { continue };
             if mv.is_none() {
@@ -741,7 +746,7 @@ impl<'a> Ctx<'a> {
                 let mut hit: [Option<(f32, f32)>; 3] = [None; 3];
                 let mut on = |k: usize, this: &Self| -> (f32, f32) {
                     *hit[k].get_or_insert_with(|| {
-                        let t = if k < 2 { foes[k] } else { ally };
+                        let t = if k < 2 { hfoes[k] } else { hally };
                         t.map_or((0.0, 0.0), |t| shares(&this.hit(&atk, mv, t, spread), this.hp(t)))
                     })
                 };
@@ -759,7 +764,7 @@ impl<'a> Ctx<'a> {
                     if loc > 0 {
                         aim = 0;
                         let j = (loc - 1) as usize;
-                        let k = if foes[j].is_some() { Some(j) } else if foes[1 - j].is_some() { Some(1 - j) } else { None };
+                        let k = if hfoes[j].is_some() { Some(j) } else if hfoes[1 - j].is_some() { Some(1 - j) } else { None };
                         if let Some(k) = k {
                             dmg[k] = on(k, self);
                         }
@@ -779,7 +784,7 @@ impl<'a> Ctx<'a> {
                             dmg[2] = on(2, self);
                         }
                     } else if matches!(dm.target, Target::RandomNormal) || chooses_target(dm.target) {
-                        let n = nfoes.max(1) as f32;
+                        let n = nhit.max(1) as f32;
                         for k in 0..2 {
                             let (e, m) = on(k, self);
                             dmg[k] = (e / n, m);

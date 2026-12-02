@@ -3,9 +3,12 @@ PYTHONPATH=python python python/tests/test_doubles_env.py
 They need no numpy (they read the raw bytes the extension returns)."""
 
 import hashlib
+import json
+import os
 import random
 import struct
 import sys
+import tempfile
 
 import champions_gym as cg
 
@@ -180,6 +183,58 @@ def test_view_shows_what_is_known():
                     assert m["position"] == -1 and m["moves"] == []
             on = [m for m in v["own"]["mons"] if m["position"] >= 0]
             assert len(on) <= 2
+
+
+def _commander_teams():
+    """Four teams with Dondozo and each Tatsugiri form, as a teams.json text."""
+    def mon(sp, item, ab, moves):
+        return {"species": sp, "item": item, "ability": ab, "moves": moves, "nature": "Adamant",
+                "evs": {"hp": 32, "atk": 32, "def": 0, "spa": 0, "spd": 0, "spe": 2}, "level": 50, "gender": "M"}
+
+    def tatsu(form, item):
+        return mon(form, item, "Commander", ["Draco Meteor", "Muddy Water", "Icy Wind", "Protect"])
+
+    def dozo(item):
+        return mon("Dondozo", item, "Unaware", ["Order Up", "Wave Crash", "Earthquake", "Protect"])
+
+    o = [mon("Incineroar", "Sitrus Berry", "Intimidate", ["Fake Out", "Flare Blitz", "Parting Shot", "Knock Off"]),
+         mon("Garchomp", "Focus Sash", "Rough Skin", ["Earthquake", "Dragon Claw", "Rock Slide", "Protect"]),
+         mon("Whimsicott", "Focus Sash", "Prankster", ["Tailwind", "Moonblast", "Encore", "Protect"]),
+         mon("Kingambit", "Leftovers", "Defiant", ["Kowtow Cleave", "Iron Head", "Sucker Punch", "Swords Dance"])]
+    return json.dumps([
+        [tatsu("Tatsugiri", "Choice Scarf"), dozo("Leftovers"), o[0], o[1], o[2], o[3]],
+        [dozo("Sitrus Berry"), tatsu("Tatsugiri-Droopy", "Focus Sash"), o[1], dozo("Leftovers"), o[2], o[0]],
+        [tatsu("Tatsugiri-Stretchy", "Leftovers"), o[2], dozo("Leftovers"), tatsu("Tatsugiri", "Focus Sash"), o[0], o[3]],
+        [o[3], dozo("Leftovers"), tatsu("Tatsugiri-Droopy", "Sitrus Berry"), o[1], o[0], o[2]],
+    ])
+
+
+def test_commander_games_have_no_problems():
+    """Dondozo and Tatsugiri teams: the commanding position is passed by the environment, Commander shows in
+    the views, and games of random and tower players end without engine problems."""
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "teams.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(_commander_teams())
+        env = cg.DoublesEnv(path, games=32, seed=4, threads=2, max_steps=300, ruleset=None, strict_teams=True)
+    rng = random.Random(5)
+    seen = 0
+    for i in range(3000):
+        acts = random_actions(env, rng) if i % 2 else list(env.builtin_actions("tower"))
+        env.act(acts)
+        seat, kind, pos = env._e.pending()
+        for g in range(env.games):
+            if kind[g] != 1:
+                continue
+            v = env.view(g, seat[g])
+            me = v["own"]["at"][pos[g]]
+            if me is not None:
+                assert "commanding" not in v["own"]["mons"][me]["volatiles"], "a commanding position was asked"
+            seen += sum("commanding" in m["volatiles"] for m in v["opp"]["mons"])
+    c = env.counters()
+    print("commander: %d games, truncated %d, problems %s, commanding foes seen %d" % (c["games"], c["truncated"], dict(c["problems"]), seen))
+    assert c["games"] > 100 and seen > 100
+    assert not c["problems"] and c["truncated"] == 0, c["problems"]
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 # CG doubles model contract
 
-Version 0.2, draft, 30 Nov 2026. Owned by CG. What a model receives from CG at each decision of a doubles
-game (Regulation M-C: bring 4 of 6, two Pokémon on the field per side) and what it must return. Written for
+Version 0.3, draft, 2 Dec 2026. Owned by CG. What a model receives from CG at each decision of a doubles
+game (Regulation M-D: bring 4 of 6, two Pokémon on the field per side) and what it must return. Written for
 whoever builds the network: it fixes the data, not the architecture. It is separate from the singles
 contract (`MODEL.md`), which is unchanged; nothing here changes the meaning of anything there.
 
@@ -63,7 +63,7 @@ game, the key of its label).
 
 | Array | Shape | dtype | Contents |
 |---|---|---|---|
-| `rows` | [12, 215] | float32 | one row per Pokémon: 0–5 ours, 6–11 theirs, each in roster order |
+| `rows` | [12, 217] | float32 | one row per Pokémon: 0–5 ours, 6–11 theirs, each in roster order |
 | `row_ids` | [12, 11] | int32 | per row: species, form, item, ability, 4 moves, 3 possible abilities |
 | `field` | [59] | float32 | turn, weather, terrain, rooms, both sides' conditions, Mega used, alive, seen |
 | `positions` | [4, 19] | float32 | per position: ours left, ours right, theirs left, theirs right |
@@ -130,9 +130,10 @@ is the move id of the action's slot.
 
 The estimate is CG's constant-time damage estimate (the one the built-in players use) in doubles mode:
 screens at 2732/4096 and the 0.75 spread modifier for a move that hits more than one target. A move at a
-foe position that is empty goes to the other foe, as in the game. A move at a random foe counts each foe
-at its chance. Unknown opposing sets follow a fixed rule: neutral nature, no stat points, no item unless
-shown.
+foe position that is empty, or holds a commanding Tatsugiri, goes to the other foe, as in the game; a
+commanding Tatsugiri takes nothing from any move, though it still makes a spread move spread. A move at a
+random foe counts each foe it can hit at its chance. Unknown opposing sets follow a fixed rule: neutral
+nature, no stat points, no item unless shown.
 
 ### 2.3 Ids and vocabularies
 
@@ -141,10 +142,10 @@ Python, `obs::vocab` in Rust. They are the singles contract's vocabularies (same
 
 | Vocabulary | Size now | 0 means |
 |---|---|---|
-| species | 393 | pad / unknown |
-| items | 168 | unknown (1 = known to hold nothing) |
-| abilities | 319 | unknown / pad |
-| moves | 516 | empty / none / unknown |
+| species | 425 | pad / unknown |
+| items | 180 | unknown (1 = known to hold nothing) |
+| abilities | 320 | unknown / pad |
+| moves | 526 | empty / none / unknown |
 
 A later regulation appends rows to these tables (DD10): old ids keep their meaning, sizes grow. Build
 embedding tables from the sizes the environment reports, and check them at load time. A trained model
@@ -161,7 +162,7 @@ Generated from `obs/src/doubles/layout.rs`; a test fails when this list and the 
 <!-- columns:begin (generated from obs/src/doubles/layout.rs) -->
 | Array | Shape | dtype | Range | Contents |
 |---|---|---|---|---|
-| `rows` | [12, 215] | float32 | -1.5 .. 2 | one row per Pokémon: 0..6 ours, 6..12 theirs, each in roster (team preview) order |
+| `rows` | [12, 217] | float32 | -1.5 .. 2 | one row per Pokémon: 0..6 ours, 6..12 theirs, each in roster (team preview) order |
 | `row_ids` | [12, 11] | int32 | 0 .. 1000000000 | per row: species, form, item, ability, 4 moves, 3 possible abilities |
 | `field` | [59] | float32 | 0 .. 1 | weather, terrain, rooms, both sides' conditions, turn |
 | `positions` | [4, 19] | float32 | 0 .. 4 | per position: ours left, ours right, theirs left, theirs right |
@@ -189,10 +190,10 @@ Generated from `obs/src/doubles/layout.rs`; a test fails when this list and the 
 | 37–42 | `status` | 0 .. 1 | one-hot brn frz par psn slp tox |
 | 43–48 | `stats` | 0 .. 2 | ours: stats hp atk def spa spd spe / 400 (clip 2); theirs 0 (unknown) |
 | 49–55 | `boosts` | -1 .. 1 | stat stages atk def spa spd spe acc eva as log2(multiplier) / 2 (clip -1..1); 0 off the field |
-| 56–101 | `volatiles` | 0 .. 1 | shown volatiles (multi-hot, order VOL_NAMES); on the field only |
-| 102–103 | `mega` | 0 .. 1 | is a Mega form now; Mega Evolution possible (ours: 1 or 0; theirs: 1 stone shown, 0.5 item unknown and the species has a Mega, else 0; 0 once its side has Mega Evolved) |
-| 104–106 | `known` | 0 .. 1 | item known, item known to be gone or none, ability known |
-| 107–214 | `moves` | -1.5 .. 2 | 4 move slots x 27 (layout below): known, pp fraction (PP left / the slot's maximum PP; 0 for theirs), power x hits / 150 (clip 2), accuracy (1 never misses), priority / 5, spread (hits more than one), category one-hot (3), type one-hot (18). Ours: the move slots; theirs: moves shown, in the order shown |
+| 56–103 | `volatiles` | 0 .. 1 | shown volatiles (multi-hot, order VOL_NAMES); on the field only. commanding: a Tatsugiri inside its ally Dondozo (it cannot be hit and does not act); commanded: that Dondozo (+2 to five stats once, cannot switch out) |
+| 104–105 | `mega` | 0 .. 1 | is a Mega form now; Mega Evolution possible (ours: 1 or 0; theirs: 1 stone shown, 0.5 item unknown and the species has a Mega, else 0; 0 once its side has Mega Evolved) |
+| 106–108 | `known` | 0 .. 1 | item known, item known to be gone or none, ability known |
+| 109–216 | `moves` | -1.5 .. 2 | 4 move slots x 27 (layout below): known, pp fraction (PP left / the slot's maximum PP; 0 for theirs), power x hits / 150 (clip 2), accuracy (1 never misses), priority / 5, spread (hits more than one), category one-hot (3), type one-hot (18). Ours: the move slots; theirs: moves shown, in the order shown |
 
 `field` columns (last axis):
 
@@ -290,18 +291,18 @@ Id columns:
 | `context_ids` | 1 | moves | the left position's chosen move (0 none) |
 | `context_ids` | 2 | row | the left position's switch-in (-1 none) |
 
-Move slot s of `rows` starts at column 107 + 27 s; inside a slot: known 0, pp 1, power 2, accuracy 3, priority 4, spread 5, category 6–8, type 9–26.
+Move slot s of `rows` starts at column 109 + 27 s; inside a slot: known 0, pp 1, power 2, accuracy 3, priority 4, spread 5, category 6–8, type 9–26.
 
 Type order (every type column): bug, dark, dragon, electric, fairy, fighting, fire, flying, ghost, grass, ground, ice, normal, poison, psychic, rock, steel, water.
 
-Volatile order (`rows` volatiles): aquaring, attract, charge, confusion, curse, disable, dragoncheer, encore, flashfire, focusenergy, gastroacid, healblock, imprison, ingrain, leechseed, magnetrise, mustrecharge, octolock, partiallytrapped, powershift, powertrick, saltcure, smackdown, stockpile, substitute, syrupbomb, taunt, torment, uproar, yawn, trapped, protosynthesis, quarkdrive, banefulbunker, beakblast, destinybond, electrify, endure, focuspunch, followme, helpinghand, kingsshield, protect, ragepowder, roost, spikyshield.
+Volatile order (`rows` volatiles): aquaring, attract, charge, confusion, curse, disable, dragoncheer, encore, flashfire, focusenergy, gastroacid, healblock, imprison, ingrain, leechseed, magnetrise, mustrecharge, octolock, partiallytrapped, powershift, powertrick, saltcure, smackdown, stockpile, substitute, syrupbomb, taunt, torment, uproar, yawn, trapped, protosynthesis, quarkdrive, banefulbunker, beakblast, destinybond, electrify, endure, focuspunch, followme, helpinghand, kingsshield, protect, ragepowder, roost, spikyshield, commanding, commanded.
 <!-- columns:end -->
 
 ## 3. Where the arrays come from
 
 ```python
 import champions_gym as cg
-env = cg.DoublesEnv(None, games=1024, seed=1, threads=8)   # None: the 300 shipped Reg M-C teams
+env = cg.DoublesEnv(None, games=1024, seed=1, threads=8)   # None: the 300 shipped teams (built under Reg M-C, legal in M-D); cg.DOUBLES_TEAMS_REGMD has the M-D pool
 spec = cg.doubles_obs_spec()        # arrays, columns, id columns, vocabularies, volatile order
 obs = env.observe()                 # cg.DoublesObs of [N, ...] arrays: rows ... mask, seat, kind, pos, decision
 env.act(actions)                    # one action per game: 0..44 at turn/replace, 0..89 at preview
@@ -390,10 +391,10 @@ is in `env.results()` (done, winner, turns, truncated), not here.
 
 | Item | Value |
 |---|---|
-| Contract | 0.2 (30 Nov 2026: the left choice is shown as the engine plays it; 0.1 showed a filled one as action 2) |
-| Column tables | `obs/src/doubles/layout.rs` (`CONTRACT_VERSION` 0.2) |
-| Widths | rows 215, row ids 11, field 59, positions 19, last 8 + 2, context 24 + 3, actions 46, mask 90 |
-| Game data | CG's engine tables (as `MODEL.md` section 7), format `gen9championsvgc2026regmc` |
+| Contract | 0.3 (2 Dec 2026: Commander. Two volatile columns, `commanding` on a Tatsugiri inside its ally Dondozo and `commanded` on that Dondozo, so rows are 217 wide; a move aimed at a commanding Tatsugiri is scored on the other foe. 0.2, 30 Nov 2026: the left choice is shown as the engine plays it; 0.1 showed a filled one as action 2) |
+| Column tables | `obs/src/doubles/layout.rs` (`CONTRACT_VERSION` 0.3) |
+| Widths | rows 217, row ids 11, field 59, positions 19, last 8 + 2, context 24 + 3, actions 46, mask 90 |
+| Game data | CG's engine tables (as `MODEL.md` section 7), format `gen9championsvgc2026regmd`, Showdown `8a85dddf9` |
 | Action layout | PROJECT.md DD8 |
 
 A checkpoint should record the contract version, the widths and the vocabulary sizes it was trained with.

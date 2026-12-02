@@ -196,7 +196,7 @@ fn pp_after_one_use(rs: Option<Ruleset>) -> (f32, u8) {
 
 /// The built-in doubles ruleset with one move's maximum PP changed.
 fn max_pp_ruleset(mv: MoveId, value: u8) -> Ruleset {
-    let text = EMBEDDED.iter().find(|x| x.0 == "regmc-doubles").unwrap().1;
+    let text = EMBEDDED.iter().find(|x| x.0 == "regmd-doubles").unwrap().1;
     let ov = format!(
         r#""overrides": [{{"table": "moves", "id": {}, "key": "{}", "field": "max_pp", "base": {}, "value": {}}}],"#,
         mv.0,

@@ -35,13 +35,14 @@ pub enum Imm {
 }
 
 /// The type-chart immunity of one type to a non-type effect (dex.getImmunity on TypeChart damageTaken 3).
+/// Ghost's `trapped: 3` is gone (Showdown a99ea8717): trapping checks Ghost through run_trapping_immunity only, so a
+/// Ghost can hold the `trapped` volatile (No Retreat) without being trapped.
 fn type_immune(imm: Imm, t: Type) -> bool {
     match imm {
         Imm::Status(Status::Brn) => t == Type::Fire,
         Imm::Status(Status::Par) => t == Type::Electric,
         Imm::Status(Status::Frz) => t == Type::Ice,
         Imm::Status(Status::Psn) | Imm::Status(Status::Tox) => t == Type::Poison || t == Type::Steel,
-        Imm::Cond(c) if c == conds::TRAPPED => t == Type::Ghost,
         Imm::Cond(c) if c == conds::SANDSTORM => matches!(t, Type::Ground | Type::Rock | Type::Steel),
         Imm::Cond(c) if c == conds::HAIL => t == Type::Ice,
         Imm::Powder => t == Type::Grass,
@@ -161,6 +162,12 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     pub fn type_immunity(&self, p: Pk, imm: Imm) -> bool {
         let types = self.get_types(p, false);
         !types.as_slice().iter().any(|&t| type_immune(imm, t))
+    }
+
+    /// pokemon.runTrappingImmunity: false for a Ghost type (Block, Mean Look, Octolock, Jaw Lock, Spirit Shackle,
+    /// tryTrap)
+    pub fn run_trapping_immunity(&self, p: Pk) -> bool {
+        !self.has_type_pk(p, Type::Ghost)
     }
 
     /// runStatusImmunity: false when immune (fainted, type chart, Immunity handlers).

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Short doubles tapes for effects random battles rarely reach (tools/rig/data/doubles/tapes-scenarios).
 
-Each scenario has two fixed teams (checked by Showdown's validator for gen9championsvgc2026regmc), the first four
+Each scenario has two fixed teams (checked by Showdown's validator for gen9championsvgc2026regmd), the first four
 brought in order, scripted choices for its first steps (random legal choices after them, or when a scripted
 choice is not legal at that point), and a check on the tape. Seeds 1, 2, ... are tried until the check holds; the
 tape stops at the step that met it. Tapes have the format of tools/rig/data/doubles/README.md, with `scenario`

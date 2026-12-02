@@ -239,15 +239,26 @@ impl State {
                 out[i] |= hit;
             }
         }
+        // the held item acts unless Magic Room or Klutz suppress it
+        let magic_room = self.field.pseudo[..self.field.npseudo as usize].iter().any(|c| c.id == conds::MAGICROOM);
+        let klutz = m.ability == abilities::KLUTZ && !has(conds::GASTROACID) && !self.neutralizing_gas(p);
+        let item_acts = !magic_room && !klutz;
         // choicelock: the other moves, while the Choice item acts
         if let Some(v) = vols.iter().find(|v| v.id == conds::CHOICELOCK) {
-            let magic_room = self.field.pseudo[..self.field.npseudo as usize].iter().any(|c| c.id == conds::MAGICROOM);
-            let klutz = m.ability == abilities::KLUTZ && !has(conds::GASTROACID) && !self.neutralizing_gas(p);
-            if m.item.data().is_choice && m.moves[..n].iter().any(|x| x.id == v.mv) && !magic_room && !klutz {
+            if m.item.data().is_choice && m.moves[..n].iter().any(|x| x.id == v.mv) && item_acts {
                 for i in 0..n {
                     if m.moves[i].id != v.mv {
                         out[i] = true;
                     }
+                }
+            }
+        }
+        // Assault Vest: every status move (Me First, the exception, is not in the game)
+        if m.item == items::ASSAULTVEST && item_acts {
+            for i in 0..n {
+                let id = m.moves[i].id;
+                if id.data().category == Category::Status {
+                    out[i] = true;
                 }
             }
         }
@@ -279,6 +290,10 @@ impl State {
                 out[i] = true;
             }
             if (id == moves::FAKEOUT || id == moves::FIRSTIMPRESSION) && m.active_move_actions > 0 {
+                out[i] = true;
+            }
+            // Champions Last Resort: disabled while it would fail
+            if id == moves::LASTRESORT && (n < 2 || m.moves[..n].iter().any(|x| !x.used && x.id != moves::LASTRESORT)) {
                 out[i] = true;
             }
             if id.data().has_flag(flag::CANTUSETWICE) && m.last_move == id {

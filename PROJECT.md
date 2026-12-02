@@ -6,7 +6,7 @@ the engine and the real rules is `gaps/INDEX.md`. Everything under `docs/investi
 ## 1. Goal
 
 A standalone gym simulator for the Pokémon Champions game, Ranked Singles (Showdown format
-`[Gen 9 Champions] BSS Reg M-C`: bring 3 of 6, level 50, Megas, Item Clause). A Rust engine that plays the
+`[Gen 9 Champions] BSS Reg M-D` since 2 Dec 2026, section 12; Reg M-C before: bring 3 of 6, level 50, Megas, Item Clause). A Rust engine that plays the
 game by the real rules, with a Python gym interface on top. It began from poke-engine's code (commit
 `f7b147f`); that code was replaced by a resolver written from Showdown's source and deleted on 18 Nov.
 
@@ -85,7 +85,7 @@ Everything is under `C:\Users\user\Code\pokemon_champions\`.
 |---|---|
 | `champions-gym\` | this repo |
 | `research\pcsa-rl\poke-engine-eval\` | the 8 Nov evaluation: poke-engine checkout at `f7b147f`, a working Windows Rust toolchain under `_dl`, a pyo3 extension, damage comparison outputs |
-| `pcsa\.tools\vendor\pokemon-showdown\` | Showdown at commit `c0845f33d`, mod `champions`: the reference |
+| `~\tools\pokemon-showdown\` | Showdown at commit `8a85dddf9` (2 Dec 2026), mod `champions`: the reference (until 2 Dec: `c0845f33d` under `pcsa\.tools\vendor\`) |
 | `research\pcsa-rl\rl2\opponents\tower.py` | the tower player's rules today (Python, poke-env) |
 | `pcsa\src\pcsa\players\max_damage.py` | the max-damage player's rules today |
 | `research\pcsa-rl\rl2\sim_oracle.js` | in-process Showdown; starting point for the test recorder |
@@ -311,7 +311,8 @@ Reports written on 16 Nov name the old locations (`C:\Users\user\Code\...`, `inv
 
 Goal (user, 30 Nov): CG plays doubles on Regulation M-C (Showdown `[Gen 9 Champions] VGC 2026 Reg M-C`: bring 4 of
 6, two leads, level 50, Item Clause, Species Clause, one Mega Evolution per side). A later regulation (M-D) adds
-Pokémon and changes moves; it must arrive as data, not as engine work.
+Pokémon and changes moves; it must arrive as data, not as engine work. (2 Dec: M-D arrived with new items, Abilities
+and Commander, which needed engine work after all; section 12.)
 
 ### Decisions
 
@@ -337,10 +338,10 @@ Pokémon and changes moves; it must arrive as data, not as engine work.
 | DS2 | Showdown oracle and rig for doubles | done: contract section 11, tapes (200 ladder, 400 doubles pool, 13 scenarios), moot draws, `rig_doubles` harness |
 | DS3 | Doubles start, choices, requests, order of four, replacements | done (6cbce45): ladder tapes 195/200 identical to the end |
 | DS4 | Targets, spread moves, screens, redirection | done (0038736): Follow Me, Rage Powder, Lightning Rod, Storm Drain, Stalwart, Dragon Darts, Ally Switch |
-| DS5 | Doubles-only moves and abilities | done (0038736 to a2ebcbc). Never on a tape because Reg M-C has no legal holder: Costar, Propeller Tail, Storm Drain, Dancer, Lunar Dance, Eject Pack |
+| DS5 | Doubles-only moves and abilities | done (0038736 to a2ebcbc). Never on a tape because Reg M-C has no legal holder: Costar, Propeller Tail, Storm Drain, Dancer, Lunar Dance, Eject Pack. Reg M-D gives Costar (Flamigo) and Storm Drain (Tatsugiri) holders |
 | DS6 | Exactness against Showdown on random doubles battles | done: 4,637 battles replay identically with every random event forced, rows included (200 ladder, 400 doubles pool, 37 scenarios, held-out 1,000 + 1,000 + 2,000). First pass on battles never fitted to: 995/1,000 before any fix; after those fixes a second batch 1,000/1,000 and a third 1,997/2,000, since fixed (`tools/rig/results/doubles-heldout.md`). 1,637 tapes are committed and pinned by `rig/tests/doubles_tapes.rs` |
-| DS7 | Doubles view, players, batched environment, observation, Python | done: `DoublesEnv` (45 turn actions, 90 preview actions, snapshot / fork / restore), the view with a paired-game check for hidden information (Illusion shown as its disguise), `random`, `max_damage`, `tower` (57.6% against `max_damage`, 98.8% against `random`, 20,000 games each), observation and `contracts/MODEL-DOUBLES.md` 0.2. Not built for doubles: the phone-log Battle, lookahead, pilots, opponent labels |
-| DS8 | Ruleset as data (DD10) | generators, `data/ids.json`, `data/rulesets/` done (1129305); wired: id lookups survive appended rows, `env::ruleset::Ruleset` (Reg M-C built in, others by path), team check in Rust agreeing with `check_team.py`, `ruleset=` on `BatchEnv` and `check_teams` (default none: teams only read) and `DoublesEnv` (default `regmc-doubles`), move PP overrides at the start of doubles battles, counts follow the tables. By hand per regulation: overrides other than PP (refused), new effects, singles PP in the Battle (`data/rulesets/README.md`). A ruleset file is refused when its table hash differs from the compiled tables or when it lists a handler whose Showdown code changed and is not reviewed (`data/handlers.json`) |
+| DS7 | Doubles view, players, batched environment, observation, Python | done: `DoublesEnv` (45 turn actions, 90 preview actions, snapshot / fork / restore), the view with a paired-game check for hidden information (Illusion shown as its disguise), `random`, `max_damage`, `tower` (57.6% against `max_damage`, 98.8% against `random`, 20,000 games each), observation and `contracts/MODEL-DOUBLES.md` 0.2 (0.3 on 2 Dec: Commander's two volatile bits, section 12). Not built for doubles: the phone-log Battle, lookahead, pilots, opponent labels |
+| DS8 | Ruleset as data (DD10) | generators, `data/ids.json`, `data/rulesets/` done (1129305); wired: id lookups survive appended rows, `env::ruleset::Ruleset` (Reg M-C built in until 2 Dec, Reg M-D since; others by path), team check in Rust agreeing with `check_team.py`, `ruleset=` on `BatchEnv` and `check_teams` (default none: teams only read) and `DoublesEnv` (default `regmc-doubles`, `regmd-doubles` since 2 Dec), move PP overrides at the start of doubles battles, counts follow the tables. By hand per regulation: overrides other than PP (refused), new effects, singles PP in the Battle (`data/rulesets/README.md`). A ruleset file is refused when its table hash differs from the compiled tables or when it lists a handler whose Showdown code changed and is not reviewed (`data/handlers.json`) |
 | DS9 | Docs, contract, wheel | done: README section Doubles with `docs/examples/doubles_quickstart.py`, local wheel `0.8.0.dev0` installed into a clean environment and run. Not released |
 
 Tape harness: `python tools/rig/doubles_unpack.py`, then `./target/release/rig_doubles.exe target/doubles-<set> --quiet`.
@@ -528,3 +529,55 @@ wheel `champions_gym-0.8.0.dev0-cp312-cp312-win_amd64.whl` (3.8 MB) installed al
 environment outside the repository and run: the README random-actions example (500 games), the oracle
 tensors' shapes, and 200 games of tower against max_damage. Not released.
 Stage 2 is two heads of 14 (OB7-45) over a build from any source (OB7-46).
+
+## 12. Regulation M-D
+
+Pokémon Champions 1.3.0 (2 Dec 2026) replaced Reg M-C with Reg M-D and patched every regulation. Plan, unknowns
+and sources: `docs/reg-md-plan.md`. Branch `reg-md` (from `obs-0.7`). Showdown reference `8a85dddf9`.
+
+### Decisions (the user's, 2 Dec)
+| # | Decision |
+|---|---|
+| MD1 | The game wins over Showdown. Showdown is the data source and the differential reference; a known difference is a recorded override with its in-game source |
+| MD2 | M-D replaces M-C completely: `regmd-singles` and `regmd-doubles` are the only built-in rulesets and the defaults; the M-C files are deleted (git history keeps them). Ids stay append-only |
+| MD3 | Where the game's behaviour is unknown, follow Showdown and mark it `provisional (Showdown 8a85ddd)` in the code |
+| MD4 | Commander is implemented in doubles; the generated M-D doubles pool includes Commander teams |
+| MD5 | The 3 revived volatile bits fold into observation 0.7 (rows 312); doubles contract 0.3; wheel 0.9.0.dev0 |
+
+### What changed
+- **Data:** 32 species (392-423), 10 moves (516-525), 12 items (167-178) and Special Order appended; `regmd-*`:
+  414 species, 319 team species, 88 Megas, 525 moves, 178 items, 317 abilities, 18,865 learnable pairs, no
+  overrides, `changed_handlers` 0 after `--handlers record`. Generator fix: an ability a table species has is a
+  row even when Showdown marks it nonstandard.
+- **Engine:** Choice Band, Choice Specs, Assault Vest, Weakness Policy, Toxic Orb, Flame Orb, Adrenaline Orb,
+  Mirror Herb; Special Order, Flash Fire (boost kept until switch-out), Stalwart (through Substitute), Toxic Boost
+  2×, Battle Bond Greninja and its Mega; Conversion, Conversion 2, Crush Grip, Doodle, Dragon Energy, Order Up
+  (Magma Storm, Thunder Cage, Mist Ball, Luster Purge need no code); Commander in doubles; Showdown fixes since
+  `c0845f33d` (trapping immunity, Jaw Lock, Last Resort disabled while it would fail, Struggle recoil at 0
+  damage). The rig found and fixed: Conversion 2 with one candidate type, No Retreat on a Ghost, Dragon Darts in
+  singles, the speed order of after-move effects of a doubles spread hit, Battle Bond's second row.
+- **Player's view and observation:** Assault Vest and Last Resort in the legal moves and `opp_prior`, spent and
+  revealed items, Slow Start bit and Attack halving, Band/Specs/Vest/Toxic Boost in the estimate; observation
+  0.7 rows 312 (magmastorm, thundercage, slowstart revived), vocabularies 425/526/180/320, layout hash
+  `a55a9cda…bbbba3`; doubles observation 0.3 (`commanding`, `commanded`, rows 217).
+- **Pools:** `TEAMS_REGMD` (430 singles teams) and `DOUBLES_TEAMS_REGMD` (300 doubles teams, 45 Commander) from
+  Showdown's validator; every new species in 23-40 teams, every new item in 38-58. The old pools stay the
+  defaults (still legal).
+- **Rig (`8a85dddf9`):** singles 10,000 battles over the old and new pools, stage 5 and focus 5, every step
+  identical, rows included; 208 scripted scenarios identical; 2,137 doubles tapes in 6 sets (new
+  `tapes-regmd-pool`, 500, Commander in 39) replay identically; probability check 78 situations pass, Rock
+  Slide 95% / flinch 19% match Showdown.
+
+### Provisional (follow Showdown, unconfirmed in the game)
+Special Order on Mega Evolution (U1); Flash Fire kept after losing the ability; Commander's whole mechanic and
+no effect in singles (U5); Order Up from a Mega Tatsugiri gives Attack; Weakness Policy used at +6/+6 (U11);
+Adrenaline Orb used when Intimidate is blocked (U8); Choice Band/Specs by move category; Assault Vest by the
+targeted stat; Greninja-Bond with ordinary legal sets (U2); Spiritomb's Psych Up (U3). Open: phone wording of
+every new message (U7), the unlisted 1.3.0 bug fixes (U9).
+Final check 2 Dec (`bench/results/2026-12-02-regmd-final-*.log`): the workspace builds; 605 Rust tests pass (2
+ignored), the 2,137 doubles tapes replay identically; 155 Python tests pass (the draw-stream pins re-recorded: Rock
+Slide's accuracy and the new rules change the games); wheel `champions_gym-0.9.0.dev0-cp312-cp312-win_amd64.whl`
+(4.0 MB) installed alone into a new environment: 500 random games on the old pool, 502 on `TEAMS_REGMD` with 0
+unimplemented effects, 4,144 doubles games on `DOUBLES_TEAMS_REGMD` with 0 problems, rows (6, 312) and doubles
+rows (12, 217). Engine speed (`env_play`, alternating old and new builds twice): no difference beyond the
+laptop's ±15% run-to-run drift. Not released.

@@ -1,4 +1,4 @@
-"""The doubles batched environment (Regulation M-C: bring 4 of 6, two leads) over the `_cg` extension.
+"""The doubles batched environment (Regulation M-D: bring 4 of 6, two leads) over the `_cg` extension.
 
 One number per decision; masks have `DOUBLES_N_ACTIONS` = 90 entries:
 
@@ -39,7 +39,7 @@ DOUBLES_PASS: int = _cg.DOUBLES_PASS
 #: target location of t = 0..4 in a move action
 DOUBLES_TARGET_LOCS: tuple = tuple(_cg.DOUBLES_TARGET_LOCS)
 DOUBLES_BUILTIN_PLAYERS: list = list(_cg.DOUBLES_BUILTIN_PLAYERS)
-#: The ruleset `DoublesEnv` checks teams against by default (Reg M-C doubles, built in).
+#: The ruleset `DoublesEnv` checks teams against by default (Reg M-D doubles, built in).
 DEFAULT_DOUBLES_RULESET: str = _cg.DEFAULT_DOUBLES_RULESET
 #: Why a game was truncated (`DoublesResults.stop`).
 STOP_NAMES = {0: "none", 1: "step cap", 2: "engine panic", 3: "not implemented", 4: "engine error"}
@@ -48,8 +48,12 @@ doubles_preview_picks = _cg.doubles_preview_picks
 doubles_preview_action = _cg.doubles_preview_action
 doubles_describe_action = _cg.doubles_describe_action
 
-#: The doubles team pool shipped with the package: 300 legal Reg M-C doubles teams (Showdown set format).
+#: The doubles team pool shipped with the package: 300 doubles teams built under Reg M-C, all legal in Reg M-D, with
+#: none of the Pokémon, items or Megas M-D added (Showdown set format). The default pool.
 DOUBLES_TEAMS: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "teams_doubles.json")
+#: 300 generated Reg M-D doubles teams, each with two of the Pokémon M-D added, 45 of them with Dondozo and a
+#: Commander Tatsugiri, and M-D's items and Mega stones (tools/rig/gen/doubles_teams.py --focus md).
+DOUBLES_TEAMS_REGMD: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "teams_doubles_regmd.json")
 
 
 def doubles_move_action(slot: int, loc: int, mega: bool = False) -> int:
@@ -79,7 +83,8 @@ class DoublesEnv:
 
     Team preview asks seat 0 then seat 1. In a game turn seat 0's positions come first, then seat 1's, left
     position first. A position with nothing to decide is not asked (fainted with no replacement, not flagged
-    in a replace, locked into a move or recharging, or left one choice by the replace count). Masks follow
+    in a replace, a Tatsugiri commanding inside its Dondozo, locked into a move or recharging, or left one
+    choice by the replace count). Masks follow
     Showdown's request: a trap by an ability not yet shown, or a move disabled by an Imprison not yet shown,
     is offered and then refused; the seat is asked again from its left position (``counters()['refusals']``).
 
@@ -88,7 +93,7 @@ class DoublesEnv:
     an error, an effect reported as not implemented when `stop_on_unimplemented`) ends as truncated; the
     cause is in `results().stop` and `counters()['problems']`.
 
-    `ruleset` (default `DEFAULT_DOUBLES_RULESET`, "regmc-doubles"): a ruleset name or file path the teams must
+    `ruleset` (default `DEFAULT_DOUBLES_RULESET`, "regmd-doubles"): a ruleset name or file path the teams must
     pass (None: only read); a singles ruleset is refused. Moves whose PP the ruleset changes start with its PP.
     Teams that cannot be read or fail the ruleset are dropped with one `warnings.warn` (`team_errors`;
     `strict_teams=True` raises instead).
@@ -386,6 +391,7 @@ __all__ = [
     "DOUBLES_SWITCH0",
     "DOUBLES_TARGET_LOCS",
     "DOUBLES_TEAMS",
+    "DOUBLES_TEAMS_REGMD",
     "DoublesEnv",
     "DoublesLabels",
     "DoublesObs",

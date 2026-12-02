@@ -72,10 +72,12 @@ pub const IMPLEMENTED_ABILITIES: &[&str] = &[
     "unseenfist", "victorystar", "vitalspirit", "watercompaction", "waterveil", "wellbakedbody", "whitesmoke",
     "wimpout", "windpower", "windrider", "wonderguard", "wonderskin", "ripen", "gorillatactics", "truant",
     "mimicry", "magicbounce", "megasol", "parentalbond", "aurabreak", "asoneglastrier", "asonespectrier",
-    "battlebond",
+    "battlebond", "specialorder",
     // only act with an ally, with Terastallization or in doubles: nothing to do in Champions singles
     "embodyaspectcornerstone", "embodyaspecthearthflame", "embodyaspectteal", "embodyaspectwellspring",
-    "receiver", "powerofalchemy", "teraformzero", "commander",
+    "receiver", "powerofalchemy", "teraformzero",
+    // doubles: Tatsugiri inside Dondozo (`commander_update`); no effect in singles
+    "commander",
     // form changes
     "imposter", "stancechange", "zerotohero", "hungerswitch", "disguise", "forecast",
     "comatose", "poisonpuppeteer",
@@ -162,8 +164,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
         for q in self.s.all_actives() {
             let x = self.mon_at(q);
+            // a Tatsugiri inside Dondozo is not suppressed
             if x.is_active && x.ability == abilities::NEUTRALIZINGGAS && !self.pos_has_vol(q, conds::GASTROACID) && !x.transformed
-                && x.ab_flags & abf::ENDING == 0
+                && x.ab_flags & abf::ENDING == 0 && !self.pos_has_vol(p, conds::COMMANDING)
             {
                 return true;
             }
@@ -689,7 +692,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             Ev::AfterBoost => {
                 // Opportunist: onFoeAfterBoost records the foe's raised stages
                 if ab == A::OPPORTUNIST && h.pre == Pre::Foe {
-                    if ctx.eff == Eff::Ability(A::OPPORTUNIST) {
+                    if ctx.eff == Eff::Ability(A::OPPORTUNIST) || ctx.eff == Eff::Item(items::MIRRORHERB) {
                         return R::Undef;
                     }
                     let Some(at) = self.s.position(me) else { return R::Undef };
@@ -877,6 +880,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                             && self.s.sides[1 - src.0].pokemon_left > 0
                         {
                             self.boost(&[(0, 1), (2, 1), (4, 1)], src, Some(src), Eff::Ability(ab), false, false);
+                            // `-activate|ability: Battle Bond` after the boosts
+                            self.row(Row::Ability { p: who(src), ab, of: None });
                             self.mon_at_mut(src).ab_battle |= abb::BOND;
                         }
                     }
@@ -1246,8 +1251,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         ctx.chain_modify(pm[f.min(5)], 4096);
                     }
                 }
-                // Electro Shot is hasSheerForceBoost: boosted, its secondary kept
-                A::SHEERFORCE if am.sheer_force || am.id == moves::ELECTROSHOT => ctx.chain_modify(5325, 4096),
+                // Electro Shot and Order Up are hasSheerForceBoost: boosted, their effects kept
+                A::SHEERFORCE if am.sheer_force || am.id == moves::ELECTROSHOT || am.id == moves::ORDERUP => ctx.chain_modify(5325, 4096),
                 A::PUNKROCK if am.has_flag(flag::SOUND) => ctx.chain_modify(5325, 4096),
                 A::RECKLESS if am.data().recoil.1 > 0 || am.data().has_crash_damage => ctx.chain_modify(4915, 4096),
                 A::SANDFORCE => {
@@ -1274,8 +1279,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
                 A::FLAREBOOST if self.mon_at(att).status == Status::Brn && am.category == Category::Special => ctx.chain_modify(3, 2),
                 A::TOXICBOOST => {
+                    // Champions: 2x
                     if matches!(self.mon_at(att).status, Status::Psn | Status::Tox) && am.category == Category::Physical {
-                        ctx.chain_modify(3, 2);
+                        ctx.chain_modify(2, 1);
                     }
                 }
                 _ => {}
@@ -1520,6 +1526,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
             }
             A::INFILTRATOR => am.infiltrates = true,
+            // Champions: past substitutes (the flag), not screens (that would be `infiltrates`); the target
+            // tracking is where Showdown's getTarget reads hasAbility
+            A::STALWART => am.flags |= flag::BYPASSSUB,
             A::LONGREACH => am.flags &= !flag::CONTACT,
             A::UNSEENFIST => {
                 // Champions: onModifyMove removed; the HitProtect handler does the work
@@ -2222,6 +2231,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
             }
             A::TRACE => self.trace_update(me),
+            A::COMMANDER => self.commander_update(me),
             A::ICEFACE => {
                 if self.mon_at(me).species.id() == "eiscue" && self.mon_at(me).ab_flags & abf::BUSTED != 0 {
                     self.forme_change(me, "eiscuenoice", true, ab);
@@ -2236,6 +2246,51 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Commander's onUpdate, also run as its onStart and onAnySwitchIn: a Tatsugiri next to an ally Dondozo goes
+    /// inside it (`commanding` on Tatsugiri, `commanded` on Dondozo, its actions of the turn cancelled), and
+    /// comes out once Dondozo has fainted. A Dondozo already commanded (its Tatsugiri fainted inside) takes no
+    /// other.
+    // provisional (Showdown 8a85ddd): the whole of Commander (this, the commanding and commanded conditions, the
+    // checks in moves, items and targeting) follows Showdown's Scarlet/Violet behaviour, unconfirmed in Champions
+    pub(crate) fn commander_update(&mut self, me: Pk) {
+        // provisional (Showdown 8a85ddd): no effect outside doubles (U5)
+        if self.s.active_n < 2 {
+            return;
+        }
+        // not between a switch-in and its SwitchIn event (hazards come first)
+        if self.s.queue.peek().map_or(false, |a| a.kind == ActionKind::RunSwitch) {
+            return;
+        }
+        let ally = self.s.allies(me).first();
+        if self.mon_at(me).switch_flag || ally.map_or(false, |a| self.mon_at(a).switch_flag) {
+            return;
+        }
+        let pair = ally.filter(|&a| {
+            self.mon_at(me).base_species.data().base_species == species::TATSUGIRI
+                && self.mon_at(a).base_species.data().base_species == species::DONDOZO
+        });
+        let Some(ally) = pair else {
+            if self.pos_has_vol(me, conds::COMMANDING) {
+                self.remove_volatile(me, conds::COMMANDING);
+            }
+            return;
+        };
+        if !self.pos_has_vol(me, conds::COMMANDING) {
+            if self.pos_has_vol(ally, conds::COMMANDED) {
+                return;
+            }
+            self.cancel_action(me.0 as u8, me.1 as u8);
+            if self.logging() {
+                self.row(Row::Ability { p: who(me), ab: abilities::COMMANDER, of: Some(who(ally)) });
+            }
+            let eff = Eff::Ability(abilities::COMMANDER);
+            self.add_volatile(me, conds::COMMANDING, None, eff, false);
+            self.add_volatile(ally, conds::COMMANDED, Some(me), eff, false);
+        } else if self.mon_at(ally).fainted {
+            self.remove_volatile(me, conds::COMMANDING);
         }
     }
 
@@ -2276,6 +2331,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
         let eff = Eff::Ability(ab);
         match ab {
+            A::COMMANDER => self.commander_update(p),
             A::HOSPITALITY => {
                 for ally in self.s.adjacent_allies(p) {
                     let a = self.mon_at(ally).base_maxhp as f64 / 4.0;
@@ -2401,6 +2457,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 } else if tspd > 0 {
                     self.boost(&[(0, 1)], p, None, eff, false, false);
                 }
+            }
+            // provisional (Showdown 8a85ddd): also on Mega Evolution, where the new ability starts
+            A::SPECIALORDER => {
+                self.boost(&[(2, 1)], p, None, eff, false, false);
             }
             A::INTREPIDSWORD => {
                 if self.mon_at(p).ab_battle & abb::SWORD != 0 {
@@ -2624,9 +2684,6 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             A::AIRLOCK | A::CLOUDNINE => {
                 self.mon_at_mut(p).ab_flags |= abf::ENDING;
                 self.each_weather_change(Eff::Ability(ab));
-            }
-            A::FLASHFIRE => {
-                self.remove_volatile(p, conds::FLASHFIRE);
             }
             A::ILLUSION => {
                 if !self.mon_at(p).being_called_back {
@@ -3013,7 +3070,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// pokemon.tryTrap(true): a trap the request does not show
     pub fn try_trap_hidden(&mut self, p: Pk) {
-        if !self.run_status_immunity(p, Imm::Cond(conds::TRAPPED)) {
+        if !self.run_trapping_immunity(p) {
             return;
         }
         let m = self.mon_at_mut(p);

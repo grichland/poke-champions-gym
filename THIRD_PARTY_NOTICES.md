@@ -5,7 +5,7 @@ CG itself is under the MIT licence (`LICENSE`). The parts below come from others
 ## Pokémon Showdown (game data)
 
 CG's game data (`data/`, `engine/src/sim/data/generated.rs`) is generated from Pokémon Showdown's
-`champions` mod at commit `c0845f33d381402dfcb18ce324c20a94f18af075`
+`champions` mod at commit `8a85dddf9860477b66a2fb5f42389b0469ec6599`
 (https://github.com/smogon/pokemon-showdown), and CG's rules were written from its source.
 
 ```

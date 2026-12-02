@@ -1,15 +1,15 @@
-//! The 60 volatile bits of F3-5, each matched against what the Battle holds for an active Pokémon. The list
-//! started as pcsa's 87 (`rl_training/features_rows.py`, read to learn the list), in its order; the 27 bits
-//! nothing legal in Reg M-C can set are gone, the rest keep that order.
+//! The 63 volatile bits of F3-5, each matched against what the Battle holds for an active Pokémon. The list
+//! started as pcsa's 87 (`rl_training/features_rows.py`, read to learn the list), in its order; the 24 bits
+//! nothing legal in Reg M-D can set are gone, the rest keep that order.
 //!
-//! Dead bits (every move, ability and item that sets them is outside `data/rulesets/regmc-singles.json`,
+//! Dead bits (every move, ability and item that sets them is outside `data/rulesets/regmd-singles.json`,
 //! or no legal species has the ability; checked against `data/ids.json` and the learnsets, see
 //! docs/investigation/findings/obs07-dead-volatiles.md):
-//! - moves not legal: nightmare, laserfocus, telekinesis, embargo, tarshot, magmastorm, clamp, thundercage,
-//!   defensecurl, silktrap, burningbulwark, obstruct, magiccoat
+//! - moves not legal: nightmare, laserfocus, telekinesis, embargo, tarshot, clamp, defensecurl, silktrap,
+//!   burningbulwark, obstruct, magiccoat
 //! - abilities no legal species has (none can be copied in, the abilities cannot be traded or given):
 //!   protosynthesis and its five stat bits (Booster Energy needs the ability), quarkdrive and its five stat
-//!   bits, slowstart, iceface (no legal species has Ice Face)
+//!   bits, iceface (no legal species has Ice Face)
 //!
 //! `illusion` is set only on our own rows: the Battle knows our Illusion user is disguised
 //! (`Active::illusion`); an opposing disguise is not known until it ends.
@@ -39,9 +39,12 @@ pub enum Rule {
     /// our own Illusion user is disguised (the opponent's is shown as the one it imitates until the
     /// `-end illusion` row, which ends the disguise)
     Illusion,
+    /// Slow Start's halving is on: its ability is Slow Start and its five turns have not run out
+    /// (`players::view::slow_start`; the Battle keeps no volatile for it)
+    SlowStart,
 }
 
-pub const N_VOLS: usize = 60;
+pub const N_VOLS: usize = 63;
 
 /// The bits in writing order.
 pub static VOLS: [(&str, Rule); N_VOLS] = LIST;
@@ -86,7 +89,9 @@ const LIST: [(&str, Rule); N_VOLS] = [
     ("whirlpool", Rule::Trap("whirlpool")),
     ("sandtomb", Rule::Trap("sandtomb")),
     ("infestation", Rule::Trap("infestation")),
+    ("magmastorm", Rule::Trap("magmastorm")),
     ("snaptrap", Rule::Trap("snaptrap")),
+    ("thundercage", Rule::Trap("thundercage")),
     ("lockedmove", Rule::Locked),
     ("uproar", Rule::Uproar),
     ("stockpile1", Rule::Count("stockpile", 1, 1)),
@@ -99,6 +104,7 @@ const LIST: [(&str, Rule); N_VOLS] = [
     ("typeadd", Rule::TypeAdd),
     ("disguise", Rule::Form("mimikyubusted")),
     ("flashfire", Rule::Cond("flashfire")),
+    ("slowstart", Rule::SlowStart),
     ("illusion", Rule::Illusion),
     ("kingsshield", Rule::Cond("kingsshield")),
     ("spikyshield", Rule::Cond("spikyshield")),
@@ -143,6 +149,7 @@ const TYPECHANGE: usize = bit_of("typechange");
 const TYPEADD: usize = bit_of("typeadd");
 const DISGUISE: usize = bit_of("disguise");
 const ILLUSION: usize = bit_of("illusion");
+const SLOWSTART: usize = bit_of("slowstart");
 
 /// Bit index per condition id of CG's table (`u8::MAX`: none), for the plain `Cond` rules.
 struct Index {
@@ -151,7 +158,7 @@ struct Index {
     stockpile: Cond,
     trap: Cond,
     /// (move, bit) for the partial-trap rules
-    traps: [(MoveId, u8); 7],
+    traps: [(MoveId, u8); 9],
     mimikyu: Option<SpeciesId>,
 }
 
@@ -163,7 +170,7 @@ fn index() -> &'static Index {
             perish: Cond::from_id("perishsong").unwrap_or_default(),
             stockpile: Cond::from_id("stockpile").unwrap_or_default(),
             trap: Cond::from_id("partiallytrapped").unwrap_or_default(),
-            traps: [(MoveId::NONE, 0); 7],
+            traps: [(MoveId::NONE, 0); 9],
             mimikyu: SpeciesId::from_id("mimikyubusted"),
         };
         let mut t = 0;
@@ -236,6 +243,9 @@ pub fn write(b: &Battle, w: Who, a: &Active, out: &mut [f32]) {
     if a.illusion && w.side == battle::Side::Own {
         out[ILLUSION] = 1.0;
     }
+    if players::view::slow_start(b, w) {
+        out[SLOWSTART] = 1.0;
+    }
 }
 
 #[cfg(test)]
@@ -244,8 +254,9 @@ mod tests {
 
     #[test]
     fn fixed_bits_match_names() {
-        assert_eq!((PERISH0, LOCKED, UPROAR, STOCKPILE1), (8, 40, 41, 42));
-        assert_eq!((TYPECHANGE, TYPEADD, DISGUISE, ILLUSION), (48, 49, 50, 52));
+        assert_eq!((PERISH0, LOCKED, UPROAR, STOCKPILE1), (8, 42, 43, 44));
+        assert_eq!((TYPECHANGE, TYPEADD, DISGUISE, SLOWSTART, ILLUSION), (50, 51, 52, 54, 55));
+        assert_eq!((bit_of("magmastorm"), bit_of("thundercage"), bit_of("imprison")), (39, 41, 62));
         let mut seen = std::collections::HashSet::new();
         assert!(VOLS.iter().all(|(n, _)| seen.insert(*n)));
     }

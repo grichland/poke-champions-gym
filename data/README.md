@@ -15,15 +15,15 @@ at the end of their table (sorted by id among the ids added in the same run). Mo
 | `handlers.json` | hashes of each effect's Showdown handler sources that the engine's code follows (moves, items, abilities, conditions) | `tools/data/gen_sim_data.js` (first run, or `--handlers record`) |
 
 The engine tables (`engine/src/sim/data/generated.rs`) come from `tools/data/gen_sim_data.js` and use the same
-registry. Every generator takes `--format <Showdown format id>` (default `gen9championsbssregmc`; the mod is the
+registry. Every generator takes `--format <Showdown format id>` (default `gen9championsbssregmd`; the mod is the
 format's) and `--ids <path>` (default `data/ids.json`), and reads Showdown from `$SHOWDOWN_DIR`.
 
 A table holds every row of the format's mod that has no `isNonstandard` (plus Struggle and No Ability) and every
 row already in the registry. Legal is narrower: what Showdown's team validator accepts under the format (for
-Reg M-C, 10 battle-only rows such as Cramorant-Gulping and Meloetta-Pirouette are in the tables but never legal,
+Reg M-D, 10 battle-only rows such as Cramorant-Gulping and Meloetta-Pirouette are in the tables but never legal,
 and No Ability is not legal).
 
-Checking teams against a ruleset: `python tools/data/check_team.py <teams.json> --ruleset regmc-singles`.
+Checking teams against a ruleset: `python tools/data/check_team.py <teams.json> --ruleset regmd-singles`.
 
 Line endings: the committed `species.json`, `moves.json`, `natures.json` and `SOURCE.json` are stored with CRLF;
 the generator writes LF. The content is otherwise identical.

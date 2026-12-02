@@ -1,8 +1,8 @@
 {
- "showdown": "c0845f33d381402dfcb18ce324c20a94f18af075",
+ "showdown": "8a85dddf9860477b66a2fb5f42389b0469ec6599",
  "generator": "tools/data/gen_sim_data.js",
  "rule": "legal moves with No Ability and no item; weather, terrain, rooms, side and slot conditions allowed; references in INERT and INERT3 are guards that cannot fire in such a battle",
- "count": 492,
+ "count": 501,
  "moves": [
   "accelerock",
   "acidarmor",
@@ -495,7 +495,16 @@
   "yawn",
   "zapcannon",
   "zenheadbutt",
-  "zingzap"
+  "zingzap",
+  "conversion",
+  "conversion2",
+  "crushgrip",
+  "dragonenergy",
+  "lusterpurge",
+  "magmastorm",
+  "mistball",
+  "orderup",
+  "thundercage"
  ],
  "added_count": 59,
  "added": [
@@ -559,7 +568,7 @@
   "wish",
   "wonderroom"
  ],
- "interacting_count": 201,
+ "interacting_count": 207,
  "interacting": [
   "accelerock",
   "aircutter",
@@ -761,12 +770,18 @@
   "yawn",
   "zapcannon",
   "zenheadbutt",
-  "zingzap"
+  "zingzap",
+  "dragonenergy",
+  "lusterpurge",
+  "magmastorm",
+  "mistball",
+  "orderup",
+  "thundercage"
  ],
- "excluded_count": 23,
+ "excluded_count": 24,
  "excluded_by_reason": {
   "item": 14,
-  "ability": 6,
+  "ability": 7,
   "deferred": 2,
   "not selectable": 1
  },
@@ -793,7 +808,8 @@
   "teatime": "item: onHitField refers to getItem",
   "thief": "item: onAfterHit refers to item",
   "trick": "ability: onTryImmunity refers to hasAbility",
-  "worryseed": "ability: onTryImmunity refers to ability"
+  "worryseed": "ability: onTryImmunity refers to ability",
+  "doodle": "ability: onHit refers to getAbility"
  },
  "inert": {
   "attract": {

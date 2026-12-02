@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Coverage of doubles tape sets: what each set exercised, side by side, and which doubles-relevant moves and
-abilities legal in Reg M-C never came up in any of them. Writes a Markdown report.
+abilities legal in Reg M-D never came up in any of them. Writes a Markdown report.
 
     RIG_NODE=<node.exe> SHOWDOWN_DIR=<pokemon-showdown checkout> python tools/rig/doubles_summary.py \\
         ladder=tools/rig/data/doubles/tapes pool=tools/rig/data/doubles/tapes-doubles-pool \\
@@ -199,7 +199,9 @@ def main():
            "Sets: `ladder` = 200 battles, singles ladder teams (`tools/rig/data/teams.json`), uniform random choices "
            "(`doubles_record.py --battles 200 --seed 1`); `pool` = 400 battles, generated doubles teams "
            "(`tools/rig/data/doubles/teams.json`), weighted choices (`--battles 400 --seed 2 --weighted --teams ...`); "
-           "`scenarios` = the hand scenarios of `tools/rig/gen/doubles_scenarios.py`.", "",
+           "`scenarios` = the hand scenarios of `tools/rig/gen/doubles_scenarios.py`; `regmd` = 500 battles, the Reg M-D "
+           "doubles pool (`python/champions_gym/data/teams_doubles_regmd.json`, 45 Commander teams), weighted choices "
+           "(`--battles 500 --seed 13 --weighted --teams ...`).", "",
            "Relevant moves and abilities are Showdown's data read by `tools/rig/gen/doubles_pool.js` (target types "
            "spread / ally / ally side / random, handlers reading allies, several foes, redirection, turn order or "
            "spread hits, plus a short named list), limited to what a legal species can have.", "",

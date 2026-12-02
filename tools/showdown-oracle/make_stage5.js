@@ -1,7 +1,7 @@
 // Builds tools/rig/data/stage5.json for the driver's --stage5 and --focus5 battles: the legal species that can
 // be brought (no Megas, no battle-only forms) with their legal abilities, the legal items (Mega stones by the
 // species they are for), the full legal move pool, and the lists --focus5 draws from (the abilities and moves
-// that meet items, Mega-capable species).
+// that meet items, Mega-capable species). Legal means legal in data/rulesets/regmd-singles.json.
 // usage: node make_stage5.js
 'use strict';
 const fs = require('fs');
@@ -12,13 +12,17 @@ const {Dex} = require(path.join(SIM, 'dex'));
 const REPO = path.resolve(__dirname, '..', '..');
 const dex = Dex.forFormat(FORMAT);
 const toID = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const csv = name => fs.readFileSync(path.join(REPO, 'docs', 'investigation', 'coverage', name), 'utf8')
-  .trim().split(/\r?\n/).slice(1).map(l => l.split(','));
+// legality is the ruleset's: data/rulesets/regmd-singles.json, its numbers read through data/ids.json
+const RULESET = JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'rulesets', 'regmd-singles.json'), 'utf8'));
+const IDS = JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'ids.json'), 'utf8'));
+const legal = (list, kind) => {
+  const byNum = new Map(Object.entries(IDS[kind]).map(([id, n]) => [n, id]));
+  return RULESET.legal[list].map(n => byNum.get(n)).filter(id => id).sort();
+};
 
 const species = [];
-for (const row of csv('03-coverage-species.csv')) {
-  if (row[3] !== '1') continue;
-  const sp = dex.species.get(row[1]);
+for (const id of legal('team_species', 'species')) {
+  const sp = dex.species.get(id);
   if (!sp.exists || sp.isMega || sp.battleOnly || sp.requiredItem || sp.requiredItems) continue;
   const abilities = [...new Set(Object.values(sp.abilities).map(toID))];
   species.push({species: sp.name, id: sp.id, gender: sp.gender || '', abilities, stones: []});
@@ -27,9 +31,8 @@ const byName = new Map(species.map(s => [s.species, s]));
 
 const items = [];
 const stones = [];
-for (const row of csv('03-coverage-items.csv')) {
-  if (row[3] !== '1') continue;
-  const it = dex.items.get(row[1]);
+for (const id of legal('items', 'items')) {
+  const it = dex.items.get(id);
   if (!it.exists) continue;
   if (it.megaStone) {
     stones.push(it.name);
@@ -45,9 +48,8 @@ items.sort();
 stones.sort();
 
 const moves = [];
-for (const row of csv('03-coverage-moves.csv')) {
-  if (row[3] !== '1') continue;
-  const m = dex.moves.get(row[1]);
+for (const id of legal('moves', 'moves')) {
+  const m = dex.moves.get(id);
   if (!m.exists || m.id === 'struggle') continue;
   moves.push(m.id);
 }
@@ -89,7 +91,7 @@ const implemented = new Set([...absrc.slice(at, absrc.indexOf('];', at)).matchAl
 
 const megaSpecies = species.filter(s => s.stones.length).map(s => s.species);
 const out = {
-  showdown: require(path.join(REPO, 'tools', 'rig', 'data', 'stage3_moves.json')).showdown,
+  showdown: RULESET.showdown_commit,
   generator: 'tools/showdown-oracle/make_stage5.js',
   rule: 'legal species without Megas and battle-only forms, each with its legal abilities; legal items (a Mega ' +
     'stone only on its species); the full legal move pool',

@@ -110,8 +110,56 @@ fn t51_modifiers_against_calc() {
     t.e(&field("electricterrain"));
     let spa = t.bt().sets[0].stats[3] as u32;
     same(est(&t, 0), rolls(input(modify(90, 5325), spa, neutral("dragonite")[4] as u32, 6144, 0)));
-    // Choice Band is not a legal item in Champions
-    assert!(ItemId::from_id("choiceband").is_none());
+    // Reg M-D: Choice Band x1.5 Attack on a physical move, nothing on a special one
+    let t = vs(vec![chomp(Some("choiceband"), "roughskin")], "dragonite");
+    same(est(&t, 3), rolls(input(80, modify(atk(&t), 6144), neutral("dragonite")[2] as u32, 4096, 0)));
+    // Choice Specs x1.5 Sp. Atk; a known Assault Vest x1.5 Sp. Def
+    let specs = || set_pts("primarina", Some("choicespecs"), "torrent", &["hydropump", "moonblast", "protect", "rest"], [0, 0, 0, 32, 0, 0]);
+    let t = vs(vec![specs()], "garchomp");
+    let spa = t.bt().sets[0].stats[3] as u32;
+    same(est(&t, 0), rolls(input(110, modify(spa, 6144), neutral("garchomp")[4] as u32, 6144, 0)));
+    let mut t = vs(vec![specs()], "garchomp");
+    t.e(&item("opp", "garchomp", "assaultvest"));
+    same(est(&t, 0), rolls(input(110, modify(spa, 6144), modify(neutral("garchomp")[4] as u32, 6144), 6144, 0)));
+    // the Vest does nothing against a physical move
+    let mut t = vs(vec![chomp(None, "roughskin")], "dragonite");
+    t.e(&item("opp", "dragonite", "assaultvest"));
+    same(est(&t, 3), rolls(input(80, atk(&t), neutral("dragonite")[2] as u32, 4096, 0)));
+    // Champions: Toxic Boost x2 power on a physical move while poisoned
+    let mut t = vs(vec![chomp(None, "toxicboost")], "dragonite");
+    t.e(&status("own", "garchomp", "psn"));
+    same(est(&t, 3), rolls(input(modify(80, 8192), atk(&t), neutral("dragonite")[2] as u32, 4096, 0)));
+    // Flash Fire's boost is read from the volatile, whatever the ability is now (kept through Mega Evolution)
+    let mut t = vs(vec![set_pts("garchomp", None, "roughskin", &["firefang", "protect", "rest", "earthquake"], PTS)], "dragonite");
+    t.e(r#"{"k":"volatile","side":"own","mon":"garchomp","effect":"type_power_rose","detail":"fire"}"#);
+    same(est(&t, 0), rolls(input(65, modify(atk(&t), 6144), neutral("dragonite")[2] as u32, 4096, -1)));
+    // ... and after Mega Evolution (Garchomp-Mega-Z: Levitate), at the Mega form's Attack
+    let ffmega = |vol: bool| {
+        let mut t = vs(vec![set_pts("garchomp", Some("garchompitez"), "roughskin", &["firefang", "protect", "rest", "earthquake"], PTS)], "dragonite");
+        if vol {
+            t.e(r#"{"k":"volatile","side":"own","mon":"garchomp","effect":"type_power_rose","detail":"fire"}"#);
+        }
+        t.e(r#"{"k":"mega_stone","side":"own","mon":"garchomp","stone":"garchompitez"}"#);
+        t.e(r#"{"k":"mega","side":"own","mon":"garchomp","form":"garchompmegaz"}"#);
+        t
+    };
+    let t = ffmega(true);
+    let f = players::view::Fighter::own(t.bt(), t.own().slot as usize, false);
+    assert_eq!(f.form.id(), "garchompmegaz");
+    same(est(&t, 0), rolls(input(65, modify(f.stats[1] as u32, 6144), neutral("dragonite")[2] as u32, 4096, -1)));
+    same(est(&ffmega(false), 0), rolls(input(65, f.stats[1] as u32, neutral("dragonite")[2] as u32, 4096, -1)));
+    // Slow Start halves Attack on a physical move while it runs (the lead's: to the end of turn 5)
+    let mut t = vs(vec![chomp(None, "slowstart")], "dragonite");
+    same(est(&t, 3), rolls(input(80, modify(atk(&t), 2048), neutral("dragonite")[2] as u32, 4096, 0)));
+    // Foul Play: the target's Attack, halved by the user's Slow Start (ModifyAtk runs on the user)
+    let fp = || set_pts("garchomp", None, "slowstart", &["foulplay", "protect", "rest", "earthquake"], PTS);
+    let t2 = vs(vec![fp()], "dragonite");
+    let n = neutral("dragonite");
+    same(est(&t2, 0), rolls(input(95, modify(n[1] as u32, 2048), n[2] as u32, 4096, 0)));
+    for k in 2..=6 {
+        t.turn(k);
+    }
+    same(est(&t, 3), rolls(input(80, atk(&t), neutral("dragonite")[2] as u32, 4096, 0)));
 }
 
 #[test]

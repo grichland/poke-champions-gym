@@ -2,7 +2,7 @@
 name or path, and the environments check their teams and game type. Run with pytest, or as a plain script:
 PYTHONPATH=python python python/tests/test_rulesets.py
 CG_EXTRA_RULESETS: a folder of further ruleset files (for example regmb-singles.json generated into a scratch
-folder by tools/data/gen_ruleset.js) to compare on the same pools."""
+folder by tools/data/gen_ruleset.js) to compare on the same pools, the Reg M-D pools included."""
 
 import copy
 import importlib.util
@@ -19,6 +19,16 @@ import champions_gym as cg
 ROOT = Path(__file__).resolve().parents[2]
 SINGLES = [ROOT / "python/champions_gym/data/teams.json", ROOT / "tools/rig/data/teams.json"]
 DOUBLES = [ROOT / "tools/rig/data/doubles/teams.json", ROOT / "python/champions_gym/data/teams_doubles.json"]
+# the generated Reg M-D pools (tools/rig/gen/doubles_teams.py --focus md)
+SINGLES_MD = ROOT / "python/champions_gym/data/teams_regmd.json"
+DOUBLES_MD = ROOT / "python/champions_gym/data/teams_doubles_regmd.json"
+# what Reg M-D added: team species (Showdown ids), items, Mega stones
+MD_SPECIES = ["cobalion", "cryogonal", "dondozo", "flamigo", "flygon", "grafaiai", "greninjabond", "grumpig", "heatran",
+              "kecleon", "latias", "latios", "porygonz", "regice", "regidrago", "regieleki", "regigigas", "regirock",
+              "registeel", "seviper", "tatsugiri", "tatsugiridroopy", "tatsugiristretchy", "terrakion", "virizion",
+              "zangoose"]
+MD_ITEMS = ["Adrenaline Orb", "Assault Vest", "Choice Band", "Choice Specs", "Flame Orb", "Mirror Herb", "Toxic Orb",
+            "Weakness Policy", "Heatranite", "Latiasite", "Latiosite", "Tatsugirinite"]
 
 
 def _checker():
@@ -126,18 +136,43 @@ def test_pools_agree():
     for path in SINGLES:
         teams = _load(path)
         assert len(teams) == 430
-        assert _compare(teams, "regmc-singles") == (0, 25), path
-        assert cg.check_teams(str(path), ruleset="regmc-singles") == (430, [])
+        assert _compare(teams, "regmd-singles") == (0, 25), path
+        assert cg.check_teams(str(path), ruleset="regmd-singles") == (430, [])
     for path in DOUBLES:
         teams = _load(path)
         assert len(teams) == 300
-        fail, _ = _compare(teams, "regmc-doubles")
+        fail, _ = _compare(teams, "regmd-doubles")
         assert fail == 0, path
-        assert cg.check_teams(str(path), ruleset="regmc-doubles") == (300, [])
+        assert cg.check_teams(str(path), ruleset="regmd-doubles") == (300, [])
+
+
+def test_md_pools():
+    """The generated Reg M-D pools pass both checkers with no warning, and hold every Pokémon, item and Mega stone
+    M-D added in several teams; the doubles pool has Commander teams (Dondozo with a Commander Tatsugiri)."""
+    for path, rs, n, players in ((SINGLES_MD, "regmd-singles", 430, cg.TEAMS_REGMD),
+                                 (DOUBLES_MD, "regmd-doubles", 300, cg.DOUBLES_TEAMS_REGMD)):
+        assert Path(players) == path
+        teams = _load(path)
+        assert len(teams) == n
+        assert _compare(teams, rs) == (0, 0), path
+        assert cg.check_teams(str(path), ruleset=rs) == (n, [])
+        species = [{CT.to_id(s["species"]) for s in t} for t in teams]
+        for x in MD_SPECIES:
+            assert sum(x in ids for ids in species) >= 10, (path, x)
+        for x in MD_ITEMS:
+            assert sum(any(s["item"] == x for s in t) for t in teams) >= 10, (path, x)
+    teams = _load(DOUBLES_MD)
+    commander = [t for t in teams if any(CT.to_id(s["species"]) == "dondozo" for s in t)
+                 and any(CT.to_id(s["species"]).startswith("tatsugiri") and s["ability"] == "Commander" for s in t)]
+    assert len(commander) >= 45, len(commander)
+    forms = Counter(CT.to_id(s["species"]) for t in commander for s in t
+                    if CT.to_id(s["species"]).startswith("tatsugiri"))
+    assert set(forms) == {"tatsugiri", "tatsugiridroopy", "tatsugiristretchy"}, forms
+    assert cg.DoublesEnv(str(DOUBLES_MD), 2).team_count == 300
 
 
 def test_broken_teams_agree():
-    for pool, rs in ((SINGLES[0], "regmc-singles"), (DOUBLES[0], "regmc-doubles")):
+    for pool, rs in ((SINGLES[0], "regmd-singles"), (DOUBLES[0], "regmd-doubles")):
         broken = _broken(_load(pool), rs)
         fail, _ = _compare(broken, rs)
         # all but the harmless last one fail
@@ -156,7 +191,7 @@ def test_extra_rulesets_agree():
         return
     for f in sorted(Path(d).glob("*.json")):
         r = _load(f)
-        pools = SINGLES if r["game_type"] == "singles" else DOUBLES
+        pools = SINGLES + [SINGLES_MD] if r["game_type"] == "singles" else DOUBLES + [DOUBLES_MD]
         for path in pools:
             teams = _load(path)
             fail, _ = _compare(teams, str(f))
@@ -166,10 +201,10 @@ def test_extra_rulesets_agree():
 
 
 def test_ruleset_names_and_paths():
-    assert cg.RULESETS == ["regmc-singles", "regmc-doubles"]
-    path = str(ROOT / "data/rulesets/regmc-singles.json")
+    assert cg.RULESETS == ["regmd-singles", "regmd-doubles"]
+    path = str(ROOT / "data/rulesets/regmd-singles.json")
     assert cg.check_teams(str(SINGLES[0]), ruleset=path) == (430, [])
-    assert "regmc-singles" in _raises(ValueError, cg.check_teams, str(SINGLES[0]), ruleset="regzz-singles")
+    assert "regmd-singles" in _raises(ValueError, cg.check_teams, str(SINGLES[0]), ruleset="regzz-singles")
     # a field the engine cannot apply is refused, naming it
     r = _load(path)
     r["overrides"] = [{"table": "moves", "id": 506, "key": "wish", "field": "basePower", "base": 0, "value": 40}]
@@ -185,13 +220,13 @@ def test_environments_take_a_ruleset():
     # singles: no ruleset check unless asked for
     env = cg.BatchEnv(None, 2)
     assert env.ruleset is None and env.team_count == 430 and env.team_warnings == []
-    env = cg.BatchEnv(None, 2, ruleset="regmc-singles")
-    assert env.ruleset == "regmc-singles" and env.team_count == 430 and len(env.team_warnings) == 25
-    msg = _raises(ValueError, cg.BatchEnv, None, 2, ruleset="regmc-doubles")
+    env = cg.BatchEnv(None, 2, ruleset="regmd-singles")
+    assert env.ruleset == "regmd-singles" and env.team_count == 430 and len(env.team_warnings) == 25
+    msg = _raises(ValueError, cg.BatchEnv, None, 2, ruleset="regmd-doubles")
     assert "doubles" in msg and "singles" in msg, msg
     d = cg.DoublesEnv(None, 2)
-    assert d.ruleset == "regmc-doubles" and d.team_count == 300
-    msg = _raises(ValueError, cg.DoublesEnv, None, 2, ruleset="regmc-singles")
+    assert d.ruleset == "regmd-doubles" and d.team_count == 300
+    msg = _raises(ValueError, cg.DoublesEnv, None, 2, ruleset="regmd-singles")
     assert "singles" in msg and "doubles" in msg, msg
     # teams failing the ruleset take the team errors path
     teams = _load(SINGLES[0])[:3]
@@ -200,20 +235,20 @@ def test_environments_take_a_ruleset():
     try:
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
-            env = cg.BatchEnv(path, 2, ruleset="regmc-singles")
+            env = cg.BatchEnv(path, 2, ruleset="regmd-singles")
         assert len(w) == 1 and env.team_count == 2
         assert env.team_errors[0][0] == 1 and "stat points total" in env.team_errors[0][1], env.team_errors
-        assert "stat points total" in _raises(ValueError, cg.BatchEnv, path, 2, strict_teams=True, ruleset="regmc-singles")
+        assert "stat points total" in _raises(ValueError, cg.BatchEnv, path, 2, strict_teams=True, ruleset="regmd-singles")
         assert cg.BatchEnv(path, 2).team_count == 3
         assert cg.check_teams(path) == (3, [])
-        assert cg.check_teams(path, ruleset="regmc-singles")[0] == 2
+        assert cg.check_teams(path, ruleset="regmd-singles")[0] == 2
     finally:
         os.remove(path)
 
 
 def test_doubles_pp_override():
     """A doubles ruleset with Reg M-B's PP changes plays; the singles environment refuses it."""
-    r = _load(ROOT / "data/rulesets/regmc-doubles.json")
+    r = _load(ROOT / "data/rulesets/regmd-doubles.json")
     r["name"] = "pp-test"
     r["overrides"] = [
         {"table": "moves", "id": 506, "key": "wish", "field": "pp", "base": 5, "value": 10},
@@ -235,7 +270,7 @@ def test_doubles_pp_override():
 
 def test_defaults_and_dropped_doubles_teams():
     """The default ruleset names come from the engine; DoublesEnv warns when it drops teams."""
-    assert cg.DEFAULT_DOUBLES_RULESET == "regmc-doubles" and cg.DEFAULT_SINGLES_RULESET == "regmc-singles"
+    assert cg.DEFAULT_DOUBLES_RULESET == "regmd-doubles" and cg.DEFAULT_SINGLES_RULESET == "regmd-singles"
     assert {cg.DEFAULT_DOUBLES_RULESET, cg.DEFAULT_SINGLES_RULESET} <= set(cg.RULESETS)
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
@@ -255,7 +290,7 @@ def test_defaults_and_dropped_doubles_teams():
 
 
 def test_ruleset_made_against_other_tables_is_refused():
-    r = _load(ROOT / "data/rulesets/regmc-doubles.json")
+    r = _load(ROOT / "data/rulesets/regmd-doubles.json")
     assert r["changed_handlers"] == [] and len(r["tables_hash"]) == 16
     r["tables_hash"] = "0" * 16
     path = _write(r)

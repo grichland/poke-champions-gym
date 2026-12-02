@@ -1,8 +1,9 @@
 # Test rig contract
 
-The rig checks the engine against Pokémon Showdown (mod `champions`, format `gen9championsbssregmc`, commit
-`c0845f33d`). Two programs speak the same JSON-lines protocol on stdin and stdout, one request line in, one
-reply line out:
+The rig checks the engine against Pokémon Showdown (mod `champions`, formats `gen9championsbssregmd` and
+`gen9championsvgc2026regmd`, commit `8a85dddf9`; the tapes and rig files were re-recorded there on 2 Dec 2026, after
+Reg M-C at `c0845f33d`). Two programs speak the same JSON-lines protocol on stdin and stdout, one request line in,
+one reply line out:
 
 - `tools/showdown-oracle/oracle.js` (Node): Showdown in-process. The reference.
 - `engine` binary `rig` (Rust): our engine.
@@ -239,7 +240,7 @@ same (PROJECT.md, "A choice the Battle allows but the game refuses"). Both progr
 
 Doubles uses the requests above (`new`, `step`, `release`) with the additions below; nothing in sections 1 to 10
 changes for singles (a singles battle is answered byte for byte as before). Format: Showdown's
-`gen9championsvgc2026regmc` (`[Gen 9 Champions] VGC 2026 Reg M-C`: mod `champions`, gameType doubles, Flat Rules,
+`gen9championsvgc2026regmd` (`[Gen 9 Champions] VGC 2026 Reg M-D`: mod `champions`, gameType doubles, Flat Rules,
 bring 6 pick 4, level 50, Item Clause, Species Clause), rules unchanged. Its Open Team Sheets rule only prints
 client buttons and does not affect play; the doubles `log` leaves out those `|uhtml|` / `|uhtmlchange|` lines and
 the wall-clock `|t:|` lines.
@@ -257,7 +258,7 @@ the wall-clock `|t:|` lines.
 ### 11.2 `new`
 
 ```
-{"op":"new","id":"d1","format":"gen9championsvgc2026regmc","seed":[1,2,3,4],
+{"op":"new","id":"d1","format":"gen9championsvgc2026regmd","seed":[1,2,3,4],
  "teams":{"p1":[set x6],"p2":[set x6]},"picks":{"p1":[2,4,3,5],"p2":[0,1,3,2]}}
 ```
 `"gameType":"doubles"` without `format` means the same format. Without either, the battle is singles. Reply as in
@@ -543,8 +544,8 @@ Snapshot after (p1): `"active":[0,1],"megaUsed":true,"slotConditions":[{},{}]`; 
   against this one: 10,024 of 10,024 identical).
 - Held-out batches (battles the engine was not fitted to): `tools/rig/results/doubles-heldout.md`.
 - Checked by hand only (no tape): refusals of a hidden trap (Shadow Tag) and of Imprison's hidden disables.
-- Not on any tape: Commander, Spotlight, Storm Drain, Costar, Propeller Tail, Dancer, Lunar Dance and Eject Pack (no
-  legal Reg M-C holder), 4-way ties among handlers, a
+- Not on any tape: Spotlight, Propeller Tail, Dancer, Lunar Dance and Eject Pack (no legal holder), 4-way ties
+  among handlers, a
   Stalwart Pokémon arriving mid-turn and passing its ability on in the same turn, `target` draws by an effect
   outside a move.
 
@@ -580,6 +581,10 @@ Found while fitting and checking the engine against the tapes; each was checked 
 - The sure-hit check of `hitStepAccuracy` reads the active move's target after ModifyMove: a non-Ghost's Curse is
   `self` there and runs no Accuracy event.
 - `AfterMoveSecondary` after a spread hit is one runEvent over all targets: their handlers in one order by
-  priority (Eject Button's 2 before Berserk's 0).
-- Legal Reg M-C has no holder of Costar, Propeller Tail, Storm Drain, Dancer, Lunar Dance or Eject Pack.
+  priority (Eject Button's 2 before Berserk's 0), then by the holders' speed (`speedSort`, ties drawn; only
+  Invulnerability, TryHit, DamagingHit and EntryHazard keep left-to-right order). Found on the Reg M-D pool's
+  tapes: two Color Change foes, the slower one in position 0.
+- Legal Reg M-C had no holder of Costar, Propeller Tail, Storm Drain, Dancer, Lunar Dance or Eject Pack. Reg M-D
+  has Costar (Flamigo), Storm Drain and Commander (Tatsugiri, with Dondozo); all three are on the tapes of
+  `tapes-regmd-pool` (Commander activating in 39 of its 500 battles).
 

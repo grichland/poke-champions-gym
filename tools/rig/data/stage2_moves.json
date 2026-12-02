@@ -1,8 +1,8 @@
 {
- "showdown": "c0845f33d381402dfcb18ce324c20a94f18af075",
+ "showdown": "8a85dddf9860477b66a2fb5f42389b0469ec6599",
  "generator": "tools/data/gen_sim_data.js",
  "rule": "legal moves with No Ability, no item, no weather, terrain, room, side or slot condition; references in INERT are guards that cannot fire in such a battle",
- "count": 433,
+ "count": 442,
  "moves": [
   "accelerock",
   "acidarmor",
@@ -436,15 +436,24 @@
   "yawn",
   "zapcannon",
   "zenheadbutt",
-  "zingzap"
+  "zingzap",
+  "conversion",
+  "conversion2",
+  "crushgrip",
+  "dragonenergy",
+  "lusterpurge",
+  "magmastorm",
+  "mistball",
+  "orderup",
+  "thundercage"
  ],
- "excluded_count": 82,
+ "excluded_count": 83,
  "excluded_by_reason": {
   "item": 14,
   "field": 33,
   "side": 10,
   "weather": 10,
-  "ability": 6,
+  "ability": 7,
   "terrain": 6,
   "deferred": 2,
   "not selectable": 1
@@ -531,7 +540,8 @@
   "wideguard": "field: sideCondition wideguard",
   "wish": "field: slotCondition wish",
   "wonderroom": "field: pseudoWeather wonderroom",
-  "worryseed": "ability: onTryImmunity refers to ability"
+  "worryseed": "ability: onTryImmunity refers to ability",
+  "doodle": "ability: onHit refers to getAbility"
  },
  "inert": {
   "attract": {

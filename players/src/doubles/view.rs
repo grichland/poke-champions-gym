@@ -595,7 +595,9 @@ impl DView {
                         ty[..m.ntypes as usize].copy_from_slice(&m.types[..m.ntypes as usize]);
                         v.types = if disguised.is_some() { form_types(v.form) } else { ty };
                         for x in sd.pos[p].volatiles() {
-                            if vol_start_show(x.id) != VolShow::Silent && (v.nvols as usize) < MAX_VOLS {
+                            // Commander's activation shows both sides of it; it ends when Dondozo faints
+                            let shown = vol_start_show(x.id) != VolShow::Silent || x.id == conds::COMMANDING || x.id == conds::COMMANDED;
+                            if shown && (v.nvols as usize) < MAX_VOLS {
                                 v.vols[v.nvols as usize] = x.id;
                                 v.nvols += 1;
                             }

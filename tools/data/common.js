@@ -6,10 +6,10 @@ const {execFileSync} = require('child_process');
 const crypto = require('crypto');
 
 const REPO = path.join(__dirname, '..', '..');
-const DEFAULT_FORMAT = 'gen9championsbssregmc';
+const DEFAULT_FORMAT = 'gen9championsbssregmd';
 const DEFAULT_IDS = path.join(REPO, 'data', 'ids.json');
-const SD = process.env.SHOWDOWN_DIR ||
-  'C:\\Users\\user\\Code\\pokemon_champions\\pcsa\\.tools\\vendor\\pokemon-showdown';
+// The Showdown checkout: SHOWDOWN_DIR, else ~/tools/pokemon-showdown.
+const SD = process.env.SHOWDOWN_DIR || path.join(require('os').homedir(), 'tools', 'pokemon-showdown');
 
 // `--name value` options and positional arguments, in any order.
 function parseArgs(argv, names) {
@@ -59,7 +59,13 @@ function modIds(dex) {
     species: dex.species.all().filter(s => !s.isNonstandard).map(s => s.id),
     moves: dex.moves.all().filter(m => !m.isNonstandard || m.id === 'struggle').map(m => m.id),
     items: dex.items.all().filter(x => !x.isNonstandard).map(x => x.id),
-    abilities: dex.abilities.all().filter(x => !x.isNonstandard || x.id === 'noability').map(x => x.id),
+    // An ability a table species has is a row even when Showdown marks the ability itself nonstandard
+    // (Special Order, Reg M-D: "Future" in the base data, legal on Mega Tatsugiri).
+    abilities: (() => {
+      const held = new Set(dex.species.all().filter(s => !s.isNonstandard)
+        .flatMap(s => Object.values(s.abilities).map(toID)));
+      return dex.abilities.all().filter(x => !x.isNonstandard || x.id === 'noability' || held.has(x.id)).map(x => x.id);
+    })(),
   };
 }
 // Tables other than species keep id 0 for "none".

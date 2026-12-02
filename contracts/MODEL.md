@@ -1,6 +1,6 @@
 # CG model contract
 
-Version 0.7, draft, 1 Dec 2026. Owned by CG. What a model receives from CG at each decision and what it
+Version 0.7, draft, 1 Dec 2026 (Reg M-D folded in 2 Dec). Owned by CG. What a model receives from CG at each decision and what it
 must return. Written for whoever builds the network: it fixes the data, not the architecture.
 
 0.7 replaces the observation of 0.6 (never released; everything since folds into it): six Pokémon rows
@@ -9,7 +9,9 @@ with −1 for what is unknown, and the same layout filled from the opponent's se
 ranges, turn-order flags, and a contract for a two-stage model (section 10). An addendum (1 Dec, still
 0.7) appends columns read from what the Battle already holds: entries, ability changed, grounded, more
 timers, the last move id, the opposing trap, Mega left, rooms elapsed, turns left of timed field effects
-and how each side's last action went.
+and how each side's last action went. Regulation M-D (2 Dec, still 0.7: nothing has been trained on 0.7)
+brings back three volatile bits (Magma Storm, Thunder Cage, Slow Start), so a Pokémon row is 312 floats,
+and grows the vocabularies with the new species, moves, items and ability.
 
 The same arrays are produced in training (Battles built from the engine's events) and live (Battles built
 from the phone's battle log), by the same functions, `obs::observe_into` and `obs::observe_oracle_into`. A
@@ -97,7 +99,7 @@ Per decision, nine arrays plus three scalars. In a batch each gains a leading di
 
 | Array | Shape | dtype | Contents |
 |---|---|---|---|
-| `rows` | [6, 309] | float32 | one row per Pokémon: 0–2 ours, 3–5 theirs |
+| `rows` | [6, 312] | float32 | one row per Pokémon: 0–2 ours, 3–5 theirs |
 | `row_ids` | [6, 8] | int32 | per row: species, item, ability, moves 0–3, last move used (active only) |
 | `field` | [86] | float32 | decision block, turn, weather, terrain, rooms, both sides' conditions, tendencies, pending effects, their trap, Mega left, turns left |
 | `last` | [45] | float32 | what each side did in the last completed turn and how it went |
@@ -114,7 +116,7 @@ In Python these are the fields of `champions_gym.Tensors`, in this order: `rows`
 (shapes and dtypes in `champions_gym.SHAPES` and `champions_gym.DTYPES`).
 
 
-One fixed table, not per decision: `learnset` [393, 516] uint8, species id × move id, 1 = can learn. It may
+One fixed table, not per decision: `learnset` [425, 526] uint8, species id × move id, 1 = can learn. It may
 be used as a constant buffer (for example to mask a prediction of the opponent's moves). It is the base
 regulation's table, one for all rulesets.
 
@@ -131,11 +133,11 @@ is needed.
   row of theirs not yet seen is empty (all 0, ids 0).
 - Pokémon not brought (our three and their three) are not in the rows. The opponent's six preview species
   are in `opp_preview`.
-- The active Pokémon of each side is marked by `is_active` (F3-9, column 112).
+- The active Pokémon of each side is marked by `is_active` (F3-9, column 115).
 - The two seats of one game are mirrors: what one sees in rows 0–2 about itself, the other sees in rows
   3–5 to the extent it has been shown.
 
-### Inside a Pokémon row (309 floats)
+### Inside a Pokémon row (312 floats)
 
 | Columns | Group | Features |
 |---|---|---|
@@ -148,27 +150,27 @@ is needed.
 | 33–38 | condition | F3-2 status one-hot: brn frz par psn slp tox |
 | 39 | condition | F3-3 status counter: sleep turns lost /5, bad-poison turns /5 |
 | 40–46 | condition | F3-4.1–7 stat stages atk def spa spd spe accuracy evasion, log2(multiplier)/2 |
-| 47–106 | condition | F3-5 volatile bits, 60 (order of `obs/src/vols.rs` `VOLS`) |
-| 107–109 | condition | F3-6.1 first turn out, F3-6.2 preparing, F3-6.3 must recharge |
-| 110 | condition | F3-7 protect counter /3 |
-| 111 | condition | F3-8 turns on field /10 |
-| 112 | condition | F3-9 is active |
-| 113 | condition | F3-11 is Mega |
-| 114 | knowledge | F4-4 was lead |
-| 115–117 | evidence | F6-1 biggest hit taken, F6-2.1 moved-first count /5, F6-2.2 moved-second count /5 |
-| 118–119 | matchup | F5-1.1 surely faster, F5-1.2 surely slower than the opposing active |
-| 120 | matchup | F5-4 effective speed /400, clip 0..4 (section 8) |
-| 121–122 | matchup | F5-5.1 incoming hit min, F5-5.2 incoming hit max (section 8) |
-| 123–124 | switch-in | F10-1 entry-hazard HP loss, F10-2 KO on entry (section 8) |
-| 125–292 | moves | 4 slots × 42: slot s starts at 125 + 42·s |
-| 293–294 | timers | F9-1.1 turns since Encore began, F9-1.2 since Taunt began, /3 clip 1 |
-| 295 | evidence | F6-3 times it entered the field /4, clip 1 (as in 0.6) |
-| 296 | condition | F3-12 ability changed: its ability now is not its own (Skill Swap, Role Play, Trace, Mummy, Entrainment, Worry Seed, Simple Beam, Transform...); active only; read from the rows, the same in both fills |
-| 297 | condition | F3-13 grounded (`players::view::grounded`): the active as it is now, a bench row as it would enter (its own ability, no volatiles); theirs −1 until item and ability are known; 0 for a fainted row |
-| 298–299 | knowledge | F4-5 HP is the Battle's estimate (a silent Regenerator heal), F4-6 PP uncertain (a lock that may have ended silently) |
-| 300–308 | timers | turns since it began, active only, clip 1: F9-1.3 confusion /4, F9-1.4 Disable /4, F9-1.5 partial trap /5, F9-1.6 Yawn /2, F9-1.7 Magnet Rise /5, F9-1.8 Heal Block /2 (Psychic Noise), F9-1.9 Throat Chop /2, F9-1.10 Syrup Bomb /4, F9-1.11 Uproar /3 |
+| 47–109 | condition | F3-5 volatile bits, 63 (order of `obs/src/vols.rs` `VOLS`) |
+| 110–112 | condition | F3-6.1 first turn out, F3-6.2 preparing, F3-6.3 must recharge |
+| 113 | condition | F3-7 protect counter /3 |
+| 114 | condition | F3-8 turns on field /10 |
+| 115 | condition | F3-9 is active |
+| 116 | condition | F3-11 is Mega |
+| 117 | knowledge | F4-4 was lead |
+| 118–120 | evidence | F6-1 biggest hit taken, F6-2.1 moved-first count /5, F6-2.2 moved-second count /5 |
+| 121–122 | matchup | F5-1.1 surely faster, F5-1.2 surely slower than the opposing active |
+| 123 | matchup | F5-4 effective speed /400, clip 0..4 (section 8) |
+| 124–125 | matchup | F5-5.1 incoming hit min, F5-5.2 incoming hit max (section 8) |
+| 126–127 | switch-in | F10-1 entry-hazard HP loss, F10-2 KO on entry (section 8) |
+| 128–295 | moves | 4 slots × 42: slot s starts at 128 + 42·s |
+| 296–297 | timers | F9-1.1 turns since Encore began, F9-1.2 since Taunt began, /3 clip 1 |
+| 298 | evidence | F6-3 times it entered the field /4, clip 1 (as in 0.6) |
+| 299 | condition | F3-12 ability changed: its ability now is not its own (Skill Swap, Role Play, Trace, Mummy, Entrainment, Worry Seed, Simple Beam, Transform...); active only; read from the rows, the same in both fills |
+| 300 | condition | F3-13 grounded (`players::view::grounded`): the active as it is now, a bench row as it would enter (its own ability, no volatiles); theirs −1 until item and ability are known; 0 for a fainted row |
+| 301–302 | knowledge | F4-5 HP is the Battle's estimate (a silent Regenerator heal), F4-6 PP uncertain (a lock that may have ended silently) |
+| 303–311 | timers | turns since it began, active only, clip 1: F9-1.3 confusion /4, F9-1.4 Disable /4, F9-1.5 partial trap /5, F9-1.6 Yawn /2, F9-1.7 Magnet Rise /5, F9-1.8 Heal Block /2 (Psychic Noise), F9-1.9 Throat Chop /2, F9-1.10 Syrup Bomb /4, F9-1.11 Uproar /3 |
 
-### Inside a move slot (42 columns, at 125 + 42·s + offset)
+### Inside a move slot (42 columns, at 128 + 42·s + offset)
 
 | Offset | Part | Features |
 |---|---|---|
@@ -225,7 +227,7 @@ token, or one token plus four move tokens.
 `last_ids`: L2-1.1 our move, L2-2.1 our switch-in species, L2-1.2 their move, L2-2.2 their switch-in
 species.
 
-### Ids and vocabularies (sizes unchanged)
+### Ids and vocabularies
 
 Every vocabulary reserves 0. Use these sizes for embedding tables. They follow the engine's tables (ids of
 `data/ids.json`, which a later regulation only appends to), so they grow when ids are added; existing ids
@@ -234,13 +236,15 @@ refuses a model whose vocabulary sizes differ from CG's.
 
 | Vocabulary | Size | 0 means | Used in |
 |---|---|---|---|
-| species | 393 | pad / unknown | `row_ids[:, 0]`, `last_ids[1]`, `last_ids[3]`, `opp_preview` |
-| items | 168 | unknown (1 = known to hold nothing) | `row_ids[:, 1]` |
-| abilities | 319 | unknown / pad | `row_ids[:, 2]` |
-| moves | 516 | empty / none / unknown | `row_ids[:, 3:7]`, `row_ids[:, 7]` (F3-14 last move used), `last_ids[0]`, `last_ids[2]` |
+| species | 425 | pad / unknown | `row_ids[:, 0]`, `last_ids[1]`, `last_ids[3]`, `opp_preview` |
+| items | 180 | unknown (1 = known to hold nothing) | `row_ids[:, 1]` |
+| abilities | 320 | unknown / pad | `row_ids[:, 2]` |
+| moves | 526 | empty / none / unknown | `row_ids[:, 3:7]`, `row_ids[:, 7]` (F3-14 last move used), `last_ids[0]`, `last_ids[2]` |
 
 The possible-abilities ids of 0.6 (`row_ids[:, 7:10]`) are gone. The numbering is CG's own, stable for a
-given data version (section 11); not Showdown's or poke-env's. The vocabulary sizes in the CSV's notes
+given data version (section 11); not Showdown's or poke-env's. Reg M-D appended 32 species, 10 moves,
+12 items and 1 ability to the tables (species 393 → 425, moves 516 → 526, items 168 → 180, abilities
+319 → 320); every earlier id keeps its meaning. The vocabulary sizes in the CSV's notes
 column are stale; the sizes above (and `cg.VOCAB`) are the ones to use.
 
 ### The exact column list
@@ -328,7 +332,8 @@ is an **input**: 0 impossible, 1 certain, in between an estimate.
   1 while fewer than four moves are revealed (a move not yet seen can be in any of them: the labels put it
   in its true slot, the rest of the set filling the empty slots in set order). Mega: as the plain move,
   times 1 if the stone has been shown, 0 if another item has been shown, the species has no Mega or that
-  side has already Mega Evolved, 0.5 while unknown. Switches: a seen, unfainted bench Pokémon is 1, a
+  side has already Mega Evolved, 0.5 while unknown. A shown Assault Vest (not under Magic Room or Klutz)
+  makes their revealed status moves 0; an item not shown rules nothing out. Switches: a seen, unfainted bench Pokémon is 1, a
   fainted one 0, an empty row 4 or 5 (a brought one not yet seen) 1. All switches are 0 while their active
   is shown trapped (our Shadow Tag, Arena Trap or Magnet Pull count once their item and ability are
   known). A lock the Battle believes in (a locked or charging move, Encore, a Choice lock) never narrows:
@@ -393,15 +398,17 @@ game (or with the game's end).
 - A row's moves are against the opposing active; incoming hit min / max on a row = the opposing active's
   best known move into that row by min and by max (each its own best, possibly different moves).
 - Status moves: damage 0, flags 0, effectiveness 0. The damage calculation applies screens, weather,
-  terrain and the abilities and items it knows.
+  terrain and the abilities and items it knows (among them Choice Band and Choice Specs × 1.5, a known
+  Assault Vest × 1.5 Sp. Def, Toxic Boost × 2, and Flash Fire's boost while its volatile is on, also after
+  Mega Evolution or another change of ability).
 - Without the truth all of these are −1. With it: min ≤ max, KO on min ⇒ KO on max, KO ⇒ two-hit KO.
 
 **Effective speed** (F5-4, `players::view::speed`): stat stages, paralysis, Tailwind, Choice Scarf, Iron
 Ball, Swift Swim / Chlorophyll / Sand Rush / Slush Rush, Surge Surfer, Quick Feet, Unburden (× 2 while
 holding no item after losing it on the field), Slow Start (× 0.5 for 5 turns after entering),
 Protosynthesis / Quark Drive when Speed is the boosted stat (× 1.5). The last three are read for the
-active Pokémon only; Slow Start, Protosynthesis and Quark Drive have no legal holder in Reg M-C. Trick
-Room is not in the column; it is applied in the flags.
+active Pokémon only. In Reg M-D, Slow Start has a legal holder (Regigigas); Protosynthesis and Quark Drive
+have none. Trick Room is not in the column; it is applied in the flags.
 
 **Surely faster / slower** (F5-1.x): against the opposing active by effective speed, Trick Room applied.
 A tie sets neither.
@@ -417,7 +424,7 @@ the truth its set). Order: real priority, then effective speed, Trick Room rever
   now.
 - Within one priority level: Stall (every move) and Mycelium Might (status moves) move last; Quick Claw
   and Quick Draw (non-status moves) may move first at random, so a flag they could contradict is never
-  set. Legal in Reg M-C: Quick Claw, Quick Draw (Galarian Slowbro), Stall (Sableye); Mycelium Might has
+  set. Legal in Reg M-D: Quick Claw, Quick Draw (Galarian Slowbro), Stall (Sableye); Mycelium Might has
   no legal holder.
 - Bench rows: as if that Pokémon were the one acting against the opposing active.
 
@@ -473,9 +480,11 @@ only (G2-7, G2-8.x).
 - Illusion is shown as its disguise: until its `-end illusion` row the opponent's Illusion user is the
   Pokémon it imitates, in both fills (the truth fills sets, it does not unmask). The illusion bit of F3-5
   is set only on our own rows, while our Illusion user is disguised.
-- F3-5 has 60 volatile bits: the 27 of 0.6's 87 that nothing legal in Reg M-C can set were removed
-  (`docs/investigation/findings/obs07-dead-volatiles.md`). A later regulation that makes one legal brings
-  its column back, which changes the layout.
+- F3-5 has 63 volatile bits: the 24 of 0.6's 87 that nothing legal in Reg M-D can set were removed
+  (`docs/investigation/findings/obs07-dead-volatiles.md`). Reg M-D brought back three that Reg M-C had
+  removed: `magmastorm` and `thundercage` (partial traps by those moves) and `slowstart` (its ability
+  shown and its five turns not over). A later regulation that makes another legal brings its column back,
+  which changes the layout.
 - Unburden's speed bit is a heuristic (the item lost while the Pokémon never left the field).
 - Live Battles can be incomplete (rows the phone failed to read), and a live replace decision sees the
   turn's start. A model should not depend on any single feature being exact.
@@ -499,7 +508,7 @@ Only the opponent's build comes from the source; everything else (HP, boosts, fi
 what has been revealed) is the battle's own. Training stage 2 on a mix of the real sets and stage 1's
 predictions makes it robust to wrong guesses; live, only a model or a heuristic is available.
 
-1. **Inputs.** `rows` [6, 309], `row_ids` [6, 8], `field` [86], `last` [45], `last_ids` [4], `mask` [14],
+1. **Inputs.** `rows` [6, 312], `row_ids` [6, 8], `field` [86], `last` [45], `last_ids` [4], `mask` [14],
    `opp_prior` [14], `opp_preview` [6], `opp_preview_seen` [6] (sections 3, 5, 6).
 2. **`opp_sets`.** An argument of `BatchEnv.observe_tensors`, `Game.tensors`, `game_tensors` and
    `cg.tensors(battle)`. Arrays indexed by their token row (index 0 = row 3, their active); a batch adds
@@ -581,11 +590,11 @@ stepping and searching from a guessed build; stage 2's input comes from `opp_set
 | Item | Value |
 |---|---|
 | Contract | 0.7, 1 Dec 2026: this document. 0.6, 19 Nov 2026: a replace decision before its turn's rows (now `replace_before_rows=True`) |
-| Feature list | `obs/features_proposed.csv`, 211 rows, 1 Dec 2026 (with the addendum), sha256 `b27c46cb080561932324ed20b12f8cf2e5acf0d08cdceadc7b39e4bb9d61c5c0` (the file's bytes, CRLF) |
-| Widths | rows 6 × 309, row ids 6 × 8, field 86, last 45 + 4, mask 14, opp_prior 14, opp_preview 6 + 6; move slot 42 at 125 + 42·s |
+| Feature list | `obs/features_proposed.csv`, 211 rows, 2 Dec 2026 (with the addendum and Reg M-D's three volatile bits), sha256 `5a0c876d2b7b18616d7f9122c303b50a36c81ec5c6b261cff4fb86058cde18d0` (the file's bytes, CRLF) |
+| Widths | rows 6 × 312, row ids 6 × 8, field 86, last 45 + 4, mask 14, opp_prior 14, opp_preview 6 + 6; move slot 42 at 128 + 42·s |
 | Actions | 14 for both players |
-| Vocabularies | species 393, items 168, abilities 319, moves 516 |
-| Game data | Showdown `champions` mod at commit c0845f33d, format `gen9championsbssregmc` |
+| Vocabularies | species 425, items 180, abilities 320, moves 526 |
+| Game data | Showdown `champions` mod at commit 8a85dddf9, format `gen9championsbssregmd` |
 | Live event contract | `contracts/LIVE.md` 0.9 |
 
 A checkpoint should record the feature-list hash and the vocabulary sizes it was trained with; CG exposes

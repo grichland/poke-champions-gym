@@ -796,6 +796,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                             self.ability_start(p, ab);
                         } else if ab == abilities::OPPORTUNIST {
                             self.opportunist_copy(p);
+                        } else if ab == abilities::COMMANDER {
+                            self.commander_update(p);
                         }
                     }
                 }
@@ -813,6 +815,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                     }
                     if it == items::WHITEHERB {
                         self.white_herb(p);
+                    } else if it == items::MIRRORHERB {
+                        self.mirror_herb(p, Some(p));
                     }
                 }
             }

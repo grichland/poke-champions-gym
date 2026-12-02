@@ -13,27 +13,28 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 const ZERO: AtomicU32 = AtomicU32::new(0);
 /// Test coverage: item handlers that changed something (rig only, like abilities::TRIGGERS).
-pub static TRIGGERS: [AtomicU32; 170] = [ZERO; 170];
+pub static TRIGGERS: [AtomicU32; ITEMS.len()] = [ZERO; ITEMS.len()];
 
 #[inline]
 pub fn count_trigger(i: ItemId) {
-    TRIGGERS[(i.0 as usize).min(169)].fetch_add(1, Ordering::Relaxed);
+    TRIGGERS[(i.0 as usize).min(TRIGGERS.len() - 1)].fetch_add(1, Ordering::Relaxed);
 }
 
 /// The items other than Mega stones whose handlers are all implemented here (every stone is: its only handler
 /// is onTakeItem).
 pub const IMPLEMENTED_ITEMS: &[&str] = &[
-    "airballoon", "aspearberry", "babiriberry", "bigroot", "bindingband", "blackbelt", "blackglasses", "brightpowder",
-    "charcoal", "chartiberry", "cheriberry", "chestoberry", "chilanberry", "choicescarf", "chopleberry", "cobaberry",
-    "colburberry", "damprock", "dragonfang", "ejectbutton", "electricseed", "expertbelt", "fairyfeather", "focusband",
-    "focussash", "grassyseed", "habanberry", "hardstone", "heatrock", "icyrock", "ironball", "kasibberry", "kebiaberry",
-    "kingsrock", "leek", "leftovers", "leppaberry", "lifeorb", "lightball", "lightclay", "lumberry", "magnet",
-    "mentalherb", "metalcoat", "metronome", "miracleseed", "mistyseed", "muscleband", "mysticwater", "nevermeltice",
-    "normalgem", "occaberry", "oranberry", "passhoberry", "payapaberry", "pechaberry", "persimberry", "poisonbarb",
-    "psychicseed", "quickclaw", "rawstberry", "redcard", "rindoberry", "rockyhelmet", "roseliberry", "scopelens",
-    "sharpbeak", "shedshell", "shellbell", "shucaberry", "silkscarf", "silverpowder", "sitrusberry", "smoothrock",
-    "softsand", "spelltag", "tangaberry", "terrainextender", "twistedspoon", "wacanberry", "whiteherb", "widelens",
-    "wiseglasses", "yacheberry", "zoomlens",
+    "adrenalineorb", "airballoon", "aspearberry", "assaultvest", "babiriberry", "bigroot", "bindingband", "blackbelt",
+    "blackglasses", "brightpowder", "charcoal", "chartiberry", "cheriberry", "chestoberry", "chilanberry",
+    "choiceband", "choicescarf", "choicespecs", "chopleberry", "cobaberry", "colburberry", "damprock", "dragonfang",
+    "ejectbutton", "electricseed", "expertbelt", "fairyfeather", "flameorb", "focusband", "focussash", "grassyseed",
+    "habanberry", "hardstone", "heatrock", "icyrock", "ironball", "kasibberry", "kebiaberry", "kingsrock", "leek",
+    "leftovers", "leppaberry", "lifeorb", "lightball", "lightclay", "lumberry", "magnet", "mentalherb", "metalcoat",
+    "metronome", "miracleseed", "mirrorherb", "mistyseed", "muscleband", "mysticwater", "nevermeltice", "normalgem",
+    "occaberry", "oranberry", "passhoberry", "payapaberry", "pechaberry", "persimberry", "poisonbarb", "psychicseed",
+    "quickclaw", "rawstberry", "redcard", "rindoberry", "rockyhelmet", "roseliberry", "scopelens", "sharpbeak",
+    "shedshell", "shellbell", "shucaberry", "silkscarf", "silverpowder", "sitrusberry", "smoothrock", "softsand",
+    "spelltag", "tangaberry", "terrainextender", "toxicorb", "twistedspoon", "wacanberry", "weaknesspolicy",
+    "whiteherb", "widelens", "wiseglasses", "yacheberry", "zoomlens",
 ];
 
 pub fn item_implemented(d: &ItemData) -> bool {
@@ -144,6 +145,8 @@ pub fn fling_fx(i: ItemId) -> FlingFx {
     match i {
         I::LIGHTBALL => FlingFx::Status(Status::Par),
         I::POISONBARB => FlingFx::Status(Status::Psn),
+        I::TOXICORB => FlingFx::Status(Status::Tox),
+        I::FLAMEORB => FlingFx::Status(Status::Brn),
         I::KINGSROCK => FlingFx::Volatile(conds::FLINCH),
         I::WHITEHERB | I::MENTALHERB => FlingFx::OnHit,
         _ => FlingFx::None,
@@ -259,6 +262,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         m.item_order = 0;
         m.used_item_this_turn = true;
         m.ate_berry = true;
+        self.clear_item_state(p);
         self.after_use_item(p, item);
         true
     }
@@ -282,17 +286,26 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             let of = if item == items::REDCARD { source.map(who) } else { None };
             self.row(Row::Item { p: who(p), item, what: ItemWhat::Used, of, by: Fx::None });
         }
+        // item.boosts
         if let Some((_, stat)) = seed(item) {
             self.boost(&[(stat, 1)], p, source, Eff::Item(item), false, false);
+        } else if item == items::WEAKNESSPOLICY {
+            self.boost(&[(0, 2), (2, 2)], p, source, Eff::Item(item), false, false);
+        } else if item == items::ADRENALINEORB {
+            self.boost(&[(4, 1)], p, source, Eff::Item(item), false, false);
         }
+        // singleEvent('Use')
         if item == items::WHITEHERB {
             self.item_use_white_herb(p);
+        } else if item == items::MIRRORHERB {
+            self.item_use_mirror_herb(p);
         }
         let m = self.mon_at_mut(p);
         m.last_item = m.item;
         m.item = ItemId::NONE;
         m.item_order = 0;
         m.used_item_this_turn = true;
+        self.clear_item_state(p);
         self.after_use_item(p, item);
         true
     }
@@ -312,7 +325,8 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let m = self.mon_at_mut(p);
         m.item = ItemId::NONE;
         m.item_order = 0;
-        // singleEvent('End', item): no legal item has an End handler
+        // singleEvent('End', item): Mirror Herb forgets what it recorded
+        self.clear_item_state(p);
         if self.any_handler(Ev::AfterTakeItem) {
             let mut ctx = Ctx::new(Some(p), None, Eff::None);
             ctx.arg = item.0;
@@ -336,6 +350,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         let m = self.mon_at_mut(p);
         m.item = item;
         m.item_order = order;
+        self.clear_item_state(p);
         self.s.it_union |= item_evmask(item);
         // singleEvent('End', oldItem): nothing; singleEvent('Start', item): not suppressed
         if !item.is_none() {
@@ -359,7 +374,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             I::METRONOME => {
                 self.add_volatile(p, conds::METRONOME, Some(p), Eff::Item(item), false);
             }
-            I::CHOICESCARF => {
+            I::CHOICESCARF | I::CHOICEBAND | I::CHOICESPECS => {
                 self.remove_volatile(p, conds::CHOICELOCK);
             }
             I::WHITEHERB => self.white_herb(p),
@@ -456,6 +471,55 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         }
     }
 
+    /// clearEffectState(itemState), and the item's onEnd: Mirror Herb's record goes
+    pub fn clear_item_state(&mut self, p: Pk) {
+        if self.is_active_pk(p) {
+            if let Some(x) = self.s.position_mut(p) {
+                x.mirror_boosts = None;
+            }
+        }
+    }
+
+    /// The item's onEnd (singleEvent 'End' on switch-out and faint)
+    pub fn item_end(&mut self, p: Pk) {
+        self.clear_item_state(p);
+    }
+
+    /// Mirror Herb's onAnySwitchIn, onAnyAfterMega, onAnyAfterMove and onResidual: once something is
+    /// recorded the herb is used (`source`: the event's target, useItem's source)
+    pub fn mirror_herb(&mut self, p: Pk, source: Option<Pk>) {
+        if self.mon_at(p).item != items::MIRRORHERB || !self.is_active_pk(p) {
+            return;
+        }
+        if self.s.position(p).and_then(|x| x.mirror_boosts).is_none() {
+            return;
+        }
+        self.use_item(p, source, Eff::Item(items::MIRRORHERB));
+    }
+
+    /// Mirror Herb's onUse: the recorded stages raised on the holder
+    fn item_use_mirror_herb(&mut self, p: Pk) {
+        if self.ignoring_item(p, false) {
+            return;
+        }
+        let Some(b) = self.s.position(p).and_then(|x| x.mirror_boosts) else { return };
+        let list: Vec<(usize, i8)> = b.as_slice().iter().map(|&(i, v)| (i as usize, v)).collect();
+        self.boost(&list, p, None, Eff::Item(items::MIRRORHERB), false, false);
+    }
+
+    /// Weakness Policy's onDamagingHit: a super-effective hit that is not fixed damage uses it
+    fn weakness_policy(&mut self, t: Pk, am: &super::moves::ActiveMove) {
+        let d = am.data();
+        if d.damage != FixedDamage::None || d.handlers.contains(&"damageCallback") {
+            return;
+        }
+        if am.type_mods[pk_code(t) as usize & 7] <= 0 {
+            return;
+        }
+        // provisional (Showdown 8a85ddd): Bulbapedia says SV keeps it at +6/+6; unverified in Champions
+        self.use_item(t, Some(t), Eff::Item(items::WEAKNESSPOLICY));
+    }
+
     /// Fling's effect on the target (item.fling.effect, or the berry eaten)
     pub fn fling_on_hit(&mut self, t: Pk, user: Pk, item: ItemId, mv: MoveId) {
         use items as I;
@@ -509,6 +573,14 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 self.heal(a, p, None, Eff::Item(item));
             }
             items::WHITEHERB => self.white_herb(p),
+            // pokemon.trySetStatus(status, pokemon): the holder is the source, so Safeguard lets it through
+            items::TOXICORB => {
+                self.try_set_status(p, Status::Tox, Some(p), Eff::Item(item));
+            }
+            items::FLAMEORB => {
+                self.try_set_status(p, Status::Brn, Some(p), Eff::Item(item));
+            }
+            items::MIRRORHERB => self.mirror_herb(p, Some(p)),
             _ => {}
         }
     }
@@ -556,10 +628,33 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::Undef
             }
             Ev::ModifyAtk | Ev::ModifySpA => {
-                if it == I::LIGHTBALL && h.pre == Pre::Own {
+                if h.pre != Pre::Own {
+                    return R::Undef;
+                }
+                if it == I::LIGHTBALL {
                     let bs = self.mon_at(me).base_species.data().base_species;
                     if bs.id() == "pikachu" {
                         ctx.chain_modify(2, 1);
+                    }
+                } else if (it == I::CHOICEBAND && e == Ev::ModifyAtk) || (it == I::CHOICESPECS && e == Ev::ModifySpA) {
+                    ctx.chain_modify(3, 2);
+                }
+                R::Undef
+            }
+            Ev::ModifySpD => {
+                if it == I::ASSAULTVEST && h.pre == Pre::Own {
+                    ctx.chain_modify(3, 2);
+                }
+                R::Undef
+            }
+            Ev::DisableMove => {
+                // Assault Vest: every status move (Me First, the exception, is not in the game)
+                if it == I::ASSAULTVEST {
+                    let m = *self.mon_at(me);
+                    for ms in m.moves() {
+                        if ms.id.data().category == Category::Status {
+                            self.disable_move(me, ms.id);
+                        }
                     }
                 }
                 R::Undef
@@ -606,7 +701,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             Ev::ModifyMove => {
                 match it {
-                    I::CHOICESCARF => {
+                    I::CHOICESCARF | I::CHOICEBAND | I::CHOICESPECS => {
                         self.add_volatile(me, conds::CHOICELOCK, Some(me), Eff::Item(it), false);
                     }
                     I::KINGSROCK => {
@@ -696,6 +791,47 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         }
                     }
                     I::AIRBALLOON => self.pop_balloon(t),
+                    I::WEAKNESSPOLICY => self.weakness_policy(t, &am),
+                    _ => {}
+                }
+                R::Undef
+            }
+            Ev::AfterBoost => {
+                let Some(t) = ctx.target else { return R::Undef };
+                match (it, h.pre) {
+                    (I::ADRENALINEORB, Pre::Own) => {
+                        // an Attack drop capped at -6 (+6 under Contrary) leaves a 0 and no Orb; a drop an
+                        // ability removed from the table still uses it
+                        // provisional (Showdown 8a85ddd): used when Clear Body, Hyper Cutter, Inner Focus, Mirror
+                        // Armor and the like block Intimidate
+                        if self.mon_at(t).boosts[4] == 6 || ctx.boosts.get(0) == Some(0) {
+                            return R::Undef;
+                        }
+                        if ctx.eff == Eff::Ability(abilities::INTIMIDATE) {
+                            self.use_item(t, Some(t), Eff::Item(it));
+                        }
+                    }
+                    (I::MIRRORHERB, Pre::Foe) => {
+                        // onFoeAfterBoost: the foe's raised stages, added up until they are copied
+                        if ctx.eff == Eff::Ability(abilities::OPPORTUNIST) || ctx.eff == Eff::Item(I::MIRRORHERB) {
+                            return R::Undef;
+                        }
+                        let Some(x) = self.s.position(me) else { return R::Undef };
+                        let mut rec = x.mirror_boosts.unwrap_or_default();
+                        let mut any = false;
+                        for &(i, v) in ctx.boosts.as_slice() {
+                            if v > 0 {
+                                let cur = rec.get(i as usize).unwrap_or(0);
+                                rec.set(i as usize, cur.saturating_add(v));
+                                any = true;
+                            }
+                        }
+                        if any {
+                            if let Some(x) = self.s.position_mut(me) {
+                                x.mirror_boosts = Some(rec);
+                            }
+                        }
+                    }
                     _ => {}
                 }
                 R::Undef
@@ -718,6 +854,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                         }
                         let m = *self.mon_at(t);
                         if !self.can_switch(t.0) || m.force_switch_flag || m.being_called_back {
+                            return R::Undef;
+                        }
+                        if self.pos_has_vol(t, conds::COMMANDING) || self.pos_has_vol(t, conds::COMMANDED) {
                             return R::Undef;
                         }
                         for q in self.s.all_actives() {
@@ -814,6 +953,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             Ev::AfterMega | Ev::AfterMove => {
                 if it == I::WHITEHERB && h.pre == Pre::Any {
                     self.white_herb(me);
+                } else if it == I::MIRRORHERB && h.pre == Pre::Any {
+                    let src = ctx.target;
+                    self.mirror_herb(me, src);
                 }
                 R::Undef
             }

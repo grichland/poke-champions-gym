@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_SHOWDOWN = Path(r"C:\Users\user\Code\pokemon_champions\pcsa\.tools\vendor\pokemon-showdown")
+DEFAULT_SHOWDOWN = Path.home() / "tools" / "pokemon-showdown"
 GENERATED = ROOT / "engine" / "src" / "sim" / "data" / "generated.rs"
 OUT = ROOT / "obs" / "src" / "learnsets.rs"
 

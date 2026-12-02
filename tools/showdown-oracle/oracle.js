@@ -5,18 +5,17 @@
 const path = require('path');
 const readline = require('readline');
 
-const SHOWDOWN_DIR = process.env.SHOWDOWN_DIR ||
-  'C:/Users/user/Code/pokemon_champions/pcsa/.tools/vendor/pokemon-showdown';
+const SHOWDOWN_DIR = process.env.SHOWDOWN_DIR || path.join(require('os').homedir(), 'tools', 'pokemon-showdown');
 const SIM = path.join(SHOWDOWN_DIR, 'dist', 'sim');
 const {Battle} = require(path.join(SIM, 'battle'));
 const {PRNG} = require(path.join(SIM, 'prng'));
 const {Pokemon} = require(path.join(SIM, 'pokemon'));
 const {Side} = require(path.join(SIM, 'side'));
 const {Dex} = require(path.join(SIM, 'dex'));
-const FORMAT = 'gen9championsbssregmc';
+const FORMAT = 'gen9championsbssregmd';
 const DEX = Dex.forFormat(FORMAT);
 // doubles (CONTRACT.md section 11): picked by `format` or `gameType: "doubles"` in `new`
-const DOUBLES_FORMAT = 'gen9championsvgc2026regmc';
+const DOUBLES_FORMAT = 'gen9championsvgc2026regmd';
 
 class TapeError extends Error {}
 class RigError extends Error {}

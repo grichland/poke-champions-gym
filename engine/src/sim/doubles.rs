@@ -174,7 +174,8 @@ impl State {
                 for pos in 0..self.active_n as usize {
                     let Some(slot) = sd.slot_at(pos) else { continue };
                     let m = &sd.mons[slot];
-                    if m.fainted {
+                    // a commanding Tatsugiri passes (Showdown's auto-pass in getChoiceIndex)
+                    if m.fainted || sd.pos[pos].has_vol(conds::COMMANDING) {
                         continue;
                     }
                     let p = (side, slot);
@@ -535,6 +536,29 @@ mod tests {
         // the gym's own marking gives the same options
         legacy.sides[0].revealed |= 1;
         assert_eq!(legacy.doubles_options()[0], after);
+    }
+
+    #[test]
+    fn after_move_secondary_of_a_spread_hit_runs_in_speed_order() {
+        // runEvent('AfterMoveSecondary', targets) is speedSorted (only Invulnerability, TryHit, DamagingHit and
+        // EntryHazard keep left-to-right order): the faster Color Change acts first, whatever its position (rig
+        // rows, Reg M-D doubles pool, battle 270 step 7)
+        let mine: Vec<MonSpec> = ["garchomp", "dragonite", "metagross", "tyranitar", "snorlax", "salamence"]
+            .iter().map(|s| spec(s, "pressure", &["dazzlinggleam", "swordsdance"])).collect();
+        let theirs: Vec<MonSpec> = ["snorlax", "jolteon", "corviknight", "toxapex", "skarmory", "hippowdon"]
+            .iter().map(|s| spec(s, "colorchange", &["swordsdance"])).collect();
+        let mut o = Seeded::new(3);
+        let mut s = State::start_doubles([&mine, &theirs], [[0, 1, 2, 3], [0, 1, 2, 3]], &mut o, None).unwrap();
+        let gleam = PosChoice::Move { index: 0, mega: false, target: 0 };
+        let dance = PosChoice::Move { index: 1, mega: false, target: 0 };
+        let wait = PosChoice::Move { index: 0, mega: false, target: 0 };
+        let mut rows = Vec::new();
+        s.step_doubles([Some([gleam, dance]), Some([wait, wait])], &mut o, Some(&mut rows)).unwrap();
+        let cc: Vec<(u8, u8)> = rows.iter().filter_map(|r| match r {
+            Row::Types { p, by: crate::sim::log::Fx::Ability(ab), .. } if *ab == abilities::COLORCHANGE => Some(*p),
+            _ => None,
+        }).collect();
+        assert_eq!(cc, vec![(1, 1), (1, 0)], "Jolteon (position 1) before Snorlax (position 0)");
     }
 }
 

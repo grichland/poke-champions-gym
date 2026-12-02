@@ -493,6 +493,61 @@ fn mega_evolution() {
 }
 
 #[test]
+fn reg_md_items_used_up_and_orbs_shown() {
+    let item = |s: &str| ItemId::from_id(s).unwrap();
+    for id in ["weaknesspolicy", "adrenalineorb", "mirrorherb"] {
+        assert!(battle::items::spent_when_activated(item(id)), "{}", id);
+    }
+    for id in ["toxicorb", "flameorb", "assaultvest", "choiceband", "choicespecs"] {
+        assert!(!battle::items::spent_when_activated(item(id)), "{}", id);
+    }
+    // Weakness Policy: its Held Item row and the used-up row, then its boosts (attributed to the holder)
+    let mut t = T::new("gholdengo", "gengar");
+    t.turn(1);
+    t.es(&[
+        &mv("own", "gholdengo", "shadowball"),
+        r#"{"k":"item","side":"opp","mon":"gengar","item":"weaknesspolicy","what":"activated"}"#,
+        r#"{"k":"item","side":"opp","mon":"gengar","item":"weaknesspolicy","what":"used"}"#,
+        r#"{"k":"boost","side":"opp","mon":"gengar","stats":["atk","spa"],"by":2}"#,
+    ]);
+    assert_eq!(t.opp(1).item, ItemState::Gone(Some(item("weaknesspolicy"))));
+    assert_eq!((t.opp_active().boosts[0], t.opp_active().boosts[2]), (2, 2));
+    assert!(t.bt().track.sides[1].item_now);
+    assert_eq!(t.bt().ctx.last_actor, Some(Who { side: Side::Opp, slot: 1 }));
+    t.assert_clean();
+    // Toxic Orb at the end of the turn: the item row shows it, and it stays held
+    let mut t = T::new("gholdengo", "garchomp");
+    t.turn(1);
+    t.es(&[
+        r#"{"k":"item","side":"opp","mon":"garchomp","item":"toxicorb","what":"activated"}"#,
+        r#"{"k":"status","side":"opp","mon":"garchomp","status":"tox"}"#,
+    ]);
+    assert_eq!(t.opp(0).item, ItemState::Held(item("toxicorb")));
+    assert_eq!(t.opp(0).status, Status::Tox);
+    assert!(t.bt().ctx.residual && t.bt().track.sides[1].item_now);
+    t.assert_clean();
+}
+
+#[test]
+fn flash_fire_boost_survives_mega_evolution_and_ability_change() {
+    let mut t = T::new("garchomp", "gengar");
+    t.turn(1);
+    t.e(r#"{"k":"volatile","side":"own","mon":"garchomp","effect":"type_power_rose","detail":"fire"}"#);
+    let ff = Cond::from_id("flashfire").unwrap();
+    let has = |t: &T| t.own_active().vols.iter().flatten().any(|v| v.cond == ff);
+    assert!(has(&t));
+    // Reg M-D: kept through Mega Evolution (a new ability without a row)
+    t.es(&[r#"{"k":"mega_stone","side":"own","mon":"garchomp","stone":"garchompitez"}"#, r#"{"k":"mega","side":"own","mon":"garchomp","form":"garchompmegaz"}"#]);
+    assert!(has(&t));
+    // provisional (Showdown 8a85ddd): kept through another change of ability
+    t.e(r#"{"k":"ability_change","side":"own","mon":"garchomp","from":"roughskin","to":"insomnia"}"#);
+    assert!(has(&t));
+    // switching out ends it
+    t.es(&[r#"{"k":"withdraw","side":"own","mon":"garchomp"}"#, r#"{"k":"enter","side":"own","mon":"gholdengo"}"#]);
+    assert!(t.own_active().vols.iter().flatten().all(|v| v.cond != ff));
+}
+
+#[test]
 fn abilities_items_types_forms() {
     let mut t = T::new("gholdengo", "rotomwash");
     t.e(r#"{"k":"ability_change","side":"opp","mon":"rotomwash","from":"trace","to":"goodasgold"}"#);

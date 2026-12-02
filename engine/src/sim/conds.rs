@@ -49,7 +49,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
 
     /// pokemon.tryTrap
     pub fn try_trap(&mut self, p: Pk) -> bool {
-        if !self.run_status_immunity(p, super::status::Imm::Cond(conds::TRAPPED)) {
+        if !self.run_trapping_immunity(p) {
             return false;
         }
         let m = self.mon_at_mut(p);
@@ -114,6 +114,11 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     /// the Start handler (falsy cancels the volatile)
     pub fn cond_start(&mut self, p: Pk, c: Cond, src: Pk, eff: Eff) -> R {
         match c {
+            c if c == conds::COMMANDED => {
+                // +2 to every stat but accuracy and evasion, in Showdown's key order
+                self.boost(&[(0, 2), (2, 2), (4, 2), (1, 2), (3, 2)], p, Some(src), Eff::Cond(c), false, false);
+                R::Undef
+            }
             c if c == conds::CONFUSION => {
                 let min = if eff == Eff::Move(moves::AXEKICK) { 3 } else { 2 };
                 let site = self.ds(Site::new(Key::ConfusionTurns, Some(p.0 as u8)), p, None);
@@ -554,7 +559,12 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::Undef
             }
             Ev::TrapPokemon => {
-                if c == conds::TRAPPED || c == conds::INGRAIN {
+                if c == conds::COMMANDED || c == conds::COMMANDING {
+                    // trapped outright (no immunity; Shed Shell cannot free it)
+                    let m = self.mon_at_mut(p);
+                    m.trapped = true;
+                    m.trap_hidden = false;
+                } else if c == conds::TRAPPED || c == conds::INGRAIN {
                     self.try_trap(p);
                 } else if c == conds::PARTIALLYTRAPPED || c == conds::OCTOLOCK {
                     if pk_of(h.state.source).map_or(false, |s| self.is_active_pk(s)) {
@@ -654,6 +664,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::Undef
             }
             Ev::Invulnerability => {
+                // for the moves that ask it themselves (Perish Song); moves that hit check it before the event
+                if c == conds::COMMANDING {
+                    return R::False;
+                }
                 let am = ctx.am.unwrap();
                 let id = am.id.id();
                 match c {
@@ -753,8 +767,10 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             }
             Ev::ModifyAtk | Ev::ModifySpA | Ev::ModifyDef | Ev::ModifySpD if h.pre == Pre::Own => {
                 if c == conds::FLASHFIRE {
+                    // Champions: the boost no longer needs the ability, so it outlasts Mega Evolution and,
+                    // provisional (Showdown 8a85ddd), losing the ability (Skill Swap and the like)
                     let am = ctx.am.unwrap();
-                    if (ev == Ev::ModifyAtk || ev == Ev::ModifySpA) && am.ty == Type::Fire && self.has_ability(p, abilities::FLASHFIRE) {
+                    if (ev == Ev::ModifyAtk || ev == Ev::ModifySpA) && am.ty == Type::Fire {
                         ctx.chain_modify(3, 2);
                     }
                 } else if c == conds::PROTOSYNTHESIS || c == conds::QUARKDRIVE {
@@ -951,6 +967,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 R::Undef
             }
             Ev::DragOut => {
+                if c == conds::COMMANDED || c == conds::COMMANDING {
+                    return R::False;
+                }
                 if c == conds::INGRAIN {
                     self.row(Row::Blocked { p: Some(who(p)), by: Fx::Cond(c), what: Fx::None });
                     return R::Null;

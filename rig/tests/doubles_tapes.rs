@@ -4,18 +4,21 @@
 
 use rig::doubles::{read_tape, replay_tape, tape_files};
 
-/// (set, tapes identical, steps identical) when every tape of the set replays to its end.
-const EXPECTED: [(&str, usize, usize); 5] = [
-    ("tapes", 200, 2584),
-    ("tapes-doubles-pool", 400, 7121),
-    ("tapes-scenarios", 37, 64),
-    ("heldout-a-ladder", 500, 7054),
-    ("heldout-a-pool", 500, 8934),
+/// (set, tapes identical, steps identical) when every tape of the set replays to its end. Recorded under Reg M-D
+/// (Showdown 8a85dddf9, 2 Dec 2026); a re-recording changes the step counts.
+const EXPECTED: [(&str, usize, usize); 6] = [
+    ("tapes", 200, 2590),
+    ("tapes-doubles-pool", 400, 7070),
+    ("tapes-scenarios", 37, 69),
+    ("heldout-a-ladder", 500, 7040),
+    ("heldout-a-pool", 500, 8889),
+    ("tapes-regmd-pool", 500, 8033),
 ];
 
 #[test]
 fn doubles_tape_sets_replay_identically() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("target");
+    let mut wrong = Vec::new();
     for (set, tapes, steps) in EXPECTED {
         let files = tape_files(&root.join(format!("doubles-{}", set)));
         if files.is_empty() {
@@ -33,6 +36,10 @@ fn doubles_tape_sets_replay_identically() {
                 Some(_) => {}
             }
         }
-        assert_eq!((t, s), (tapes, steps), "doubles-{}: tapes and steps identical; first differences {:?}", set, first);
+        eprintln!("doubles-{}: {} of {} tapes identical, {} steps identical", set, t, files.len(), s);
+        if (t, s) != (tapes, steps) {
+            wrong.push(format!("doubles-{}: tapes and steps identical {:?}, expected {:?}; first differences {:?}", set, (t, s), (tapes, steps), first));
+        }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

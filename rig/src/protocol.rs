@@ -129,7 +129,7 @@ impl Rig {
                 }
                 let mut it = Json::obj();
                 for (i, x) in cg_engine::sim::data::ITEMS.iter().enumerate() {
-                    let n = cg_engine::sim::items::TRIGGERS[i.min(169)].load(std::sync::atomic::Ordering::Relaxed);
+                    let n = cg_engine::sim::items::TRIGGERS[i.min(cg_engine::sim::items::TRIGGERS.len() - 1)].load(std::sync::atomic::Ordering::Relaxed);
                     if !x.id.is_empty() {
                         it.set(x.id, n as i64);
                     }

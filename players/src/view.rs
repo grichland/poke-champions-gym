@@ -262,11 +262,30 @@ fn ability_bits(b: &Battle, w: Who, ab: Option<AbilityId>, vols: u16) -> u16 {
                 _ => 0,
             }
         }
-        // counter 5 from entry, lowered at each end of turn of a turn that began with it on the field
-        Some("slowstart") if b.turn <= b.side(w.side).active.entered.saturating_add(5) => vf::SLOWSTART,
+        Some("slowstart") if slow_start(b, w) => vf::SLOWSTART,
         Some("protosynthesis") | Some("quarkdrive") => vols & vf::SPEED_BOOST,
         _ => 0,
     }
+}
+
+/// Slow Start's counter is still running for the active `w`: 5 when the ability starts, lowered at each end
+/// of turn once it has been on the field a whole turn. From entry: on to the end of turn entered + 5. Gained
+/// on the field later (Skill Swap, Role Play, Trace, Entrainment, Doodle: an `ability_change` row on turn
+/// s), the counter starts then and is lowered at that turn's end too: on to the end of turn s + 4.
+fn slow_start_left(b: &Battle, w: Who) -> bool {
+    let a = &b.side(w.side).active;
+    match a.ability_turn {
+        Some(s) if s > a.entered => b.turn <= s.saturating_add(4),
+        _ => b.turn <= a.entered.saturating_add(5),
+    }
+}
+
+/// The active `w` has Slow Start (as the Battle shows its ability), not suppressed by Gastro Acid
+/// (Neutralizing Gas has no legal holder in Reg M-D), and its halving is still on.
+pub fn slow_start(b: &Battle, w: Who) -> bool {
+    let a = &b.side(w.side).active;
+    let suppressed = a.vols.iter().flatten().any(|v| v.cond == conds::GASTROACID);
+    b.active(w.side) == Some(w) && b.mon(w).ability.map(|a| a.id()) == Some("slowstart") && !suppressed && slow_start_left(b, w)
 }
 
 /// Volatile bits of an active Pokémon with ability `ab`.

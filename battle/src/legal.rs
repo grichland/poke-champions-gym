@@ -52,8 +52,35 @@ fn grounded(b: &Battle, w: Who) -> bool {
     !(flying || levitate || held("airballoon") || has_vol(a, "magnetrise").is_some())
 }
 
-fn ignores_item(b: &Battle, w: Who) -> bool {
-    b.field.rooms[R_MAGICROOM].is_some() || b.mon(w).ability.map(|x| x.id()) == Some("klutz")
+/// Its held item has no effect now: Magic Room, or a Klutz that acts (not under Gastro Acid or a
+/// Neutralizing Gas on the field, as the engine's options).
+pub fn ignores_item(b: &Battle, w: Who) -> bool {
+    b.field.rooms[R_MAGICROOM].is_some() || (b.mon(w).ability.map(|x| x.id()) == Some("klutz") && !ability_suppressed(b, w))
+}
+
+/// Its ability is suppressed as far as the Battle shows: Gastro Acid on it while on the field, or another
+/// active Pokémon's Neutralizing Gas (itself not under Gastro Acid).
+fn ability_suppressed(b: &Battle, w: Who) -> bool {
+    let gastro = |s: Side| has_vol(&b.side(s).active, "gastroacid").is_some();
+    let on_field = b.active(w.side) == Some(w);
+    if on_field && gastro(w.side) {
+        return true;
+    }
+    [Side::Own, Side::Opp].iter().any(|&s| b.active(s).map_or(false, |x| x != w && b.mon(x).ability.map(|a| a.id()) == Some("neutralizinggas") && !gastro(s)))
+}
+
+/// Champions (Showdown 41ba479): Last Resort is disabled while it would fail: fewer than two moves, or
+/// another of its moves has had no PP taken since it entered (`Active::used`). `all_known`: `moves` is the
+/// whole set (ours, or theirs with the truth); otherwise only revealed moves count and an empty slot
+/// blocks nothing.
+pub fn last_resort_blocked(moves: &[Option<MoveId>; 4], used: &[bool; 4], all_known: bool) -> bool {
+    let n = moves.iter().flatten().count();
+    (all_known && n < 2) || (0..4).any(|j| matches!(moves[j], Some(x) if x.id() != "lastresort" && !used[j]))
+}
+
+/// A held Assault Vest disables this move: every status move but Me First.
+pub fn vest_blocks(mv: MoveId) -> bool {
+    mv.data().category == Category::Status && mv.id() != "mefirst"
 }
 
 /// Switching is blocked by something shown: a trapping condition, Fairy Lock, or a shown trapping ability.
@@ -137,6 +164,9 @@ pub fn move_blocked(b: &Battle, slot: usize) -> Option<&'static str> {
     if has_vol(a, "taunt").is_some() && d.category == Category::Status {
         return Some("Taunt");
     }
+    if matches!(mon.item, ItemState::Held(i) if i.id() == "assaultvest") && !ignores_item(b, w) && vest_blocks(mv) {
+        return Some("Assault Vest");
+    }
     if has_vol(a, "torment").is_some() && a.last_move == Some(mv) && mv != moves::STRUGGLE {
         return Some("Torment");
     }
@@ -171,6 +201,9 @@ pub fn move_blocked(b: &Battle, slot: usize) -> Option<&'static str> {
     // Champions: Fake Out and First Impression only on the first move action after entering
     if (mv.id() == "fakeout" || mv.id() == "firstimpression") && a.move_actions > 0 {
         return Some("not the first action");
+    }
+    if mv.id() == "lastresort" && last_resort_blocked(&own_moves(b, w), &a.used, true) {
+        return Some("Last Resort");
     }
     None
 }

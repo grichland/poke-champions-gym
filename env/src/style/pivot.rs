@@ -139,7 +139,7 @@ pub(super) fn role(b: &Battle, i: usize) -> f32 {
     if ability(b, i) == "intimidate" {
         s += 1.0;
     }
-    if matches!(item(b, i), "choicescarf" | "choiceband") {
+    if matches!(item(b, i), "choicescarf" | "choiceband" | "choicespecs") {
         s += 1.0;
     }
     if good_typing(b, i) {

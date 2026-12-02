@@ -240,9 +240,10 @@ fn mega_shown(base: SpeciesId, form: SpeciesId) -> Option<String> {
     }
 }
 
-/// Items whose use the phone writes as a second row after the `Held Item` row.
+/// Items whose use the phone writes as a second row after the `Held Item` row. Weakness Policy, Adrenaline
+/// Orb and Mirror Herb are used up when they act (their phone wording is not recorded yet).
 fn used_sentence(item: ItemId) -> bool {
-    matches!(item.id(), "focussash" | "redcard" | "ejectbutton" | "ejectpack" | "normalgem")
+    matches!(item.id(), "focussash" | "redcard" | "ejectbutton" | "ejectpack" | "normalgem" | "weaknesspolicy" | "adrenalineorb" | "mirrorherb")
         || item.data().handlers.iter().any(|h| *h == "onSourceTryPrimaryHit") && item.id().ends_with("gem")
 }
 
@@ -300,12 +301,15 @@ impl Ctx<'_> {
         }
         self.push(ev);
     }
-    /// The `Held Item` row a cause implies, unless the row before is that same row.
+    /// The `Held Item` row a cause implies, unless the row before is that same row, or (Weakness Policy,
+    /// Adrenaline Orb, Mirror Herb: their boosts come after it) the row saying the item was used up.
     fn held(&mut self, w: Who, it: ItemId) {
         // a Berry just taken from another Pokémon and eaten (Bug Bite, Pluck): its holder is named
         let of = stolen_from(self, w, it);
         let ev = Event::Item { who: Some(self.m(w)), item: it.id().into(), what: EvItem::Activated, of };
-        if self.out.last().map_or(false, |l| l.ev == ev) {
+        let used = Event::Item { who: Some(self.m(w)), item: it.id().into(), what: EvItem::Used, of: None };
+        let boost_item = battle::items::BOOST_ITEMS.contains(&it.id());
+        if self.out.last().map_or(false, |l| l.ev == ev || (boost_item && l.ev == used)) {
             return;
         }
         self.push(ev);
