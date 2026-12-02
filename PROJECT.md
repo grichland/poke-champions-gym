@@ -523,4 +523,8 @@ Manager's final check (`bench/results/2026-12-01-addendum-final-*.log`): the wor
 tests pass (2 ignored); 153 Python tests pass; 76,800 played decisions with 0 violations of ranges, KO
 implications, oracle −1, masks, rows or `opp_prior`; every difference between the two fills (807 values
 in 176 opposing move slots) is a slot whose move differs, the named called- or copied-move exception.
+Release check 2 Dec (`bench/results/2026-12-02-release-*.log`): the same numbers again on a clean build;
+wheel `champions_gym-0.8.0.dev0-cp312-cp312-win_amd64.whl` (3.8 MB) installed alone into a new virtual
+environment outside the repository and run: the README random-actions example (500 games), the oracle
+tensors' shapes, and 200 games of tower against max_damage. Not released.
 Stage 2 is two heads of 14 (OB7-45) over a build from any source (OB7-46).
