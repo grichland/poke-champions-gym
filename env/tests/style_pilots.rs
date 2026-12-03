@@ -49,7 +49,8 @@ fn names_and_options() {
         "tower@bogus=1",
         "tower@sets=maybe",
         "lookahead@oracle=yes",
-        "lookahead@depth=3,sets=pool",
+        "lookahead@depth=7,sets=pool",
+        "lookahead@worlds=3,sets=pool",
     ] {
         assert!(by_name(bad).is_none(), "{}", bad);
     }
