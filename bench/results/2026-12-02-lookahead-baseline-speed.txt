@@ -1,0 +1,16 @@
+lookahead threads 1 decisions 2611 (searched 2363): 344.7 us per decision, 380.8 us per searched decision, wall 0.90 s
+lookahead threads 1 decisions 2611 (searched 2363): 346.2 us per decision, 382.5 us per searched decision, wall 0.90 s
+lookahead threads 1 decisions 2611 (searched 2363): 344.6 us per decision, 380.8 us per searched decision, wall 0.90 s
+best of 3: lookahead threads 1: 344.6 us per decision, 380.8 us per searched decision
+lookahead@depth=2 threads 1 decisions 2611 (searched 2363): 1638.0 us per decision, 1809.9 us per searched decision, wall 4.28 s
+lookahead@depth=2 threads 1 decisions 2611 (searched 2363): 1655.3 us per decision, 1829.0 us per searched decision, wall 4.32 s
+lookahead@depth=2 threads 1 decisions 2611 (searched 2363): 1643.6 us per decision, 1816.1 us per searched decision, wall 4.29 s
+best of 3: lookahead@depth=2 threads 1: 1638.0 us per decision, 1809.9 us per searched decision
+lookahead@sets=pool threads 1 decisions 2611 (searched 2363): 566.1 us per decision, 625.5 us per searched decision, wall 1.50 s
+lookahead@sets=pool threads 1 decisions 2611 (searched 2363): 573.2 us per decision, 633.3 us per searched decision, wall 1.50 s
+lookahead@sets=pool threads 1 decisions 2611 (searched 2363): 574.9 us per decision, 635.2 us per searched decision, wall 1.50 s
+best of 3: lookahead@sets=pool threads 1: 566.1 us per decision, 625.5 us per searched decision
+lookahead@depth=2,sets=pool threads 1 decisions 2611 (searched 2363): 2268.3 us per decision, 2506.3 us per searched decision, wall 5.92 s
+lookahead@depth=2,sets=pool threads 1 decisions 2611 (searched 2363): 2258.9 us per decision, 2495.9 us per searched decision, wall 5.90 s
+lookahead@depth=2,sets=pool threads 1 decisions 2611 (searched 2363): 2261.9 us per decision, 2499.2 us per searched decision, wall 5.91 s
+best of 3: lookahead@depth=2,sets=pool threads 1: 2258.9 us per decision, 2495.9 us per searched decision

@@ -208,7 +208,7 @@ pub struct StylePilot {
 
 impl StylePilot {
     pub fn new(kind: Kind, cfg: Config) -> StylePilot {
-        let la = (cfg.endgame > 0).then(|| LookaheadPlayer::new(lookahead::Config { depth: cfg.endgame, samples: cfg.samples, seed: cfg.seed, ..lookahead::Config::default() }));
+        let la = (cfg.endgame > 0).then(|| LookaheadPlayer::new(lookahead::Config { depth: cfg.endgame, samples: cfg.samples, seed: cfg.seed, worlds: 1, ..lookahead::Config::default() }));
         StylePilot { kind, cfg, opts: Options::default(), est: Estimator::default(), la, usage: crate::sets::default_usage(), fired: Fired::new(rule_names(kind)), audit: None }
     }
     pub fn by_name(name: &str) -> Option<StylePilot> {

@@ -5,9 +5,9 @@
 use players::Player;
 
 /// Every built-in name, in this order (`players::NAMES` first). A lookahead or style-pilot name may carry
-/// options: `lookahead@depth=2,samples=4,replies=2,seed=7,fill=1` (see `lookahead::Config`),
-/// `pilot_stall@p_style=1.0,endgame=0,seed=7` (see `style::Config`); not `:`, which a live Session reads as
-/// module:attr.
+/// options: `lookahead@depth=3,width=3,discount=0.9,worlds=3` (see `lookahead::Config::check`),
+/// `pilot_stall@p_style=1.0,endgame=0,seed=7` (see `style::Config`). A live Session reads a `:` before the
+/// `@` as module:attr; one after it (a builds file path) is fine.
 pub const NAMES: [&str; 18] = [
     "random",
     "max_damage",
@@ -30,9 +30,25 @@ pub const NAMES: [&str; 18] = [
 ];
 
 /// The error for a name that is no built-in player: the names, and that options follow `@` (two turns of
-/// `lookahead` are `lookahead@depth=2`).
+/// `lookahead` are `lookahead@depth=2`); for a lookahead name, the option refused and why.
 pub fn unknown_name(name: &str) -> String {
+    if name.split('@').next() == Some("lookahead") {
+        if let Err(e) = lookahead_check(name) {
+            return format!("no built-in player {:?}: {}", name, e);
+        }
+    }
     format!("no built-in player {:?} ({}; options follow '@', e.g. lookahead@depth=2 for a two-turn lookahead)", name, NAMES.join(", "))
+}
+
+/// A lookahead name's options, `sets` and `oracle` included, or why they are refused.
+fn lookahead_check(name: &str) -> Result<(crate::lookahead::Config, bool, bool), String> {
+    let (base, sets, oracle) = crate::sets::split_options(name).ok_or("sets takes pool or fixed, oracle takes 0 or 1")?;
+    let c = crate::lookahead::Config::check(&base)?;
+    let sets = sets.unwrap_or(false);
+    if sets && c.worlds >= 2 {
+        return Err("lookahead: worlds=2 or more draws builds from the pool's table itself; leave out sets=pool".into());
+    }
+    Ok((c, sets, oracle.unwrap_or(false)))
 }
 
 /// A built-in Player by name. Every name also takes `sets=pool|fixed` and `oracle=0|1` (`sets::Derived`;
@@ -42,8 +58,13 @@ pub fn by_name(name: &str) -> Option<Box<dyn Player>> {
     if let Some(p) = crate::style::StylePilot::by_name(name) {
         return Some(Box::new(p));
     }
+    if name.split('@').next() == Some("lookahead") {
+        let (c, sets, oracle) = lookahead_check(name).ok()?;
+        let inner: Box<dyn Player> = Box::new(crate::lookahead::LookaheadPlayer::new(c));
+        return Some(if sets || oracle { Box::new(crate::sets::Derived::new(inner, sets, oracle)) } else { inner });
+    }
     let (base, sets, oracle) = crate::sets::split_options(name)?;
-    let inner = players::by_name(&base).or_else(|| crate::lookahead::LookaheadPlayer::by_name(&base).map(|p| Box::new(p) as Box<dyn Player>))?;
+    let inner = players::by_name(&base)?;
     match (sets.unwrap_or(false), oracle.unwrap_or(false)) {
         (false, false) => Some(inner),
         (s, o) => Some(Box::new(crate::sets::Derived::new(inner, s, o))),

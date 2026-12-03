@@ -12,7 +12,9 @@
 //! Prints one summary JSON line; `--out` appends it. `--games-out` gets one line per game (seed, episode,
 //! seats, teams, picks, result: enough to replay it). `--events-out` gets both seats' full records of the
 //! first `--save-events` games of each thread and seat assignment. Per player it also reports voluntary
-//! switches (a switch chosen at a turn request while a move was legal) and its rule firings.
+//! switches (a switch chosen at a turn request while a move was legal) and its rule firings; for A also the
+//! share of its turn choices that were a recovery move (status moves with the heal flag), a Protect-type
+//! move or a switch, its Rest count and its time per decision, and the share of games over 20 turns.
 
 use battle::json::Json;
 use battle::{Input, ReqKind};
@@ -102,6 +104,17 @@ struct Out {
     asked: [u64; 2],
     /// per player (0: A, 1: B): rule firings by name
     fired: [BTreeMap<&'static str, u64>; 2],
+    /// A's turn decisions with a choice (more than one legal action): all, a recovery move, a Protect-type
+    /// move, a switch, Rest
+    a_kinds: [u64; 5],
+    /// seconds A spent choosing (turn and replace decisions)
+    a_secs: f64,
+}
+
+/// Recovery moves: status moves with the heal flag (Recover, Roost, Rest, Wish, Strength Sap, ...).
+fn is_recovery(mv: cg_engine::sim::data::MoveId) -> bool {
+    let d = mv.data();
+    d.category == cg_engine::sim::data::Category::Status && d.flags & cg_engine::sim::data::flag::HEAL != 0
 }
 
 fn record_json(r: &[Input]) -> Json {
@@ -158,8 +171,22 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
                 k => {
                     let rk = if k == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
                     let truth = if players[seat].wants_truth() { env::builtin::slot_truth(env.slot(0), seat) } else { None };
+                    let tc = Instant::now();
                     let act = env::builtin::choose(players[seat].as_mut(), &b, truth, rk, &mut rngs[seat]);
                     let who = if seat == assign { 0 } else { 1 };
+                    if who == 0 {
+                        out.a_secs += tc.elapsed().as_secs_f64();
+                        let l = battle::legal(&b, rk);
+                        if rk == ReqKind::Turn && l.count() > 1 {
+                            let mv = b.active(battle::Side::Own).and_then(|w| players::max_damage::action_move(&b, &l, w, act));
+                            let k = &mut out.a_kinds;
+                            k[0] += 1;
+                            k[1] += mv.map_or(false, is_recovery) as u64;
+                            k[2] += mv.map_or(false, |m| m.data().stalling_move) as u64;
+                            k[3] += (act >= 8) as u64;
+                            k[4] += (mv == Some(cg_engine::sim::data::moves::REST)) as u64;
+                        }
+                    }
                     out.asked[who] += 1;
                     if rk == ReqKind::Turn && act >= 8 && battle::legal(&b, rk).mask[..8].iter().any(|x| *x) {
                         out.vol_switches[who] += 1;
@@ -370,6 +397,10 @@ fn main() {
         all.games_lines.extend(o.games_lines);
         all.events_lines.extend(o.events_lines);
         all.capped |= o.capped;
+        for k in 0..5 {
+            all.a_kinds[k] += o.a_kinds[k];
+        }
+        all.a_secs += o.a_secs;
         all.errors.extend(o.errors);
         for i in 0..2 {
             all.vol_switches[i] += o.vol_switches[i];
@@ -416,6 +447,17 @@ fn main() {
     let n = all.turns.len().max(1) as f64;
     o.set("mean_turns", all.turns.iter().map(|&t| t as f64).sum::<f64>() / n);
     o.set("max_turns", all.turns.iter().copied().max().unwrap_or(0) as i64);
+    let over20 = all.turns.iter().filter(|&&t| t > 20).count() as f64 / n;
+    o.set("over20_share", over20);
+    let k = all.a_kinds;
+    let share = |x: u64| if k[0] > 0 { x as f64 / k[0] as f64 } else { 0.0 };
+    o.set("a_choice_turns", k[0] as i64);
+    o.set("a_recovery_share", share(k[1]));
+    o.set("a_protect_share", share(k[2]));
+    o.set("a_switch_share", share(k[3]));
+    o.set("a_rest", k[4] as i64);
+    let a_us = all.a_secs * 1e6 / all.asked[0].max(1) as f64;
+    o.set("a_us_per_decision", a_us);
     o.set("truncated", (all.by_assign[0][3] + all.by_assign[1][3]) as i64);
     o.set("ties", (all.by_assign[0][2] + all.by_assign[1][2]) as i64);
     o.set("decisions", all.decisions as i64);
@@ -503,6 +545,17 @@ fn main() {
         games as f64 / wall,
         all.decisions as f64 / wall,
         if all.capped { " (time capped)" } else { "" }
+    );
+    eprintln!(
+        "A stalling: over 20 turns {:.1}%, of {} turn choices recovery {:.1}% protect {:.1}% switch {:.1}%, Rest {}; A {:.0} us per decision ({} threads)",
+        100.0 * over20,
+        k[0],
+        100.0 * share(k[1]),
+        100.0 * share(k[2]),
+        100.0 * share(k[3]),
+        k[4],
+        a_us,
+        a.threads
     );
     if a.replace_before_rows {
         eprintln!(

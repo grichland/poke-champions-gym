@@ -125,6 +125,150 @@ pub fn usage_for(teams: &[[MonSpec; 6]]) -> Arc<Usage> {
     u
 }
 
+/// One candidate build of a species (item, ability, moves, nature, stat points) and how often it was seen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cand {
+    pub spec: MonSpec,
+    pub count: u32,
+}
+
+/// Per species (by `SpeciesId` index), its distinct builds with counts, most common first (ties: first seen).
+/// `lookahead@worlds=N` draws from it: from a builds file the caller gives, else from the pool in use.
+#[derive(Clone, Debug, Default)]
+pub struct BuildTable {
+    pub by: Vec<Vec<Cand>>,
+}
+
+/// Two sets are one build when species, item, ability, nature, points and the moves (in any order) agree.
+fn same_build(a: &MonSpec, b: &MonSpec) -> bool {
+    let mv = |s: &MonSpec| {
+        let mut v: Vec<MoveId> = s.moves[..(s.nmoves as usize).min(4)].to_vec();
+        v.sort();
+        v
+    };
+    a.species == b.species && a.item == b.item && a.ability == b.ability && a.nature == b.nature && a.evs == b.evs && mv(a) == mv(b)
+}
+
+impl BuildTable {
+    fn add(&mut self, s: &MonSpec, count: u32) {
+        let i = s.species.0 as usize;
+        if i == 0 || i >= SPECIES.len() || count == 0 || s.nmoves == 0 {
+            return;
+        }
+        if self.by.len() < SPECIES.len() {
+            self.by.resize(SPECIES.len(), Vec::new());
+        }
+        match self.by[i].iter_mut().find(|c| same_build(&c.spec, s)) {
+            Some(c) => c.count += count,
+            None => self.by[i].push(Cand { spec: *s, count }),
+        }
+    }
+    fn sorted(mut self) -> BuildTable {
+        for v in self.by.iter_mut() {
+            // stable: equal counts keep the order first seen
+            v.sort_by(|a, b| b.count.cmp(&a.count));
+        }
+        self
+    }
+    /// Each distinct set of a pool, counted by how often it appears.
+    pub fn of(teams: &[[MonSpec; 6]]) -> BuildTable {
+        let mut t = BuildTable::default();
+        for team in teams {
+            for s in team {
+                t.add(s, 1);
+            }
+        }
+        t.sorted()
+    }
+    /// A builds file: an object of species names, each a list of sets in teams.json's format with an optional
+    /// `count` (default 1; the species may be left out of the set), or a plain teams.json (a list of teams).
+    pub fn from_json(text: &str) -> Result<BuildTable, String> {
+        use crate::teams::Json;
+        let j = Json::parse(text)?;
+        if let Json::Arr(_) = j {
+            let p = crate::teams::TeamPool::read(text)?;
+            if p.teams.is_empty() {
+                return Err(format!("builds: a list but no valid team ({})", crate::teams::first_errors(&p.errors, 3)));
+            }
+            return Ok(BuildTable::of(&p.teams));
+        }
+        let Json::Obj(species) = j else { return Err("builds: need an object of species or a list of teams".into()) };
+        let mut t = BuildTable::default();
+        for (name, list) in &species {
+            let sets = list.as_arr().ok_or_else(|| format!("builds: {:?} is not a list of sets", name))?;
+            for (k, set) in sets.iter().enumerate() {
+                let Json::Obj(fields) = set else { return Err(format!("builds: {} set {}: not an object", name, k)) };
+                let mut fields = fields.clone();
+                let count = match set.get("count") {
+                    None => 1,
+                    Some(Json::Num(x)) if *x >= 0.0 && x.fract() == 0.0 && *x <= u32::MAX as f64 => *x as u32,
+                    Some(_) => return Err(format!("builds: {} set {}: count is not a whole number", name, k)),
+                };
+                fields.retain(|(f, _)| f != "count");
+                if set.get("species").is_none() {
+                    fields.push(("species".into(), Json::Str(name.clone())));
+                }
+                // gender does not matter to a build
+                if set.get("gender").is_none() {
+                    fields.push(("gender".into(), Json::Str("M".into())));
+                }
+                let spec = crate::teams::mon_spec(&Json::Obj(fields)).map_err(|e| format!("builds: {} set {}: {}", name, k, e))?;
+                t.add(&spec, count);
+            }
+        }
+        Ok(t.sorted())
+    }
+    pub fn get(&self, sp: SpeciesId) -> &[Cand] {
+        self.by.get(sp.0 as usize).map_or(&[], |v| &v[..])
+    }
+}
+
+/// The shipped pool's build table, for callers that give no pool.
+pub fn default_builds() -> Arc<BuildTable> {
+    static B: OnceLock<Arc<BuildTable>> = OnceLock::new();
+    B.get_or_init(|| {
+        let text = include_str!("../../python/champions_gym/data/teams.json");
+        let teams = crate::teams::TeamPool::from_json(text).map(|p| p.teams).unwrap_or_default();
+        Arc::new(BuildTable::of(&teams))
+    })
+    .clone()
+}
+
+/// One build table per pool (keyed as `usage_for`).
+pub fn builds_for(teams: &[[MonSpec; 6]]) -> Arc<BuildTable> {
+    type Key = (usize, usize, Option<MonSpec>, Option<MonSpec>);
+    static C: OnceLock<Mutex<Vec<(Key, Arc<BuildTable>)>>> = OnceLock::new();
+    let key: Key = (teams.as_ptr() as usize, teams.len(), teams.first().map(|t| t[0]), teams.last().map(|t| t[5]));
+    let c = C.get_or_init(|| Mutex::new(Vec::new()));
+    let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, u)) = c.iter().find(|(k, _)| *k == key) {
+        return u.clone();
+    }
+    let u = Arc::new(BuildTable::of(teams));
+    if c.len() >= 16 {
+        c.remove(0);
+    }
+    c.push((key, u.clone()));
+    u
+}
+
+/// A builds file's table, read once per path.
+pub fn builds_file(path: &str) -> Result<Arc<BuildTable>, String> {
+    static C: OnceLock<Mutex<Vec<(String, Arc<BuildTable>)>>> = OnceLock::new();
+    let c = C.get_or_init(|| Mutex::new(Vec::new()));
+    let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, t)) = c.iter().find(|(k, _)| k == path) {
+        return Ok(t.clone());
+    }
+    let text = crate::teams::read_file(path)?;
+    let t = Arc::new(BuildTable::from_json(&text).map_err(|e| format!("{}: {}", path, e))?);
+    if t.by.iter().all(|v| v.is_empty()) {
+        return Err(format!("{}: no build in the file", path));
+    }
+    c.push((path.to_string(), t.clone()));
+    Ok(t)
+}
+
 /// What a pilot reads: the Battle with the opponent's sets filled in, their stats by preview slot, and the
 /// nature and points used (for the endgame search).
 #[derive(Clone, Copy, Debug)]
