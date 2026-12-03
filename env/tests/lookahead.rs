@@ -5,7 +5,7 @@ mod common;
 
 use battle::{legal, Battle, ReqKind};
 use env::batch::preview_action;
-use env::builtin::{by_name, NAMES};
+use env::builtin::{by_name, lookahead_config, NAMES};
 use env::from_battle::state_from_battle;
 use env::lookahead::{opponent_three, opponent_worlds, Config, LookaheadPlayer};
 use env::teams::{TeamMode, TeamPool};
@@ -13,6 +13,13 @@ use env::{BatchEnv, EnvConfig, RequestKind, Rule};
 use players::{Player, Rng};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+
+/// One turn, one world: the mechanics tests' player (fast; the default is tested on a few games).
+const LA1: &str = "lookahead@depth=1,worlds=1";
+
+fn la1() -> Config {
+    Config::parse(LA1).unwrap()
+}
 
 #[test]
 fn names_and_options() {
@@ -26,6 +33,19 @@ fn names_and_options() {
     // the ten scripted players keep their place and names
     assert_eq!(&NAMES[..10], &players::NAMES[..]);
     assert_eq!(Config::parse("lookahead"), Some(Config::default()));
+    let d = Config::default();
+    assert_eq!((d.depth, d.width, d.worlds, d.share, d.discount, d.onehit), (2, 3, 5, 0.25, 0.9, true));
+    // sets= or oracle=1 select one world unless worlds is given
+    let w = |n: &str| lookahead_config(n).map(|(c, s, o)| (c.depth, c.worlds, s, o));
+    assert_eq!(w("lookahead"), Ok((2, 5, false, false)));
+    assert_eq!(w("lookahead@sets=pool"), Ok((2, 1, true, false)));
+    assert_eq!(w("lookahead@sets=fixed"), Ok((2, 1, false, false)));
+    assert_eq!(w("lookahead@oracle=1"), Ok((2, 1, false, true)));
+    assert_eq!(w("lookahead@oracle=0"), Ok((2, 5, false, false)));
+    assert_eq!(w("lookahead@worlds=3,oracle=1"), Ok((2, 3, false, true)));
+    assert_eq!(w("lookahead@worlds=3,sets=fixed"), Ok((2, 3, false, false)));
+    assert_eq!(w("lookahead@worlds=1,sets=pool"), Ok((2, 1, true, false)));
+    assert!(w("lookahead@worlds=2,sets=pool").unwrap_err().contains("leave out sets=pool"));
     assert_eq!(Config::parse("lookahead@depth=2").unwrap().depth, 2);
     let c = Config::parse("lookahead@depth=2,samples=3,replies=1,seed=9,fill=1").unwrap();
     assert_eq!((c.depth, c.samples, c.replies, c.seed, c.fill), (2, 3, 1, 9, 1));
@@ -78,7 +98,10 @@ fn builds_files() {
     let p = by_name(&format!("lookahead@worlds=3,builds={}", path)).expect("builds file");
     assert_eq!(p.name(), "lookahead");
     // builds need worlds
-    assert!(env::builtin::unknown_name(&format!("lookahead@builds={}", path)).contains("worlds=2 or more"));
+    assert!(env::builtin::unknown_name(&format!("lookahead@worlds=1,builds={}", path)).contains("worlds=2 or more"));
+    assert!(env::builtin::unknown_name(&format!("lookahead@sets=fixed,builds={}", path)).contains("worlds=2 or more"));
+    // the default has five worlds: a builds file alone is enough
+    assert!(by_name(&format!("lookahead@builds={}", path)).is_some());
     // a teams.json: each distinct set counted by how often it appears
     let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../python/champions_gym/data/teams.json")).unwrap();
     let t = env::sets::BuildTable::from_json(&file).unwrap();
@@ -292,7 +315,7 @@ fn play(name: &str, other: &str, games: u64, seed: u64, replace_before_rows: boo
 #[test]
 fn legal_choices_with_checks_on() {
     for (other, rbr) in [("tower", true), ("max_damage", false), ("disciplined", true)] {
-        let r = play("lookahead", other, 150, 41, rbr);
+        let r = play(LA1, other, 150, 41, rbr);
         println!("lookahead vs {} (replace before rows {}): kinds {:?} refusals {} fired {:?}", other, rbr, r.kinds, r.refusals, r.fired);
         assert_eq!(r.outside, 0, "a choice outside the Battle's legal set");
         assert_eq!(r.anomalies, 0, "{}", r.anomaly_note);
@@ -308,13 +331,13 @@ fn legal_choices_with_checks_on() {
 
 #[test]
 fn depth_two_and_options_play() {
-    for name in ["lookahead@depth=2", "lookahead@samples=1,replies=1,fill=1", "lookahead@depth=2,samples=2,replies=3,fill=1"] {
+    for name in ["lookahead@depth=2,worlds=1", "lookahead@depth=1,worlds=1,samples=1,replies=1,fill=1", "lookahead@depth=2,worlds=1,samples=2,replies=3,fill=1"] {
         let r = play(name, "tower", 25, 43, true);
         println!("{}: {:?}", name, r.fired);
         assert_eq!(r.outside, 0, "{}", name);
         assert_eq!(r.anomalies + r.errors, 0, "{}", name);
         assert!(r.fired["fallback"] * 20 <= r.fired["decisions"], "{}: {:?}", name, r.fired);
-        if name.contains("2") && !name.contains("samples=1") {
+        if name.contains("depth=2") {
             assert!(r.fired["depth2"] > 0, "{}: {:?}", name, r.fired);
         }
     }
@@ -322,13 +345,24 @@ fn depth_two_and_options_play() {
 
 #[test]
 fn same_seed_same_games() {
-    let a = play("lookahead", "tower", 40, 47, true);
-    let b = play("lookahead", "tower", 40, 47, true);
+    let a = play(LA1, "tower", 40, 47, true);
+    let b = play(LA1, "tower", 40, 47, true);
     assert_eq!(a.actions, b.actions);
     assert_eq!(a.winners, b.winners);
     // the option seed changes the draws, not the legality
-    let c = play("lookahead@seed=5", "tower", 40, 47, true);
+    let c = play("lookahead@depth=1,worlds=1,seed=5", "tower", 40, 47, true);
     assert_eq!(c.outside, 0);
+}
+
+/// The default (depth 2, five worlds) on a few games: legal, repeatable, searching deeper over worlds.
+#[test]
+fn the_default_plays_and_repeats() {
+    let a = play("lookahead", "tower", 6, 49, true);
+    let b = play("lookahead", "tower", 6, 49, true);
+    assert_eq!(a.actions, b.actions);
+    assert_eq!(a.winners, b.winners);
+    assert_eq!(a.outside + a.anomalies + a.errors, 0);
+    assert!(a.fired["depth2"] > 0 && a.fired["worlds"] > 0, "{:?}", a.fired);
 }
 
 /// Every turn and replace Battle of `games` games, with the request kind.
@@ -361,9 +395,9 @@ fn battles(games: u64, seed: u64) -> Vec<(Battle, ReqKind)> {
 fn a_battle_and_a_seed_decide() {
     let bs = battles(30, 53);
     let mut fresh_vs_used = 0;
-    let mut used = LookaheadPlayer::new(Config::default());
+    let mut used = LookaheadPlayer::new(la1());
     for (i, (b, k)) in bs.iter().enumerate() {
-        let mut p = LookaheadPlayer::new(Config::default());
+        let mut p = LookaheadPlayer::new(la1());
         let x = p.choose_move(b, *k, &mut Rng::new(i as u64));
         // the same Player after other decisions, and a copy of the Battle, choose the same
         let copy = *b;
@@ -378,13 +412,13 @@ fn a_battle_and_a_seed_decide() {
 #[test]
 fn works_from_threads_in_any_order() {
     let bs = Arc::new(battles(20, 59));
-    let serial: Vec<usize> = bs.iter().enumerate().map(|(i, (b, k))| LookaheadPlayer::new(Config::default()).choose_move(b, *k, &mut Rng::new(i as u64 * 7))).collect();
+    let serial: Vec<usize> = bs.iter().enumerate().map(|(i, (b, k))| LookaheadPlayer::new(la1()).choose_move(b, *k, &mut Rng::new(i as u64 * 7))).collect();
     let par: Vec<usize> = std::thread::scope(|sc| {
         let hs: Vec<_> = (0..4)
             .map(|t| {
                 let bs = bs.clone();
                 sc.spawn(move || {
-                    let mut p = by_name("lookahead").unwrap();
+                    let mut p = by_name(LA1).unwrap();
                     // each thread takes every fourth decision, last first
                     let mut v: Vec<(usize, usize)> = (0..bs.len()).filter(|i| i % 4 == t).rev().map(|i| (i, p.choose_move(&bs[i].0, bs[i].1, &mut Rng::new(i as u64 * 7)))).collect();
                     v.reverse();
@@ -414,7 +448,7 @@ fn no_state_falls_back_to_a_legal_choice() {
             continue;
         }
         no_state += 1;
-        let mut p = LookaheadPlayer::new(Config::default());
+        let mut p = LookaheadPlayer::new(la1());
         let a = p.choose_move(b, *k, &mut Rng::new(i as u64));
         assert!(l.mask[a], "fallback outside the legal set");
         assert_eq!(p.fired.get("fallback"), 1);
@@ -423,7 +457,7 @@ fn no_state_falls_back_to_a_legal_choice() {
     assert!(no_state > 0, "no such decision found");
     // a Battle with no battle_start: no State, still an answer
     let empty = Battle::default();
-    let mut p = LookaheadPlayer::new(Config::default());
+    let mut p = LookaheadPlayer::new(la1());
     let _ = p.choose_move(&empty, ReqKind::Turn, &mut Rng::new(1));
     let _ = p.teampreview(&empty, &mut Rng::new(1));
 }

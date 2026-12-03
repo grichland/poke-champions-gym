@@ -69,7 +69,8 @@ class BuiltinPlayer(Player):
     "best_matchup_max_damage", "disciplined", "endgame", "pilot_encore", "pilot_weather", "pilot_hazard",
     "pilot_priority", "lookahead", "pilot_stall", "pilot_pivot", "pilot_sweeper", "pilot_substitute",
     "pilot_status", "pilot_screens", "pilot_trickroom"; a name may carry options after "@" (two turns of
-    lookahead: "lookahead@depth=2"; its other options in README "Built-in players"), and every name
+    lookahead: "lookahead@depth=2"; plain "lookahead" is depth 2 averaged over five guessed builds, its other options in
+    README "Built-in players"), and every name
     takes `sets=pool|fixed` and `oracle=0|1`, see README "Built-in players"), reading the same Battle. On a
     `BatchEnv` Battle it reads the environment's pool (`sets=pool`) and the opponent's truth (`oracle=1`);
     elsewhere the shipped pool and no truth. As a `BatchEnv` picker it is answered in Rust by its name.

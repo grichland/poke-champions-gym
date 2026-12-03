@@ -13,8 +13,9 @@ import champions_gym as cg
 
 TEAMS = cg.TEAMS
 SEED = int(os.environ.get("CG_SEED", "0"))
-OPTION_NAMES = ("pilot_stall@endgame=0", "pilot_stall@oracle=1", "pilot_pivot@sets=fixed", "lookahead@sets=pool", "tower@oracle=1")
-NAMES = tuple(cg.BUILTIN_PLAYERS) + OPTION_NAMES
+OPTION_NAMES = ("pilot_stall@endgame=0", "pilot_stall@oracle=1", "pilot_pivot@sets=fixed", "lookahead@depth=1,sets=pool", "tower@oracle=1")
+# plain lookahead as one turn and one world (its default is tested in test_lookahead.py)
+NAMES = tuple("lookahead@depth=1,worlds=1" if n == "lookahead" else n for n in cg.BUILTIN_PLAYERS) + OPTION_NAMES
 SENTINEL = 12345
 
 
@@ -125,7 +126,7 @@ def _drive(mode, names, steps, n, seed, threads):
 
 
 def test_subset_run_equals_full_run():
-    names = ("pilot_stall", "tower", "lookahead", "pilot_pivot@sets=fixed", "random", "pilot_screens@oracle=1")
+    names = ("pilot_stall", "tower", "lookahead@depth=1,worlds=1", "pilot_pivot@sets=fixed", "random", "pilot_screens@oracle=1")
     base, done = _drive("full", names, 90, 72, SEED + 5, 8)
     assert done > 10, done
     for mode, threads in (("subset", 8), ("subset", 1), ("multi", 8)):
@@ -135,7 +136,7 @@ def test_subset_run_equals_full_run():
 
 def test_multi_equals_per_name():
     n = 48
-    names = ["pilot_stall", "tower@oracle=1", "max_damage", "lookahead@depth=2", "pilot_trickroom@endgame=0"]
+    names = ["pilot_stall", "tower@oracle=1", "max_damage", "lookahead@depth=2,worlds=1", "pilot_trickroom@endgame=0"]
     rng = random.Random(SEED + 9)
     for threads in (1, 8):
         env = cg.BatchEnv(TEAMS, n, seed=SEED + 31, threads=threads)
@@ -181,7 +182,7 @@ def test_bad_input_raises_before_computing():
 def test_act_opponent_unchanged():
     n = 40
     agent = [g % 2 for g in range(n)]
-    for name in ("pilot_stall", "lookahead@sets=pool", "tower@oracle=1"):
+    for name in ("pilot_stall", "lookahead@depth=1,sets=pool", "tower@oracle=1"):
         e1 = cg.BatchEnv(TEAMS, n, seed=SEED + 13, agent_seat=agent, threads=8)
         e2 = cg.BatchEnv(TEAMS, n, seed=SEED + 13, agent_seat=agent)
         rng = random.Random(11)

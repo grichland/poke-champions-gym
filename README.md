@@ -17,8 +17,8 @@ Licence: MIT (`LICENSE`). Third-party notices: `THIRD_PARTY_NOTICES.md`.
   observation read a Battle, never the engine's state.
 - **Built-in players** (`players/`): `random`, `max_damage` and `tower`, and ports of the older Python
   players: `best_matchup_max_damage`, `disciplined`, `endgame`, `pilot_encore`, `pilot_weather`,
-  `pilot_hazard`, `pilot_priority`, `lookahead` (`env/src/lookahead.rs`), which searches one or more turns ahead on
-  the engine (`lookahead@depth=2`), and seven style pilots (`env/src/style/`): `pilot_stall`, `pilot_pivot`,
+  `pilot_hazard`, `pilot_priority`, `lookahead` (`env/src/lookahead.rs`), which searches turns ahead on
+  the engine (two by default, averaged over five guessed opposing builds), and seven style pilots (`env/src/style/`): `pilot_stall`, `pilot_pivot`,
   `pilot_sweeper`, `pilot_substitute`, `pilot_status`, `pilot_screens`, `pilot_trickroom` (see "Built-in
   players" below). All eighteen (`cg.BUILTIN_PLAYERS`) are
   usable as opponents by name.
@@ -73,7 +73,12 @@ teams (Reg M-C ladder teams with natures and stat points that contradicted their
 rental team and ladder opponent teams) and `DOUBLES_TEAMS` is 452 open team sheets; API change: `TEAMS_REGMD` and
 `DOUBLES_TEAMS_REGMD` are removed, their generated coverage teams moved to the rig (`tools/rig/data/coverage_teams.json`,
 `tools/rig/data/doubles/coverage_teams.json`); API change: the built-in name `lookahead2` is removed, a two-turn
-`lookahead` is `lookahead@depth=2` (the same player; `lookahead2` now fails as any unknown name); 0.9.0.dev0: Regulation M-D (new species, items, Megas, Commander in doubles; observation 0.7
+`lookahead` is `lookahead@depth=2` (the same player; `lookahead2` now fails as any unknown name); `lookahead` is
+rebuilt for M-D: a simple reward (Pokémon standing and their HP, +-100 for the game, gains discounted per turn, the
+opposing active's strongest next hit taken at each line's end) replaces its 17-weight score; options `depth` (1..6),
+`width`, `share`, `discount`, `onehit`, `worlds` (opposing builds drawn from a static table of the pool in use) and
+`builds` (a builds file, for live play); the default is depth 2 with five builds, about 14 ms per decision on one
+thread (`lookahead@depth=1,worlds=1` is the former one-turn search with the new score); 0.9.0.dev0: Regulation M-D (new species, items, Megas, Commander in doubles; observation 0.7
 with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `contracts/MODEL.md`, team preview answered by
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
@@ -320,7 +325,7 @@ from a team pool where an option asks for one (`sets=pool`, `lookahead@worlds=N`
 | `endgame` | disciplined until both sides have two or fewer left, then a 1v1 duel chain picks stay, switch or send |
 | `pilot_encore`, `pilot_weather`, `pilot_hazard`, `pilot_priority` | tower plus one signature rule taken 85% of the time when it applies; bring their gimmick members first |
 | `pilot_stall`, `pilot_pivot`, `pilot_sweeper`, `pilot_substitute`, `pilot_status`, `pilot_screens`, `pilot_trickroom` | a common core (free KOs, no Pokémon thrown away, no move that does nothing, Protect only with a reason, an endgame search) then a style playbook taken with probability `p_style`, then tower; team preview by style role |
-| `lookahead` | a search of `depth` turns (default 1) on an engine State built from its Battle: every legal action against every opposing action, outcomes sampled, each line scored by its rewards (Pokémon standing and their HP, the game's result); keeps the action whose worst replies are best; optionally averaged over guessed opposing builds (`worlds`). Preview: the three with the best worst-case matchup |
+| `lookahead` | a search of `depth` turns (default 2, averaged over 5 guessed opposing builds) on an engine State built from its Battle: every legal action against every opposing action, outcomes sampled, each line scored by its rewards (Pokémon standing and their HP, the game's result); keeps the action whose worst replies are best; optionally averaged over guessed opposing builds (`worlds`). Preview: the three with the best worst-case matchup |
 
 `lookahead` builds the State with `game_from_battle`'s fixed rule and fills unrevealed opposing moves with
 placeholders from public species data (a STAB move per type and one coverage move). A position is worth,
@@ -334,26 +339,29 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 
 | Option | Range (default) | What it does |
 |---|---|---|
-| `depth` | 1..6 (1) | turns searched; deeper, the best `width` actions of the one-turn search, each against its `width` worst replies, are searched again one turn shorter from each drawn position (one draw per pair), recursively |
+| `depth` | 1..6 (2) | turns searched; deeper, the best `width` actions of the one-turn search, each against its `width` worst replies, are searched again one turn shorter from each drawn position (one draw per pair), recursively |
 | `width` | 1..11 (3) | actions, and replies of each, searched deeper |
 | `samples` | 1..16 (4) | outcome draws per pair of actions at the first turn |
 | `replies` | 1..11 (2) | worst opposing replies averaged (1: maximin) |
 | `share` | 0..1 (0.25) | part of the standing value lost only at the faint (1: 10 per Pokémon standing, whatever its HP) |
 | `discount` | above 0 to 1 (0.9) | factor per turn on gains; 1 scores the last position less the first |
 | `onehit` | 0, 1 (1) | the strongest next hit taken at the end of each line |
-| `worlds` | 1..16 (1) | 1: the fixed fill above; N: the search averaged over N draws of a build for each opposing Pokémon whose build is unknown, from the builds that agree with what it revealed (moves, item, ability, Mega), weighted by count, no item another of theirs holds or was drawn; species without one keep the fixed fill |
+| `worlds` | 1..16 (5) | 1: the fixed fill above; N: the search averaged over N draws of a build for each opposing Pokémon whose build is unknown, from the builds that agree with what it revealed (moves, item, ability, Mega), weighted by count, no item another of theirs holds or was drawn; species without one keep the fixed fill |
 | `builds` | a file path without commas (none) | the table `worlds` draws from: a JSON object of species names, each a list of sets in teams.json's format with an optional `count` (`{"Garchomp": [{"count": 12, "item": "Choice Scarf", "ability": "Rough Skin", "moves": [...], "nature": "Jolly", "evs": {...}}]}`), or a plain teams.json (each distinct set counted by how often it appears). Without it: the pool in use (`players_run --teams`, `BatchEnv`, `play_games(teams=)`), else the shipped pool (a live Session). Needs `worlds` 2 or more |
 | `seed` | any (0) | mixed into the draws |
 | `fill` | 1, 2 (2) | placeholders: 2 a STAB move per type and a coverage move, 1 without the coverage move |
 
-The table is static (no belief updated from play). `sets=pool` (below) is the single most common build
-and does not combine with `worlds` 2 or more; `oracle=1` gives the true builds, one world, where the caller
-has them. A bad option is refused with the option and what it takes. It is deterministic for a seed. In a
-live Session: `Session(player="lookahead@worlds=3,builds=C:/data/builds.json")` or
-`Session(player="lookahead@worlds=3", player_args={"builds": "C:/data/builds.json"})`. Time per decision on
+The table is static (no belief updated from play). How the default resolves: plain `lookahead` is
+`depth=2,worlds=5`; `sets=pool` or `sets=fixed` (below) given, or `oracle=1`, selects one world unless `worlds` is
+also given (`lookahead@sets=pool` is depth 2 with the single most common build; `worlds` 2 or more given with
+`sets=pool` is refused); `oracle=1` uses the true builds, one world, where the caller has them. The former
+one-turn search is `lookahead@depth=1,worlds=1`. A bad option is refused with the option and what it takes. It is deterministic for a seed. In a
+live Session: `Session(player="lookahead@builds=C:/data/builds.json")` or
+`Session(player="lookahead", player_args={"builds": "C:/data/builds.json"})`; without a file, plain `lookahead` draws
+from the shipped pool's builds. Time per decision on
 one thread, on the shipped pool (`bench/results/2026-12-02-lookahead-speed.txt`): 0.37 ms at depth 1, 1.9 ms at
 depth 2, 10 ms at depth 3, 0.3 s at depth 5; `worlds=3` and `worlds=5` cost about 4x and 7x (8 and 14 ms at
-depth 2, 47 and 81 ms at depth 3, 0.49 s for `depth=4,worlds=5`). Results against tower and max damage:
+depth 2, so 14 ms for the default; 47 and 81 ms at depth 3; 0.49 s for `depth=4,worlds=5`). Results against tower and max damage:
 `bench/results/2026-12-02-lookahead-tables.txt`.
 
 The style pilots (`env/src/style/`: the core in `mod.rs`, the shared reads in `look.rs`, one playbook per

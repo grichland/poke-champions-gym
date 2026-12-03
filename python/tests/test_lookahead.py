@@ -49,10 +49,14 @@ def test_names():
     _raises(cg.CGError, cg.BatchEnv(TEAMS, 2, seed=1).builtin_actions, "lookahead@samples=99")
 
 
+# one turn, one world: the mechanics tests' player (the default, depth 2 with five worlds, on a few games)
+LA1 = "lookahead@depth=1,worlds=1"
+
+
 def test_play_games_and_seed():
-    r = cg.play_games("lookahead", "tower", 24, TEAMS, seed=SEED + 3, batch=12)
-    assert len(r.games) == 24 and r.truncated == 0
-    again = cg.play_games("lookahead", "tower", 24, TEAMS, seed=SEED + 3, batch=12)
+    r = cg.play_games("lookahead", "tower", 8, TEAMS, seed=SEED + 3, batch=8)
+    assert len(r.games) == 8 and r.truncated == 0
+    again = cg.play_games("lookahead", "tower", 8, TEAMS, seed=SEED + 3, batch=8)
     assert [(g.winner, g.turns) for g in r.games] == [(g.winner, g.turns) for g in again.games]
     r2 = cg.play_games("max_damage", "lookahead@depth=2,samples=2", 8, TEAMS, seed=SEED + 4, batch=8)
     assert len(r2.games) == 8 and r2.truncated == 0
@@ -62,10 +66,10 @@ def test_builtin_actions_any_threads():
     """builtin_actions equals BuiltinPlayer game by game and is the same for 1 and 6 threads, at
     turn and replace decisions."""
     kinds = {}
-    for name in ("lookahead", "lookahead@samples=2,replies=3"):
+    for name, steps in ((LA1, 150), (LA1 + ",samples=2,replies=3", 150), ("lookahead", 8)):
         envs = [cg.BatchEnv(TEAMS, 40, seed=SEED + 21, threads=t) for t in (1, 6)]
         rng = random.Random(SEED)
-        for step in range(150):
+        for step in range(steps):
             a = envs[0].builtin_actions(name, seed=SEED + step)
             b = envs[1].builtin_actions(name, seed=SEED + step)
             assert list(a) == list(b), (name, step)
@@ -93,8 +97,8 @@ def test_act_with_opponent():
         seat, _ = e1._e.pending()
         _, _, m = e1._e.observe()
         learner = [rng.choice(_legal(m, g)) if seat[g] == agent[g] else 999 for g in range(n)]
-        e1.act(learner, opponent="lookahead", opponent_seed=4)
-        opp = e2.builtin_actions("lookahead", seed=4)
+        e1.act(learner, opponent=LA1, opponent_seed=4)
+        opp = e2.builtin_actions(LA1, seed=4)
         s2, _ = e2._e.pending()
         e2.act([learner[g] if s2[g] == agent[g] else opp[g] for g in range(n)])
         assert e1._e.observe() == e2._e.observe() and e1._e.results() == e2._e.results()

@@ -33,17 +33,25 @@ pub const NAMES: [&str; 18] = [
 /// `lookahead` are `lookahead@depth=2`); for a lookahead name, the option refused and why.
 pub fn unknown_name(name: &str) -> String {
     if name.split('@').next() == Some("lookahead") {
-        if let Err(e) = lookahead_check(name) {
+        if let Err(e) = lookahead_config(name) {
             return format!("no built-in player {:?}: {}", name, e);
         }
     }
     format!("no built-in player {:?} ({}; options follow '@', e.g. lookahead@depth=2 for a two-turn lookahead)", name, NAMES.join(", "))
 }
 
-/// A lookahead name's options, `sets` and `oracle` included, or why they are refused.
-fn lookahead_check(name: &str) -> Result<(crate::lookahead::Config, bool, bool), String> {
+/// A lookahead name's options, `sets` and `oracle` included (pool sets, oracle), or why they are refused.
+/// `sets=` given (pool or fixed) or `oracle=1` selects one world unless `worlds` is given too.
+pub fn lookahead_config(name: &str) -> Result<(crate::lookahead::Config, bool, bool), String> {
     let (base, sets, oracle) = crate::sets::split_options(name).ok_or("sets takes pool or fixed, oracle takes 0 or 1")?;
-    let c = crate::lookahead::Config::check(&base)?;
+    let mut c = crate::lookahead::Config::check(&base)?;
+    let worlds_given = base.split_once('@').map_or(false, |(_, o)| o.split(',').any(|kv| kv.split_once('=').map_or(false, |(k, _)| k.trim() == "worlds")));
+    if (sets.is_some() || oracle == Some(true)) && !worlds_given {
+        if c.builds.is_some() {
+            return Err("lookahead option builds: needs worlds=2 or more (sets= and oracle=1 select one world unless worlds is given)".into());
+        }
+        c.worlds = 1;
+    }
     let sets = sets.unwrap_or(false);
     if sets && c.worlds >= 2 {
         return Err("lookahead: worlds=2 or more draws builds from the pool's table itself; leave out sets=pool".into());
@@ -59,7 +67,7 @@ pub fn by_name(name: &str) -> Option<Box<dyn Player>> {
         return Some(Box::new(p));
     }
     if name.split('@').next() == Some("lookahead") {
-        let (c, sets, oracle) = lookahead_check(name).ok()?;
+        let (c, sets, oracle) = lookahead_config(name).ok()?;
         let inner: Box<dyn Player> = Box::new(crate::lookahead::LookaheadPlayer::new(c));
         return Some(if sets || oracle { Box::new(crate::sets::Derived::new(inner, sets, oracle)) } else { inner });
     }

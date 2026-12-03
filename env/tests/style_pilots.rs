@@ -114,11 +114,11 @@ fn legal_with_every_check_across_pools_and_replace_orders() {
         let p = Arc::new(pool(path));
         for (i, n) in PILOTS.iter().enumerate() {
             for rbr in [true, false] {
-                let opp = ["tower", "max_damage", "lookahead"][(i + k) % 3];
+                let opp = ["tower", "max_damage", "lookahead@depth=1,worlds=1"][(i + k) % 3];
                 play(n, opp, p.clone(), 12, 100 + (k * 10 + i) as u64, rbr);
             }
         }
-        for n in ["pilot_stall@oracle=1,endgame=0", "pilot_pivot@sets=fixed", "tower@sets=pool", "lookahead@oracle=1", "pilot_hazard@sets=pool,oracle=1", "disciplined@sets=pool", "endgame@oracle=1"] {
+        for n in ["pilot_stall@oracle=1,endgame=0", "pilot_pivot@sets=fixed", "tower@sets=pool", "lookahead@depth=1,oracle=1", "pilot_hazard@sets=pool,oracle=1", "disciplined@sets=pool", "endgame@oracle=1"] {
             for rbr in [true, false] {
                 play(n, "tower", p.clone(), 8, 900 + k as u64, rbr);
             }
@@ -130,9 +130,10 @@ fn legal_with_every_check_across_pools_and_replace_orders() {
 fn plain_names_unchanged_by_the_wrapper() {
     // `sets=fixed,oracle=0` wraps nothing: the same games as the plain name
     let p = Arc::new(pool("tools/rig/data/teams.json"));
-    for n in ["tower", "pilot_hazard", "lookahead"] {
+    // (lookahead with its worlds given: `sets=` alone would select one world)
+    for n in ["tower", "pilot_hazard", "lookahead@depth=1,worlds=1"] {
         let a = play(n, "max_damage", p.clone(), 10, 41, true);
-        let b = play(&format!("{}@sets=fixed,oracle=0", n), "max_damage", p.clone(), 10, 41, true);
+        let b = play(&format!("{}{}sets=fixed,oracle=0", n, if n.contains('@') { "," } else { "@" }), "max_damage", p.clone(), 10, 41, true);
         assert_eq!(a, b, "{}", n);
     }
     // a fixed-sets pilot reads its Battle only

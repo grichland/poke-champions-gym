@@ -32,6 +32,7 @@
 //! - Team preview: the three with the best worst-case matchup (`players::matchup`) over the six shown,
 //!   the one with the best worst case leading.
 //! - No State (a replace request before its rows with nobody left, ...): max damage decides.
+//! - Defaults: depth 2, width 3, five worlds (`sets=` or `oracle=1` without `worlds`: one world).
 
 use crate::batch::{battle_options, choice_of, each_turn_action};
 use crate::from_battle::{state_from_battle, OppGuess};
@@ -58,10 +59,12 @@ pub const MAX_WORLDS: u8 = 16;
 pub const STAND: f64 = 10.0;
 pub const WIN: f64 = 100.0;
 
-/// Options, from the name: `lookahead`, optionally followed by `@key=value,...`; see `Config::check`.
+/// Options, from the name: `lookahead`, optionally followed by `@key=value,...`; see `Config::check`. The
+/// default is depth 2 with five worlds; `builtin::lookahead_config` resolves `sets=` and `oracle=1` to one
+/// world unless `worlds` is given.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
-    /// turns searched, 1..=MAX_DEPTH
+    /// turns searched, 1..=MAX_DEPTH (default 2)
     pub depth: u8,
     /// actions, and replies of each, searched deeper, 1..=11
     pub width: u8,
@@ -80,7 +83,7 @@ pub struct Config {
     pub discount: f64,
     /// a line's end takes the opposing active's strongest hit on ours
     pub onehit: bool,
-    /// guessed builds averaged, 1..=MAX_WORLDS (1: the single fill)
+    /// guessed builds averaged, 1..=MAX_WORLDS (1: the single fill; default 5)
     pub worlds: u8,
     /// a builds file (`sets::BuildTable::from_json`) for `worlds`
     pub builds: Option<String>,
@@ -88,7 +91,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 1, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 1, builds: None }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None }
     }
 }
 

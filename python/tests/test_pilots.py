@@ -45,7 +45,7 @@ def test_play_games_and_same_seed_same_games():
         assert len(r.games) == 12 and r.truncated == 0, (name, r.truncated)
         r2 = cg.play_games(name, "tower", 12, TEAMS, seed=SEED + 2, batch=12)
         assert [(g.winner, g.turns) for g in r.games] == [(g.winner, g.turns) for g in r2.games], name
-    for name in ("pilot_status@oracle=1", "tower@sets=pool", "lookahead@oracle=1"):
+    for name in ("pilot_status@oracle=1", "tower@sets=pool", "lookahead@depth=1,oracle=1"):
         r = cg.play_games(name, "max_damage", 10, os.path.join(POOLS, "pilot_status.json"), seed=SEED + 3, batch=10)
         assert len(r.games) == 10
 

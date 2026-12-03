@@ -314,7 +314,7 @@ def test_builtin_actions_after_refusals():
             lab = env.labels()
             if any(lab.refused[g, 0] or lab.refused[g, 1] for g in range(env.games)):
                 seen += 1
-                for name in cg.BUILTIN_PLAYERS:
+                for name in EVERY:
                     _compare(env, name, step)
             if seen >= 30:
                 break
@@ -325,7 +325,7 @@ def test_builtin_actions_match_builtin_player():
     """builtin_actions gives BuiltinPlayer's action game by game, for every kind of decision, and the same
     for any thread count."""
     kinds = {}
-    for name in cg.BUILTIN_PLAYERS:
+    for name in EVERY:
         envs = [cg.BatchEnv(TEAMS, 48, seed=17, threads=t) for t in (1, 8)]
         rng = random.Random(2)
         for step in range(220):
@@ -384,6 +384,10 @@ def test_act_with_opponent():
     bad[g] = 999
     _raises(cg.CGError, e1.act, bad, opponent="tower")
     _raises(cg.CGError, e1.act, [0] * n, opponent="nobody")
+
+
+# every built-in name, plain lookahead as one turn and one world (its default is tested in test_lookahead.py)
+EVERY = tuple("lookahead@depth=1,worlds=1" if n == "lookahead" else n for n in cg.BUILTIN_PLAYERS)
 
 
 PORTED = ("best_matchup_max_damage", "disciplined", "endgame", "pilot_encore", "pilot_weather", "pilot_hazard", "pilot_priority")
