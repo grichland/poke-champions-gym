@@ -65,7 +65,7 @@ impl Usage {
         for t in teams {
             for s in t.iter() {
                 let i = s.species.0 as usize;
-                if i == 0 || i >= SPECIES.len() {
+                if i >= SPECIES.len() || s.nmoves == 0 {
                     continue;
                 }
                 for &m in &s.moves[..(s.nmoves as usize).min(4)] {
@@ -152,7 +152,7 @@ fn same_build(a: &MonSpec, b: &MonSpec) -> bool {
 impl BuildTable {
     fn add(&mut self, s: &MonSpec, count: u32) {
         let i = s.species.0 as usize;
-        if i == 0 || i >= SPECIES.len() || count == 0 || s.nmoves == 0 {
+        if i >= SPECIES.len() || count == 0 || s.nmoves == 0 {
             return;
         }
         if self.by.len() < SPECIES.len() {

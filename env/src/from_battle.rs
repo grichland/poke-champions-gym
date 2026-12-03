@@ -136,7 +136,7 @@ const ITEM_ABILITIES: [&str; 3] = ["pickpocket", "magician", "pickup"];
 /// Pokémon need not be the one it brought: one of our brought sets (all six before the picks are known)
 /// has a move or ability that moves items (Trick, Switcheroo, Thief, Covet, Bestow, Pickpocket, Magician,
 /// Pickup), or one of theirs revealed one. The Battle keeps no record of the exchanges themselves.
-pub(crate) fn items_may_move(b: &Battle) -> bool {
+pub fn items_may_move(b: &Battle) -> bool {
     let picked: Vec<usize> = b.picks.iter().flatten().map(|&p| p as usize).collect();
     let idx: Vec<usize> = if picked.is_empty() { (0..b.n_own as usize).collect() } else { picked };
     let ours = idx.iter().filter_map(|&i| b.sets.get(i)).any(|s| ITEM_ABILITIES.contains(&s.ability.id()) || s.moves.iter().flatten().any(|m| ITEM_MOVES.contains(&m.id())));

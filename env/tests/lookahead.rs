@@ -7,7 +7,7 @@ use battle::{legal, Battle, ReqKind};
 use env::batch::preview_action;
 use env::builtin::{by_name, NAMES};
 use env::from_battle::state_from_battle;
-use env::lookahead::{opponent_three, Config, LookaheadPlayer};
+use env::lookahead::{opponent_three, opponent_worlds, Config, LookaheadPlayer};
 use env::teams::{TeamMode, TeamPool};
 use env::{BatchEnv, EnvConfig, RequestKind, Rule};
 use players::{Player, Rng};
@@ -30,11 +30,196 @@ fn names_and_options() {
     let c = Config::parse("lookahead@depth=2,samples=3,replies=1,seed=9,fill=1").unwrap();
     assert_eq!((c.depth, c.samples, c.replies, c.seed, c.fill), (2, 3, 1, 9, 1));
     assert_eq!(Config::parse("lookahead@depth=2,samples=1").unwrap().depth, 2);
-    for bad in ["lookahead@depth=3", "lookahead@samples=0", "lookahead@what=1", "lookahead@samples", "lookahead3", "lookahead@fill=x", "lookahead@fill=0"] {
+    let c = Config::parse("lookahead@depth=6,width=2,share=1,discount=0.6,onehit=0,worlds=5").unwrap();
+    assert_eq!((c.depth, c.width, c.share, c.discount, c.onehit, c.worlds), (6, 2, 1.0, 0.6, false, 5));
+    assert_eq!(Config::parse("lookahead@share=0,discount=1").map(|c| (c.share, c.discount)), Some((0.0, 1.0)));
+    for bad in ["lookahead@samples=0", "lookahead@what=1", "lookahead@samples", "lookahead3", "lookahead@fill=x", "lookahead@fill=0"] {
         assert!(Config::parse(bad).is_none() && by_name(bad).is_none(), "{}", bad);
+    }
+    // a bad value is refused with the option and what it takes
+    for (bad, says) in [
+        ("lookahead@depth=7", "depth=7: need a whole number 1..6"),
+        ("lookahead@depth=0", "need a whole number 1..6"),
+        ("lookahead@width=0", "width=0: need a whole number 1..11"),
+        ("lookahead@share=1.5", "share=1.5: need a number 0..1"),
+        ("lookahead@share=x", "share=x"),
+        ("lookahead@discount=0", "discount=0: need a number above 0, at most 1"),
+        ("lookahead@discount=1.1", "discount=1.1"),
+        ("lookahead@onehit=2", "onehit=2: need a whole number 0..1"),
+        ("lookahead@worlds=0", "worlds=0: need a whole number 1..16"),
+        ("lookahead@worlds=17", "worlds=17"),
+        ("lookahead@builds=no-such-file.json,worlds=3", "builds"),
+        ("lookahead@what=1", "no option \"what\""),
+        ("lookahead@worlds=3,sets=pool", "leave out sets=pool"),
+        ("lookahead@sets=maybe", "sets takes pool or fixed"),
+    ] {
+        assert!(by_name(bad).is_none(), "{}", bad);
+        let e = env::builtin::unknown_name(bad);
+        assert!(e.contains(says), "{}: {}", bad, e);
     }
     assert_eq!(by_name("lookahead@samples=2").unwrap().name(), "lookahead");
     assert_eq!(by_name("lookahead@depth=2").unwrap().name(), "lookahead");
+    // worlds with the oracle: the truth, one world, where the caller has it
+    assert!(by_name("lookahead@worlds=3,oracle=1").unwrap().wants_truth());
+}
+
+/// A builds file in each format: per species with counts, and a plain teams.json counted by set.
+#[test]
+fn builds_files() {
+    let dir = std::env::temp_dir().join(format!("cg-lookahead-builds-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let per = dir.join("builds.json");
+    let set = |item: &str| format!(r#"{{"item":"{}","ability":"Rough Skin","moves":["Earthquake","Dragon Claw","Stone Edge","Fire Fang"],"nature":"Jolly","evs":{{"atk":32,"spe":32,"hp":2}}}}"#, item);
+    std::fs::write(&per, format!(r#"{{"Garchomp":[{},{}]}}"#, set("Choice Scarf").replace("{\"item\"", "{\"count\":5,\"item\""), set("Life Orb"))).unwrap();
+    let t = env::sets::BuildTable::from_json(&std::fs::read_to_string(&per).unwrap()).unwrap();
+    let g = t.get(cg_engine::sim::data::SpeciesId::from_id("garchomp").unwrap());
+    assert_eq!(g.iter().map(|c| (c.spec.item.id(), c.count)).collect::<Vec<_>>(), vec![("choicescarf", 5), ("lifeorb", 1)]);
+    let path = per.to_str().unwrap().replace('\\', "/");
+    let p = by_name(&format!("lookahead@worlds=3,builds={}", path)).expect("builds file");
+    assert_eq!(p.name(), "lookahead");
+    // builds need worlds
+    assert!(env::builtin::unknown_name(&format!("lookahead@builds={}", path)).contains("worlds=2 or more"));
+    // a teams.json: each distinct set counted by how often it appears
+    let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../python/champions_gym/data/teams.json")).unwrap();
+    let t = env::sets::BuildTable::from_json(&file).unwrap();
+    let pool = TeamPool::from_json(&file).unwrap();
+    let sets: u32 = t.by.iter().flatten().map(|c| c.count).sum();
+    assert_eq!(sets as usize, pool.teams.len() * 6);
+    assert!(t.by.iter().flatten().count() < pool.teams.len() * 6, "repeated sets are counted, not listed twice");
+    let bad = dir.join("bad.json");
+    std::fs::write(&bad, r#"{"Garchomp":[{"ability":"Rough Skin","moves":["Not A Move"]}]}"#).unwrap();
+    let e = env::builtin::unknown_name(&format!("lookahead@worlds=2,builds={}", bad.to_str().unwrap().replace('\\', "/")));
+    assert!(e.contains("unknown move"), "{}", e);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn depth_three_and_four_play_and_repeat() {
+    let a = play("lookahead@depth=3,samples=2", "tower", 6, 71, true);
+    let b = play("lookahead@depth=3,samples=2", "tower", 6, 71, true);
+    assert_eq!(a.actions, b.actions);
+    assert_eq!(a.winners, b.winners);
+    assert_eq!(a.outside + a.anomalies + a.errors, 0);
+    assert!(a.fired["depth2"] > 0, "{:?}", a.fired);
+    let c = play("lookahead@depth=4,width=2,samples=1", "max_damage", 2, 73, true);
+    let d = play("lookahead@depth=4,width=2,samples=1", "max_damage", 2, 73, true);
+    assert_eq!(c.actions, d.actions);
+    assert_eq!(c.outside + c.anomalies + c.errors, 0);
+}
+
+#[test]
+fn worlds_respect_reveals_and_items_and_repeat() {
+    let table = env::sets::default_builds();
+    let bs = battles(40, 79);
+    let (mut drawn, mut multi) = (0, 0);
+    for (i, (b, _)) in bs.iter().enumerate() {
+        let seed = i as u64 * 31 + 5;
+        let (w, shown) = opponent_worlds(b, 2, &table, 5, seed);
+        let (again, shown2) = opponent_worlds(b, 2, &table, 5, seed);
+        assert_eq!(shown, shown2);
+        assert_eq!(format!("{:?}", w), format!("{:?}", again), "the same seed draws the same worlds");
+        if w.len() < 2 {
+            continue;
+        }
+        multi += 1;
+        let opp = &b.sides[1];
+        let free = env::from_battle::items_may_move(b);
+        for world in &w {
+            assert_eq!(world.len(), 3);
+            let mut earlier: Vec<cg_engine::sim::data::ItemId> = Vec::new();
+            for g in world {
+                let m = &opp.team[g.slot as usize];
+                let Some(item) = g.item else { continue };
+                drawn += 1;
+                let mut mv = [cg_engine::sim::data::MoveId::NONE; 4];
+                for (k, x) in g.moves.iter().enumerate() {
+                    mv[k] = *x;
+                }
+                let sp = m.species.or(m.preview).unwrap();
+                let spec = cg_engine::sim::MonSpec { species: sp, item, ability: g.ability.unwrap(), moves: mv, nmoves: g.moves.len() as u8, nature: g.nature.unwrap(), evs: g.points.unwrap(), gender: 1 };
+                assert!(env::lookahead::agrees(m, &spec, free), "a drawn build against a reveal: {:?}", g);
+                // no item another of theirs is known to hold or was drawn before in this world, while the
+                // table offers a build without one
+                let mut taken: Vec<_> = (0..6)
+                    .filter(|&j| j != g.slot as usize)
+                    .filter_map(|j| match opp.team[j].item {
+                        battle::ItemState::Held(x) | battle::ItemState::Gone(Some(x)) if !x.is_none() => Some(x),
+                        _ => None,
+                    })
+                    .collect();
+                taken.extend(earlier.iter().copied());
+                if !item.is_none() && taken.contains(&item) {
+                    let alt = table.get(sp).iter().any(|c| (c.spec.item.is_none() || !taken.contains(&c.spec.item)) && env::lookahead::agrees(m, &c.spec, free));
+                    assert!(!alt, "item {} taken, with another build left", item.id());
+                }
+                if !item.is_none() {
+                    earlier.push(item);
+                }
+            }
+        }
+        // another seed draws other worlds somewhere
+        let _ = opponent_worlds(b, 2, &table, 5, seed + 1);
+    }
+    println!("{} decisions with several worlds, {} builds drawn", multi, drawn);
+    assert!(multi > 50 && drawn > 200);
+    // one world without a table entry or with worlds=1
+    let (w, _) = opponent_worlds(&bs[5].0, 2, &table, 1, 3);
+    assert_eq!(w.len(), 1);
+    assert!(w[0].iter().all(|g| g.item.is_none()), "worlds=1: the fixed fill");
+}
+
+#[test]
+fn worlds_play_and_repeat() {
+    let a = play("lookahead@worlds=3", "tower", 10, 83, true);
+    let b = play("lookahead@worlds=3", "tower", 10, 83, true);
+    assert_eq!(a.actions, b.actions);
+    assert_eq!(a.outside + a.anomalies + a.errors, 0);
+    assert!(a.fired["worlds"] > 0, "{:?}", a.fired);
+}
+
+/// The one hit: at most our active's whole value; with 1 HP left every damaging hit faints it, so it is
+/// the best accuracy among the opposing active's damaging moves times that value.
+#[test]
+fn the_one_hit() {
+    use cg_engine::sim::data::*;
+    let bs = battles(20, 89);
+    let mut checked = 0;
+    for (i, (b, k)) in bs.iter().enumerate() {
+        if *k != ReqKind::Turn {
+            continue;
+        }
+        let (g, _) = opponent_three(b, 2);
+        let Ok((st, _)) = state_from_battle(b, *k, 0, &g, &[None; 6], i as u64) else { continue };
+        let (me, foe) = (st.sides[0].single_mon(), st.sides[1].single_mon());
+        if me.fainted || foe.fainted {
+            continue;
+        }
+        let h = me.hp as f64 / me.maxhp as f64;
+        let mut low = st;
+        low.sides[0].single_mon_mut().hp = 1;
+        let mut ys = [0.0; 2];
+        for (k, share) in [0.25, 1.0].into_iter().enumerate() {
+            let x = env::lookahead::one_hit(&st, 0, share);
+            assert!(x >= 0.0 && x <= env::lookahead::mon_value(h, share) + 1e-9, "{} of {}", x, h);
+            // at 1 HP any hit faints: the whole value times the best accuracy (30% or more here)
+            let v = env::lookahead::mon_value(1.0 / me.maxhp as f64, share);
+            ys[k] = env::lookahead::one_hit(&low, 0, share) / v;
+            assert!(ys[k] == 0.0 || (ys[k] >= 0.3 - 1e-9 && ys[k] <= 1.0 + 1e-9), "{}", ys[k]);
+            // a finished game takes no hit
+            let mut over = st;
+            over.ended = true;
+            assert_eq!(env::lookahead::one_hit(&over, 0, share), 0.0);
+        }
+        // the same move faints it whatever the share
+        assert!((ys[0] - ys[1]).abs() < 1e-9, "{:?}", ys);
+        if ys[0] > 0.0 {
+            checked += 1;
+        }
+        // a damaging move with power that the estimate counts is behind every positive hit
+        let attacks = foe.moves[..foe.nmoves as usize].iter().any(|m| m.id.data().category != Category::Status);
+        assert!(ys[0] == 0.0 || attacks);
+    }
+    assert!(checked > 50, "{}", checked);
 }
 
 struct Run {

@@ -872,8 +872,9 @@ impl Player for LookaheadPlayer {
 mod tests {
     use super::*;
 
+    /// equal at the examples' one decimal (two for share 1)
     fn close(a: f64, b: f64) -> bool {
-        (a - b).abs() < 0.01
+        (a - b).abs() < 0.05
     }
 
     #[test]
@@ -882,6 +883,7 @@ mod tests {
             assert!(close(mon_value(h, 0.25), quarter), "{} share 0.25: {}", h, mon_value(h, 0.25));
             assert!(close(mon_value(h, 1.0), flat), "{} share 1: {}", h, mon_value(h, 1.0));
         }
+        assert!((mon_value(0.05, 0.25) - (0.05 + 2.5 + 7.5 * 0.05f64.sqrt())).abs() < 1e-12);
         assert_eq!(mon_value(0.0, 0.25), 0.0);
         // share 0: the standing value is all in sqrt(HP)
         assert!(close(mon_value(0.25, 0.0), 0.25 + 5.0));
