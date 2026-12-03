@@ -1,0 +1,14 @@
+best of 1: lookahead threads 1: 374.5 us per decision, 410.7 us per searched decision
+best of 1: lookahead@depth=2 threads 1: 1915.6 us per decision, 2100.7 us per searched decision
+best of 1: lookahead threads 1: 374.6 us per decision, 410.8 us per searched decision
+best of 1: lookahead@depth=2,share=0,worlds=3 threads 1: 8146.5 us per decision, 8933.6 us per searched decision
+best of 1: lookahead threads 1: 373.3 us per decision, 409.4 us per searched decision
+best of 1: lookahead@depth=2,worlds=5 threads 1: 13685.0 us per decision, 15007.2 us per searched decision
+best of 1: lookahead threads 1: 374.4 us per decision, 410.5 us per searched decision
+best of 1: lookahead@depth=3,share=0 threads 1: 9980.3 us per decision, 10944.5 us per searched decision
+best of 1: lookahead threads 1: 373.1 us per decision, 409.1 us per searched decision
+best of 1: lookahead@depth=3,share=0,worlds=3 threads 1: 46702.5 us per decision, 51214.7 us per searched decision
+best of 1: lookahead threads 1: 372.1 us per decision, 408.0 us per searched decision
+best of 1: lookahead@depth=3,worlds=5 threads 1: 80788.1 us per decision, 88593.6 us per searched decision
+best of 1: lookahead@depth=4,worlds=5 threads 1: 486168.2 us per decision, 533140.8 us per searched decision
+best of 1: lookahead@depth=5 threads 1: 301292.2 us per decision, 330402.5 us per searched decision

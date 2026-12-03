@@ -351,7 +351,10 @@ and does not combine with `worlds` 2 or more; `oracle=1` gives the true builds, 
 has them. A bad option is refused with the option and what it takes. It is deterministic for a seed. In a
 live Session: `Session(player="lookahead@worlds=3,builds=C:/data/builds.json")` or
 `Session(player="lookahead@worlds=3", player_args={"builds": "C:/data/builds.json"})`. Time per decision on
-one thread and results against the other built-ins: `bench/results/2026-12-02-lookahead-*`.
+one thread, on the shipped pool (`bench/results/2026-12-02-lookahead-speed.txt`): 0.37 ms at depth 1, 1.9 ms at
+depth 2, 10 ms at depth 3, 0.3 s at depth 5; `worlds=3` and `worlds=5` cost about 4x and 7x (8 and 14 ms at
+depth 2, 47 and 81 ms at depth 3, 0.49 s for `depth=4,worlds=5`). Results against tower and max damage:
+`bench/results/2026-12-02-lookahead-tables.txt`.
 
 The style pilots (`env/src/style/`: the core in `mod.rs`, the shared reads in `look.rs`, one playbook per
 file) take options after `@`: `pilot_stall@p_style=1.0,endgame=0,samples=2,seed=7,sets=fixed,oracle=1`
