@@ -36,12 +36,16 @@ def test_names():
     assert not cg._cg.live_has_player("lookahead2")
     assert cg.BUILTIN_PLAYERS[:10] == ("random", "max_damage", "tower", "best_matchup_max_damage", "disciplined", "endgame",
                                        "pilot_encore", "pilot_weather", "pilot_hazard", "pilot_priority")
-    for name in ("lookahead", "lookahead@depth=2", "lookahead@samples=2,replies=1", "lookahead@depth=2,seed=4,fill=1"):
+    for name in ("lookahead", "lookahead@depth=2", "lookahead@samples=2,replies=1", "lookahead@depth=2,seed=4,fill=1",
+                 "lookahead@depth=5,width=2", "lookahead@discount=0.8,share=1,onehit=0", "lookahead@worlds=3"):
         assert cg.builtin_player(name, 1).name == name
         assert cg._cg.live_has_player(name)
-    for bad in ("lookahead@depth=5", "lookahead@x=1", "lookahead@fill=0", "lookahead3"):
+    for bad in ("lookahead@depth=7", "lookahead@x=1", "lookahead@fill=0", "lookahead3", "lookahead@share=2",
+                "lookahead@discount=0", "lookahead@worlds=3,sets=pool"):
         _raises(cg.CGError, cg.builtin_player, bad)
         assert not cg._cg.live_has_player(bad)
+    # the reason is in the error
+    assert "share=2: need a number 0..1" in _raises(cg.CGError, cg.builtin_player, "lookahead@share=2")
     _raises(cg.CGError, cg.BatchEnv(TEAMS, 2, seed=1).builtin_actions, "lookahead@samples=99")
 
 
@@ -113,6 +117,27 @@ def test_live_session():
     assert replies > 3
     s2 = Session(player="lookahead@depth=2,samples=2", seed=SEED + 1)
     assert s2.player_name == "lookahead@depth=2,samples=2"
+
+
+def test_live_session_builds_file():
+    """A builds file reaches a live Session as an option or as player_args, an absolute path included."""
+    import tempfile
+    d = tempfile.mkdtemp()
+    path = os.path.join(d, "builds.json").replace("\\", "/")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"Garchomp": [{"count": 3, "item": "Choice Scarf", "ability": "Rough Skin", "nature": "Jolly",
+                                 "moves": ["Earthquake", "Dragon Claw", "Stone Edge", "Fire Fang"]}]}, f)
+    for s in (Session(player="lookahead@worlds=3,builds=" + path, seed=SEED), Session(player="lookahead@worlds=3", player_args={"builds": path}, seed=SEED)):
+        assert s.player_name == "lookahead@worlds=3,builds=" + path, s.player_name
+        replies = 0
+        for line in open(os.path.join(DATA, "live-phone-battle.jsonl"), encoding="utf-8"):
+            r = s.handle(json.loads(line))
+            if r:
+                assert "error" not in r, r
+                replies += 1
+        assert replies > 3
+    _raises(TypeError, Session, player="lookahead@worlds=3", player_args={"other": 1})
+    _raises(ValueError, Session, player="lookahead@worlds=3", player_args={"builds": os.path.join(d, "missing.json")})
 
 
 if __name__ == "__main__":

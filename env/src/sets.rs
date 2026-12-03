@@ -9,6 +9,9 @@
 //! Mega form's own ability, shown since it Mega Evolved, is not the brought one and drops nothing.
 //! Species the pool lacks keep `lookahead`'s placeholders. With the oracle option the View is the Battle
 //! with the opponent's true brought sets (`obs::reveal`) and their true stats.
+//!
+//! `BuildTable`: per species, the distinct sets of a pool or of a builds file with how often each appears,
+//! static like the usage table; `lookahead@worlds=N` draws opposing builds from it.
 
 use battle::{Battle, ItemState};
 use cg_engine::sim::calc::stat_from_points;

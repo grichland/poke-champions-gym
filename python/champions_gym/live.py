@@ -408,9 +408,15 @@ def load_player(spec: Any, player_args: Optional[Dict[str, Any]] = None) -> Any:
         if args:
             raise TypeError("player_args need a player given as a name or a 'module:attr' path")
         return spec
-    if ":" not in spec:
+    # a ':' after the '@' is part of an option (a builds file path), not module:attr
+    if ":" not in spec.split("@", 1)[0]:
+        if args and spec.split("@", 1)[0] == "lookahead" and set(args) == {"builds"}:
+            path = str(args.pop("builds"))
+            if "," in path:
+                raise ValueError("lookahead builds file path %r: no commas" % path)
+            spec = spec + ("," if "@" in spec else "@") + "builds=" + path
         if args:
-            raise TypeError("built-in player %r takes no player_args" % spec)
+            raise TypeError("built-in player %r takes no player_args (lookahead takes {'builds': FILE})" % spec)
         if not _cg.live_has_player(spec):
             raise ValueError("no built-in player %r (built-in: %s; or give 'module:attr')" % (spec, ", ".join(builtin_names())))
         return spec
