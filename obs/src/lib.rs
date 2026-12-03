@@ -236,7 +236,11 @@ pub fn reveal(b: &Battle, t: &Truth) -> Battle {
 /// have Mega Evolved since).
 fn opp_in_form(b: &Battle, t: &Truth, sp: SpeciesId) -> Option<usize> {
     let m = |i: usize| &b.sides[1].team[i];
-    (0..6).find(|&i| t.brought[i] && m(i).form.or(m(i).species) == Some(sp)).or_else(|| (0..6).find(|&i| t.brought[i] && t.sets[i].species == sp))
+    (0..6)
+        .find(|&i| t.brought[i] && m(i).form.or(m(i).species) == Some(sp))
+        .or_else(|| (0..6).find(|&i| t.brought[i] && t.sets[i].species == sp))
+        // in another form of it now (Stance Change back to Shield): the copy keeps the form it took
+        .or_else(|| (0..6).find(|&i| t.brought[i] && t.sets[i].species.data().base_species == sp.data().base_species))
 }
 
 /// The stats their transformed active copied from our Pokémon (Transform copies all but HP; [0] is our
@@ -248,9 +252,13 @@ pub fn copied_own_stats(b: &Battle, w: Who) -> Option<[u16; 6]> {
         return None;
     }
     let sp = a.transformed?;
-    // our Pokémon it copied: in that form now, or brought as it (Mega Evolved since)
+    // our Pokémon it copied: in that form now, or brought as it (Mega Evolved since), or in another form of
+    // it now (Stance Change back to Shield: the copy keeps the form it took)
     let ours = || b.picks.iter().flatten().map(|&s| s as usize);
-    let src = ours().find(|&s| b.sides[0].team[s].form.unwrap_or(b.sets[s].species) == sp).or_else(|| ours().find(|&s| b.sets[s].species == sp))?;
+    let src = ours()
+        .find(|&s| b.sides[0].team[s].form.unwrap_or(b.sets[s].species) == sp)
+        .or_else(|| ours().find(|&s| b.sets[s].species == sp))
+        .or_else(|| ours().find(|&s| b.sets[s].species.data().base_species == sp.data().base_species))?;
     Some(own_form_stats(b, src, sp))
 }
 

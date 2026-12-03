@@ -37,6 +37,9 @@ fn pools() -> Vec<(&'static str, TeamPool)> {
         let p = TeamPool::from_file(&format!("{}{}.json", dir, name)).unwrap_or_else(|e| panic!("{}: {}", name, e));
         out.push((name, p));
     }
+    // a fixed pool of teams with Zoroark or Zoroark-Hisui, so Illusion is met whatever the shipped pool draws
+    let p = TeamPool::from_file(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/illusion.json")).expect("illusion pool");
+    out.push(("illusion", p));
     out
 }
 
@@ -126,6 +129,10 @@ struct Order {
     speed_mismatch: BTreeMap<String, u64>,
     /// explained: an Unburden doubling the Battle cannot date (the feature leaves it out)
     unburden_undated: u64,
+    /// explained: their active is an Illusion user still disguised, so its row is the disguise's (contract
+    /// section 2); speed rows that differ, and contradicted flags
+    illusion_up: u64,
+    illusion_contradictions: u64,
     /// active rows of a transformed Pokémon (the engine's `transformed`), ours / theirs
     transformed_own: u64,
     transformed_opp: u64,
@@ -135,6 +142,17 @@ struct Order {
     /// fill shows what it cannot know
     transform_wrong: Vec<String>,
     contradictions: Vec<String>,
+}
+
+/// The opposing active of `seat` in game `g` is an Illusion user the Battle still shows as another
+/// Pokémon (the State's active is not the slot the Battle shows).
+fn disguised(env: &BatchEnv, g: usize, seat: usize) -> bool {
+    let s = env.slot(g);
+    let (o, st) = (1 - seat, &s.game.state);
+    let Some(pk) = s.picks[o] else { return false };
+    let shown = env.battle(g, seat).active(battle::Side::Opp).map(|w| w.slot);
+    let real = env::labels::true_active(st, o, pk);
+    real.is_some() && shown.is_some() && shown != real && st.single_mon(o).ability == cg_engine::sim::data::abilities::ILLUSION
 }
 
 /// The stats an active battles with as the engine has them (HP its own max HP; the rest its storedStats,
@@ -176,8 +194,12 @@ fn check_order(env: &BatchEnv, g: usize, ob: &ObsArrays, pl: &ObsArrays, t: &mut
         let undated = st.single_mon(side).ability == cg_engine::sim::data::abilities::UNBURDEN && bw.map_or(false, |w| b.mon(w).entries > 1 && matches!(b.mon(w).item, battle::ItemState::Gone(_)));
         if (f[F5_4] - want).abs() > 1e-5 && undated {
             t.unburden_undated += 1;
+        } else if (f[F5_4] - want).abs() > 1e-5 && r >= obs::OUR_ROWS && disguised(env, g, seat) {
+            t.illusion_up += 1;
         } else if (f[F5_4] - want).abs() > 1e-5 {
-            let key = format!("{} row {}: obs {} engine {}; {}", pool, r, f[F5_4] * 400.0, v, battle_note(env.battle(g, seat)));
+            let a = &b.side(if r < obs::OUR_ROWS { battle::Side::Own } else { battle::Side::Opp }).active;
+            let m = st.single_mon(side);
+            let key = format!("{} row {} turn {}: obs {} engine {} (entered {} ability turn {:?}; engine active turns {} ability data {}); {}", pool, r, st.turn, f[F5_4] * 400.0, v, a.entered, a.ability_turn, m.active_turns, m.ab_data, battle_note(env.battle(g, seat)));
             *t.speed_mismatch.entry(key).or_default() += 1;
         }
         // a transformed active: the stats and speed it battles with, in both fills and from both seats
@@ -223,6 +245,8 @@ fn check_order(env: &BatchEnv, g: usize, ob: &ObsArrays, pl: &ObsArrays, t: &mut
     }
     let Some(r0) = (0..obs::OUR_ROWS).find(|&r| row(ob, g, r)[F3_9] == 1.0) else { return };
     let (f, ids) = (row(ob, g, r0), row_ids(ob, g, r0));
+    // their Illusion user still disguised: the flags read the disguise's row
+    let up = disguised(env, g, seat);
     let mon = st.single_mon(seat);
     let their: Vec<Choice> = theirs.choices().into_iter().filter(|c| matches!(c, Choice::Move { index, .. } if *index != STRUGGLE)).collect();
     for i in 0..4 {
@@ -284,6 +308,8 @@ fn check_order(env: &BatchEnv, g: usize, ob: &ObsArrays, pl: &ObsArrays, t: &mut
                     if fs {
                         if us {
                             t.first_held += 1;
+                        } else if up {
+                            t.illusion_contradictions += 1;
                         } else {
                             t.contradictions.push(format!("first for sure, moved after: {}", case()));
                         }
@@ -291,6 +317,8 @@ fn check_order(env: &BatchEnv, g: usize, ob: &ObsArrays, pl: &ObsArrays, t: &mut
                     if ls {
                         if !us {
                             t.last_held += 1;
+                        } else if up {
+                            t.illusion_contradictions += 1;
                         } else {
                             t.contradictions.push(format!("last for sure, moved before: {}", case()));
                         }
@@ -312,9 +340,9 @@ fn speed_and_turn_order_agree() {
     }
     let mut c = std::mem::take(&mut t.contradictions);
     eprintln!("order agreement: {:?}", t);
-    eprintln!("speed: {} active rows, {} clipped at 4, {} explained (undated Unburden), {} mismatches", t.speed_rows, t.speed_clipped, t.unburden_undated, t.speed_mismatch.values().sum::<u64>());
+    eprintln!("speed: {} active rows, {} clipped at 4, {} explained (undated Unburden), {} explained (their Illusion up), {} mismatches", t.speed_rows, t.speed_clipped, t.unburden_undated, t.illusion_up, t.speed_mismatch.values().sum::<u64>());
     eprintln!("transform: {} of our active rows, {} of theirs ({} with the speed known in the player's fill), {} wrong", t.transformed_own, t.transformed_opp, t.transformed_speed_known, t.transform_wrong.len());
-    eprintln!("turn order: {} decisions, {} pairs + {} Mega pairs, {} forks; first set {} (held {}), last set {} (held {}), Mega first {} Mega last {}, contradictions {}", t.decisions, t.pairs, t.mega_pairs, t.forks, t.first_set, t.first_held, t.last_set, t.last_held, t.mega_first_set, t.mega_last_set, c.len());
+    eprintln!("turn order: {} decisions, {} pairs + {} Mega pairs, {} forks; first set {} (held {}), last set {} (held {}), Mega first {} Mega last {}, contradictions {} (and {} with their Illusion up)", t.decisions, t.pairs, t.mega_pairs, t.forks, t.first_set, t.first_held, t.last_set, t.last_held, t.mega_first_set, t.mega_last_set, c.len(), t.illusion_contradictions);
     assert!(t.decisions > 2000, "{:?}", t);
     assert!(t.first_set > 100 && t.last_set > 100 && t.mega_first_set + t.mega_last_set > 0, "the flags must fire: {:?}", t);
     c.truncate(20);
@@ -348,6 +376,8 @@ struct Decisions {
     by_type: BTreeMap<String, u64>,
     opp_yet: u64,
     opp_replacing: u64,
+    /// both seats replace at once, but not a fainted replacement against a fainted active (not G10-2.2)
+    opp_replacing_other: u64,
     passes_on: u64,
     passes_checked: u64,
     wrong: Vec<String>,
@@ -374,14 +404,19 @@ fn check_decision(env: &BatchEnv, g: usize, ob: &ObsArrays, t: &mut Decisions, p
     // the opposing active still has an action queued this turn
     let o = 1 - seat;
     let yet = !st.single_mon(o).fainted && st.queue.as_slice().iter().any(|a| a.side as usize == o && matches!(a.kind, ActionKind::Move | ActionKind::Switch));
-    let opp_replacing = st.options()[o].kind == Kind::Replace;
+    // G10-2.2 is a fainted replacement while their active fainted too (contract section 8); their switch at
+    // the same moment for another cause (a pivot against our Emergency Exit) is counted apart
+    let both = st.options()[o].kind == Kind::Replace;
+    let opp_replacing = both && want == DecisionType::Fainted && st.single_mon(o).fainted;
     t.opp_yet += yet as u64;
     t.opp_replacing += opp_replacing as u64;
+    t.opp_replacing_other += (both && !opp_replacing) as u64;
     if (f[G10_2_1] == 1.0) != yet {
         t.wrong.push(format!("opp_yet_to_act obs {} engine {}: {}", f[G10_2_1], yet, ctx()));
     }
     if (f[G10_2_2] == 1.0) != opp_replacing {
-        t.wrong.push(format!("opp_replacing_too obs {} engine {}: {}", f[G10_2_2], opp_replacing, ctx()));
+        let rows: Vec<String> = s.last_rows.iter().map(|r| format!("{:?}", r)).collect();
+        t.wrong.push(format!("opp_replacing_too obs {} engine {}: {}; last rows {}", f[G10_2_2], opp_replacing, ctx(), rows.join(" | ")));
     }
     // passes on: Shed Tail always; Baton Pass with a boost or a volatile it copies
     let m = st.single_mon(seat);

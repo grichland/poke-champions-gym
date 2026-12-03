@@ -38,6 +38,20 @@ def diff(x, gx, nx, y, gy, ny, fields=None):
     return [k for k in (fields or x._fields) if entry(getattr(x, k), gx, nx) != entry(getattr(y, k), gy, ny)]
 
 
+def unseen_only(x, gx, nx, y, gy, ny, fields):
+    """Whether entry gx of x and entry gy of y differ only where one of them has not seen something: a float
+    -1 (missing) or an id 0 in one of the two, and only in rows, row_ids and field."""
+    if not set(fields) <= {"rows", "row_ids", "field"}:
+        return False
+    for k in fields:
+        a, b = getattr(x, k).tolist()[gx], getattr(y, k).tolist()[gy]
+        flat = lambda v: [w for u in v for w in flat(u)] if isinstance(v, list) else [v]  # noqa: E731
+        unseen = 0 if k == "row_ids" else -1.0
+        if any(p != q and unseen not in (p, q) for p, q in zip(flat(a), flat(b))):
+            return False
+    return True
+
+
 def one_vs_batch(t, obs, g, n):
     """Fields where a one-game Tensors (Game.tensors) differs from entry g of a batch."""
     bad = []
@@ -181,7 +195,7 @@ def test_restored_slot_shows_the_original(count=60):
     n = 16
     src = source(SEED + 31, n=n, agent_seat=[(g + 1) % 2 for g in range(n)])
     step = 0
-    checked = labelled = 0
+    checked = labelled = shown_by_luck = 0
     while checked < count:
         src.act(pair_actions(src, step))
         step += 1
@@ -200,11 +214,18 @@ def test_restored_slot_shows_the_original(count=60):
         assert t.team_ids().tolist()[0] == s.team_ids
         assert t.agent_seat.tolist()[0] == s.agent
         # the original's actions until the step resolves
-        for _ in range(3):
+        for k in range(3):
             if t.pending()[1].tolist()[0] == cg.KIND_PREVIEW or not src.snapshot(g).same_state(t.snapshot(0)):
                 break
             o, so = t.observe_tensors(), src.observe_tensors()
-            assert not diff(o, 0, 1, so, g, n)
+            d = diff(o, 0, 1, so, g, n)
+            if d and k > 0:
+                # the same State after a step with other luck: luck may have shown something to one game only
+                # (Cursed Body's Disable on a Pokémon that then fainted); every difference is then unseen in one
+                assert unseen_only(o, 0, 1, so, g, n, d), d
+                shown_by_luck += 1
+                break
+            assert not d, d
             acts = pair_actions(src, step)
             step += 1
             src.act(acts)
@@ -215,7 +236,7 @@ def test_restored_slot_shows_the_original(count=60):
             if src.results().done.tolist()[g]:
                 break
         checked += 1
-    say("R-3 restores compared", checked, "labels compared", labelled)
+    say("R-3 restores compared", checked, "labels compared", labelled, "shown by luck to one game", shown_by_luck)
     assert labelled > count
     return checked
 

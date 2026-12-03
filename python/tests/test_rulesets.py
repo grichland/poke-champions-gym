@@ -19,9 +19,9 @@ import champions_gym as cg
 ROOT = Path(__file__).resolve().parents[2]
 SINGLES = [ROOT / "python/champions_gym/data/teams.json", ROOT / "tools/rig/data/teams.json"]
 DOUBLES = [ROOT / "tools/rig/data/doubles/teams.json", ROOT / "python/champions_gym/data/teams_doubles.json"]
-# the generated Reg M-D pools (tools/rig/gen/doubles_teams.py --focus md)
-SINGLES_MD = ROOT / "python/champions_gym/data/teams_regmd.json"
-DOUBLES_MD = ROOT / "python/champions_gym/data/teams_doubles_regmd.json"
+# the rig's generated coverage teams for M-D's new content (tools/rig/gen/doubles_teams.py --focus md)
+SINGLES_MD = ROOT / "tools/rig/data/coverage_teams.json"
+DOUBLES_MD = ROOT / "tools/rig/data/doubles/coverage_teams.json"
 # what Reg M-D added: team species (Showdown ids), items, Mega stones
 MD_SPECIES = ["cobalion", "cryogonal", "dondozo", "flamigo", "flygon", "grafaiai", "greninjabond", "grumpig", "heatran",
               "kecleon", "latias", "latios", "porygonz", "regice", "regidrago", "regieleki", "regigigas", "regirock",
@@ -133,25 +133,30 @@ def _broken(pool, ruleset):
 
 
 def test_pools_agree():
-    for path in SINGLES:
+    for path, n in zip(SINGLES, (874, 430)):
         teams = _load(path)
-        assert len(teams) == 430
+        assert len(teams) == n
         assert _compare(teams, "regmd-singles") == (0, 25), path
-        assert cg.check_teams(str(path), ruleset="regmd-singles") == (430, [])
-    for path in DOUBLES:
+        assert cg.check_teams(str(path), ruleset="regmd-singles") == (n, [])
+    # the shipped pool is the rig's 430 teams, in order, with natures and stat points repaired
+    # (tools/pools/repair_spreads.py), item names spelled out and members of fewer than four moves (not Ditto)
+    # completed (moves added, an item where none was held), then 444 more teams
+    def kept(rig, shipped):
+        return (rig["species"], rig["ability"], rig["gender"]) == (shipped["species"], shipped["ability"], shipped["gender"])             and CT.to_id(rig["item"]) in ("", CT.to_id(shipped["item"])) and set(rig["moves"]) <= set(shipped["moves"])             and (len(rig["moves"]) == 4) <= (rig["moves"] == shipped["moves"])
+    shipped = _load(SINGLES[0])[:430]
+    assert all(kept(r, s) for a, b in zip(_load(SINGLES[1]), shipped) for r, s in zip(a, b))
+    for path, n in zip(DOUBLES, (300, 452)):
         teams = _load(path)
-        assert len(teams) == 300
+        assert len(teams) == n
         fail, _ = _compare(teams, "regmd-doubles")
         assert fail == 0, path
-        assert cg.check_teams(str(path), ruleset="regmd-doubles") == (300, [])
+        assert cg.check_teams(str(path), ruleset="regmd-doubles") == (n, [])
 
 
 def test_md_pools():
-    """The generated Reg M-D pools pass both checkers with no warning, and hold every Pokémon, item and Mega stone
-    M-D added in several teams; the doubles pool has Commander teams (Dondozo with a Commander Tatsugiri)."""
-    for path, rs, n, players in ((SINGLES_MD, "regmd-singles", 430, cg.TEAMS_REGMD),
-                                 (DOUBLES_MD, "regmd-doubles", 300, cg.DOUBLES_TEAMS_REGMD)):
-        assert Path(players) == path
+    """The rig's generated coverage teams pass both checkers with no warning, and hold every Pokémon, item and Mega
+    stone M-D added in several teams; the doubles file has Commander teams (Dondozo with a Commander Tatsugiri)."""
+    for path, rs, n in ((SINGLES_MD, "regmd-singles", 430), (DOUBLES_MD, "regmd-doubles", 300)):
         teams = _load(path)
         assert len(teams) == n
         assert _compare(teams, rs) == (0, 0), path
@@ -203,7 +208,7 @@ def test_extra_rulesets_agree():
 def test_ruleset_names_and_paths():
     assert cg.RULESETS == ["regmd-singles", "regmd-doubles"]
     path = str(ROOT / "data/rulesets/regmd-singles.json")
-    assert cg.check_teams(str(SINGLES[0]), ruleset=path) == (430, [])
+    assert cg.check_teams(str(SINGLES[0]), ruleset=path) == (874, [])
     assert "regmd-singles" in _raises(ValueError, cg.check_teams, str(SINGLES[0]), ruleset="regzz-singles")
     # a field the engine cannot apply is refused, naming it
     r = _load(path)
@@ -219,13 +224,13 @@ def test_ruleset_names_and_paths():
 def test_environments_take_a_ruleset():
     # singles: no ruleset check unless asked for
     env = cg.BatchEnv(None, 2)
-    assert env.ruleset is None and env.team_count == 430 and env.team_warnings == []
+    assert env.ruleset is None and env.team_count == 874 and env.team_warnings == []
     env = cg.BatchEnv(None, 2, ruleset="regmd-singles")
-    assert env.ruleset == "regmd-singles" and env.team_count == 430 and len(env.team_warnings) == 25
+    assert env.ruleset == "regmd-singles" and env.team_count == 874 and len(env.team_warnings) == 25
     msg = _raises(ValueError, cg.BatchEnv, None, 2, ruleset="regmd-doubles")
     assert "doubles" in msg and "singles" in msg, msg
     d = cg.DoublesEnv(None, 2)
-    assert d.ruleset == "regmd-doubles" and d.team_count == 300
+    assert d.ruleset == "regmd-doubles" and d.team_count == 452
     msg = _raises(ValueError, cg.DoublesEnv, None, 2, ruleset="regmd-singles")
     assert "singles" in msg and "doubles" in msg, msg
     # teams failing the ruleset take the team errors path

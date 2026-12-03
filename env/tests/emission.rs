@@ -19,7 +19,11 @@ use std::sync::Arc;
 
 /// Plays `games` games of two named Players through the environment with every check on.
 fn play(a: &str, b: &str, games: u64, seed: u64) -> env::Counters {
-    let pool = Arc::new(common::pool());
+    play_pool(common::pool(), a, b, games, seed)
+}
+
+fn play_pool(pool: env::TeamPool, a: &str, b: &str, games: u64, seed: u64) -> env::Counters {
+    let pool = Arc::new(pool);
     let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: true, keep_records: true, auto_locked: true, replace_before_rows: true, pickers: [env::Picker::Manual; 2] };
     let mut env = BatchEnv::new(pool, cfg);
     let mut ps = [by_name(a).unwrap(), by_name(b).unwrap()];
@@ -54,7 +58,19 @@ fn battles_agree_with_the_state() {
     let c = play("tower", "max_damage", 300, 4);
     assert_eq!(c.agree.unexplained(), 0, "disagreements {:?}", c.agree.examples);
     assert!(c.legal_equal * 1000 >= c.checked * 999, "legal sets agree in {} of {}: {:?}", c.legal_equal, c.checked, c.legal.examples);
-    assert_eq!(c.anomalies.total(), 0, "{:?}", c.anomalies.examples);
+    // an anomaly the env explains (a row about an opposing Illusion user's disguise) is not counted, as in
+    // players_run
+    assert_eq!(c.anomalies.unexplained(), 0, "{:?}", c.anomalies.examples);
+}
+
+/// The same on a fixed pool of Illusion teams: the disguise's rows are the only anomalies, all explained.
+#[test]
+fn battles_agree_with_the_state_under_illusion() {
+    let pool = env::TeamPool::from_file(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/illusion.json")).expect("illusion pool");
+    let c = play_pool(pool, "tower", "max_damage", 200, 5);
+    assert_eq!(c.agree.unexplained(), 0, "disagreements {:?}", c.agree.examples);
+    assert_eq!(c.anomalies.unexplained(), 0, "{:?}", c.anomalies.examples);
+    assert!(c.anomalies.total() > 0, "no Illusion anomaly met: {:?}", c.anomalies.counts);
 }
 
 /// Moves of seat 0 that show or act on what the opponent holds or knows: games with them are left out.

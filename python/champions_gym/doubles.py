@@ -48,12 +48,10 @@ doubles_preview_picks = _cg.doubles_preview_picks
 doubles_preview_action = _cg.doubles_preview_action
 doubles_describe_action = _cg.doubles_describe_action
 
-#: The doubles team pool shipped with the package: 300 doubles teams built under Reg M-C, all legal in Reg M-D, with
-#: none of the Pokémon, items or Megas M-D added (Showdown set format). The default pool.
+#: The doubles team pool shipped with the package (Showdown set format), all legal in Reg M-D: 452 teams, all open
+#: team sheets from Showdown's M-D doubles games, with stat points chosen by tools/pools/showdown_sheets.py. The
+#: default pool.
 DOUBLES_TEAMS: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "teams_doubles.json")
-#: 300 generated Reg M-D doubles teams, each with two of the Pokémon M-D added, 45 of them with Dondozo and a
-#: Commander Tatsugiri, and M-D's items and Mega stones (tools/rig/gen/doubles_teams.py --focus md).
-DOUBLES_TEAMS_REGMD: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "teams_doubles_regmd.json")
 
 
 def doubles_move_action(slot: int, loc: int, mega: bool = False) -> int:
@@ -391,7 +389,6 @@ __all__ = [
     "DOUBLES_SWITCH0",
     "DOUBLES_TARGET_LOCS",
     "DOUBLES_TEAMS",
-    "DOUBLES_TEAMS_REGMD",
     "DoublesEnv",
     "DoublesLabels",
     "DoublesObs",

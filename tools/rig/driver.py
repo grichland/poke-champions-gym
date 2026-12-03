@@ -32,14 +32,14 @@ random legal item each (a Mega stone only on its species, no item twice on a tea
 pool. --focus5 weights them to rare item, Mega and ability rules: Mega-capable species and stones more often, an
 ability from that file's item_abilities list half the time, and moves from its item_moves and interacting lists.
 --real plays the teams of tools/rig/data/teams.json exactly as written (items, abilities, moves, spreads,
-natures), three of six brought at random; --teams plays another team file instead (such as the Reg M-D pool
-python/champions_gym/data/teams_regmd.json). Showdown runs from SHOWDOWN_DIR under node RIG_NODE (default
+natures), three of six brought at random; --teams plays another team file instead (such as the generated M-D coverage
+teams tools/rig/data/coverage_teams.json). Showdown runs from SHOWDOWN_DIR under node RIG_NODE (default
 ~/tools/node-v26.13.1-win-x64/node.exe when it exists, else `node` on PATH).
 
     python tools/rig/driver.py --sim --stage5 --battles 500 --seed 1 --out tools/rig/results/sim5.jsonl.gz
     python tools/rig/driver.py --sim --focus5 --battles 500 --seed 1 --out tools/rig/results/sim5f.jsonl.gz
     python tools/rig/driver.py --sim --real --battles 500 --seed 1 --out tools/rig/results/real.jsonl.gz
-    python tools/rig/driver.py --sim --real --teams python/champions_gym/data/teams_regmd.json --battles 500 \\
+    python tools/rig/driver.py --sim --real --teams tools/rig/data/coverage_teams.json --battles 500 \\
         --seed 1 --out tools/rig/results/real-regmd.jsonl.gz
 """
 import argparse

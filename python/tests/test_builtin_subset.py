@@ -135,7 +135,7 @@ def test_subset_run_equals_full_run():
 
 def test_multi_equals_per_name():
     n = 48
-    names = ["pilot_stall", "tower@oracle=1", "max_damage", "lookahead2", "pilot_trickroom@endgame=0"]
+    names = ["pilot_stall", "tower@oracle=1", "max_damage", "lookahead@depth=2", "pilot_trickroom@endgame=0"]
     rng = random.Random(SEED + 9)
     for threads in (1, 8):
         env = cg.BatchEnv(TEAMS, n, seed=SEED + 31, threads=threads)

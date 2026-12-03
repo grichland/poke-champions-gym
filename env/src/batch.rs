@@ -1141,7 +1141,7 @@ impl<R: LegalRule> Ctx<'_, R> {
                 Picker::Manual => return Ok(()),
                 Picker::Random => None,
                 Picker::Builtin(name) => {
-                    let mut p = crate::builtin::by_name(name).ok_or_else(|| format!("picker: no built-in player {:?}", name))?;
+                    let mut p = crate::builtin::by_name(name).ok_or_else(|| format!("picker: {}", crate::builtin::unknown_name(name)))?;
                     p.use_pool(&self.pool.teams);
                     let b = s.seats.builders[seat].battle;
                     let pk = p.teampreview(&b, &mut rng);

@@ -113,7 +113,7 @@ fn builtin_action(p: &mut dyn Player, g: usize, s: &Slot, seed: u64) -> i32 {
 fn check_name(name: &str) -> Result<(), String> {
     match by_name(name) {
         Some(_) => Ok(()),
-        None => Err(format!("no built-in player {:?} ({})", name, NAMES.join(", "))),
+        None => Err(env::builtin::unknown_name(name)),
     }
 }
 

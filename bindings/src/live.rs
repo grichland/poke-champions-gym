@@ -120,7 +120,7 @@ impl PyLiveCore {
     fn builtin(&mut self, name: &str, seed: u64) -> PyResult<String> {
         let players = self.players.get_mut().unwrap_or_else(|e| e.into_inner());
         if !players.contains_key(name) {
-            let p = by_name(name).ok_or_else(|| super::err(format!("no built-in player {:?}", name)))?;
+            let p = by_name(name).ok_or_else(|| super::err(env::builtin::unknown_name(name)))?;
             players.insert(name.to_string(), p);
         }
         let Some((seq, kind)) = self.open() else {

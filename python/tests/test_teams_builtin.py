@@ -43,13 +43,13 @@ def test_shipped_pool_accepted_fast():
     t0 = time.perf_counter()
     n, errs = cg.check_teams(TEAMS)
     dt = time.perf_counter() - t0
-    assert (n, errs) == (430, []), (n, errs[:3])
+    assert (n, errs) == (874, []), (n, errs[:3])
     assert dt < 1.0, dt
     with open(TEAMS, encoding="utf-8") as f:
-        assert cg.check_teams(f.read()) == (430, [])
+        assert cg.check_teams(f.read()) == (874, [])
     env = cg.BatchEnv(TEAMS, 2)
-    assert env.team_count == 430 and env.team_file_count == 430 and env.team_errors == []
-    assert env.team_file_index == list(range(430))
+    assert env.team_count == 874 and env.team_file_count == 874 and env.team_errors == []
+    assert env.team_file_index == list(range(874))
 
 
 def _bad_teams():
@@ -163,12 +163,12 @@ def test_dropped_teams_have_reasons():
 # sha256 over (seat, kind, masks, team_ids, results) of 600 random acts, recorded under contract 0.7 (the
 # 14-wide masks, team preview answered by the default random picker); an agent seat without weights and the
 # thread count change nothing. Re-pinned 2 Dec 2026 for Reg M-D (Rock Slide 95% / flinch 20%, the M-D engine
-# rules; the same values before and after the rig fixes)
+# rules; the same values before and after the rig fixes); re-pinned for the final 874-team pool of 0.9.0.dev1
 GOLDEN = {
-    (7, 1, "real"): "b2b7fc95f771a84a6652fb508673d9eb49f966422837a7e911dee453fcbcdf5c",
-    (7, 4, "real"): "b2b7fc95f771a84a6652fb508673d9eb49f966422837a7e911dee453fcbcdf5c",
-    (123, 1, "real"): "8d3de8fb94cc597c3d4f0940d18e89ae3e5cbaff136b44b79b3c1aaddfd4cfe9",
-    (5, 1, "stage3"): "45f1a0b645e3a5d2e65189d26a2107ebe7f57bdf33e2cf1034e52e332ff9705f",
+    (7, 1, "real"): "36ffd2e95617af040d7ef8718c260fa398369a9ec9ce2f61c15230531b22f0b1",
+    (7, 4, "real"): "36ffd2e95617af040d7ef8718c260fa398369a9ec9ce2f61c15230531b22f0b1",
+    (123, 1, "real"): "3cbb022a9c0c8ebb2c33103227587ce25d09392b3ea5dd3632433884f4fbf31d",
+    (5, 1, "stage3"): "92a6e3edd8da25555073467d176123ae0054e5e3f06f3806d44d7c469c7e3d77",
 }
 
 
@@ -194,10 +194,10 @@ def _digest(seed, threads, team_mode, **kw):
 
 # the same in the live order (a replace request before the rows of its turn)
 GOLDEN_LIVE = {
-    (7, 1, "real"): "8aaa067ca8f5ed18de04ae11b6a6d7f93181b5b77c5ddb0e0f1e087382f8bdb1",
-    (7, 4, "real"): "8aaa067ca8f5ed18de04ae11b6a6d7f93181b5b77c5ddb0e0f1e087382f8bdb1",
-    (123, 1, "real"): "fe3df4263d3d199846788f81a67f8ca9a40b02494f8c1c595a342a0f8b80158a",
-    (5, 1, "stage3"): "145bf3450e814fbbdafeb9163a1d1596fb8d2c19f0742696eb54457c579654f7",
+    (7, 1, "real"): "6c07566edc2ed3f2ef89c30344017dc57fb3e3ee690a6c3137a9fc2ce608de55",
+    (7, 4, "real"): "6c07566edc2ed3f2ef89c30344017dc57fb3e3ee690a6c3137a9fc2ce608de55",
+    (123, 1, "real"): "2f41065d85f4a91d9c6f848a0117bd820dd72c2c96afdfc9bd5d09df60c62f09",
+    (5, 1, "stage3"): "d8944d5fcc423035e17fd6bfbfc8d0671c8e457097f8c67b10e5595b0fab6269",
 }
 
 
@@ -213,15 +213,15 @@ def test_unweighted_stream_unchanged():
 
 
 def test_weights_are_validated():
-    n = 430
+    n = 874
     good = [1.0] * n
     cases = [
-        ([1.0] * 5, "5 weights for 430 teams"),
+        ([1.0] * 5, "5 weights for 874 teams"),
         (good[:-1] + [-1.0], "negative"),
-        (good[:-1] + [float("nan")], "team 429 is NaN"),
-        (good[:-1] + [float("inf")], "team 429 is inf"),
+        (good[:-1] + [float("nan")], "team 873 is NaN"),
+        (good[:-1] + [float("inf")], "team 873 is inf"),
         ([0.0] * n, "no accepted team has a positive weight"),
-        ([0.0] * (n - 1) + [2.0], "only team 429"),
+        ([0.0] * (n - 1) + [2.0], "only team 873"),
         (["a"] * n, "need numbers"),
         ((good, [0.0] * n), "team_weights[1]: no accepted team"),
         (([1.0] + [0.0] * (n - 1), [1.0] + [0.0] * (n - 1)), "the second seat can draw only team 0"),
@@ -249,7 +249,7 @@ def _z(k, n, p):
 def test_weighted_draws_follow_weights():
     """The agent's seat draws team 5 with weight 0.6 (agent seat alternating by game); the other seat
     draws uniformly among the rest; a second file index map is honoured when teams are dropped."""
-    n = 430
+    n = 874
     w_agent = [0.4 / (n - 1)] * n
     w_agent[5] = 0.6
     agent = [g % 2 for g in range(2048)]

@@ -344,7 +344,7 @@ impl PyRustPlayer {
     #[new]
     #[pyo3(signature = (name, seed = 0))]
     fn new(name: &str, seed: u64) -> PyResult<Self> {
-        let p = by_name(name).ok_or_else(|| super::err(format!("no built-in player {:?} ({})", name, env::builtin::NAMES.join(", "))))?;
+        let p = by_name(name).ok_or_else(|| super::err(env::builtin::unknown_name(name)))?;
         Ok(PyRustPlayer { p: Mutex::new(p), rng: Rng::new(seed), name: name.to_string() })
     }
     /// Three team indices, lead first.

@@ -20,7 +20,7 @@ use env::batch::preview_action;
 use env::teams::{mix, TeamMode, TeamPool};
 use env::{BatchEnv, Counters, EnvConfig, RequestKind, Rule};
 use emit::check::Tally;
-use env::builtin::{by_name, NAMES};
+use env::builtin::by_name;
 use players::Rng;
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -339,8 +339,8 @@ fn main() {
         None => TeamPool::open(&a.teams).expect("teams"),
         Some(ta) => two_pools(&a.teams, ta),
     });
-    if by_name(&a.a).is_none() || by_name(&a.b).is_none() {
-        eprintln!("unknown player: use one of {}", NAMES.join(", "));
+    if let Some(n) = [&a.a, &a.b].into_iter().find(|n| by_name(n).is_none()) {
+        eprintln!("{}", env::builtin::unknown_name(n));
         std::process::exit(2);
     }
     let per = a.games / 2;

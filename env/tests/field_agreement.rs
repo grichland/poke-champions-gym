@@ -168,10 +168,21 @@ fn engine_grounded(st: &State, side: usize) -> bool {
     sim.grounded((side, slot))
 }
 
+/// The opposing active of `seat` in game `g` is an Illusion user the Battle still shows as another
+/// Pokémon (the State's active is not the slot the Battle shows).
+fn disguised(env: &BatchEnv, g: usize, seat: usize) -> bool {
+    let s = env.slot(g);
+    let (o, st) = (1 - seat, &s.game.state);
+    let Some(pk) = s.picks[o] else { return false };
+    let shown = env.battle(g, seat).active(battle::Side::Opp).map(|w| w.slot);
+    let real = env::labels::true_active(st, o, pk);
+    real.is_some() && shown.is_some() && shown != real && st.single_mon(o).ability == cg_engine::sim::data::abilities::ILLUSION
+}
+
 #[test]
 fn grounded_agrees() {
     let mut t = Count::default();
-    let (mut ungrounded, mut rows) = (0u64, 0u64);
+    let (mut ungrounded, mut rows, mut illusion_up) = (0u64, 0u64, 0u64);
     for (k, (name, pool)) in pools().iter().enumerate() {
         for (a, b) in MATCHES {
             play(pool, 600 + k as u64, 10, a, b, false, |env, g, ob| {
@@ -191,15 +202,20 @@ fn grounded_agrees() {
                     rows += 1;
                     ungrounded += !want as u64;
                     let m = st.single_mon(side);
+                    // their Illusion user still disguised: its row is the disguise's (contract section 2)
+                    if r >= obs::OUR_ROWS && x[F3_13] != want as u8 as f32 && disguised(env, g, seat) {
+                        illusion_up += 1;
+                        continue;
+                    }
                     t.check("grounded", x[F3_13] == want as u8 as f32, || {
-                        format!("{} turn {} side {} {} item {} ability {} obs {} engine {}", name, st.turn, side, m.species.id(), m.item.id(), m.ability.id(), x[F3_13], want)
+                        format!("{} turn {} row {} side {} {} item {} ability {} obs {} engine {}", name, st.turn, r, side, m.species.id(), m.item.id(), m.ability.id(), x[F3_13], want)
                     });
                 }
             });
         }
     }
     let examples = std::mem::take(&mut t.examples);
-    eprintln!("grounded: {} active rows ({} not grounded): {:?}", rows, ungrounded, t);
+    eprintln!("grounded: {} active rows ({} not grounded), {} explained (their Illusion up): {:?}", rows, ungrounded, illusion_up, t);
     assert!(rows > 5000 && ungrounded > 500, "{} {}", rows, ungrounded);
     assert!(t.wrong.is_empty(), "grounded differs from the engine: {:?}\n{}", t.wrong, examples.join("\n"));
 }

@@ -268,16 +268,34 @@ fn ability_bits(b: &Battle, w: Who, ab: Option<AbilityId>, vols: u16) -> u16 {
     }
 }
 
-/// Slow Start's counter is still running for the active `w`: 5 when the ability starts, lowered at each end
-/// of turn once it has been on the field a whole turn. From entry: on to the end of turn entered + 5. Gained
-/// on the field later (Skill Swap, Role Play, Trace, Entrainment, Doodle: an `ability_change` row on turn
-/// s), the counter starts then and is lowered at that turn's end too: on to the end of turn s + 4.
-fn slow_start_left(b: &Battle, w: Who) -> bool {
-    let a = &b.side(w.side).active;
-    match a.ability_turn {
-        Some(s) if s > a.entered => b.turn <= s.saturating_add(4),
-        _ => b.turn <= a.entered.saturating_add(5),
+/// The turn the active `w` came in: a lead counts as turn 0, before turn 1, also when its entry is written
+/// under turn 1's heading (as the env and the phone write it).
+pub fn entry_turn(b: &Battle, w: Who) -> u16 {
+    let (a, m) = (&b.side(w.side).active, b.mon(w));
+    if m.was_lead && m.entries == 1 && a.entered <= 1 {
+        0
+    } else {
+        a.entered
     }
+}
+
+/// Slow Start's counter for the active `w` at this turn's decision (the engine's): 5 when the ability
+/// starts, lowered at each end of turn once it has been on the field a whole turn. From entry on turn e
+/// (`entry_turn`): 5 on turn e + 1, on to the end of turn e + 5. Gained on the field later (Skill Swap,
+/// Role Play, Trace, Entrainment, Doodle: an `ability_change` row on turn s), the counter starts then and is
+/// lowered at that turn's end too: on to the end of turn s + 4.
+pub fn slow_start_counter(b: &Battle, w: Who) -> u16 {
+    let a = &b.side(w.side).active;
+    let e = entry_turn(b, w);
+    let end = match a.ability_turn {
+        Some(s) if s > e => s.saturating_add(4),
+        _ => e.saturating_add(5),
+    };
+    end.saturating_add(1).saturating_sub(b.turn).min(5)
+}
+
+fn slow_start_left(b: &Battle, w: Who) -> bool {
+    slow_start_counter(b, w) > 0
 }
 
 /// The active `w` has Slow Start (as the Battle shows its ability), not suppressed by Gastro Acid

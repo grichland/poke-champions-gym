@@ -30,10 +30,13 @@ def _raises(exc, f, *a, **k):
 
 
 def test_names():
-    assert "lookahead" in cg.BUILTIN_PLAYERS and "lookahead2" in cg.BUILTIN_PLAYERS
+    assert "lookahead" in cg.BUILTIN_PLAYERS and "lookahead2" not in cg.BUILTIN_PLAYERS
+    # one name, its depth an option: the error for the old name says how to ask for two turns
+    assert "lookahead@depth=2" in _raises(cg.CGError, cg.builtin_player, "lookahead2")
+    assert not cg._cg.live_has_player("lookahead2")
     assert cg.BUILTIN_PLAYERS[:10] == ("random", "max_damage", "tower", "best_matchup_max_damage", "disciplined", "endgame",
                                        "pilot_encore", "pilot_weather", "pilot_hazard", "pilot_priority")
-    for name in ("lookahead", "lookahead2", "lookahead@samples=2,replies=1", "lookahead@depth=2,seed=4,fill=1"):
+    for name in ("lookahead", "lookahead@depth=2", "lookahead@samples=2,replies=1", "lookahead@depth=2,seed=4,fill=1"):
         assert cg.builtin_player(name, 1).name == name
         assert cg._cg.live_has_player(name)
     for bad in ("lookahead@depth=5", "lookahead@x=1", "lookahead@fill=0", "lookahead3"):

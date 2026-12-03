@@ -560,9 +560,15 @@ and sources: `docs/reg-md-plan.md`. Branch `reg-md` (from `obs-0.7`). Showdown r
   revealed items, Slow Start bit and Attack halving, Band/Specs/Vest/Toxic Boost in the estimate; observation
   0.7 rows 312 (magmastorm, thundercage, slowstart revived), vocabularies 425/526/180/320, layout hash
   `a55a9cda…bbbba3`; doubles observation 0.3 (`commanding`, `commanded`, rows 217).
-- **Pools:** `TEAMS_REGMD` (430 singles teams) and `DOUBLES_TEAMS_REGMD` (300 doubles teams, 45 Commander) from
-  Showdown's validator; every new species in 23-40 teams, every new item in 38-58. The old pools stay the
-  defaults (still legal).
+- **Pools:** generated M-D coverage teams (430 singles, 300 doubles with 45 Commander teams) from Showdown's
+  validator; every new species in 23-40 teams, every new item in 38-58; in 0.9.0.dev1 they moved to the rig
+  (`tools/rig/data/coverage_teams.json`, `tools/rig/data/doubles/coverage_teams.json`). 0.9.0.dev1: the package
+  ships one singles and one doubles pool. Singles, 874 teams: the 430 M-C teams with natures and stat points that
+  contradicted their moves repaired (`tools/pools/repair_spreads.py`), then 100 teams adapted to singles from
+  published M-D doubles team sheets, one published rental team and 343 ladder opponent teams from games played
+  under Reg M-C (8 Nov to 1 Dec 2026), whose members never seen in battle carry builds of their species drawn in
+  proportion to how often each was seen; `tools/rig/data/teams.json` keeps the 430 as they were. Doubles: 452 M-D
+  open team sheets (`tools/pools/showdown_sheets.py`); the rig keeps its 300 generated teams for engine checks.
 - **Rig (`8a85dddf9`):** singles 10,000 battles over the old and new pools, stage 5 and focus 5, every step
   identical, rows included; 208 scripted scenarios identical; 2,137 doubles tapes in 6 sets (new
   `tapes-regmd-pool`, 500, Commander in 39) replay identically; probability check 78 situations pass, Rock
@@ -577,7 +583,7 @@ every new message (U7), the unlisted 1.3.0 bug fixes (U9).
 Final check 2 Dec (`bench/results/2026-12-02-regmd-final-*.log`): the workspace builds; 605 Rust tests pass (2
 ignored), the 2,137 doubles tapes replay identically; 155 Python tests pass (the draw-stream pins re-recorded: Rock
 Slide's accuracy and the new rules change the games); wheel `champions_gym-0.9.0.dev0-cp312-cp312-win_amd64.whl`
-(4.0 MB) installed alone into a new environment: 500 random games on the old pool, 502 on `TEAMS_REGMD` with 0
-unimplemented effects, 4,144 doubles games on `DOUBLES_TEAMS_REGMD` with 0 problems, rows (6, 312) and doubles
+(4.0 MB) installed alone into a new environment: 500 random games on the old pool, 502 on the generated M-D singles teams with 0
+unimplemented effects, 4,144 doubles games on the generated M-D doubles teams with 0 problems, rows (6, 312) and doubles
 rows (12, 217). Engine speed (`env_play`, alternating old and new builds twice): no difference beyond the
 laptop's ±15% run-to-run drift. Not released.

@@ -41,7 +41,7 @@ fn main() {
     let mut names = vec![name.clone()];
     names.extend(get("--also").map(|x| x.split(';').map(String::from).collect::<Vec<_>>()).unwrap_or_default());
     if by_name(&name).is_none() {
-        eprintln!("unknown player {}", name);
+        eprintln!("{}", env::builtin::unknown_name(&name));
         std::process::exit(2);
     }
     let pool = Arc::new(TeamPool::open(&teams).expect("teams"));

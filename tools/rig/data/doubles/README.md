@@ -13,8 +13,9 @@ sizes and seeds as their Reg M-C originals (`c0845f33d`); every tape of every se
 | `tapes-scenarios/` | 37 short scripted battles: tie of four, Follow Me vs Rage Powder, Lightning Rod (foe's and partner's move), Ally Switch, Wide Guard, Quick Guard, Instruct, After You, Quash, spread double KO, Symbiosis, Healer, Intimidate vs Substitute and Clear Body, Intimidate on two foes with Defiant, Stalwart's recharge turn (target in, target gone), Helping Hand twice, Healing Wish taken by Ally Switch, Aroma Veil, Sweet Veil, Flower Veil, Queenly Majesty and Armor Tail for the partner, Guard Dog, Red Card and Eject Button in a spread hit, Follow Me against Stalwart and Snipe Shot, Perish Song with four in (four faints, both sides replace), setters of equal Speed, Trick Room with four in, Explosion faints, a side with one Pokémon left, a Round pair, Magnetic Flux on two Plus Pokémon, one Mean Look user trapping both foes then fainting, a non-Ghost's Curse beside two No Guard foes of equal Speed | `tools/rig/gen/doubles_scenarios.py` |
 | `heldout-a-ladder/` | 500 battles never used to fit the engine (held out), ladder teams, uniform | `doubles_record.py --battles 500 --seed 11 --out-dir tools/rig/data/doubles/heldout-a-ladder` |
 | `heldout-a-pool/` | 500 held-out battles, the doubles teams, weighted | `doubles_record.py --battles 500 --seed 12 --weighted --teams tools/rig/data/doubles/teams.json --out-dir tools/rig/data/doubles/heldout-a-pool` |
-| `tapes-regmd-pool/` | 500 battles, the Reg M-D doubles pool (`python/champions_gym/data/teams_doubles_regmd.json`: M-D's new Pokémon, items and Megas, 45 Commander teams), weighted; Commander activates in 39 battles, Costar and Storm Drain come up too | `doubles_record.py --battles 500 --seed 13 --weighted --teams python/champions_gym/data/teams_doubles_regmd.json --out-dir tools/rig/data/doubles/tapes-regmd-pool` |
+| `tapes-regmd-pool/` | 500 battles, the generated M-D coverage teams (`coverage_teams.json` below: M-D's new Pokémon, items and Megas, 45 Commander teams), weighted; Commander activates in 39 battles, Costar and Storm Drain come up too | `doubles_record.py --battles 500 --seed 13 --weighted --teams tools/rig/data/doubles/coverage_teams.json --out-dir tools/rig/data/doubles/tapes-regmd-pool` (the file was then `python/champions_gym/data/teams_doubles_regmd.json`) |
 | `teams.json` | 300 doubles teams made under Reg M-C (all legal in M-D) covering every doubles-relevant legal move and ability | `tools/rig/gen/doubles_teams.py --teams 300 --seed 1` (under M-C) |
+| `coverage_teams.json` | 300 generated teams with M-D's new Pokémon, items and Megas, 45 of them Commander teams (Dondozo with a Commander Tatsugiri); random sets for engine checks, not real teams | `tools/rig/gen/doubles_teams.py --teams 300 --seed 1 --focus md --commander 45` |
 
 All commands run from the repository root with `RIG_NODE=<node.exe>` and `SHOWDOWN_DIR=<pokemon-showdown checkout>`
 set, scripts under `tools/rig/`. Same arguments, same bytes.
@@ -42,9 +43,8 @@ client-only lines (`|uhtml|`, `|uhtmlchange|`, `|t:|`).
 
 A second held-out batch (seeds 21 and 22, the same commands) is not kept; its results and how to make it again are
 in `tools/rig/results/doubles-heldout.md`. Legal Reg M-C had no holder of Costar, Propeller Tail, Storm Drain,
-Dancer, Lunar Dance or Eject Pack, so no scenario has them. The Reg M-D pool with M-D's new Pokémon, items and Megas
-(45 Commander teams) is `python/champions_gym/data/teams_doubles_regmd.json` (`data/rulesets/README.md`); its tapes are
-`tapes-regmd-pool/`.
+Dancer, Lunar Dance or Eject Pack, so no scenario has them. The generated M-D coverage teams with M-D's new Pokémon, items and Megas
+(45 Commander teams) are `coverage_teams.json` (`data/rulesets/README.md`); their tapes are `tapes-regmd-pool/`.
 
 Checks: `python tools/rig/doubles_check.py <set>` replays every tape with its events forced (as recorded, with
 shuffles by order only, and without moot events) and expects identical replies; `--perturb moot` answers every moot

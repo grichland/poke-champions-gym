@@ -451,3 +451,28 @@ fn entries_timers_flags_and_last_move() {
     obs::observe(&b, ReqKind::Turn, &mut o);
     assert_eq!((o.rows[3][F4_5], o.rows[0][F4_6], o.rows[0][F4_5]), (1.0, 1.0, 0.0));
 }
+
+/// Their Ditto copied our Aegislash in Blade form, which then went back to Shield: the copy keeps the Blade
+/// stats it took (our set's, so known in both fills), not the Ditto's own.
+#[test]
+fn copied_stats_kept_after_the_copied_form_changes() {
+    let mut team = gold();
+    team[3] = set("aegislash", Some("leftovers"), "stancechange", ["shadowball", "kingsshield", "closecombat", "shadowsneak"]);
+    let preview = ["ditto", "snorlax", "rotomwash", "dragonite", "tyranitar", "mamoswine"];
+    let mut sets = [MonSpec::default(); 6];
+    sets[0] = spec("ditto", "choicescarf", "imposter", ["transform", "transform", "transform", "transform"]);
+    sets[1] = spec("snorlax", "leftovers", "thickfat", ["bodyslam", "curse", "rest", "roar"]);
+    sets[2] = spec("rotomwash", "leftovers", "levitate", ["hydropump", "voltswitch", "lightscreen", "raindance"]);
+    let truth = Truth::of(&sets, [0, 1, 2]);
+    let mut g = G::new(team, &preview);
+    g.picks([3, 0, 1]);
+    g.evs(vec![enter(own("aegislash")), enter(opp("ditto")), turn(1)]);
+    g.evs(vec![Event::Form { who: own("aegislash"), form: "aegislashblade".into() }, mv(own("aegislash"), "shadowball")]);
+    g.evs(vec![Event::Transform { who: opp("ditto"), into: "aegislashblade".into() }, turn(2)]);
+    g.evs(vec![Event::Form { who: own("aegislash"), form: "aegislash".into() }, mv(own("aegislash"), "kingsshield"), turn(3)]);
+    no_anomalies(&g);
+    let want: Vec<f32> = stats_of("aegislashblade", "jolly", [2, 32, 0, 0, 0, 32])[1..].iter().map(|x| (*x as f32 / 400.0).clamp(0.0, 2.0)).collect();
+    let (p, x) = both(g.battle(), ReqKind::Turn, &truth);
+    assert_eq!(&p.rows[3][F2_4_1 + 1..F2_4_1 + 6], &want[..], "player's fill");
+    assert_eq!(&x.rows[3][F2_4_1 + 1..F2_4_1 + 6], &want[..], "with the truth");
+}

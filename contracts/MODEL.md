@@ -87,7 +87,8 @@ an empty-row or empty-slot 0, or id 0 in the player's fill, except these named c
 - A revealed move outside the set (a called move) is dropped by `reveal`.
 - Transform.
 - Illusion: the truth does not unmask a disguised Illusion user (section 9), so the oracle fill shows it
-  as its disguise, and `opp_prior` and the labels then follow the Battle's attribution of the active.
+  as its disguise (the disguise's set, stats, effective speed, grounded flag and turn-order flags, not the
+  engine's), and `opp_prior` and the labels then follow the Battle's attribution of the active.
 - `opp_prior` (exact 0 or 1 with the truth, section 6).
 
 `mask`, the decision block and `trapped` are those of the Battle in both fills. The field and last-turn
@@ -144,7 +145,7 @@ is needed.
 | 0–17 | identity | F1-1 types, multi-hot over 18 |
 | 18–23 | identity | F1-2.1–6 base stats hp atk def spa spd spe, /255 |
 | 24 | build | F2-2 item gone |
-| 25–30 | build | F2-4.1–6 stats hp..spe, /400 clip 2 (theirs −1 without the truth) |
+| 25–30 | build | F2-4.1–6 stats hp..spe, /400 clip 2 (theirs −1 without the truth; a transformed active's five but HP are those of the form it copied, kept when the copied Pokémon changes form after) |
 | 31 | build | F2-5 is ours |
 | 32 | condition | F3-1 HP fraction (theirs in whole percent) |
 | 33–38 | condition | F3-2 status one-hot: brn frz par psn slp tox |
@@ -405,7 +406,8 @@ game (or with the game's end).
 
 **Effective speed** (F5-4, `players::view::speed`): stat stages, paralysis, Tailwind, Choice Scarf, Iron
 Ball, Swift Swim / Chlorophyll / Sand Rush / Slush Rush, Surge Surfer, Quick Feet, Unburden (× 2 while
-holding no item after losing it on the field), Slow Start (× 0.5 for 5 turns after entering),
+holding no item after losing it on the field), Slow Start (× 0.5 to the end of turn 5 for a lead, wherever
+its entry is written, and to the end of turn T + 5 for one that came in during or after turn T),
 Protosynthesis / Quark Drive when Speed is the boosted stat (× 1.5). The last three are read for the
 active Pokémon only. In Reg M-D, Slow Start has a legal holder (Regigigas); Protosynthesis and Quark Drive
 have none. Trick Room is not in the column; it is applied in the flags.
@@ -463,7 +465,8 @@ only (G2-7, G2-8.x).
   Reception, Baton Pass, Shed Tail), else forced exit (Eject Button, Emergency Exit, Wimp Out, Red Card,
   Roar-like).
 - G10-2.1: their active is alive and has not acted this turn (on a normal turn: 1 when it is alive).
-  G10-2.2: a fainted replacement while their active also fainted and they have Pokémon left. G10-2.3:
+  G10-2.2: a fainted replacement while their active also fainted and they have Pokémon left (their switch
+  at the same moment for another cause, a pivot move against our Emergency Exit, does not set it). G10-2.3:
   Shed Tail, or Baton Pass with a stat stage or a passable volatile.
 - In the phone's order (replace asked before the turn's rows): Revival Blessing if we chose it, pivot if
   we chose a pivot move, else fainted replacement (a forced exit cannot be seen). The two opponent flags,
@@ -545,8 +548,9 @@ predictions makes it robust to wrong guesses; live, only a model or a heuristic 
      shown one gives the shown one, except while items may have moved in that game (Trick, Switcheroo,
      Thief, Covet, Bestow, Pickpocket, Magician or Pickup on our brought sets or revealed on theirs, or
      another of their preview Pokémon could have Illusion); a Pokémon that Mega Evolved held its stone;
-   - ability: one that contradicts the shown one gives the shown one; one not of the species, or a Mega
-     form's ability without that Mega's stone as the item, gives the species' first;
+   - ability: one that contradicts the shown one gives the shown one (after Mega Evolution the ability
+     shown is the Mega form's, which contradicts no ability of the base species); one not of the species,
+     or a Mega form's ability without that Mega's stone as the item, gives the species' first;
    - nature outside 0–24: neutral (23); points over the limits: none.
    Fallbacks are counted per game and returned to the caller as `env.last_opp_sets_fallbacks` (int32
    [N], rewritten by every `observe_tensors`; 0 without `opp_sets`). `Game.tensors` sets

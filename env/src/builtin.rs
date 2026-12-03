@@ -8,7 +8,7 @@ use players::Player;
 /// options: `lookahead@depth=2,samples=4,replies=2,seed=7,fill=1` (see `lookahead::Config`),
 /// `pilot_stall@p_style=1.0,endgame=0,seed=7` (see `style::Config`); not `:`, which a live Session reads as
 /// module:attr.
-pub const NAMES: [&str; 19] = [
+pub const NAMES: [&str; 18] = [
     "random",
     "max_damage",
     "tower",
@@ -20,7 +20,6 @@ pub const NAMES: [&str; 19] = [
     "pilot_hazard",
     "pilot_priority",
     "lookahead",
-    "lookahead2",
     "pilot_stall",
     "pilot_pivot",
     "pilot_sweeper",
@@ -29,6 +28,12 @@ pub const NAMES: [&str; 19] = [
     "pilot_screens",
     "pilot_trickroom",
 ];
+
+/// The error for a name that is no built-in player: the names, and that options follow `@` (two turns of
+/// `lookahead` are `lookahead@depth=2`).
+pub fn unknown_name(name: &str) -> String {
+    format!("no built-in player {:?} ({}; options follow '@', e.g. lookahead@depth=2 for a two-turn lookahead)", name, NAMES.join(", "))
+}
 
 /// A built-in Player by name. Every name also takes `sets=pool|fixed` and `oracle=0|1` (`sets::Derived`;
 /// off by default, so a name without them is the Player as it always was); the style pilots read them

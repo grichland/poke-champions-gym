@@ -212,7 +212,12 @@ fn play(a: &str, b: &str, games: u64, seed: u64, replace_before_rows: bool) -> T
                 }
                 let sl = env.slot(g);
                 let all = if ended { all_events(&sl.last_records.as_ref().unwrap()[seat], &[]) } else { all_events(&sl.seats.records[seat], &sl.seats.held[seat]) };
-                let evs = all[rec_len[g][seat].min(all.len())..].to_vec();
+                let mut evs = all[rec_len[g][seat].min(all.len())..].to_vec();
+                // the labelled step's rows end with its turn: the act may go on through turns nobody is
+                // asked for (a recharge against a forced Struggle), which are not this label's
+                if let Some(i) = evs.iter().position(|e| matches!(e, Event::Turn { .. })) {
+                    evs.truncate(i + 1);
+                }
                 if l.opp_action >= 8 {
                     t.switches += 1;
                     let r = THEIR_FIRST_ROW + (l.opp_action - 8) as usize;
@@ -238,7 +243,7 @@ fn play(a: &str, b: &str, games: u64, seed: u64, replace_before_rows: bool) -> T
                     }
                     let id = MoveId(l.opp_move as u16).id();
                     let shown = evs.iter().any(|e| matches!(e, Event::Move { who, mv, called_by: None, .. } if who.side == Side::Opp && mv == id));
-                    assert_eq!(l.opp_shown == 1, shown, "opp_shown for {}", id);
+                    assert_eq!(l.opp_shown == 1, shown, "opp_shown for {}: {:?}; events {:?}", id, l, evs);
                     // the labelled slot is the move's slot in the truth's row 3 (Struggle: entry 0)
                     if struggle {
                         assert_eq!(l.opp_action, 0);

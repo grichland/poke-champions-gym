@@ -16,22 +16,25 @@ use std::sync::Arc;
 
 #[test]
 fn names_and_options() {
-    assert!(NAMES.contains(&"lookahead") && NAMES.contains(&"lookahead2"));
+    // one name, its depth an option: `lookahead2` is no name, and its error names `lookahead@depth=2`
+    assert!(NAMES.contains(&"lookahead") && !NAMES.contains(&"lookahead2"));
+    assert!(by_name("lookahead2").is_none() && Config::parse("lookahead2").is_none());
+    assert!(env::builtin::unknown_name("lookahead2").contains("lookahead@depth=2"));
     for n in NAMES {
         assert!(by_name(n).is_some(), "{}", n);
     }
     // the ten scripted players keep their place and names
     assert_eq!(&NAMES[..10], &players::NAMES[..]);
     assert_eq!(Config::parse("lookahead"), Some(Config::default()));
-    assert_eq!(Config::parse("lookahead2").unwrap().depth, 2);
+    assert_eq!(Config::parse("lookahead@depth=2").unwrap().depth, 2);
     let c = Config::parse("lookahead@depth=2,samples=3,replies=1,seed=9,fill=1").unwrap();
     assert_eq!((c.depth, c.samples, c.replies, c.seed, c.fill), (2, 3, 1, 9, 1));
-    assert_eq!(Config::parse("lookahead2@samples=1").unwrap().depth, 2);
+    assert_eq!(Config::parse("lookahead@depth=2,samples=1").unwrap().depth, 2);
     for bad in ["lookahead@depth=3", "lookahead@samples=0", "lookahead@what=1", "lookahead@samples", "lookahead3", "lookahead@fill=x", "lookahead@fill=0"] {
         assert!(Config::parse(bad).is_none() && by_name(bad).is_none(), "{}", bad);
     }
     assert_eq!(by_name("lookahead@samples=2").unwrap().name(), "lookahead");
-    assert_eq!(by_name("lookahead2").unwrap().name(), "lookahead2");
+    assert_eq!(by_name("lookahead@depth=2").unwrap().name(), "lookahead");
 }
 
 struct Run {
@@ -41,6 +44,8 @@ struct Run {
     fired: BTreeMap<&'static str, u64>,
     refusals: u64,
     anomalies: u64,
+    /// the anomalies by kind, with examples
+    anomaly_note: String,
     errors: u64,
     rebuilt: (u64, u64),
     kinds: [u64; 3],
@@ -52,7 +57,7 @@ fn play(name: &str, other: &str, games: u64, seed: u64, replace_before_rows: boo
     let mut env = BatchEnv::with_rule(Arc::new(common::pool()), cfg, Rule::Battle);
     let mut ps = [by_name(name).unwrap(), by_name(other).unwrap()];
     let mut lg = Vec::new();
-    let mut r = Run { actions: vec![], outside: 0, winners: vec![], fired: BTreeMap::new(), refusals: 0, anomalies: 0, errors: 0, rebuilt: (0, 0), kinds: [0; 3] };
+    let mut r = Run { actions: vec![], outside: 0, winners: vec![], fired: BTreeMap::new(), refusals: 0, anomalies: 0, anomaly_note: String::new(), errors: 0, rebuilt: (0, 0), kinds: [0; 3] };
     while env.games_done < games {
         let p = env.pending(0);
         let seat = p.seat as usize;
@@ -91,7 +96,9 @@ fn play(name: &str, other: &str, games: u64, seed: u64, replace_before_rows: boo
     }
     r.fired = ps[0].fired().into_iter().collect();
     r.refusals = env.counters.refusals;
-    r.anomalies = env.counters.anomalies.counts.values().sum();
+    // an anomaly the env explains (a row about an opposing Illusion user's disguise) is not counted, as in players_run
+    r.anomalies = env.counters.anomalies.unexplained();
+    r.anomaly_note = format!("{:?} {:?}", env.counters.anomalies.counts, env.counters.anomalies.examples);
     r.errors = env.counters.errors;
     r.rebuilt = (env.counters.rebuilt, env.counters.rebuild_equal);
     r
@@ -103,7 +110,7 @@ fn legal_choices_with_checks_on() {
         let r = play("lookahead", other, 150, 41, rbr);
         println!("lookahead vs {} (replace before rows {}): kinds {:?} refusals {} fired {:?}", other, rbr, r.kinds, r.refusals, r.fired);
         assert_eq!(r.outside, 0, "a choice outside the Battle's legal set");
-        assert_eq!(r.anomalies, 0);
+        assert_eq!(r.anomalies, 0, "{}", r.anomaly_note);
         assert_eq!(r.errors, 0);
         assert_eq!(r.rebuilt.0, r.rebuilt.1, "Battles rebuilt from the record");
         assert!(r.kinds.iter().all(|&k| k > 0), "preview, turn and replace decisions all made: {:?}", r.kinds);
@@ -116,7 +123,7 @@ fn legal_choices_with_checks_on() {
 
 #[test]
 fn depth_two_and_options_play() {
-    for name in ["lookahead2", "lookahead@samples=1,replies=1,fill=1", "lookahead@depth=2,samples=2,replies=3,fill=1"] {
+    for name in ["lookahead@depth=2", "lookahead@samples=1,replies=1,fill=1", "lookahead@depth=2,samples=2,replies=3,fill=1"] {
         let r = play(name, "tower", 25, 43, true);
         println!("{}: {:?}", name, r.fired);
         assert_eq!(r.outside, 0, "{}", name);

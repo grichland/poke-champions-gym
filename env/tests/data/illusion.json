@@ -1,0 +1,1741 @@
+[
+ [
+  {
+   "species": "Zoroark-Hisui",
+   "item": "Focus Sash",
+   "ability": "Illusion",
+   "moves": [
+    "Sludge Bomb",
+    "Rain Dance",
+    "Icy Wind",
+    "Hyper Beam"
+   ],
+   "nature": "Timid",
+   "evs": {
+    "hp": 1,
+    "atk": 0,
+    "def": 1,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Aegislash",
+   "item": "Leftovers",
+   "ability": "Stance Change",
+   "moves": [
+    "Shadow Ball",
+    "King's Shield",
+    "Shadow Sneak",
+    "Close Combat"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 32,
+    "atk": 32,
+    "def": 1,
+    "spa": 0,
+    "spd": 1,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Cinderace",
+   "item": "Life Orb",
+   "ability": "Libero",
+   "moves": [
+    "Pyro Ball",
+    "High Jump Kick",
+    "Gunk Shot",
+    "Sucker Punch"
+   ],
+   "nature": "Jolly",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Golisopod",
+   "item": "Golisopite",
+   "ability": "Emergency Exit",
+   "moves": [
+    "Swords Dance",
+    "Sucker Punch",
+    "Leech Life",
+    "Drill Run"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 32,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 2,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Garchomp",
+   "item": "Garchompite Z",
+   "ability": "Rough Skin",
+   "moves": [
+    "Earth Power",
+    "Draco Meteor",
+    "Flamethrower",
+    "Dragon Pulse"
+   ],
+   "nature": "Timid",
+   "evs": {
+    "hp": 2,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Toxapex",
+   "item": "Rocky Helmet",
+   "ability": "Regenerator",
+   "moves": [
+    "Toxic",
+    "Haze",
+    "Recover",
+    "Infestation"
+   ],
+   "nature": "Careful",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 2,
+    "spa": 0,
+    "spd": 32,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "M"
+  }
+ ],
+ [
+  {
+   "species": "Zoroark-Hisui",
+   "item": "Life Orb",
+   "ability": "Illusion",
+   "moves": [
+    "Bitter Malice",
+    "Hyper Voice",
+    "Shadow Sneak",
+    "Shadow Ball"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 0,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 2,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Eelektross",
+   "item": "Eelektrossite",
+   "ability": "Levitate",
+   "moves": [
+    "Coil",
+    "Waterfall",
+    "Drain Punch",
+    "Fire Punch"
+   ],
+   "nature": "Impish",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 32,
+    "spa": 0,
+    "spd": 2,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Primarina",
+   "item": "Leftovers",
+   "ability": "Torrent",
+   "moves": [
+    "Moonblast",
+    "Encore",
+    "Surf",
+    "Sparkling Aria"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 2
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Venusaur",
+   "item": "Venusaurite",
+   "ability": "Overgrow",
+   "moves": [
+    "Leech Seed",
+    "Earth Power",
+    "Giga Drain",
+    "Synthesis"
+   ],
+   "nature": "Bold",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 32,
+    "spa": 0,
+    "spd": 2,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Garchomp",
+   "item": "Garchompite Z",
+   "ability": "Rough Skin",
+   "moves": [
+    "Earth Power",
+    "Draco Meteor",
+    "Flamethrower",
+    "Dragon Pulse"
+   ],
+   "nature": "Timid",
+   "evs": {
+    "hp": 2,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Milotic",
+   "item": "Iron Ball",
+   "ability": "Marvel Scale",
+   "moves": [
+    "Scald",
+    "Flip Turn",
+    "Ice Beam",
+    "Recover"
+   ],
+   "nature": "Sassy",
+   "evs": {
+    "hp": 29,
+    "atk": 0,
+    "def": 11,
+    "spa": 0,
+    "spd": 26,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "M"
+  }
+ ],
+ [
+  {
+   "species": "Lucario",
+   "item": "Lucarionite Z",
+   "ability": "Justified",
+   "moves": [
+    "Aura Sphere",
+    "Dark Pulse",
+    "Flash Cannon",
+    "Nasty Plot"
+   ],
+   "nature": "Timid",
+   "evs": {
+    "hp": 2,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Zoroark-Hisui",
+   "item": "Life Orb",
+   "ability": "Illusion",
+   "moves": [
+    "Bitter Malice",
+    "Hyper Voice",
+    "Shadow Sneak",
+    "Shadow Ball"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 0,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 2,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Gholdengo",
+   "item": "Leftovers",
+   "ability": "Good as Gold",
+   "moves": [
+    "Nasty Plot",
+    "Substitute",
+    "Shadow Ball",
+    "Make It Rain"
+   ],
+   "nature": "Calm",
+   "evs": {
+    "hp": 31,
+    "atk": 0,
+    "def": 0,
+    "spa": 0,
+    "spd": 24,
+    "spe": 11
+   },
+   "level": 50,
+   "gender": "N"
+  },
+  {
+   "species": "Sylveon",
+   "item": "Fairy Feather",
+   "ability": "Pixilate",
+   "moves": [
+    "Calm Mind",
+    "Mystical Fire",
+    "Draining Kiss",
+    "Hyper Beam"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 0,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 2,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "ability": "Adaptability",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "nature": "Jolly",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Archaludon",
+   "item": "Sitrus Berry",
+   "ability": "Stamina",
+   "moves": [
+    "Hyper Beam",
+    "Aura Sphere",
+    "Draco Meteor",
+    "Thunderbolt"
+   ],
+   "nature": "Timid",
+   "evs": {
+    "hp": 2,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  }
+ ],
+ [
+  {
+   "species": "Zoroark",
+   "item": "Life Orb",
+   "ability": "Illusion",
+   "moves": [
+    "Flamethrower"
+   ],
+   "nature": "Hardy",
+   "evs": {
+    "hp": 11,
+    "atk": 11,
+    "def": 11,
+    "spa": 11,
+    "spd": 11,
+    "spe": 11
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Feraligatr",
+   "item": "Feraligite",
+   "ability": "Sheer Force",
+   "moves": [
+    "Earthquake",
+    "Liquidation",
+    "Aqua Jet",
+    "Trailblaze"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 0,
+    "atk": 31,
+    "def": 0,
+    "spa": 0,
+    "spd": 6,
+    "spe": 29
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Charizard",
+   "item": "Charizardite X",
+   "ability": "Blaze",
+   "moves": [
+    "Dragon Claw",
+    "Flare Blitz",
+    "Outrage",
+    "Dragon Dance"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Hatterene",
+   "item": "Sitrus Berry",
+   "ability": "Magic Bounce",
+   "moves": [
+    "Trick Room",
+    "Draining Kiss",
+    "Psychic Noise",
+    "Healing Wish"
+   ],
+   "nature": "Bold",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 32,
+    "spa": 0,
+    "spd": 2,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Slowking-Galar",
+   "item": "Shuca Berry",
+   "ability": "Regenerator",
+   "moves": [
+    "Sludge Bomb",
+    "Flamethrower",
+    "Ice Beam",
+    "Trick Room"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 31,
+    "atk": 0,
+    "def": 0,
+    "spa": 21,
+    "spd": 14,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Annihilape",
+   "item": "Leftovers",
+   "ability": "Defiant",
+   "moves": [
+    "Encore",
+    "Rage Fist",
+    "Bulk Up",
+    "Drain Punch"
+   ],
+   "nature": "Impish",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 27,
+    "spa": 0,
+    "spd": 0,
+    "spe": 7
+   },
+   "level": 50,
+   "gender": "F"
+  }
+ ],
+ [
+  {
+   "species": "Greninja",
+   "item": "Life Orb",
+   "ability": "Protean",
+   "moves": [
+    "Ice Beam",
+    "Sludge Wave",
+    "Surf",
+    "Dark Pulse"
+   ],
+   "nature": "Timid",
+   "evs": {
+    "hp": 2,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Gallade",
+   "item": "Galladite",
+   "ability": "Sharpness",
+   "moves": [
+    "Leaf Blade",
+    "Psycho Cut",
+    "Sacred Sword",
+    "Triple Axel"
+   ],
+   "nature": "Jolly",
+   "evs": {
+    "hp": 6,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 28
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Aerodactyl",
+   "item": "Aerodactylite",
+   "ability": "Unnerve",
+   "moves": [
+    "Rock Slide",
+    "Dual Wingbeat",
+    "Taunt",
+    "Ice Fang"
+   ],
+   "nature": "Jolly",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Excadrill",
+   "item": "Excadrite",
+   "ability": "Mold Breaker",
+   "moves": [
+    "Earthquake",
+    "Horn Drill",
+    "Brick Break",
+    "Iron Head"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Zoroark-Hisui",
+   "item": "Leftovers",
+   "ability": "Illusion",
+   "moves": [
+    "Shadow Ball",
+    "Flamethrower",
+    "Sludge Bomb",
+    "Icy Wind"
+   ],
+   "nature": "Timid",
+   "evs": {
+    "hp": 1,
+    "atk": 0,
+    "def": 1,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Blaziken",
+   "item": "Blazikenite",
+   "ability": "Speed Boost",
+   "moves": [
+    "Thunder Punch",
+    "Swords Dance",
+    "Detect",
+    "Close Combat"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  }
+ ],
+ [
+  {
+   "species": "Indeedee",
+   "item": "Terrain Extender",
+   "ability": "Psychic Surge",
+   "moves": [
+    "Expanding Force",
+    "Mystical Fire",
+    "Healing Wish",
+    "Encore"
+   ],
+   "nature": "Timid",
+   "evs": {
+    "hp": 2,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Zoroark-Hisui",
+   "item": "Leftovers",
+   "ability": "Illusion",
+   "moves": [
+    "Shadow Ball",
+    "Flamethrower",
+    "Sludge Bomb",
+    "Icy Wind"
+   ],
+   "nature": "Timid",
+   "evs": {
+    "hp": 1,
+    "atk": 0,
+    "def": 1,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Blastoise",
+   "item": "Blastoisinite",
+   "ability": "Mega Launcher",
+   "moves": [
+    "Terrain Pulse",
+    "Dark Pulse",
+    "Aura Sphere",
+    "Shell Smash"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 2,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Primarina",
+   "item": "Sitrus Berry",
+   "ability": "Torrent",
+   "moves": [
+    "Shadow Ball",
+    "Encore",
+    "Moonblast",
+    "Calm Mind"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 20,
+    "spa": 14,
+    "spd": 0,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "ability": "Rough Skin",
+   "moves": [
+    "Rock Tomb",
+    "Swords Dance",
+    "Earthquake",
+    "Outrage"
+   ],
+   "nature": "Jolly",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Rotom-Heat",
+   "item": "Rocky Helmet",
+   "ability": "Levitate",
+   "moves": [
+    "Volt Switch",
+    "Will-O-Wisp",
+    "Pain Split",
+    "Overheat"
+   ],
+   "nature": "Calm",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 19,
+    "spa": 0,
+    "spd": 15,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "N"
+  }
+ ],
+ [
+  {
+   "species": "Gallade",
+   "item": "Life Orb",
+   "ability": "Sharpness",
+   "moves": [
+    "Leaf Blade",
+    "Psycho Cut",
+    "Shadow Sneak",
+    "Sacred Sword"
+   ],
+   "nature": "Careful",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Snorlax",
+   "item": "Leftovers",
+   "ability": "Thick Fat",
+   "moves": [
+    "Amnesia",
+    "Iron Head",
+    "Earthquake",
+    "Crunch"
+   ],
+   "nature": "Careful",
+   "evs": {
+    "hp": 22,
+    "atk": 0,
+    "def": 14,
+    "spa": 0,
+    "spd": 30,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Goodra-Hisui",
+   "item": "Shuca Berry",
+   "ability": "Gooey",
+   "moves": [
+    "Flash Cannon",
+    "Thunderbolt",
+    "Flamethrower",
+    "Ice Beam"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 20,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 14
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Zoroark-Hisui",
+   "item": "Focus Sash",
+   "ability": "Illusion",
+   "moves": [
+    "Bitter Malice",
+    "Flamethrower",
+    "Icy Wind",
+    "Shadow Ball"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 0,
+    "atk": 0,
+    "def": 2,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Barbaracle",
+   "item": "Barbaracite",
+   "ability": "Tough Claws",
+   "moves": [
+    "Close Combat",
+    "Shadow Claw",
+    "Poison Jab",
+    "Shell Smash"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 28,
+    "atk": 32,
+    "def": 1,
+    "spa": 0,
+    "spd": 0,
+    "spe": 5
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Gardevoir",
+   "item": "Gardevoirite",
+   "ability": "Trace",
+   "moves": [
+    "Psychic Noise",
+    "Hyper Voice",
+    "Mystical Fire",
+    "Vacuum Wave"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 0,
+    "spa": 14,
+    "spd": 0,
+    "spe": 20
+   },
+   "level": 50,
+   "gender": "M"
+  }
+ ],
+ [
+  {
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "ability": "Inner Focus",
+   "moves": [
+    "Toxic",
+    "Protect",
+    "Yawn",
+    "Wish"
+   ],
+   "nature": "Bold",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 32,
+    "spa": 0,
+    "spd": 2,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Blaziken",
+   "item": "Blazikenite",
+   "ability": "Speed Boost",
+   "moves": [
+    "Flare Blitz",
+    "Close Combat",
+    "Protect",
+    "Swords Dance"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Clefable",
+   "item": "Clefablite",
+   "ability": "Unaware",
+   "moves": [
+    "Moonblast",
+    "Flamethrower",
+    "Cosmic Power",
+    "Moonlight"
+   ],
+   "nature": "Bold",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 32,
+    "spa": 0,
+    "spd": 2,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Zoroark-Hisui",
+   "item": "Life Orb",
+   "ability": "Illusion",
+   "moves": [
+    "Flamethrower",
+    "Bitter Malice",
+    "Icy Wind",
+    "Shadow Ball"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 0,
+    "atk": 0,
+    "def": 2,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Garchomp",
+   "item": "Garchompite Z",
+   "ability": "Rough Skin",
+   "moves": [
+    "Earth Power",
+    "Draco Meteor",
+    "Flamethrower",
+    "Dragon Pulse"
+   ],
+   "nature": "Timid",
+   "evs": {
+    "hp": 2,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "ability": "Adaptability",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "nature": "Jolly",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  }
+ ],
+ [
+  {
+   "species": "Archaludon",
+   "item": "Sitrus Berry",
+   "ability": "Stamina",
+   "moves": [
+    "Thunderbolt",
+    "Flash Cannon",
+    "Dragon Pulse",
+    "Stealth Rock"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 2,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Starmie",
+   "item": "Starminite",
+   "ability": "Illuminate",
+   "moves": [
+    "Liquidation",
+    "Psycho Cut",
+    "Aqua Jet",
+    "Ice Spinner"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "N"
+  },
+  {
+   "species": "Cinderace",
+   "item": "Life Orb",
+   "ability": "Libero",
+   "moves": [
+    "Pyro Ball",
+    "High Jump Kick",
+    "Gunk Shot",
+    "Sucker Punch"
+   ],
+   "nature": "Jolly",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Zoroark-Hisui",
+   "item": "Focus Sash",
+   "ability": "Illusion",
+   "moves": [
+    "Bitter Malice",
+    "Flamethrower",
+    "Icy Wind",
+    "Shadow Ball"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 0,
+    "atk": 0,
+    "def": 2,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Rillaboom",
+   "item": "Miracle Seed",
+   "ability": "Grassy Surge",
+   "moves": [
+    "Drum Beating",
+    "U-turn",
+    "Grassy Glide",
+    "High Horsepower"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 32,
+    "atk": 32,
+    "def": 2,
+    "spa": 0,
+    "spd": 0,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Staraptor",
+   "item": "Staraptite",
+   "ability": "Intimidate",
+   "moves": [
+    "Brave Bird",
+    "Close Combat",
+    "Blaze Kick",
+    "Roost"
+   ],
+   "nature": "Jolly",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  }
+ ],
+ [
+  {
+   "species": "Heatran",
+   "item": "Assault Vest",
+   "ability": "Flash Fire",
+   "moves": [
+    "Magma Storm",
+    "Earth Power",
+    "Flash Cannon",
+    "Dragon Pulse"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 2,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Milotic",
+   "item": "Leftovers",
+   "ability": "Competitive",
+   "moves": [
+    "Hypnosis",
+    "Coil",
+    "Scald",
+    "Recover"
+   ],
+   "nature": "Bold",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 32,
+    "spa": 0,
+    "spd": 2,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Raichu",
+   "item": "Raichunite Y",
+   "ability": "Lightning Rod",
+   "moves": [
+    "Zap Cannon",
+    "Focus Blast",
+    "Grass Knot",
+    "Volt Switch"
+   ],
+   "nature": "Timid",
+   "evs": {
+    "hp": 2,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Rillaboom",
+   "item": "Miracle Seed",
+   "ability": "Grassy Surge",
+   "moves": [
+    "Drum Beating",
+    "U-turn",
+    "Grassy Glide",
+    "High Horsepower"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 32,
+    "atk": 32,
+    "def": 2,
+    "spa": 0,
+    "spd": 0,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Sneasler",
+   "item": "Grassy Seed",
+   "ability": "Unburden",
+   "moves": [
+    "Swords Dance",
+    "Close Combat",
+    "Dire Claw",
+    "Acrobatics"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Zoroark-Hisui",
+   "item": "Focus Sash",
+   "ability": "Illusion",
+   "moves": [
+    "Hyper Beam",
+    "Bitter Malice",
+    "Shadow Sneak",
+    "Focus Blast"
+   ],
+   "nature": "Timid",
+   "evs": {
+    "hp": 2,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  }
+ ],
+ [
+  {
+   "species": "Staraptor",
+   "item": "Staraptite",
+   "ability": "Intimidate",
+   "moves": [
+    "Blaze Kick",
+    "Brave Bird",
+    "Close Combat",
+    "Roost"
+   ],
+   "nature": "Jolly",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Archaludon",
+   "item": "Sitrus Berry",
+   "ability": "Stamina",
+   "moves": [
+    "Dragon Pulse",
+    "Flash Cannon",
+    "Stealth Rock",
+    "Thunderbolt"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 2,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Garchomp",
+   "item": "Garchompite Z",
+   "ability": "Rough Skin",
+   "moves": [
+    "Protect",
+    "Fire Blast",
+    "Earthquake",
+    "Swords Dance"
+   ],
+   "nature": "Jolly",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Zoroark-Hisui",
+   "item": "Life Orb",
+   "ability": "Illusion",
+   "moves": [
+    "Icy Wind",
+    "Shadow Sneak",
+    "Bitter Malice",
+    "Flamethrower"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 0,
+    "atk": 0,
+    "def": 2,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Volcarona",
+   "item": "Leftovers",
+   "ability": "Flame Body",
+   "moves": [
+    "Fiery Dance",
+    "Giga Drain",
+    "Morning Sun",
+    "Quiver Dance"
+   ],
+   "nature": "Timid",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 23,
+    "spa": 0,
+    "spd": 0,
+    "spe": 11
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Starmie",
+   "item": "Starminite",
+   "ability": "Illuminate",
+   "moves": [
+    "Psycho Cut",
+    "Aqua Jet",
+    "Ice Spinner",
+    "Liquidation"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "N"
+  }
+ ],
+ [
+  {
+   "species": "Gardevoir",
+   "item": "Gardevoirite",
+   "ability": "Trace",
+   "moves": [
+    "Hyper Voice",
+    "Mystical Fire",
+    "Psychic Noise",
+    "Vacuum Wave"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 0,
+    "spa": 14,
+    "spd": 0,
+    "spe": 20
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Mimikyu",
+   "item": "Life Orb",
+   "ability": "Disguise",
+   "moves": [
+    "Shadow Sneak",
+    "Shadow Claw",
+    "Play Rough",
+    "Swords Dance"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Dragonite",
+   "item": "Dragoninite",
+   "ability": "Multiscale",
+   "moves": [
+    "Dragon Pulse",
+    "Extreme Speed",
+    "Flamethrower",
+    "Thunderbolt"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 1,
+    "atk": 0,
+    "def": 1,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Zoroark-Hisui",
+   "item": "Focus Sash",
+   "ability": "Illusion",
+   "moves": [
+    "Bitter Malice",
+    "Flamethrower",
+    "Icy Wind",
+    "Shadow Ball"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 0,
+    "atk": 0,
+    "def": 2,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Skeledirge",
+   "item": "Leftovers",
+   "ability": "Unaware",
+   "moves": [
+    "Protect",
+    "Slack Off",
+    "Torch Song",
+    "Will-O-Wisp"
+   ],
+   "nature": "Calm",
+   "evs": {
+    "hp": 32,
+    "atk": 0,
+    "def": 2,
+    "spa": 0,
+    "spd": 32,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Scizor",
+   "item": "Rocky Helmet",
+   "ability": "Technician",
+   "moves": [
+    "Bullet Punch",
+    "Knock Off",
+    "Roost",
+    "U-turn"
+   ],
+   "nature": "Impish",
+   "evs": {
+    "hp": 32,
+    "atk": 2,
+    "def": 32,
+    "spa": 0,
+    "spd": 0,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "F"
+  }
+ ],
+ [
+  {
+   "species": "Blastoise",
+   "item": "Blastoisinite",
+   "ability": "Torrent",
+   "moves": [
+    "Aura Sphere",
+    "Dark Pulse",
+    "Shell Smash",
+    "Terrain Pulse"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 2,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Archaludon",
+   "item": "Sitrus Berry",
+   "ability": "Stamina",
+   "moves": [
+    "Stealth Rock",
+    "Dragon Pulse",
+    "Flash Cannon",
+    "Thunderbolt"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 2,
+    "atk": 0,
+    "def": 0,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Zoroark-Hisui",
+   "item": "Life Orb",
+   "ability": "Illusion",
+   "moves": [
+    "Bitter Malice",
+    "Flamethrower",
+    "Icy Wind",
+    "Shadow Sneak"
+   ],
+   "nature": "Modest",
+   "evs": {
+    "hp": 0,
+    "atk": 0,
+    "def": 2,
+    "spa": 32,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Mamoswine",
+   "item": "Focus Sash",
+   "ability": "Oblivious",
+   "moves": [
+    "Earthquake",
+    "Ice Shard",
+    "Icicle Spear",
+    "Stealth Rock"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 2,
+    "atk": 32,
+    "def": 0,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  },
+  {
+   "species": "Snorlax",
+   "item": "Leftovers",
+   "ability": "Thick Fat",
+   "moves": [
+    "Earthquake",
+    "Ice Beam",
+    "Seed Bomb",
+    "Yawn"
+   ],
+   "nature": "Impish",
+   "evs": {
+    "hp": 22,
+    "atk": 0,
+    "def": 32,
+    "spa": 0,
+    "spd": 12,
+    "spe": 0
+   },
+   "level": 50,
+   "gender": "F"
+  },
+  {
+   "species": "Salamence",
+   "item": "Salamencite",
+   "ability": "Intimidate",
+   "moves": [
+    "Dragon Dance",
+    "Double-Edge",
+    "Earthquake",
+    "Roost"
+   ],
+   "nature": "Adamant",
+   "evs": {
+    "hp": 1,
+    "atk": 32,
+    "def": 1,
+    "spa": 0,
+    "spd": 0,
+    "spe": 32
+   },
+   "level": 50,
+   "gender": "M"
+  }
+ ]
+]

@@ -1,5 +1,6 @@
-//! The team pool: a list of six-Pokémon teams in Showdown's set format (python/champions_gym/data/teams.json,
-//! a copy of tools/rig/data/teams.json), read with a small JSON reader of our own.
+//! The team pool: a list of six-Pokémon teams in Showdown's set format (python/champions_gym/data/teams.json;
+//! the rig pins its first 430 teams, before their spread repair, in tools/rig/data/teams.json), read with a small
+//! JSON reader of our own.
 
 use crate::ruleset::Ruleset;
 use cg_engine::sim::data::{self as d, abilities, to_id, AbilityId, ItemId, MoveId, Overrides, SpeciesId, NO_OVERRIDES, STAGE3_MOVES};

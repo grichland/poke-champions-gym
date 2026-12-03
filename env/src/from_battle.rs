@@ -17,7 +17,7 @@ pub const POINTS_STAT: u8 = 32;
 pub const POINTS_TOTAL: u16 = 66;
 
 /// The State pieces a Battle cannot determine and the rule used for each.
-pub const UNKNOWN: [(&str, &str); 21] = [
+pub const UNKNOWN: [(&str, &str); 22] = [
     ("opponent HP", "the Battle shows a whole percent: the middle of the HPs of the guessed max HP that show that percent (rounded up, 1..99 while not full)"),
     ("opposing hidden set", "the caller's guesses, checked; a guess not used falls back (revealed moves only, the item shown or none, the ability shown or the species' first, Serious, no points)"),
     ("gender", "not in the Battle: the caller's (`genders` for ours, `gender` for the opponent's), else the species' only gender, else male"),
@@ -37,7 +37,8 @@ pub const UNKNOWN: [(&str, &str); 21] = [
     ("Transform", "the copied form, types and moves (5 PP less those used); the stats are the opposing active's when it still is that form, else the form's with the user's own points"),
     ("one switch the game refused", "a refused bench member has no State flag: the State still offers it (a refused move is disabled; every switch refused traps)"),
     ("Illusion", "what the Battle saw is taken as true: a disguised lead is the Pokemon shown, so the true lead given second is moved first and reported as a 'brought' rejection"),
-    ("a replace before its rows", "the Battle's last turn with our Pokemon on the field (one already sent in this turn included) to be replaced; with nobody left to send in no Game is built"),
+    ("a replace before its rows", "the Battle's last turn with our Pokemon on the field (one already sent in this turn included) to be replaced; when the Battle offers that one (the others refused), a refused one came in and is the one replaced; after our Revival Blessing, the revival's choice when the Battle offers a fainted one (it also offers a replacement before we moved); with nobody left to send in no Game is built"),
+    ("Protean / Libero used", "taken as used this switch-in when a types row came since it entered (Soak or Reflect Type before it moved is not told apart)"),
     ("counters the log does not show", "attackedBy, last damage, a benched Pokemon's turn counters, action speed: as at a switch-in"),
 ];
 
@@ -118,6 +119,13 @@ fn ability_ok(sp: SpeciesId, a: AbilityId, item: ItemId) -> Result<(), String> {
         return Err(format!("{} has {} only as a Mega, and {} is not its Mega Stone", sp.id(), a.id(), item.id()));
     }
     Ok(())
+}
+
+/// `a` is the ability of the Mega form `m` is in: shown since it Mega Evolved (the Battle keeps it as
+/// `base_ability`, even where the base species can have it too: Dragonite's Multiscale), so it tells
+/// nothing of the ability it was brought with.
+pub(crate) fn mega_form_ability(m: &MonState, a: AbilityId) -> bool {
+    m.form.map_or(false, |f| f.data().is_mega && f.data().abilities.contains(&a))
 }
 
 /// Moves and abilities that move an item from one Pokémon to another.
@@ -221,7 +229,7 @@ pub(crate) fn opp_spec(m: &MonState, g: &OppGuess, rej: &mut Vec<Rejected>, orac
     // ability as brought: what was shown wins
     // a Mega shows its form's ability, not the one it was brought with
     let mega = m.mega || m.form.map_or(false, |f| f.data().is_mega);
-    let shown_ab = m.base_ability.filter(|a| if mega { sp.data().abilities.contains(a) } else { abilities_of(sp, None).contains(a) });
+    let shown_ab = m.base_ability.filter(|a| !mega_form_ability(m, *a) && if mega { sp.data().abilities.contains(a) } else { abilities_of(sp, None).contains(a) });
     let ability = match (shown_ab, g.ability) {
         (Some(a), Some(x)) if x != a => {
             bad("ability", format!("{} was shown, not {}", a.id(), x.id()));
@@ -387,7 +395,19 @@ pub fn state_from_battle(b: &Battle, kind: ReqKind, seat: usize, brought: &[OppG
     let sides = [seat, 1 - seat];
     // at a replace request asked before the rows of its turn, the Pokemon a replacement already sent in
     // this turn is the one on the field (the one to be replaced now)
-    let own_field = if kind == ReqKind::Replace { battle::legal::on_field(b) } else { b.sides[0].active.slot };
+    let mut own_field = if kind == ReqKind::Replace { battle::legal::on_field(b) } else { b.sides[0].active.slot };
+    // asked before the rows with the one taken to be on the field offered (the others refused or fainted):
+    // it was dragged out in the unread rows, and a refused one came in and is the one to replace
+    if kind == ReqKind::Replace && b.ctx.unread {
+        let l = battle::legal(b, kind);
+        let offered = |t: u8| own_picks.iter().position(|&p| p == t).map_or(false, |i| l.mask[8 + i]);
+        if own_field.map_or(false, offered) {
+            let came = (0..TEAM).find(|&i| b.refused[8 + i] && !l.mask[8 + i] && !b.sides[0].team[own_picks[i] as usize].fainted);
+            if let Some(i) = came {
+                own_field = Some(own_picks[i]);
+            }
+        }
+    }
     let fields = [own_field, b.sides[1].active.slot];
     let slot_of = |bi: usize, picks: &[u8; 3]| fields[bi].and_then(|t| picks.iter().position(|&x| x == t)).unwrap_or(0);
     let act = [slot_of(0, &pick_own), slot_of(1, &pick_opp)];
@@ -601,6 +621,19 @@ fn set_side(st: &mut State, b: &Battle, bi: usize, side: usize, picks: &[u8; 3],
         let lead_entry = bs.team[active_team.unwrap_or(0) as usize].was_lead && bs.team[active_team.unwrap_or(0) as usize].entries == 1 && a.entered <= 1;
         m.active_turns = (b.turn + lead_entry as u16).saturating_sub(a.entered) as u16;
         m.newly_switched = false;
+        // the ability's state, set as it starts: Slow Start's turns left (the rule of the view's halving),
+        // Supreme Overlord's fallen allies (in singles none can faint while it stays in), Protean / Libero
+        // used this switch-in (`UNKNOWN`)
+        if let Some(t) = active_team {
+            let w = battle::Who { side: if bi == 0 { Side::Own } else { Side::Opp }, slot: t };
+            if m.ability == abilities::SLOWSTART {
+                m.ab_data = players::view::slow_start_counter(b, w) as i16;
+            } else if m.ability == abilities::SUPREMEOVERLORD {
+                m.ab_data = bs.team.iter().filter(|x| x.fainted).count().min(5) as i16;
+            } else if (m.ability == abilities::PROTEAN || m.ability == abilities::LIBERO) && a.types.is_some() {
+                m.ab_flags |= cg_engine::sim::abilities::abf::USED;
+            }
+        }
         if let Some(t) = a.types {
             let n = if t[1] == Type::Typeless || t[1] == t[0] { 1 } else { 2 };
             m.set_types(&t[..n]);
@@ -884,6 +917,11 @@ pub fn state_diff_why(a: &State, b: &State, seat: usize) -> Vec<(String, String)
             if n.is_active && (m.active_turns != n.active_turns || m.active_move_actions != n.active_move_actions) {
                 out.push((mk("active_turns"), format!("built {} {} true {} {} active {}", m.active_turns, m.active_move_actions, n.active_turns, n.active_move_actions, n.is_active)));
             }
+            // the active's ability state (Slow Start's counter, Supreme Overlord's count, Protean / Libero used)
+            let used = cg_engine::sim::abilities::abf::USED;
+            if n.is_active && (m.ab_data != n.ab_data || m.ab_count != n.ab_count || m.ab_flags & used != n.ab_flags & used) {
+                out.push((format!("{}:{}", mk("ability_state"), n.ability.id()), format!("built {} {} {} true {} {} {} active turns {}", m.ab_data, m.ab_count, m.ab_flags & used, n.ab_data, n.ab_count, n.ab_flags & used, n.active_turns)));
+            }
         }
     }
     out
@@ -950,6 +988,27 @@ mod tests {
             assert_eq!(rej.len(), 1, "{}: {:?}", item, rej);
             assert_eq!(s.ability, SpeciesId::from_id("charizard").unwrap().data().abilities[0]);
         }
+    }
+
+    /// A Mega shows its form's ability (the Battle keeps it as `base_ability`): no contradiction for a set
+    /// brought with another ability of the base species, also where the base species can have the Mega's
+    /// (Dragonite with Inner Focus, Mega Dragonite's Multiscale); before Mega Evolution it still counts.
+    #[test]
+    fn a_megas_shown_ability_is_not_the_brought_one() {
+        let mv = learnable("dragonite", 4);
+        let ms = AbilityId::from_id("multiscale").unwrap();
+        let stone = ItemId::from_id("dragoninite").unwrap();
+        let mega = MonState { form: SpeciesId::from_id("dragonitemega"), mega: true, ability: Some(ms), base_ability: Some(ms), item: ItemState::Held(stone), ..mon("dragonite") };
+        for ab in ["innerfocus", "multiscale"] {
+            let mut rej = Vec::new();
+            let s = opp_spec(&mega, &guess(mv.clone(), Some("dragoninite"), Some(ab)), &mut rej, true, false).unwrap();
+            assert!(rej.is_empty(), "{}: {:?}", ab, rej);
+            assert_eq!(s.ability.id(), ab);
+        }
+        let plain = MonState { ability: Some(ms), base_ability: Some(ms), ..mon("dragonite") };
+        let mut rej = Vec::new();
+        let s = opp_spec(&plain, &guess(mv.clone(), Some("leftovers"), Some("innerfocus")), &mut rej, true, false).unwrap();
+        assert_eq!((rej.len(), s.ability), (1, ms), "{:?}", rej);
     }
 
     #[test]

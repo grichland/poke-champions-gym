@@ -17,16 +17,15 @@ M-D item (MD_ITEMS, the least used first) with chance --item-rate. --commander N
 Tatsugiri with Commander (the three forms in turn). --relevance none drops the doubles bias (for a singles pool,
 with --format gen9championsbssregmd).
 
-The 300-team pool tools/rig/data/doubles/teams.json (= python/champions_gym/data/teams_doubles.json) was made under
-Reg M-C, before --format, --focus and the ruleset source existed:
+The 300-team pool tools/rig/data/doubles/teams.json was made under Reg M-C, before --format, --focus and the ruleset source existed:
     python tools/rig/gen/doubles_teams.py --teams 300 --seed 1 --out tools/rig/data/doubles/teams.json
-The Reg M-D pools (data/rulesets/README.md, "Team pools under Reg M-D"):
+The generated M-D coverage teams (data/rulesets/README.md, "Team pools under Reg M-D"):
     RIG_NODE=<node.exe> SHOWDOWN_DIR=<pokemon-showdown checkout> \\
         python tools/rig/gen/doubles_teams.py --teams 300 --seed 1 --focus md --commander 45 \\
-        --out python/champions_gym/data/teams_doubles_regmd.json
+        --out tools/rig/data/doubles/coverage_teams.json
     RIG_NODE=<node.exe> SHOWDOWN_DIR=<pokemon-showdown checkout> \\
         python tools/rig/gen/doubles_teams.py --format gen9championsbssregmd --relevance none --teams 430 \\
-        --seed 1 --focus md --out python/champions_gym/data/teams_regmd.json
+        --seed 1 --focus md --out tools/rig/data/coverage_teams.json
 """
 import argparse
 import collections

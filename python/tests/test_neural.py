@@ -239,7 +239,10 @@ class Lexicographic:
 
 def test_builtin_policy_reproduces_session_streams():
     kinds = {0: 0, 1: 0, 2: 0}
-    for k in range(30):
+    k = 0
+    # at least 30 games, more while the pool's draws give short ones
+    while k < 30 or kinds[1] <= 200 or kinds[2] <= 40:
+        assert k < 120, kinds
         name = ("tower", "max_damage", "random", "endgame")[k % 4]
         ms = selfplay(300 + k, "tower" if k % 2 else "random", "max_damage")
         s = Session(Lexicographic(name, 9))
@@ -254,7 +257,8 @@ def test_builtin_policy_reproduces_session_streams():
                 assert r1["picks"] == r2["picks"], (r1, r2)
                 kinds[0] += 1
         assert p.stats.fallbacks == 0
-    assert kinds[0] == 30 and kinds[1] > 200 and kinds[2] > 40, kinds
+        k += 1
+    assert kinds[0] == k and kinds[1] > 200 and kinds[2] > 40, kinds
 
 
 # ------------------------------------------------------------------------------------------- mask and fallbacks
@@ -289,7 +293,9 @@ def test_every_fallback_path():
             assert r["notes"]["action"] in r["notes"]["legal"]
     fb = p.last["fallback"]
     assert fb["player"] == "tower" and ("policy raised" in fb["reason"] or "in a row" in fb["reason"]), fb
-    # three failures in a row: the policy is not asked again in that battle
+    # three failures in a row: the policy is not asked again in that battle (a game with more than six
+    # requests, whatever the pool draws)
+    ms = next(x for x in (selfplay(61 + i) for i in range(40)) if sum(m["type"] == "decision_request" for m in x) > 6)
     c = E.CountingPolicy(E.FaultyPolicy("raise"))
     p = player(c)
     s = Session(p)
@@ -340,9 +346,23 @@ def first_turn(ms):
     return ms[: k + 1], ms[k]
 
 
+def refusable_turn(ms):
+    """The first turn request after the first with two or more legal moves: refusing one only takes it out
+    (a refused locked move lifts the lock, so the legal set grows and the player asks again)."""
+    s = Session(player(E.HashPolicy()))
+    turns = 0
+    for i, m in enumerate(ms):
+        r = s.handle(m)
+        if m["type"] == "decision_request" and m["kind"] == "turn":
+            turns += 1
+            if turns >= 2 and sum(a < 8 for a in r["notes"]["legal"]) >= 2:
+                return ms[: i + 1], m
+    raise AssertionError("no turn request with two legal moves")
+
+
 def test_refusal_reuses_the_scores():
     ms = selfplay(64)
-    head, req = first_turn(ms)
+    head, req = refusable_turn(ms)
     c = E.CountingPolicy(E.HashPolicy())
     p = player(c)
     s = Session(p)

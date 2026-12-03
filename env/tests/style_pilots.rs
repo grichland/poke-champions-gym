@@ -53,7 +53,7 @@ fn names_and_options() {
     ] {
         assert!(by_name(bad).is_none(), "{}", bad);
     }
-    for good in ["tower@sets=pool", "tower@oracle=1", "pilot_hazard@sets=pool", "lookahead@depth=2,sets=pool", "lookahead2@oracle=1,samples=2", "max_damage@sets=fixed,oracle=0"] {
+    for good in ["tower@sets=pool", "tower@oracle=1", "pilot_hazard@sets=pool", "lookahead@depth=2,sets=pool", "lookahead@depth=2,oracle=1,samples=2", "max_damage@sets=fixed,oracle=0"] {
         assert!(by_name(good).is_some(), "{}", good);
     }
     assert_eq!(by_name("tower@sets=pool").unwrap().name(), "tower");

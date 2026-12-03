@@ -616,6 +616,46 @@ fn reg_md_volatile_bits() {
     assert_eq!(v(&g.obs(ReqKind::Turn), 0, "slowstart"), 0.0);
 }
 
+/// A lead whose entry is written under turn 1's heading (the env's and the phone's order) counts from
+/// before turn 1: Slow Start's bit and its halved speed end with turn 5, as for a lead entered before it.
+#[test]
+fn slow_start_lead_written_under_turn_one() {
+    let bit = F3_5 + obs::vols::VOLS.iter().position(|(n, _)| *n == "slowstart").unwrap();
+    let mut team = gold();
+    team[5] = set("regigigas", Some("leftovers"), "slowstart", ["bodyslam", "protect", "substitute", "earthquake"]);
+    for written_after in [false, true] {
+        let mut g = G::new(team.clone(), &PREVIEW);
+        g.picks([5, 0, 1]);
+        let entry = vec![enter(own("regigigas")), Event::Ability { who: own("regigigas"), ability: "slowstart".into() }, enter(opp("rotomwash"))];
+        if written_after {
+            g.ev(turn(1));
+            g.evs(entry);
+        } else {
+            g.evs(entry);
+            g.ev(turn(1));
+        }
+        let speed1 = row(&g.obs(ReqKind::Turn), 0, F5_4);
+        assert_eq!(row(&g.obs(ReqKind::Turn), 0, bit), 1.0);
+        g.evs(vec![turn(2), turn(3), turn(4), turn(5)]);
+        let o = g.obs(ReqKind::Turn);
+        assert_eq!((row(&o, 0, bit), row(&o, 0, F5_4)), (1.0, speed1), "turn 5, written after {}", written_after);
+        g.ev(turn(6));
+        let o = g.obs(ReqKind::Turn);
+        assert_eq!(row(&o, 0, bit), 0.0, "turn 6, written after {}", written_after);
+        assert!(row(&o, 0, F5_4) > 1.9 * speed1, "speed whole again on turn 6: {} vs {}", row(&o, 0, F5_4), speed1);
+        no_anomalies(&g);
+    }
+    // a lead given Slow Start on turn 1 (Skill Swap): halved to the end of turn 5
+    let mut g = G::new(gold(), &PREVIEW);
+    g.picks([0, 1, 2]);
+    g.evs(vec![turn(1), enter(own("garchomp")), enter(opp("rotomwash"))]);
+    g.ev(Event::AbilityChange { who: own("garchomp"), from: "roughskin".into(), to: "slowstart".into() });
+    g.evs(vec![turn(2), turn(3), turn(4), turn(5)]);
+    assert_eq!(row(&g.obs(ReqKind::Turn), 0, bit), 1.0);
+    g.ev(turn(6));
+    assert_eq!(row(&g.obs(ReqKind::Turn), 0, bit), 0.0);
+}
+
 /// Champions Last Resort in `opp_prior`: out while a revealed move of theirs has not been used since it
 /// entered; unrevealed slots block nothing.
 #[test]

@@ -5,7 +5,8 @@
 //!
 //! A pilot reads a `View`: its Battle with each opposing Pokémon's revealed moves filled to four from the
 //! species' most common moves, and its unrevealed item and ability (and its stats) from the common build. A
-//! revealed item or ability that differs from the common build drops the build (CG's fixed rule then).
+//! revealed item or ability that differs from the common build drops the build (CG's fixed rule then); a
+//! Mega form's own ability, shown since it Mega Evolved, is not the brought one and drops nothing.
 //! Species the pool lacks keep `lookahead`'s placeholders. With the oracle option the View is the Battle
 //! with the opponent's true brought sets (`obs::reveal`) and their true stats.
 
@@ -190,7 +191,9 @@ pub fn from_pool(b: &Battle, u: &Usage) -> View {
             ItemState::Gone(Some(i)) => i == bd.item,
             ItemState::Gone(None) => bd.item.0 == 0,
         };
-        let ab_ok = m.base_ability.or(m.ability).map_or(true, |a| a == bd.ability);
+        // a Mega form's own ability is not the brought one (`from_battle::mega_form_ability`)
+        let shown_ab = m.base_ability.or(m.ability).filter(|a| !crate::from_battle::mega_form_ability(m, *a));
+        let ab_ok = shown_ab.map_or(true, |a| a == bd.ability);
         if !(item_ok && ab_ok) {
             continue;
         }

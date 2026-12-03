@@ -73,9 +73,9 @@ regulation is played. Steps, from the repo root with `SHOWDOWN_DIR` set to the S
    counts it; the doubles environment stops that game). The defaults belong to M-D: `DEFAULT_SINGLES` and
    `DEFAULT_DOUBLES` in `env/src/ruleset.rs` (the only place the names are written; Python reads them as
    `cg.DEFAULT_SINGLES_RULESET` / `cg.DEFAULT_DOUBLES_RULESET`) and the packaged doubles pool
-   `python/champions_gym/data/teams_doubles.json` (300 teams built under M-C). For a new regulation point the
-   defaults at its rulesets and check or replace the pool: `DoublesEnv` drops teams that fail its ruleset with one
-   warning (`team_errors`), and an older regulation's teams can fail a newer one.
+   `python/champions_gym/data/teams_doubles.json` (452 M-D open team sheets). For a
+   new regulation point the defaults at its rulesets and check or replace the pool: `DoublesEnv` drops teams that
+   fail its ruleset with one warning (`team_errors`), and an older regulation's teams can fail a newer one.
 
 What changes in the repo: `data/ids.json` grows (appended lines only; a diff that changes an existing line is
 wrong), new `data/rulesets/*.json`, `generated.rs` tables grow at the end (existing rows can change when the new
@@ -120,23 +120,34 @@ The checker agrees with Showdown's validator team by team: on the 430-team singl
 
 ## Team pools under Reg M-D
 
-The pools built under Reg M-C stay the packaged defaults: M-D only adds to M-C, and none of them uses what M-D
-added. `python tools/data/check_team.py`: `python/champions_gym/data/teams.json` and `tools/rig/data/teams.json` (430
-teams each, from the M-C ladder) all pass `regmd-singles`; `tools/rig/data/doubles/teams.json` and
-`python/champions_gym/data/teams_doubles.json` (the same 300 teams) all pass `regmd-doubles`. The gym's checker
-agrees team by team (`python/tests/test_rulesets.py`) and Showdown's validator (`gen9championsbssregmd`,
-`gen9championsvgc2026regmd`, commit 8a85dddf9) accepts the same teams. One warning, 25 singles teams: base
-Blastoise with Mega Launcher (17) and base Charizard with Tough Claws (8), the abilities of the Megas their stones
+The package ships one singles pool and one doubles pool. The singles pool
+`python/champions_gym/data/teams.json` holds 874 teams: the 430 M-C ladder teams of `tools/rig/data/teams.json` (the
+rig's pinned copy), in order, with natures and stat points that contradicted their moves repaired
+(`tools/pools/repair_spreads.py`; species, items, Abilities, moves and genders unchanged; the same repair is
+applied to every team added after them; members with fewer than four moves other than Ditto completed from real
+sets), then 100 teams adapted to singles from published M-D doubles team sheets (doubles-only moves replaced, new
+singles sets for M-D's 26 new team species, each in 3 or more teams), one published rental team, and 343 ladder
+opponent teams from games played under Reg M-C (8 Nov to 1 Dec 2026), whose members never seen in battle carry
+builds of their species drawn in proportion to how often each was seen. The doubles pool
+`python/champions_gym/data/teams_doubles.json` holds the 452 open team sheets below; the rig keeps its own 300
+generated teams (`tools/rig/data/doubles/teams.json`) for engine checks.
+`python tools/data/check_team.py`: both singles files (874 and 430 teams) all pass `regmd-singles`;
+`tools/rig/data/doubles/teams.json` (300 teams) and `python/champions_gym/data/teams_doubles.json` (452) all pass
+`regmd-doubles`. The gym's checker agrees team by team (`python/tests/test_rulesets.py`) and Showdown's validator
+(`gen9championsbssregmd`, `gen9championsvgc2026regmd`, commit 8a85dddf9) accepts the M-C teams (the 444 added singles
+teams were checked by CG's two checkers only). One warning, 25
+singles teams: base Blastoise with Mega Launcher (17) and base Charizard with Tough Claws (8), the abilities of the Megas their stones
 give. Showdown's validator accepts them only by rewriting the set to the base's first ability (Torrent, Blaze); CG
 and the rig's Showdown battles, which do not run the validator, play the ability as written before Mega Evolution.
 
-Two generated pools use what M-D added (`tools/rig/gen/doubles_teams.py --focus md`, Showdown 8a85dddf9; legal sets
-from the ruleset files, every team accepted by Showdown's validator and by both CG checkers, no warning):
+The rig keeps two files of generated coverage teams for what M-D added (`tools/rig/gen/doubles_teams.py --focus md`,
+Showdown 8a85dddf9; legal sets from the ruleset files, every team accepted by Showdown's validator and by both CG
+checkers, no warning). They are random sets made to exercise the engine, not real teams, and are not in the package:
 
 | File | Teams | Made with |
 |---|---|---|
-| `python/champions_gym/data/teams_regmd.json` (`cg.TEAMS_REGMD`) | 430 | `--format gen9championsbssregmd --relevance none --teams 430 --seed 1 --focus md --out <file>` |
-| `python/champions_gym/data/teams_doubles_regmd.json` (`cg.DOUBLES_TEAMS_REGMD`) | 300 | `--teams 300 --seed 1 --focus md --commander 45 --out <file>` |
+| `tools/rig/data/coverage_teams.json` | 430 | `--format gen9championsbssregmd --relevance none --teams 430 --seed 1 --focus md --out <file>` |
+| `tools/rig/data/doubles/coverage_teams.json` | 300 | `--teams 300 --seed 1 --focus md --commander 45 --out <file>` |
 
 Each team holds two of M-D's 26 new team species (the least used first), so each species is in 38 to 40 singles
 teams and 23 or 24 doubles teams (Dondozo 39 and 45). A new species takes one of its new moves 80% of the time and
@@ -145,9 +156,17 @@ item, 38 to 41 doubles teams; stones: Heatranite 21/16, Latiasite 24/13, Latiosi
 45 doubles teams are Commander teams, Dondozo with a Tatsugiri whose Ability is Commander (15 of each form). The
 other four Pokémon are drawn as for the 300-team doubles pool (doubles-relevant moves and Abilities first) or, in
 singles, at random from the legal species; stat points and natures come from the ladder sets. The sizes equal the
-packaged pools', so either swaps in for the other at the same size and a 50/50 mix weighs both alike. Greninja-Bond
-is legal in Showdown's M-D formats (no override needed); its in-game fixed set is not known, so its sets are
-ordinary legal sets. Base Greninja's Battle Bond, which Showdown also allows, is left out of the pools.
+rig's M-C files' (430 singles, 300 doubles). Greninja-Bond is legal in Showdown's M-D formats (no
+override needed); its in-game fixed set is not known, so its sets are ordinary legal sets. Base Greninja's Battle
+Bond, which Showdown also allows, is left out of these files.
+
+The packaged doubles pool is 452 teams from open team sheets of Showdown's M-D doubles
+games (`gen9championsvgc2026regmd` and its Bo3 format, uploaded 2 to 3 Dec 2026 UTC): one team per distinct six-species
+lineup, the sheet seen most often. Sheets show item, Ability, moves, nature and gender but no stat points;
+`tools/pools/showdown_sheets.py` takes them from Smogon's Reg M-C doubles usage (the most common spread with the
+sheet's nature, when it has a clear share) or else from a written rule over nature, moves, item and base stats (its
+header). Two lineups were left out: they hold Pokémon, moves or items that are not in CG's tables (Kyogre, Yveltal,
+Z-crystals, Safety Goggles and others).
 
 ## What reads a ruleset today, and what does not
 

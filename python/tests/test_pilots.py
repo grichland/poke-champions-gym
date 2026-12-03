@@ -29,7 +29,7 @@ def _raises(exc, f, *a, **k):
 
 
 def test_names_and_options():
-    assert cg.BUILTIN_PLAYERS[12:] == PILOTS
+    assert cg.BUILTIN_PLAYERS[11:] == PILOTS
     for name in PILOTS + ("pilot_stall@p_style=1.0,endgame=0,seed=7", "pilot_pivot@sets=fixed,oracle=1,samples=2",
                           "tower@sets=pool", "lookahead@depth=2,oracle=1", "pilot_hazard@sets=pool,oracle=0"):
         assert cg.builtin_player(name, 1).name == name

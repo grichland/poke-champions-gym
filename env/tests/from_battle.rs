@@ -152,11 +152,29 @@ fn run(pool: TeamPool, players: [&str; 2], games: u64, seed: u64, t: &mut Tally)
                         }
                         let o = st.options();
                         let sm = state_mask(&o[seat]);
-                        t.legal_eq += (bl == sm) as u64;
-                        let sub = (0..battle::N_ACTIONS).all(|i| !sm[i] || bl[i]);
+                        // a switch the game refused at this request has no State flag, so the State still offers
+                        // it (`env::from_battle::UNKNOWN`, "one switch the game refused"): only that is explained
+                        let extra: Vec<usize> = (0..battle::N_ACTIONS).filter(|&i| sm[i] && !bl[i]).collect();
+                        let refused_only = !extra.is_empty() && extra.iter().all(|&i| i >= 8 && b.refused[i]);
+                        if refused_only {
+                            t.add("explained: a refused switch the State still offers".into(), format!("turn {} kind {:?} battle {:?} built {:?}", b.turn, rk, bl, sm));
+                        }
+                        let without_refused: Vec<bool> = (0..battle::N_ACTIONS).map(|i| sm[i] && !(refused_only && extra.contains(&i))).collect();
+                        // asked before the rows after our Revival Blessing, the Battle offers both readings (the
+                        // revival's choice, a replacement before we moved); the State takes the revival's (`UNKNOWN`)
+                        let revival_reading = rk == ReqKind::Replace && b.ctx.unread && b.ctx.own_choice == Some(cg_engine::sim::data::moves::REVIVALBLESSING) && extra.is_empty() && bl[..] != without_refused[..];
+                        if revival_reading {
+                            t.add("explained: after our Revival Blessing the State takes the revival's reading".into(), format!("turn {} battle {:?} built {:?}", b.turn, bl, sm));
+                        }
+                        let eq = bl[..] == without_refused[..] || revival_reading;
+                        t.legal_eq += eq as u64;
+                        if !eq {
+                            t.add("our State legal set differs from the Battle's".into(), format!("turn {} kind {:?} battle {:?} built {:?} refused {:?} unread {} own_choice {:?} picks {:?} active {:?} fainted {:?} lock {:?} truth {:?}", b.turn, rk, bl, sm, b.refused, b.ctx.unread, b.ctx.own_choice, b.picks, b.sides[0].active.slot, b.sides[0].team.iter().map(|m| m.fainted).collect::<Vec<_>>(), a.lock, state_mask(&truth.options()[seat])));
+                        }
+                        let sub = extra.is_empty() || refused_only;
                         t.subset += sub as u64;
                         if !sub {
-                            t.add("our State legal set not within the Battle's".into(), format!("turn {} kind {:?} battle {:?} built {:?} | picks {:?} active {:?} out {} on_field {:?} sent_in {:?} own_switch {:?} unread {} fainted {:?} own_choice {:?} now {:?} state active {} fainted {:?} truth active {} truth fainted {:?}", b.turn, rk, bl, sm, b.picks, b.sides[0].active.slot, b.sides[0].active.out, battle::legal::on_field(&b), b.ctx.sent_in, b.ctx.own_switch, b.ctx.unread, b.sides[0].team.iter().map(|m| m.fainted).collect::<Vec<_>>(), b.ctx.own_choice, b.sides[0].now.act, st.sides[seat].single_slot(), st.sides[seat].mons.iter().map(|m| m.fainted).collect::<Vec<_>>(), truth.sides[seat].single_slot(), truth.sides[seat].mons.iter().map(|m| m.fainted).collect::<Vec<_>>())
+                            t.add("our State legal set not within the Battle's".into(), format!("turn {} kind {:?} battle {:?} built {:?} | picks {:?} active {:?} out {} on_field {:?} sent_in {:?} own_switch {:?} unread {} fainted {:?} refused {:?} own_choice {:?} now {:?} state active {} fainted {:?} truth active {} truth fainted {:?}", b.turn, rk, bl, sm, b.picks, b.sides[0].active.slot, b.sides[0].active.out, battle::legal::on_field(&b), b.ctx.sent_in, b.ctx.own_switch, b.ctx.unread, b.sides[0].team.iter().map(|m| m.fainted).collect::<Vec<_>>(), b.refused, b.ctx.own_choice, b.sides[0].now.act, st.sides[seat].single_slot(), st.sides[seat].mons.iter().map(|m| m.fainted).collect::<Vec<_>>(), truth.sides[seat].single_slot(), truth.sides[seat].mons.iter().map(|m| m.fainted).collect::<Vec<_>>())
                                 + &format!(" | forced {:?} lock {:?} transformed {:?} vols {:?} state vols {:?} true vols {:?} moves {:?}", legal(&b, rk).forced, a.lock, a.transformed, a.vols.iter().flatten().map(|v| v.cond.id()).collect::<Vec<_>>(), st.sides[seat].single_pos().volatiles().iter().map(|v| v.id.id()).collect::<Vec<_>>(), truth.sides[seat].single_pos().volatiles().iter().map(|v| v.id.id()).collect::<Vec<_>>(), st.sides[seat].single_mon().moves().iter().map(|m| (m.id.id(), m.pp, m.disabled)).collect::<Vec<_>>()));
                         }
                         // one step with the first legal actions
@@ -169,6 +187,7 @@ fn run(pool: TeamPool, players: [&str; 2], games: u64, seed: u64, t: &mut Tally)
                             t.add("not steppable".into(), format!("turn {} kind {:?}", b.turn, rk));
                         }
                         if rk == ReqKind::Turn {
+                            ability_counters(&st, &truth, seat, t);
                             t.truth_points += 1;
                             t.state_legal_eq += (0..2).all(|x| state_mask(&o[x]) == state_mask(&truth.options()[x])) as u64;
                             let d = state_diff_why(&st, &truth, seat);
@@ -186,6 +205,39 @@ fn run(pool: TeamPool, players: [&str; 2], games: u64, seed: u64, t: &mut Tally)
                 }
             }
             env.act(&acts).unwrap();
+        }
+    }
+}
+
+/// The engine's stat of side `side`'s active in `st` (getStat with boosts and modifiers).
+fn stat(st: &cg_engine::sim::state::State, side: usize, s: cg_engine::sim::data::Stat) -> u32 {
+    let mut x = *st;
+    let mut o = cg_engine::sim::outcome::Seeded::new(0);
+    let slot = x.sides[side].single_slot();
+    let mut sim = cg_engine::sim::battle::Sim::with_log(&mut x, &mut o, None);
+    sim.get_stat(side, slot, s, false, false)
+}
+
+/// Slow Start and Supreme Overlord on either active: the built counter, Attack and Speed against the truth
+/// (counted in `hits` when the counter runs; a difference is a class of its own).
+fn ability_counters(st: &cg_engine::sim::state::State, truth: &cg_engine::sim::state::State, seat: usize, t: &mut Tally) {
+    use cg_engine::sim::data::{abilities, Stat};
+    for side in 0..SIDES {
+        let (m, n) = (st.sides[side].single_mon(), truth.sides[side].single_mon());
+        if !truth.sides[side].single_occupied() || n.fainted || m.set_species != n.set_species {
+            continue;
+        }
+        if (n.ability == abilities::PROTEAN || n.ability == abilities::LIBERO) && n.ab_flags & cg_engine::sim::abilities::abf::USED != 0 {
+            *t.hits.entry("protean or libero used").or_default() += 1;
+        }
+        let name = if n.ability == abilities::SLOWSTART { "slow start" } else if n.ability == abilities::SUPREMEOVERLORD { "supreme overlord" } else { continue };
+        let who = if side == seat { "own" } else { "opp" };
+        if n.ab_data > 0 {
+            *t.hits.entry(if name == "slow start" { "slow start counting" } else { "supreme overlord counting" }).or_default() += 1;
+        }
+        let (a, b) = ((stat(st, side, Stat::Atk), stat(st, side, Stat::Spe)), (stat(truth, side, Stat::Atk), stat(truth, side, Stat::Spe)));
+        if m.ab_data != n.ab_data || a != b {
+            t.add(format!("{} {} differs", who, name), format!("turn {} counter built {} true {}, attack and speed built {:?} true {:?}, active turns {}", truth.turn, m.ab_data, n.ab_data, a, b, n.active_turns));
         }
     }
 }
@@ -238,6 +290,24 @@ fn built_states_match_the_truth() {
     assert_eq!(t.legal_eq, t.turn + t.replace, "our State legal set differs from the Battle's");
 }
 
+/// Slow Start's counter, Supreme Overlord's count and Protean / Libero used in built States, on a fixed pool of teams with
+/// Regigigas, Kingambit, Cinderace (Libero) and Greninja (Protean), whatever the shipped pool draws.
+#[test]
+fn built_states_keep_ability_counters() {
+    let pool = TeamPool::from_file(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/ability_state.json")).expect("pool");
+    let mut t = Tally::default();
+    for (players, seed) in [(["tower", "max_damage"], 71), (["random", "tower"], 72), (["disciplined", "random"], 73)] {
+        run(pool.clone(), players, 60, seed, &mut t);
+    }
+    report("ability counters pool", &t);
+    check(&t, None);
+    for k in ["slow start counting", "supreme overlord counting", "protean or libero used"] {
+        assert!(t.hits.get(k).copied().unwrap_or(0) > 20, "{} met too rarely: {:?}", k, t.hits);
+    }
+    let wrong: Vec<_> = t.classes.iter().filter(|(k, _)| k.contains("slow start") || k.contains("supreme overlord") || k.contains("ability_state")).collect();
+    assert!(wrong.is_empty(), "{:?} {:?}", wrong, t.examples.iter().filter(|(k, _)| wrong.iter().any(|(w, _)| w == k)).collect::<Vec<_>>());
+}
+
 #[test]
 fn built_states_on_mechanics_pools() {
     let mut all = Tally::default();
@@ -263,4 +333,59 @@ fn built_states_on_mechanics_pools() {
     for k in ["own move at 0 PP", "substitute", "encore", "disable", "taunt", "a refusal at this request", "replace before its rows", "turn 20 or later"] {
         assert!(all.hits.get(k).copied().unwrap_or(0) > 0, "path not reached: {}", k);
     }
+}
+
+/// A replace asked before its turn's rows where our switch to golisopod was refused and the Battle offers
+/// only gholdengo, the one it took to be on the field (dragged out by an unseen Red Card): the built State
+/// replaces golisopod and offers exactly what the Battle offers.
+#[test]
+fn stale_replace_after_a_refusal_offers_what_the_battle_offers() {
+    use battle::{Body, Builder, Event, Hp, HpDir, Input, Message, Mon, Order, Picks, SetMsg, Side, CONTRACT_VERSION};
+    let set = |sp: &str, item: &str, ab: &str, mv: [&str; 4], hp: i32| SetMsg { species: sp.into(), item: Some(item.into()), ability: ab.into(), moves: mv.iter().map(|m| m.to_string()).collect(), nature: None, points: None, stats: [hp, 100, 100, 100, 100, 100] };
+    let team = vec![
+        set("gholdengo", "choicescarf", "goodasgold", ["makeitrain", "shadowball", "nastyplot", "recover"], 162),
+        set("garchomp", "garchompitez", "roughskin", ["earthquake", "outrage", "swordsdance", "fakeout"], 183),
+        set("golisopod", "golisopite", "emergencyexit", ["firstimpression", "liquidation", "knockoff", "uturn"], 150),
+        set("primarina", "leftovers", "torrent", ["moonblast", "hypervoice", "hyperbeam", "solarbeam"], 155),
+        set("mamoswine", "shedshell", "thickfat", ["earthquake", "iceshard", "gigatonhammer", "rest"], 185),
+        set("cinderace", "leppaberry", "blaze", ["pyroball", "uturn", "sleeptalk", "protect"], 155),
+    ];
+    let preview = ["garchomp", "gengar", "corviknight", "rotomwash", "dragonite", "ditto"].iter().map(|s| Some(s.to_string())).collect();
+    let mut b = Builder::new();
+    let msg = |body: Body| Input::Msg(Message { v: CONTRACT_VERSION.into(), battle: "b-test".into(), body });
+    let evs = |b: &mut Builder, es: Vec<Event>| b.apply(&msg(Body::Events { events: es, fallback: None }));
+    let req = |b: &mut Builder, seq: i64, kind: ReqKind, refused: Option<Order>| b.apply(&msg(Body::DecisionRequest { seq, kind, deadline_ms: None, refused, retry: false, screen_offer: None }));
+    let (own, opp) = (|s: &str| Mon::new(Side::Own, s), |s: &str| Mon::new(Side::Opp, s));
+    b.apply(&msg(Body::BattleStart { own_team: team, opp_preview: preview }));
+    b.apply(&Input::Picks(Picks { picks: vec![0, 1, 2] }));
+    evs(&mut b, vec![Event::Enter { who: own("gholdengo"), forced: false }, Event::Enter { who: opp("garchomp"), forced: false }, Event::Turn { n: 1 }]);
+    req(&mut b, 1, ReqKind::Turn, None);
+    b.apply(&Input::Order(Order::Switch { mon: "garchomp".into() }));
+    evs(&mut b, vec![
+        Event::Withdraw { who: own("gholdengo"), pivot: false },
+        Event::Enter { who: own("garchomp"), forced: false },
+        Event::Move { who: opp("garchomp"), mv: "earthquake".into(), priority: None, called_by: None },
+        Event::Hp { who: own("garchomp"), dir: HpDir::Lost, hp: Hp::Own { before: 183, after: 0 } },
+        Event::Faint { who: own("garchomp") },
+    ]);
+    req(&mut b, 2, ReqKind::Replace, None);
+    b.apply(&Input::Order(Order::Switch { mon: "gholdengo".into() }));
+    evs(&mut b, vec![Event::Enter { who: own("gholdengo"), forced: false }, Event::Turn { n: 2 }]);
+    req(&mut b, 3, ReqKind::Turn, None);
+    b.apply(&Input::Order(Order::Move { mv: "makeitrain".into(), mega: false }));
+    // unseen: Red Card drags golisopod in, its Emergency Exit asks for a replacement
+    req(&mut b, 4, ReqKind::Replace, None);
+    b.apply(&Input::Order(Order::Switch { mon: "golisopod".into() }));
+    let refused = Order::Switch { mon: "golisopod".into() };
+    evs(&mut b, vec![Event::Refused { order: refused.clone() }]);
+    req(&mut b, 5, ReqKind::Replace, Some(refused));
+    let bt = &b.battle;
+    let bl = legal(bt, ReqKind::Replace).mask;
+    assert_eq!(bl[8..], [true, false, false], "the Battle offers the one it took to be on the field");
+    let guess = |slot: u8, mv: &str| OppGuess { slot, moves: vec![cg_engine::sim::data::MoveId::from_id(mv).unwrap()], ..OppGuess::default() };
+    let gs = [guess(0, "earthquake"), guess(1, "shadowball"), guess(2, "bravebird")];
+    let (st, _) = state_from_battle(bt, ReqKind::Replace, 0, &gs, &[None; 6], 1).expect("built");
+    assert_eq!(state_mask(&st.options()[0]), bl, "built State offers what the Battle offers");
+    let a = st.sides[0].single_slot() as usize;
+    assert_eq!(st.sides[0].mons[a].set_species.id(), "golisopod", "the refused one is the one replaced");
 }

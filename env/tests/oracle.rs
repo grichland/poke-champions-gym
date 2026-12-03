@@ -293,7 +293,7 @@ fn oracle_stats_are_the_other_seats_own_stats() {
                         let want: Vec<f32> = [m.maxhp, m.stats[0], m.stats[1], m.stats[2], m.stats[3], m.stats[4]].iter().map(|x| (*x as f32 / 400.0).clamp(0.0, 2.0)).collect();
                         transformed += 1;
                         if f != &want[..] {
-                            t.add("transformed", || format!("{} game {} row {}: {:?} vs {:?}", name, g, r, f, want));
+                            t.add("transformed", || format!("{} game {} row {} turn {}: {:?} vs {:?}; into {:?}, our active {:?} transformed {:?}", name, g, r, b.turn, f, want, act.transformed.map(|x| x.id()), b.active(Side::Own).map(|o| b.mon(o).form.or(b.mon(o).species).map(|x| x.id())), b.side(Side::Own).active.transformed.map(|x| x.id())));
                         }
                         continue;
                     }

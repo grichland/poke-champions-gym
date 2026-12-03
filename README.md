@@ -17,10 +17,10 @@ Licence: MIT (`LICENSE`). Third-party notices: `THIRD_PARTY_NOTICES.md`.
   observation read a Battle, never the engine's state.
 - **Built-in players** (`players/`): `random`, `max_damage` and `tower`, and ports of the older Python
   players: `best_matchup_max_damage`, `disciplined`, `endgame`, `pilot_encore`, `pilot_weather`,
-  `pilot_hazard`, `pilot_priority`, `lookahead` and `lookahead2` (`env/src/lookahead.rs`), which search
-  one and two turns ahead on the engine, and seven style pilots (`env/src/style/`): `pilot_stall`, `pilot_pivot`,
+  `pilot_hazard`, `pilot_priority`, `lookahead` (`env/src/lookahead.rs`), which searches one turn ahead on
+  the engine (two with `lookahead@depth=2`), and seven style pilots (`env/src/style/`): `pilot_stall`, `pilot_pivot`,
   `pilot_sweeper`, `pilot_substitute`, `pilot_status`, `pilot_screens`, `pilot_trickroom` (see "Built-in
-  players" below). All nineteen (`cg.BUILTIN_PLAYERS`) are
+  players" below). All eighteen (`cg.BUILTIN_PLAYERS`) are
   usable as opponents by name.
 - **Batched environment** (`env/`, `bindings/`, `python/champions_gym`): N games stepped together with
   strict turn-taking (each call asks one seat of each game for one decision), legal-action masks, results,
@@ -59,15 +59,21 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev0-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev1-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev0-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev1-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev0: Regulation M-D (new species, items, Megas, Commander in doubles; observation 0.7
+tells builds apart (0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
+teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
+`tools/pools/repair_spreads.py`, teams for M-D's new Pokémon adapted from published doubles team sheets, a published
+rental team and ladder opponent teams) and `DOUBLES_TEAMS` is 452 open team sheets; API change: `TEAMS_REGMD` and
+`DOUBLES_TEAMS_REGMD` are removed, their generated coverage teams moved to the rig (`tools/rig/data/coverage_teams.json`,
+`tools/rig/data/doubles/coverage_teams.json`); API change: the built-in name `lookahead2` is removed, a two-turn
+`lookahead` is `lookahead@depth=2` (the same player; `lookahead2` now fails as any unknown name); 0.9.0.dev0: Regulation M-D (new species, items, Megas, Commander in doubles; observation 0.7
 with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `contracts/MODEL.md`, team preview answered by
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
@@ -112,10 +118,10 @@ A learner against a built-in player, with one team drawn 60% of the time for the
 ```python
 import champions_gym as cg
 
-n, errors = cg.check_teams(cg.TEAMS)  # (430, []): teams accepted, (file index, reason) for each other
-w = [1.0] * 430
-w[0] = 1.5 * 429  # team 0 carries 60% of the weight
-env = cg.BatchEnv(cg.TEAMS, 256, seed=1, team_weights=(w, [1.0] * 430), agent_seat=[g % 2 for g in range(256)])
+n, errors = cg.check_teams(cg.TEAMS)  # (874, []): teams accepted, (file index, reason) for each other
+w = [1.0] * 874
+w[0] = 1.5 * 873  # team 0 carries 60% of the weight
+env = cg.BatchEnv(cg.TEAMS, 256, seed=1, team_weights=(w, [1.0] * 874), agent_seat=[g % 2 for g in range(256)])
 while env.games_done < 200:
     learner = env.builtin_actions("max_damage")  # stands in for the learner's actions
     env.act(learner, opponent="tower")  # games waiting on the other seat take tower's action
@@ -313,7 +319,7 @@ points, no item, revealed moves and abilities only), with no build catalogs.
 | `endgame` | disciplined until both sides have two or fewer left, then a 1v1 duel chain picks stay, switch or send |
 | `pilot_encore`, `pilot_weather`, `pilot_hazard`, `pilot_priority` | tower plus one signature rule taken 85% of the time when it applies; bring their gimmick members first |
 | `pilot_stall`, `pilot_pivot`, `pilot_sweeper`, `pilot_substitute`, `pilot_status`, `pilot_screens`, `pilot_trickroom` | a common core (free KOs, no Pokémon thrown away, no move that does nothing, Protect only with a reason, an endgame search) then a style playbook taken with probability `p_style`, then tower; team preview by style role |
-| `lookahead`, `lookahead2` | one-turn (two-turn) search on an engine State built from its Battle: every legal action against every opposing action, outcomes sampled, positions scored; keeps the action whose worst replies are best. Preview: the three with the best worst-case matchup |
+| `lookahead` | one-turn search (two-turn with `lookahead@depth=2`) on an engine State built from its Battle: every legal action against every opposing action, outcomes sampled, positions scored; keeps the action whose worst replies are best. Preview: the three with the best worst-case matchup |
 
 `lookahead` builds the State with `game_from_battle`'s fixed rule and fills unrevealed opposing moves with
 placeholders from public species data (a STAB move per type and one coverage move); it reads nothing
@@ -330,8 +336,8 @@ file) take options after `@`: `pilot_stall@p_style=1.0,endgame=0,samples=2,seed=
 or fewer left, default 2; `samples` draws per pair in that search, default 4; `seed`; `sets`, `oracle` below).
 The endgame search is their only costly part: 0.6 to 1.8 ms per decision on average with `endgame=2`
 (depending on the style and on `sets`), under 0.012 ms with `endgame=0`; `lookahead` takes about 0.36 ms
-and `lookahead2` 2.3 ms (`bench/results/2026-11-22-pilots-speed.txt`). Building a pool's usage table takes
-0.4 ms for the shipped 430 teams and 1 ms for 2,310, once per pool. Pools that fit them:
+and `lookahead@depth=2` 2.3 ms (`bench/results/2026-11-22-pilots-speed.txt`, run under its former name `lookahead2`). Building a pool's usage table takes
+0.4 ms for 430 teams and 1 ms for 2,310, once per pool. Pools that fit them:
 `bench/data/pools/pilot_<style>.json` (picked from `tools/rig/data/teams.json` by `tools/pools/style_pools.py`).
 `pilots_audit --a pilot_stall --b tower --games 2000` counts how often each rule fires and checks what the
 rules promise; `--log FILE --log-games 5` writes games as readable text.
@@ -341,7 +347,8 @@ copy of its Battle; what may be chosen still comes from the real Battle.
 - `sets=pool`: the opponent's unrevealed moves (to four), item, ability, nature and stat points come from a
   usage table counted from the team pool in use, per species: its most common moves and its most common
   build. What the Battle has revealed always wins, and a revealed item or ability that differs from the
-  common build drops it. Species the pool lacks keep the fixed rule. The table is static per pool (no
+  common build drops it (a Mega form's own ability, shown since it Mega Evolved, is not the one it was
+  brought with and drops nothing). Species the pool lacks keep the fixed rule. The table is static per pool (no
   belief updated from play) and built at run time from the pool `players_run --teams`, `BatchEnv`
   (`builtin_actions`, `act(opponent=)`) or `play_games(teams=)` uses; without a pool (a bare
   `builtin_player`, a live Session) the shipped pool's table is used. Default for the style pilots, off for
@@ -371,9 +378,9 @@ with Struggle only is not asked.
 
 `cg.DoublesEnv(teams=None, games=N, seed=0, threads=1, max_steps=1000, ruleset="regmd-doubles")` runs N
 doubles games of Regulation M-D (Showdown `[Gen 9 Champions] VGC 2026 Reg M-D`: bring 4 of 6, two leads,
-level 50, one Mega Evolution per side; `teams` None: `cg.DOUBLES_TEAMS`, 300 legal doubles teams built under
-Reg M-C; `cg.DOUBLES_TEAMS_REGMD` holds 300 generated teams with M-D's new Pokémon, items and Megas, 45 of them
-with Dondozo and a Commander Tatsugiri), with the same guarantees as `BatchEnv`: one pending decision per game,
+level 50, one Mega Evolution per side; `teams` None: `cg.DOUBLES_TEAMS`, 452 legal doubles teams, all open team
+sheets from Showdown's M-D doubles games with stat points chosen by `tools/pools/showdown_sheets.py`; the rig keeps
+its own 300 generated teams for engine checks), with the same guarantees as `BatchEnv`: one pending decision per game,
 seeded, the same games for any thread count, a finished game reported by `results()` and restarted from the pool.
 
 The built-in tower player against max damage, with the observation a model would read
@@ -382,7 +389,7 @@ The built-in tower player against max damage, with the observation a model would
 ```python
 import champions_gym as cg
 
-env = cg.DoublesEnv(games=256, seed=1, threads=4)  # ruleset "regmd-doubles", the shipped 300-team pool
+env = cg.DoublesEnv(games=256, seed=1, threads=4)  # ruleset "regmd-doubles", the shipped 452-team pool
 wins = done = 0
 while done < 1000:
     seat, kind, pos = env.pending()  # who is asked: seat, 0 preview / 1 turn / 2 replace, 0 left / 1 right
@@ -513,7 +520,7 @@ Measured on 18 Nov 2026 on an Intel i9-14900HX with 4,096 games in one `BatchEnv
 `champions_gym.live.Session` plays a live battle for a phone controller (`contracts/LIVE.md`): it takes the
 controller's messages in order, builds the Battle with the same Builder as training, and answers team
 preview with picks and each decision request with an order. Every argument is a keyword a config can pass:
-`player` is a built-in name (`champions_gym.live.builtin_names()`: the nineteen of `cg.BUILTIN_PLAYERS`), a `"module:attr"` path to a class or
+`player` is a built-in name (`champions_gym.live.builtin_names()`: the eighteen of `cg.BUILTIN_PLAYERS`), a `"module:attr"` path to a class or
 factory (called with `player_args`, a dict), or any object with `choose_move(battle)` and optionally
 `teampreview(battle)` (three roster indices; it gets the same `Battle` as `cg.Player`); an unknown player
 fails when the Session is made. A preview request goes to the player first: a built-in player answers
@@ -582,7 +589,7 @@ before a model plays on the phone: `docs/neural-player.md`; an adapter for pcsa-
 | `obs/` | Rust: the observation and the learnset table |
 | `env/` | Rust: the batched environment, labels, outcome enumeration, team pool; the `lookahead` player and the by-name registry of every built-in (`env/src/builtin.rs`) |
 | `bindings/` | Rust + pyo3: the `_cg` extension |
-| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped pool of 430 teams (Reg M-C ladder, legal in M-D); `data/teams_regmd.json` 430 generated M-D teams with M-D's new content |
+| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped singles pool of 874 teams (legal in M-D: Reg M-C ladder teams, then teams for M-D's new Pokémon adapted from published doubles team sheets, a published rental team and ladder opponent teams whose members never seen in battle carry builds of their species drawn in proportion to how often each was seen); `data/teams_doubles.json` the shipped doubles pool of 452 open team sheets |
 | `python/tests/` | Python tests |
 | `bench/` | benchmarks and long checks, with recorded results |
 | `rig/`, `tools/` | development only: the Showdown comparison rig, data generators, build scripts |

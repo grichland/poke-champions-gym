@@ -46,12 +46,14 @@ mix_seed = _cg.mix_seed
 #: Whether three roster indices are a valid team-preview answer (three different indices 0..5).
 picks_ok = _cg.picks_ok
 
-#: The team pool shipped with the package: 430 six-Pokémon teams in Showdown's set format (JSON), from the Reg M-C
-#: ladder, all legal in Reg M-D, with none of the Pokémon, items or Megas M-D added. The default pool.
+#: The singles team pool shipped with the package: 874 six-Pokémon teams in Showdown's set format (JSON), all legal
+#: in Reg M-D: 430 Reg M-C ladder teams (natures and stat points that contradicted their moves repaired by
+#: tools/pools/repair_spreads.py), then 100 teams adapted to singles from published Reg M-D doubles team sheets,
+#: carrying the Pokémon, items and Megas M-D added, one published rental team, and 343 ladder opponent
+#: teams from games played under Reg M-C (8 Nov to 1 Dec 2026), whose members never seen in battle carry builds
+#: of their species drawn in proportion to how often each was seen.
+#: The default pool.
 TEAMS: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "teams.json")
-#: 430 generated Reg M-D singles teams, each with two of the Pokémon M-D added and M-D's items and Mega stones
-#: (tools/rig/gen/doubles_teams.py --format gen9championsbssregmd --focus md).
-TEAMS_REGMD: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "teams_regmd.json")
 
 _NP_TYPES = {"?": "bool", "B": "uint8", "b": "int8", "H": "<u2", "Q": "<u8", "I": "<u4", "h": "<i2", "i": "<i4", "q": "<i8", "f": "<f4"}
 
@@ -682,7 +684,7 @@ class BatchEnv:
         """Effects the engine has no code for, noted since creation: ``games`` (games where one was noted),
         ``steps`` (steps that noted one) and ``effects`` {"move <id> at <hook>": games}. Such an effect is
         played as if absent (a new regulation's move without engine code plays as a plain move); this only
-        counts it. Zero for the shipped pools (`TEAMS`, `TEAMS_REGMD`)."""
+        counts it. Zero for the shipped pool (`TEAMS`)."""
         g, s, e = self._e.unimplemented()
         return {"games": g, "steps": s, "effects": dict(e)}
 

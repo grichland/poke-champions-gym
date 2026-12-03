@@ -173,20 +173,23 @@ fn restoring_leaves_the_other_slots_alone() {
         env.set_threads(8);
         let mut acts = Vec::new();
         let mut trace = vec![Vec::new(); 40];
-        let mut left = 6;
+        // two restores per slot: a slot whose first game ends late still gets its own (games end by step 400)
+        let mut left = vec![2usize; restore_into.len()];
         for call in 0..400 {
             random_acts(&env, call, &mut acts);
             env.act(&acts).unwrap();
-            for &g in restore_into {
-                if env.results()[g].done && left > 0 {
-                    env.restore(g, &sv[left % sv.len()], left as u64).unwrap();
-                    left -= 1;
+            for (i, &g) in restore_into.iter().enumerate() {
+                if env.results()[g].done && left[i] > 0 {
+                    let k = 2 * i + left[i];
+                    env.restore(g, &sv[k % sv.len()], k as u64).unwrap();
+                    left[i] -= 1;
                 }
             }
             for g in 0..40 {
                 trace[g].push(format!("{} {:?} {:?}", slot_text(env.slot(g)), env.results()[g], env.labels()[g]));
             }
         }
+        assert!(left.iter().all(|&x| x < 2), "a slot got no restore: {:?}", left);
         (trace, env.games_done)
     };
     let (plain, _) = run(&[]);

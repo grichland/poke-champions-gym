@@ -33,8 +33,8 @@ use players::max_damage::single;
 use players::{MaxDamagePlayer, Player, Rng};
 use std::sync::OnceLock;
 
-/// Options, from the name: `lookahead` (depth 1), `lookahead2` (depth 2), each optionally followed by
-/// `@key=value,...` with keys `depth` (1, 2), `samples` (1..16), `replies` (1..11), `seed`, `fill` (1, 2).
+/// Options, from the name: `lookahead`, optionally followed by `@key=value,...` with keys `depth` (1, 2;
+/// default 1), `samples` (1..16), `replies` (1..11), `seed`, `fill` (1, 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
     /// 1 or 2 turns
@@ -64,10 +64,8 @@ impl Config {
             None => (name, None),
         };
         let mut c = Config::default();
-        match head {
-            "lookahead" => {}
-            "lookahead2" => c.depth = 2,
-            _ => return None,
+        if head != "lookahead" {
+            return None;
         }
         for kv in opts.unwrap_or("").split(',').filter(|s| !s.is_empty()) {
             let (k, v) = kv.split_once('=')?;
@@ -627,11 +625,7 @@ impl LookaheadPlayer {
 
 impl Player for LookaheadPlayer {
     fn name(&self) -> &'static str {
-        if self.cfg.depth >= 2 {
-            "lookahead2"
-        } else {
-            "lookahead"
-        }
+        "lookahead"
     }
     fn teampreview(&mut self, b: &Battle, _rng: &mut Rng) -> [u8; 3] {
         self.fired.hit(R_PREVIEW);
