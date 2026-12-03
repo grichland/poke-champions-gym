@@ -1,0 +1,9 @@
+== old5bd
+best of 2: tower threads 1: 1.3 us per decision, 1.4 us per searched decision
+best of 2: lookahead threads 1: 13798.8 us per decision, 15258.3 us per searched decision
+best of 2: lookahead@depth=1,worlds=1 threads 1: 375.3 us per decision, 415.0 us per searched decision
+== release
+best of 2: tower threads 1: 1.3 us per decision, 1.4 us per searched decision
+best of 2: lookahead threads 1: 13820.1 us per decision, 15281.8 us per searched decision
+best of 2: lookahead@depth=1,worlds=1 threads 1: 385.2 us per decision, 425.9 us per searched decision
+best of 2: lookahead@megaonly=1 threads 1: 13707.0 us per decision, 15156.7 us per searched decision

@@ -14,7 +14,8 @@
 //! first `--save-events` games of each thread and seat assignment. Per player it also reports voluntary
 //! switches (a switch chosen at a turn request while a move was legal) and its rule firings; for A also the
 //! share of its turn choices that were a recovery move (status moves with the heal flag), a Protect-type
-//! move or a switch, its Rest count and its time per decision, and the share of games over 20 turns.
+//! move or a switch, its Rest count and its time per decision, the share of games over 20 turns, and how
+//! often it took a plain move while a Mega move was legal (with the species that did it most).
 
 use battle::json::Json;
 use battle::{Input, ReqKind};
@@ -109,6 +110,9 @@ struct Out {
     a_kinds: [u64; 5],
     /// seconds A spent choosing (turn and replace decisions)
     a_secs: f64,
+    /// A's turn choices with a Mega move legal, those that took a plain move, and its species then
+    a_mega: [u64; 2],
+    a_plain_species: BTreeMap<&'static str, u64>,
 }
 
 /// Recovery moves: status moves with the heal flag (Recover, Roost, Rest, Wish, Strength Sap, ...).
@@ -185,6 +189,15 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
                             k[2] += mv.map_or(false, |m| m.data().stalling_move) as u64;
                             k[3] += (act >= 8) as u64;
                             k[4] += (mv == Some(cg_engine::sim::data::moves::REST)) as u64;
+                            if (4..8).any(|i| l.mask[i]) {
+                                out.a_mega[0] += 1;
+                                if act < 4 {
+                                    out.a_mega[1] += 1;
+                                    if let Some(w) = b.active(battle::Side::Own) {
+                                        *out.a_plain_species.entry(b.sets[w.slot as usize].species.id()).or_default() += 1;
+                                    }
+                                }
+                            }
                         }
                     }
                     out.asked[who] += 1;
@@ -401,6 +414,12 @@ fn main() {
             all.a_kinds[k] += o.a_kinds[k];
         }
         all.a_secs += o.a_secs;
+        for k in 0..2 {
+            all.a_mega[k] += o.a_mega[k];
+        }
+        for (sp, v) in &o.a_plain_species {
+            *all.a_plain_species.entry(sp).or_default() += v;
+        }
         all.errors.extend(o.errors);
         for i in 0..2 {
             all.vol_switches[i] += o.vol_switches[i];
@@ -458,6 +477,15 @@ fn main() {
     o.set("a_rest", k[4] as i64);
     let a_us = all.a_secs * 1e6 / all.asked[0].max(1) as f64;
     o.set("a_us_per_decision", a_us);
+    o.set("a_mega_offered", all.a_mega[0] as i64);
+    o.set("a_plain_with_mega", all.a_mega[1] as i64);
+    let mut plain_sp: Vec<(&&str, &u64)> = all.a_plain_species.iter().collect();
+    plain_sp.sort_by(|x, y| y.1.cmp(x.1).then(x.0.cmp(y.0)));
+    let mut ps = Json::obj();
+    for (sp, v) in plain_sp.iter().take(10) {
+        ps.set(sp, **v as i64);
+    }
+    o.set("a_plain_with_mega_species", ps);
     o.set("truncated", (all.by_assign[0][3] + all.by_assign[1][3]) as i64);
     o.set("ties", (all.by_assign[0][2] + all.by_assign[1][2]) as i64);
     o.set("decisions", all.decisions as i64);
@@ -556,6 +584,13 @@ fn main() {
         k[4],
         a_us,
         a.threads
+    );
+    eprintln!(
+        "A Mega: {} turn choices with a Mega move legal, {} plain moves ({:.1}%); most: {}",
+        all.a_mega[0],
+        all.a_mega[1],
+        100.0 * all.a_mega[1] as f64 / all.a_mega[0].max(1) as f64,
+        plain_sp.iter().take(10).map(|(s, v)| format!("{} {}", s, v)).collect::<Vec<_>>().join(", ")
     );
     if a.replace_before_rows {
         eprintln!(

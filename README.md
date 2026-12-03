@@ -59,15 +59,17 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev1-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev2-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev1-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev2-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
+tells builds apart (0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
+restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
 `tools/pools/repair_spreads.py`, teams for M-D's new Pokémon adapted from published doubles team sheets, a published
 rental team and ladder opponent teams) and `DOUBLES_TEAMS` is 452 open team sheets; API change: `TEAMS_REGMD` and
@@ -325,7 +327,7 @@ from a team pool where an option asks for one (`sets=pool`, `lookahead@worlds=N`
 | `endgame` | disciplined until both sides have two or fewer left, then a 1v1 duel chain picks stay, switch or send |
 | `pilot_encore`, `pilot_weather`, `pilot_hazard`, `pilot_priority` | tower plus one signature rule taken 85% of the time when it applies; bring their gimmick members first |
 | `pilot_stall`, `pilot_pivot`, `pilot_sweeper`, `pilot_substitute`, `pilot_status`, `pilot_screens`, `pilot_trickroom` | a common core (free KOs, no Pokémon thrown away, no move that does nothing, Protect only with a reason, an endgame search) then a style playbook taken with probability `p_style`, then tower; team preview by style role |
-| `lookahead` | a search of `depth` turns (default 2, averaged over 5 guessed opposing builds) on an engine State built from its Battle: every legal action against every opposing action, outcomes sampled, each line scored by its rewards (Pokémon standing and their HP, the game's result); keeps the action whose worst replies are best; optionally averaged over guessed opposing builds (`worlds`). Preview: the three with the best worst-case matchup |
+| `lookahead` | a search of `depth` turns (default 2, averaged over 5 guessed opposing builds) on an engine State built from its Battle: every legal action (a move both plain and with Mega Evolution when both are legal) against every opposing action, outcomes sampled, each line scored by its rewards (Pokémon standing and their HP, the game's result); keeps the action whose worst replies are best; optionally averaged over guessed opposing builds (`worlds`). Preview: the three with the best worst-case matchup |
 
 `lookahead` builds the State with `game_from_battle`'s fixed rule and fills unrevealed opposing moves with
 placeholders from public species data (a STAB move per type and one coverage move). A position is worth,
@@ -350,6 +352,7 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `builds` | a file path without commas (none) | the table `worlds` draws from: a JSON object of species names, each a list of sets in teams.json's format with an optional `count` (`{"Garchomp": [{"count": 12, "item": "Choice Scarf", "ability": "Rough Skin", "moves": [...], "nature": "Jolly", "evs": {...}}]}`), or a plain teams.json (each distinct set counted by how often it appears). Without it: the pool in use (`players_run --teams`, `BatchEnv`, `play_games(teams=)`), else the shipped pool (a live Session). Needs `worlds` 2 or more |
 | `seed` | any (0) | mixed into the draws |
 | `fill` | 1, 2 (2) | placeholders: 2 a STAB move per type and a coverage move, 1 without the coverage move |
+| `megaonly` | 0, 1 (0) | 0: with Mega Evolution offered, each move is searched both plain and with Mega Evolution (an exact tie goes to the Mega one); 1: at the first turn the Mega variants only (the rule before 0.9.0.dev2) |
 
 The table is static (no belief updated from play). How the default resolves: plain `lookahead` is
 `depth=2,worlds=5`; `sets=pool` or `sets=fixed` (below) given, or `oracle=1`, selects one world unless `worlds` is

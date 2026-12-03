@@ -14,7 +14,8 @@
 //!   (`players::estimate` on the line's last State, times its accuracy).
 //! - Opponent: every choice its State offers (moves, Mega, switches), except switches to Pokemon it has
 //!   not shown. Unseen brought Pokemon are the lowest unseen preview indices.
-//! - Ours: every legal action; with Mega Evolution offered, the Mega variants of the moves only.
+//! - Ours: every legal action, a move and its Mega variant both when both are legal (the Mega one listed
+//!   first, so it wins an exact tie); `megaonly`: at the first turn the Mega variants only, as before.
 //! - Score of an action: the mean over its `replies` worst opponent actions of the mean over `samples`
 //!   draws of the line's score (1 reply: maximin). Ties go to the lower action index. Draws share seeds
 //!   across our actions (common random numbers).
@@ -87,16 +88,18 @@ pub struct Config {
     pub worlds: u8,
     /// a builds file (`sets::BuildTable::from_json`) for `worlds`
     pub builds: Option<String>,
+    /// at the first turn, with Mega Evolution offered, only the Mega variants of the moves (the former rule)
+    pub megaonly: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, megaonly: false }
     }
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..16, builds=FILE (with worlds 2 or more); and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..16, builds=FILE (with worlds 2 or more), megaonly 0|1; and sets, oracle";
 
 impl Config {
     /// The options a built-in name stands for; None when it is not a lookahead name or an option is bad.
@@ -131,6 +134,7 @@ impl Config {
                 "discount" => c.discount = real(&|x| x > 0.0 && x <= 1.0, "a number above 0, at most 1")?,
                 "onehit" => c.onehit = int(0, 1)? == 1,
                 "worlds" => c.worlds = int(1, MAX_WORLDS as u64)? as u8,
+                "megaonly" => c.megaonly = int(0, 1)? == 1,
                 "builds" => {
                     if v.is_empty() {
                         return Err(bad("a file path"));
@@ -742,7 +746,7 @@ impl LookaheadPlayer {
         let bo = battle_options(b, if kind == ReqKind::Replace { Kind::Replace } else { Kind::Turn });
         let mut acts: Vec<usize> = Vec::with_capacity(11);
         let mut ours: Vec<Option<Choice>> = Vec::with_capacity(11);
-        let mega_only = (4..8).any(|i| l.mask[i]);
+        let mega_only = self.cfg.megaonly && (4..8).any(|i| l.mask[i]);
         each_turn_action(&bo, |a| {
             if l.mask[a as usize] && !(mega_only && a < 4) {
                 if let Some(c) = choice_of(&bo, a) {
@@ -751,6 +755,17 @@ impl LookaheadPlayer {
                 }
             }
         });
+        if !self.cfg.megaonly {
+            // Mega variants first: an exact tie (first best, lower index) goes to the Mega one
+            let mut both: Vec<(usize, Option<Choice>)> = acts.iter().copied().zip(ours.iter().copied()).collect();
+            both.sort_by_key(|&(a, _)| match a {
+                4..=7 => 0,
+                0..=3 => 1,
+                _ => 2,
+            });
+            acts = both.iter().map(|x| x.0).collect();
+            ours = both.iter().map(|x| x.1).collect();
+        }
         if ours.is_empty() {
             return Err("no legal action maps to a choice".into());
         }

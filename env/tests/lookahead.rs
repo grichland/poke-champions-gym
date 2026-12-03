@@ -536,3 +536,155 @@ fn hidden_information_does_not_decide() {
     println!("{} games, {} decisions with equal Battles compared", games, compared);
     assert!(games >= 5 && compared >= 2 * games);
 }
+
+/// A set in teams.json's format.
+fn set_json(sp: &str, item: &str, ability: &str, moves: &[&str], nature: &str, spe: u8) -> String {
+    set_json_atk(sp, item, ability, moves, nature, 0, spe)
+}
+
+fn set_json_atk(sp: &str, item: &str, ability: &str, moves: &[&str], nature: &str, atk: u8, spe: u8) -> String {
+    let mv: Vec<String> = moves.iter().map(|m| format!("{:?}", m)).collect();
+    format!(r#"{{"species":"{}","item":"{}","ability":"{}","moves":[{}],"nature":"{}","evs":{{"atk":{},"spe":{}}},"gender":"M"}}"#, sp, item, ability, mv.join(","), nature, atk, spe)
+}
+
+/// Four harmless members after the given two.
+fn team_json(first: String, second: &str) -> String {
+    let rest = [
+        set_json(second, "", if second == "Snorlax" { "Thick Fat" } else { "Gooey" }, &[if second == "Snorlax" { "Body Slam" } else { "Flash Cannon" }], "Serious", 0),
+        set_json("Tyranitar", "", "Sand Stream", &["Rock Blast"], "Serious", 0),
+        set_json("Gyarados", "", "Intimidate", &["Waterfall"], "Serious", 0),
+        set_json("Salamence", "", "Intimidate", &["Earthquake"], "Serious", 0),
+        set_json("Golisopod", "", "Emergency Exit", &["Leech Life"], "Serious", 0),
+    ];
+    format!("[{},{}]", first, rest.join(","))
+}
+
+/// Seat 0's Battle and the opponent's truth at its first turn request, both sides leading with their first.
+fn first_turn(t0: &str, t1: &str) -> (Battle, players::OppTruth) {
+    let cfg = EnvConfig { games: 1, seed: 3, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true, pickers: [env::Picker::Manual; 2] };
+    let mut env = BatchEnv::with_agent(Arc::new(pair_pool(t0, t1)), cfg, Rule::Battle, vec![0]);
+    loop {
+        let p = env.pending(0);
+        match p.kind {
+            RequestKind::Preview => env.act(&[preview_action([0, 1, 2]).unwrap()]).unwrap(),
+            RequestKind::Turn if p.seat == 0 => return (*env.battle(0, 0), env::builtin::slot_truth(env.slot(0), 0).unwrap()),
+            _ => env.act(&[0]).unwrap(),
+        }
+    }
+}
+
+/// Speed points (0..32) and nature for `sp` that put its Speed strictly between `lo` and `hi`.
+fn speed_between(sp: &str, lo: u16, hi: u16) -> (&'static str, u8) {
+    let s = cg_engine::sim::data::SpeciesId::from_id(sp).unwrap();
+    for nature in cg_engine::sim::data::NATURES.iter().map(|x| x.id) {
+        let n = cg_engine::sim::data::nature_from_id(nature).unwrap();
+        for p in 0..=32u8 {
+            let v = players::view::build_stats(s, n, [0, 0, 0, 0, 0, p])[5];
+            if v > lo && v < hi {
+                return (nature, p);
+            }
+        }
+    }
+    panic!("no Speed for {} between {} and {}", sp, lo, hi);
+}
+
+fn speed(sp: &str) -> u16 {
+    players::view::build_stats(cg_engine::sim::data::SpeciesId::from_id(sp).unwrap(), cg_engine::sim::data::nature_from_id("serious").unwrap(), [0; 6])[5]
+}
+
+/// The player's choice and the scores of action `a` plain and with Mega Evolution, with the true sets.
+fn mega_case(t0: &str, t1: &str, name: &str, a: usize) -> (usize, Option<f64>, Option<f64>) {
+    let (b, truth) = first_turn(t0, t1);
+    assert!(legal(&b, ReqKind::Turn).mask[a] && legal(&b, ReqKind::Turn).mask[a + 4], "both versions legal");
+    let mut p = by_name(name).unwrap();
+    let pick = env::builtin::choose(p.as_mut(), &b, Some(truth), ReqKind::Turn, &mut Rng::new(5));
+    let (cfg, _, _) = lookahead_config(name).unwrap();
+    let mut la = LookaheadPlayer::new(cfg);
+    let v = env::sets::from_truth(&b, &truth);
+    let an = v.read(|| la.analyse(&v.b, ReqKind::Turn, 11)).unwrap();
+    // (deeper than one turn, only the best few have a score)
+    let score = |x: usize| an.actions.iter().position(|&y| y == x).and_then(|i| an.scores[i]);
+    (pick, score(a), score(a + 4))
+}
+
+fn learns(sp: &str, mv: &str) -> bool {
+    obs::can_learn(cg_engine::sim::data::SpeciesId::from_id(sp).unwrap(), cg_engine::sim::data::MoveId::from_id(mv).unwrap())
+}
+
+/// Garchomp outspeeds Weavile and knocks it out with Brick Break; Mega Garchomp is slower and Weavile's Ice
+/// Punch knocks it out first: the plain move.
+#[test]
+fn keeps_the_mega_when_the_base_form_is_faster() {
+    assert!(learns("garchomp", "brickbreak") && learns("weavile", "icepunch"));
+    // our Speed points move both forms; Weavile (Adamant, full Attack) sits between them
+    let w = players::view::build_stats(cg_engine::sim::data::SpeciesId::from_id("weavile").unwrap(), cg_engine::sim::data::nature_from_id("adamant").unwrap(), [0; 6])[5];
+    let p = (0..=32u16).find(|&p| speed("garchompmega") + p < w && w < speed("garchomp") + p).expect("Speed points") as u8;
+    let t0 = team_json(set_json("Garchomp", "Garchompite", "Rough Skin", &["Brick Break", "Earthquake"], "Serious", p), "Snorlax");
+    let t1 = team_json(set_json_atk("Weavile", "", "Pressure", &["Ice Punch"], "Adamant", 32, 0), "Goodra-Hisui");
+    for name in ["lookahead@depth=1,oracle=1", "lookahead@oracle=1"] {
+        let (pick, plain, mega) = mega_case(&t0, &t1, name, 0);
+        println!("{}: pick {} plain {:?} mega {:?}", name, pick, plain, mega);
+        assert!(plain.unwrap() > mega.unwrap_or(f64::NEG_INFINITY) + 5.0, "{}: plain {:?} mega {:?}", name, plain, mega);
+        assert_eq!(pick, 0, "{}: Brick Break without Mega Evolution", name);
+    }
+    // the former rule had only the Mega move
+    let (pick, _, _) = mega_case(&t0, &t1, "lookahead@depth=1,oracle=1,megaonly=1", 0);
+    assert!(pick >= 4, "{}", pick);
+}
+
+/// Mega Gengar outspeeds Weavile and knocks it out with Focus Blast; Gengar is slower and Weavile's Knock
+/// Off knocks it out first: the Mega move.
+#[test]
+fn mega_evolves_when_the_mega_is_faster() {
+    assert!(learns("gengar", "focusblast") && learns("weavile", "knockoff"));
+    let (lo, hi) = (speed("gengar"), speed("gengarmega"));
+    let (nature, p) = speed_between("weavile", lo, hi);
+    let t0 = team_json(set_json("Gengar", "Gengarite", "Cursed Body", &["Focus Blast", "Sludge Bomb"], "Serious", 0), "Snorlax");
+    let t1 = team_json(set_json("Weavile", "", "Pressure", &["Knock Off"], nature, p), "Goodra-Hisui");
+    for name in ["lookahead@depth=1,oracle=1", "lookahead@oracle=1"] {
+        let (pick, plain, mega) = mega_case(&t0, &t1, name, 0);
+        println!("{}: pick {} plain {:?} mega {:?}", name, pick, plain, mega);
+        assert!(mega.unwrap() > plain.unwrap_or(f64::NEG_INFINITY) + 2.0, "{}: plain {:?} mega {:?}", name, plain, mega);
+        assert_eq!(pick, 4, "{}: Focus Blast with Mega Evolution", name);
+    }
+}
+
+/// Our candidates: every legal action, a move both plain and with Mega Evolution where both are legal, the
+/// Mega ones first; `megaonly=1`: the Mega variants only while Mega Evolution is offered.
+#[test]
+fn candidates_hold_both_versions() {
+    let bs = battles(60, 97);
+    let mut with_mega = 0;
+    for (i, (b, k)) in bs.iter().enumerate() {
+        let l = legal(b, *k);
+        if l.count() < 2 {
+            continue;
+        }
+        let mut p = LookaheadPlayer::new(la1());
+        let Ok(an) = p.analyse(b, *k, i as u64) else { continue };
+        let mut got = an.actions.clone();
+        got.sort();
+        let want: Vec<usize> = (0..11).filter(|&a| l.mask[a]).collect();
+        assert_eq!(got, want, "decision {}", i);
+        let mega = (4..8).any(|a| l.mask[a]);
+        if mega {
+            with_mega += 1;
+            let first_plain = an.actions.iter().position(|&a| a < 4);
+            let last_mega = an.actions.iter().rposition(|&a| (4..8).contains(&a));
+            assert!(first_plain.map_or(true, |f| last_mega.unwrap() < f), "Mega variants first: {:?}", an.actions);
+        }
+        let mut q = LookaheadPlayer::new(Config::parse("lookahead@depth=1,worlds=1,megaonly=1").unwrap());
+        let old = q.analyse(b, *k, i as u64).unwrap();
+        let want_old: Vec<usize> = want.iter().copied().filter(|&a| !(mega && a < 4)).collect();
+        let mut got_old = old.actions.clone();
+        got_old.sort();
+        assert_eq!(got_old, want_old, "decision {}", i);
+        if !mega {
+            // nothing changes without a Mega to offer
+            assert_eq!((an.actions.clone(), format!("{:?}", an.scores)), (old.actions.clone(), format!("{:?}", old.scores)));
+        }
+    }
+    assert!(with_mega > 20, "{}", with_mega);
+    assert!(Config::parse("lookahead@megaonly=2").is_none());
+    assert!(env::builtin::unknown_name("lookahead@megaonly=x").contains("megaonly=x: need a whole number 0..1"));
+}

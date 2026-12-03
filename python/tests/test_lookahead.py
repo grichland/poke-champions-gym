@@ -37,11 +37,12 @@ def test_names():
     assert cg.BUILTIN_PLAYERS[:10] == ("random", "max_damage", "tower", "best_matchup_max_damage", "disciplined", "endgame",
                                        "pilot_encore", "pilot_weather", "pilot_hazard", "pilot_priority")
     for name in ("lookahead", "lookahead@depth=2", "lookahead@samples=2,replies=1", "lookahead@depth=2,seed=4,fill=1",
-                 "lookahead@depth=5,width=2", "lookahead@discount=0.8,share=1,onehit=0", "lookahead@worlds=3"):
+                 "lookahead@depth=5,width=2", "lookahead@discount=0.8,share=1,onehit=0", "lookahead@worlds=3",
+                 "lookahead@megaonly=1"):
         assert cg.builtin_player(name, 1).name == name
         assert cg._cg.live_has_player(name)
     for bad in ("lookahead@depth=7", "lookahead@x=1", "lookahead@fill=0", "lookahead3", "lookahead@share=2",
-                "lookahead@discount=0", "lookahead@worlds=3,sets=pool"):
+                "lookahead@discount=0", "lookahead@worlds=3,sets=pool", "lookahead@megaonly=2"):
         _raises(cg.CGError, cg.builtin_player, bad)
         assert not cg._cg.live_has_player(bad)
     # the reason is in the error
