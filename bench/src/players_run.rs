@@ -5,7 +5,9 @@
 //! Usage: players_run --a tower --b max_damage --games 10000 [--seed 1] [--threads 8] [--cap 600]
 //!        [--teams tools/rig/data/teams.json] [--out FILE.jsonl] [--games-out FILE.jsonl] [--events-out FILE.jsonl]
 //!        [--save-events 50] [--no-checks] [--state-rule] [--team-mode real|stage3] [--teams-a FILE.json]
-//!        [--replace-after-rows]
+//!        [--replace-after-rows] [--a-scorer material]
+//! `--a-scorer material`: A (a lookahead name) searches with `env::scorer::Material` as its scorer
+//! (contracts/SCORER.md; a plumbing check), and the run reports its positions and time split.
 //! `--replace-after-rows`: each step's rows reach the seats at once, so a replacement is decided after the
 //! rows of its turn (the default is the live order: the replace request comes before them).
 //! With `--teams-a`, A draws its team from that file and B from `--teams` (per-seat team weights).
@@ -54,6 +56,8 @@ struct Args {
     trace_thread: usize,
     team_mode: TeamMode,
     replace_before_rows: bool,
+    /// A's scorer (`material`)
+    a_scorer: Option<String>,
 }
 
 fn args() -> Args {
@@ -83,6 +87,7 @@ fn args() -> Args {
             _ => TeamMode::AsGiven,
         },
         replace_before_rows: !v.iter().any(|a| a == "--replace-after-rows"),
+        a_scorer: get("--a-scorer"),
     }
 }
 
@@ -143,7 +148,13 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
     let seed = mix(a.seed, t as u64);
     for assign in 0..2usize {
         let names = if assign == 0 { [a.a.as_str(), a.b.as_str()] } else { [a.b.as_str(), a.a.as_str()] };
-        let mut players = [by_name(names[0]).expect("player"), by_name(names[1]).expect("player")];
+        let make = |k: usize| -> Box<dyn players::Player> {
+            match &a.a_scorer {
+                Some(_) if k == assign => Box::new(scored_player(&a.a).expect("scored player")),
+                _ => by_name(names[k]).expect("player"),
+            }
+        };
+        let mut players = [make(0), make(1)];
         for p in players.iter_mut() {
             p.use_pool(&pool.teams);
         }
@@ -336,6 +347,15 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
     out
 }
 
+/// A lookahead name with the material scorer.
+fn scored_player(name: &str) -> Result<env::lookahead::LookaheadPlayer, String> {
+    let (cfg, sets, oracle) = env::builtin::lookahead_config(name)?;
+    if sets || oracle {
+        return Err("--a-scorer: sets= and oracle= are not supported".into());
+    }
+    env::lookahead::LookaheadPlayer::with_scorer(cfg, Box::new(env::scorer::Material::default()))
+}
+
 fn merge(a: &mut Counters, b: &Counters) {
     a.merge(b);
 }
@@ -379,6 +399,16 @@ fn main() {
         None => TeamPool::open(&a.teams).expect("teams"),
         Some(ta) => two_pools(&a.teams, ta),
     });
+    if let Some(sc) = &a.a_scorer {
+        if sc != "material" {
+            eprintln!("--a-scorer: only material");
+            std::process::exit(2);
+        }
+        if let Err(e) = scored_player(&a.a) {
+            eprintln!("{}", e);
+            std::process::exit(2);
+        }
+    }
     if let Some(n) = [&a.a, &a.b].into_iter().find(|n| by_name(n).is_none()) {
         eprintln!("{}", env::builtin::unknown_name(n));
         std::process::exit(2);
@@ -592,6 +622,25 @@ fn main() {
         100.0 * all.a_mega[1] as f64 / all.a_mega[0].max(1) as f64,
         plain_sp.iter().take(10).map(|(s, v)| format!("{} {}", s, v)).collect::<Vec<_>>().join(", ")
     );
+    if a.a_scorer.is_some() {
+        let f = |k: &str| all.fired[0].get(k).copied().unwrap_or(0) as f64;
+        let asked = all.asked[0].max(1) as f64;
+        let (obs_ms, sc_ms) = (f("scorer_obs_us") / 1e3 / asked, f("scorer_us") / 1e3 / asked);
+        let total_ms = all.a_secs * 1e3 / asked;
+        eprintln!(
+            "A scorer: {} searched decisions of {} asked, {:.1} positions per searched decision ({:.1} game-over leaves not asked), {} calls, {} errors; ms per decision (all asked): total {:.3} = search {:.3} + positions (steps, events, arrays) {:.3} + scorer {:.3}",
+            f("scorer_decisions"),
+            asked,
+            f("scorer_positions") / f("scorer_decisions").max(1.0),
+            f("scorer_ended") / f("scorer_decisions").max(1.0),
+            f("scorer_calls"),
+            f("scorer_errors"),
+            total_ms,
+            total_ms - obs_ms - sc_ms,
+            obs_ms,
+            sc_ms
+        );
+    }
     if a.replace_before_rows {
         eprintln!(
             "replace before rows: {} of {} replace requests stale, {:.1} events unseen each, check a at the last turn request {} (no State yet {}), replays {} ({} varied)",

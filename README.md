@@ -433,6 +433,14 @@ while only their lead is out): the default takes about 23 ms, `worlds=10` 31 ms 
 depth 2 (`bench/results/2026-12-03-lookahead-worlds.md`). Results against tower and max damage:
 `bench/results/2026-12-02-lookahead-tables.txt` (before worlds per three) and `2026-12-03-lookahead-worlds.md`.
 
+A caller's scorer can replace the built-in reward (`contracts/SCORER.md`; `champions_gym.scorer.ScorerPlayer`
+in Python, `Session(player="lookahead", player_args={"scorer": "module:attr", "scorer_args": {...}})` live,
+`LookaheadPlayer::with_scorer` in Rust): one turn deep, every pending replacement played on to our next turn
+request; per world the history the scorer asks for, the root and every leaf go to the scorer in one batch as
+MODEL.md arrays with the world's builds as the opponent's sets; it returns a value per position and the odds
+of the opponent's 14 actions; an action's score in a world is `blend` (default 0.8) x its values weighted by
+the root's odds + the rest x its worst value (`bench/results/2026-12-04-lookahead-scorer.md`).
+
 Rule masks (`rules=1` and the single rules above, `env/src/masks.rs`; all off by default): at a turn request
 the actions they close are not searched and cannot be chosen; when the search fails and the fallback (max
 damage) answers with a closed action, max damage's best open action is played. Only the root is masked: our

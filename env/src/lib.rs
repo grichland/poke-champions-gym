@@ -16,6 +16,7 @@ pub mod observe;
 pub mod opp_sets;
 pub mod pool;
 pub mod ruleset;
+pub mod scorer;
 pub mod sets;
 pub mod style;
 pub mod teams;

@@ -113,7 +113,7 @@ pub struct PyBattle {
 }
 
 impl PyBattle {
-    fn req(&self) -> ReqKind {
+    pub(crate) fn req(&self) -> ReqKind {
         if self.kind == 2 {
             ReqKind::Replace
         } else {

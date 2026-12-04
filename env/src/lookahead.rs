@@ -51,6 +51,14 @@
 //!   (our set's item is a Mega Stone of its species) are compared, when our team has one and such a three
 //!   exists; `lead=a+b`: the first listed species among the three leads, the three unchanged. Both also
 //!   adjust max damage's picks when no opposing preview is shown (not with fewer than three of ours).
+//! - Scorer (`with_scorer`, contracts/SCORER.md, `scorer.rs`): a caller's scorer in place of the reward,
+//!   depth 1: per world the earlier requests of ours it wants (re-observed with the world's builds), its
+//!   root and every (our action, their choice, draw) line, pending replacements played on to our next turn
+//!   request (ours: the best; theirs: the blend with equal odds), in one call; each world's root odds
+//!   mapped onto its choices; an action's score in a world `blend` x its odds-weighted values +
+//!   (1 - `blend`) x its worst; `share`, `discount`, `onehit`, `replies` and `width` unused, `samples` 1
+//!   unless given, a stated depth above 1 refused. Our requests are stored per battle for the history
+//!   (`record`; only when the scorer wants one).
 //! - No State (a replace request before its rows with nobody left, ...): max damage decides.
 //! - Defaults: depth 2, width 3, five worlds (at least one per completion; `sets=` or `oracle=1` without
 //!   `worlds`: one world), `unseen` 0.
@@ -59,6 +67,7 @@ use crate::batch::{battle_options, choice_of, each_turn_action};
 use crate::from_battle::{state_from_battle, OppGuess};
 use crate::sets::BuildTable;
 use crate::teams::mix;
+use crate::scorer::Scorer;
 use crate::worlds::{Member, Rates, World, EXCLUSIONS};
 use battle::json::Json;
 use battle::{legal, Battle, MonState, ReqKind, Side, Who};
@@ -126,16 +135,21 @@ pub struct Config {
     pub lead: Vec<SpeciesId>,
     /// rule masks on our actions at the root (`masks.rs`; all off by default)
     pub rules: crate::masks::Rules,
+    /// with a scorer: the share of an action's score taken from its odds-weighted values (the rest: its
+    /// worst value), 0..=1 (default 0.8)
+    pub blend: f64,
+    /// the option keys the name gave
+    pub given: Vec<String>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default() }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, given: Vec::new() }
     }
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...]; and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], blend 0..1 (with a scorer); and sets, oracle";
 
 impl Config {
     /// The options a built-in name stands for; None when it is not a lookahead name or an option is bad.
@@ -176,6 +190,7 @@ impl Config {
                 "megaonly" => c.megaonly = int(0, 1)? == 1,
                 "unseen" => c.unseen = int(0, 1)? == 1,
                 "onemega" => c.onemega = int(0, 1)? == 1,
+                "blend" => c.blend = real(&|x| (0.0..=1.0).contains(&x), "a number 0..1")?,
                 "lead" => {
                     let ids: Option<Vec<SpeciesId>> = v.split('+').map(|x| SpeciesId::from_id(x.trim())).collect();
                     c.lead = ids.filter(|l| !l.is_empty()).ok_or_else(|| bad("species ids joined by +"))?;
@@ -197,6 +212,7 @@ impl Config {
                 k if crate::masks::KEYS.contains(&k) => masks.push((k, v)),
                 _ => return Err(format!("lookahead has no option {:?} ({}; {})", k, OPTIONS, crate::masks::OPTIONS)),
             }
+            c.given.push(k.to_string());
         }
         c.rules = crate::masks::Rules::from_options(&masks)?;
         for (name, given) in [("builds", c.builds.is_some()), ("brings", c.brings.is_some())] {
@@ -510,13 +526,64 @@ pub struct LookaheadPlayer {
     pub fired: Fired,
     /// decisions each rule mask closed something at (`masks::FIRED`)
     pub mask_fired: Fired,
+    /// the caller's scorer (contracts/SCORER.md), in place of the built-in reward
+    scorer: Option<Box<dyn Scorer>>,
+    /// with a scorer: its counts and times (`SCORER_COUNTS`)
+    pub scorer_counts: Fired,
+    /// with a scorer that wants a history: our requests per battle key, with a last-use tick (`record`)
+    requests: std::collections::HashMap<u64, (u64, Vec<(ReqKind, Battle)>)>,
+    tick: u64,
 }
+
+/// With a scorer: decisions searched, calls, positions asked, leaves at a finished game, microseconds
+/// building the positions' arrays and in the scorer, failed calls.
+pub const SCORER_COUNTS: &[&str] = &["scorer_decisions", "scorer_calls", "scorer_positions", "scorer_ended", "scorer_obs_us", "scorer_us", "scorer_errors", "scorer_history", "scorer_replaced", "scorer_capped"];
+const S_DECISIONS: usize = 0;
+const S_CALLS: usize = 1;
+const S_POSITIONS: usize = 2;
+const S_ENDED: usize = 3;
+const S_OBS_US: usize = 4;
+const S_US: usize = 5;
+const S_ERRORS: usize = 6;
+const S_HISTORY: usize = 7;
+const S_REPLACED: usize = 8;
+const S_CAPPED: usize = 9;
 
 impl LookaheadPlayer {
     pub fn new(cfg: Config) -> LookaheadPlayer {
         let table = cfg.builds.as_deref().and_then(|p| crate::sets::builds_file(p).ok());
         let rates = cfg.brings.as_deref().and_then(|p| crate::worlds::rates_file(p).ok());
-        LookaheadPlayer { cfg, fallback: MaxDamagePlayer::default(), est: Estimator::default(), table, rates, last: None, fired: Fired::new(RULES), mask_fired: Fired::new(crate::masks::FIRED) }
+        LookaheadPlayer { cfg, fallback: MaxDamagePlayer::default(), est: Estimator::default(), table, rates, last: None, fired: Fired::new(RULES), mask_fired: Fired::new(crate::masks::FIRED), scorer: None, scorer_counts: Fired::new(SCORER_COUNTS), requests: Default::default(), tick: 0 }
+    }
+
+    /// The player with a caller's scorer in place of the built-in reward (contracts/SCORER.md): depth 1
+    /// (a stated depth above 1 is refused), one draw per pair unless `samples` is stated.
+    pub fn with_scorer(cfg: Config, scorer: Box<dyn Scorer>) -> Result<LookaheadPlayer, String> {
+        let mut p = LookaheadPlayer::new(cfg);
+        p.set_scorer(scorer)?;
+        Ok(p)
+    }
+
+    /// Puts a scorer in place of the built-in reward (see `with_scorer`).
+    pub fn set_scorer(&mut self, scorer: Box<dyn Scorer>) -> Result<(), String> {
+        let given = |k: &str| self.cfg.given.iter().any(|x| x == k);
+        if given("depth") && self.cfg.depth > 1 {
+            return Err(format!("lookahead with a scorer searches one turn: depth={} is refused (depth 1 only)", self.cfg.depth));
+        }
+        let (lo, hi) = scorer.scale();
+        if !(lo.is_finite() && hi.is_finite() && lo < hi) {
+            return Err(format!("scorer: its scale ({}, {}) needs a bottom below the top", lo, hi));
+        }
+        self.cfg.depth = 1;
+        if !given("samples") {
+            self.cfg.samples = 1;
+        }
+        self.scorer = Some(scorer);
+        Ok(())
+    }
+
+    pub fn has_scorer(&self) -> bool {
+        self.scorer.is_some()
     }
 
     /// After a decision's answer `a`: each rule that closed something counted once, and an answer the rule
@@ -780,6 +847,126 @@ pub struct WorldRun {
     /// this world's final score per action
     pub scores: Vec<Option<f64>>,
     pub state: State,
+    /// with a scorer: the reply odds of each of `theirs` (mapped and renormalised), its action in our
+    /// observation (0..13, `labels::opp_entries`), and the root's value; else empty and None
+    pub odds: Vec<f64>,
+    pub opp_actions: Vec<i8>,
+    pub value: Option<f64>,
+}
+
+/// Battles whose requests the scorer's history store keeps at once.
+pub const MAX_BATTLES: usize = 1024;
+/// Replacement steps played on after a step before the pair is left out.
+pub const MAX_AFTER: u8 = 4;
+
+/// A pair's line after its step: a fixed value (a finished game; NaN: left out), a position asked, or
+/// replacements to play: per our replacement, per theirs.
+enum Node {
+    Fixed(f64),
+    Pos(usize),
+    Choose(Vec<Vec<Node>>),
+}
+
+impl Node {
+    /// Over our replacements the best, over theirs blend x mean + (1 - blend) x worst (equal odds).
+    fn value(&self, values: &[f32], blend: f64) -> f64 {
+        match self {
+            Node::Fixed(v) => *v,
+            Node::Pos(p) => {
+                let v = values[*p] as f64;
+                if v.is_finite() {
+                    v
+                } else {
+                    f64::NAN
+                }
+            }
+            Node::Choose(rows) => rows
+                .iter()
+                .filter_map(|r| {
+                    let vs: Vec<f64> = r.iter().map(|x| x.value(values, blend)).collect();
+                    crate::scorer::blended(&vs, &vec![1.0; vs.len()], blend)
+                })
+                .fold(f64::NAN, |b, x| if b.is_nan() || x > b { x } else { b }),
+        }
+    }
+}
+
+/// The positions of a scorer's search as they are built.
+struct PlayOn {
+    obs: crate::observe::ObsArrays,
+    pos: Vec<crate::scorer::Position>,
+    rows: Vec<cg_engine::sim::Row>,
+    scale: (f64, f64),
+    /// lines at a finished game, leaves reached through replacements, lines past `MAX_AFTER`, steps taken
+    ended: usize,
+    replaced: usize,
+    capped: usize,
+    steps: u64,
+}
+
+impl PlayOn {
+    /// The line from `st` (our view `v`, `after` replacement steps played): a finished game, a leaf at our
+    /// next turn request (or where we have no choice), else every pending replacement played on.
+    fn play_on(&mut self, v: crate::views::Views, st: State, after: u8, seed: u64, base: crate::scorer::Position) -> Result<Node, String> {
+        let us = 0;
+        if st.ended {
+            self.ended += 1;
+            return Ok(Node::Fixed(crate::scorer::end_value(&st, us, self.scale)));
+        }
+        let o = st.options();
+        let (ours, theirs) = (o[us].kind == Kind::Replace, o[1 - us].kind == Kind::Replace);
+        if !ours && !theirs {
+            let p = self.pos.len();
+            crate::scorer::observe(&v, &mut self.obs, p)?;
+            self.pos.push(crate::scorer::Position { after, ..base });
+            self.replaced += (after > 0) as usize;
+            return Ok(Node::Pos(p));
+        }
+        if after >= MAX_AFTER {
+            self.capped += 1;
+            return Ok(Node::Fixed(f64::NAN));
+        }
+        let a_ch = if ours { side_choices(&st, us, None) } else { vec![None] };
+        let o_ch = if theirs { side_choices(&st, 1 - us, None) } else { vec![None] };
+        let mut rows = Vec::with_capacity(a_ch.len());
+        for (ai, &a) in a_ch.iter().enumerate() {
+            let mut row = Vec::with_capacity(o_ch.len());
+            for (oi, &c) in o_ch.iter().enumerate() {
+                let s = mix(seed, 0x7e00 + (ai * 16 + oi) as u64);
+                let mut ch = [None, None];
+                ch[us] = a;
+                ch[1 - us] = c;
+                self.steps += 1;
+                row.push(match crate::scorer::leaf(&v, &st, ch, s, &mut self.rows) {
+                    Err(_) => Node::Fixed(f64::NAN),
+                    Ok((s1, v1)) => self.play_on(v1, s1, after + 1, s, base)?,
+                });
+            }
+            rows.push(row);
+        }
+        Ok(Node::Choose(rows))
+    }
+}
+
+/// What a scorer's search adds to its `Analysis`.
+#[derive(Clone, Debug)]
+pub struct Scored {
+    /// the value of the current position: the worlds' weighted mean of their roots' values
+    pub value: Option<f64>,
+    /// positions asked (roots and leaves), and leaves not asked because the game was over
+    pub positions: usize,
+    pub ended: usize,
+    /// history positions, leaves reached through replacements played on, lines left out past `MAX_AFTER`
+    pub history: usize,
+    pub replaced: usize,
+    pub capped: usize,
+    pub blend: f64,
+    pub scale: (f64, f64),
+    /// building the positions' arrays and in the scorer
+    pub obs_ms: f64,
+    pub scorer_ms: f64,
+    /// the scorer's own notes on the call (JSON text)
+    pub notes: Option<String>,
 }
 
 /// What `LookaheadPlayer::analyse` saw: our actions, the opponent's choices and the one-turn matrix of line
@@ -798,6 +985,8 @@ pub struct Analysis {
     pub steps: u64,
     /// our actions the rule masks closed (not searched), with the rule
     pub closed: Vec<(usize, crate::masks::Rule)>,
+    /// with a scorer
+    pub scored: Option<Scored>,
 }
 
 
@@ -876,6 +1065,11 @@ impl LookaheadPlayer {
         if ours.is_empty() {
             return Err("no legal action maps to a choice".into());
         }
+        if let Some(mut sc) = self.scorer.take() {
+            let r = self.scored(b, kind, &worlds, &states, acts, &ours, shown, closed, sc.as_mut());
+            self.scorer = Some(sc);
+            return r;
+        }
         let cfg = self.cfg.clone();
         let sr = Search { cfg: &cfg, us, shown, steps: Cell::new(0) };
         let n = cfg.samples as usize;
@@ -910,11 +1104,182 @@ impl LookaheadPlayer {
             .zip(per_world)
             .map(|(((st, _, w), (theirs, matrix)), scores)| {
                 let wd = &worlds[*w];
-                WorldRun { id: wd.id(), weight: wd.weight, members: wd.members.clone(), theirs, matrix, scores, state: *st }
+                WorldRun { id: wd.id(), weight: wd.weight, members: wd.members.clone(), theirs, matrix, scores, state: *st, odds: Vec::new(), opp_actions: Vec::new(), value: None }
             })
             .collect();
         let (theirs, matrix, state) = (runs[0].theirs.clone(), runs[0].matrix.clone(), runs[0].state);
-        Ok(Analysis { actions: acts, theirs, matrix, scores, state, worlds: runs.len(), runs, depth: cfg.depth, steps: sr.steps.get(), closed })
+        Ok(Analysis { actions: acts, theirs, matrix, scores, state, worlds: runs.len(), runs, depth: cfg.depth, steps: sr.steps.get(), closed, scored: None })
+    }
+
+    /// The depth-1 search with a scorer (contracts/SCORER.md): per world its history, its root and every
+    /// (our action, their choice, draw) leaf, played on through replacements to our next turn request, in one
+    /// batch; the root's odds onto the world's choices; each action's score in a world the blend of its
+    /// odds-weighted and worst values; the worlds' weighted mean.
+    #[allow(clippy::too_many_arguments)]
+    fn scored(&mut self, b: &Battle, kind: ReqKind, worlds: &[World], states: &[(State, u64, usize)], acts: Vec<usize>, ours: &[Option<Choice>], shown: Option<[bool; TEAM]>, closed: Vec<(usize, crate::masks::Rule)>, sc: &mut dyn Scorer) -> Result<Analysis, String> {
+        use crate::scorer::{blended, leaf, observe_request, reply_odds, root_views, world_team, Batch, Position, N_OPP};
+        let us = 0;
+        let n = self.cfg.samples as usize;
+        let scale = sc.scale();
+        let replace = kind == ReqKind::Replace;
+        self.fired.hit(if replace { R_REPLACE } else { R_SEARCH });
+        self.scorer_counts.hit(S_DECISIONS);
+        let t0 = Instant::now();
+        let history = self.history_of(b, kind, sc.history());
+        // per world: its choices, their actions, the root's batch index, per (i, j, k) the tree played on
+        struct Wd {
+            theirs: Vec<Option<Choice>>,
+            entries: Vec<i8>,
+            root: usize,
+            at: Vec<Node>,
+        }
+        let most: usize = states.iter().map(|(st, _, _)| 1 + history.len() + ours.len() * side_choices(st, 1 - us, shown.as_ref()).len() * n).sum();
+        let mut pl = PlayOn { obs: crate::observe::ObsArrays::new(most), pos: Vec::with_capacity(most), rows: Vec::with_capacity(64), scale, ended: 0, replaced: 0, capped: 0, steps: 0 };
+        let mut wds: Vec<Wd> = Vec::with_capacity(states.len());
+        for (w, (st, ws, wi)) in states.iter().enumerate() {
+            let (team, picks) = world_team(b, &worlds[*wi].guesses())?;
+            let theirs = side_choices(st, 1 - us, shown.as_ref());
+            let entries = crate::labels::opp_entries(b, st, us, &team, picks, replace, &theirs);
+            let root = pl.pos.len() + history.len();
+            let base = Position { world: w as u16, root: false, root_index: root as u32, ours: -1, theirs: -1, our_action: -1, their_action: -1, history: false, after: 0 };
+            for (hk, hb) in &history {
+                observe_request(hb, *hk, &team, picks, &mut pl.obs, pl.pos.len());
+                pl.pos.push(Position { history: true, ..base });
+            }
+            observe_request(b, kind, &team, picks, &mut pl.obs, root);
+            pl.pos.push(Position { root: true, ..base });
+            let root_view = root_views(b, kind, st, &team, picks);
+            let mut at = Vec::with_capacity(ours.len() * theirs.len() * n);
+            for (i, &a) in ours.iter().enumerate() {
+                for (j, &o) in theirs.iter().enumerate() {
+                    for k in 0..n {
+                        let s0 = mix(*ws, (j * 64 + k) as u64);
+                        let mut ch = [None, None];
+                        ch[us] = a;
+                        ch[1 - us] = o;
+                        pl.steps += 1;
+                        let leaf_base = Position { ours: i as i16, theirs: j as i16, our_action: acts[i] as i8, their_action: entries[j], ..base };
+                        at.push(match leaf(&root_view, st, ch, s0, &mut pl.rows) {
+                            Err(_) => Node::Fixed(f64::NAN),
+                            Ok((s1, v)) => pl.play_on(v, s1, 0, s0, leaf_base)?,
+                        });
+                    }
+                }
+            }
+            wds.push(Wd { theirs, entries, root, at });
+        }
+        let PlayOn { mut obs, pos, ended, replaced, capped, steps, .. } = pl;
+        crate::scorer::truncate(&mut obs, pos.len());
+        let m = pos.len();
+        let n_hist = pos.iter().filter(|p| p.history).count();
+        let batch = Batch { battle_key: b.key, turn: b.turn, worlds: states.iter().map(|(_, _, wi)| worlds[*wi].id()).collect(), positions: pos, obs };
+        let obs_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        let t1 = Instant::now();
+        let (mut values, mut odds) = (vec![0f32; m], vec![0f32; m * N_OPP]);
+        self.scorer_counts.hit(S_CALLS);
+        if let Err(e) = sc.score(&batch, &mut values, &mut odds) {
+            self.scorer_counts.hit(S_ERRORS);
+            return Err(format!("scorer: {}", e));
+        }
+        let scorer_notes = sc.notes();
+        let scorer_ms = t1.elapsed().as_secs_f64() * 1000.0;
+        let c = &mut self.scorer_counts.n;
+        c[S_POSITIONS] += m as u64;
+        c[S_ENDED] += ended as u64;
+        c[S_OBS_US] += (obs_ms * 1000.0) as u64;
+        c[S_US] += (scorer_ms * 1000.0) as u64;
+        c[S_HISTORY] += n_hist as u64;
+        c[S_REPLACED] += replaced as u64;
+        c[S_CAPPED] += capped as u64;
+        let blend = self.cfg.blend;
+        let mut runs: Vec<WorldRun> = Vec::with_capacity(wds.len());
+        for ((st, _, wi), wd) in states.iter().zip(wds) {
+            let p = reply_odds(&odds[wd.root * N_OPP..(wd.root + 1) * N_OPP], &wd.entries);
+            let nb = wd.theirs.len();
+            // a pair's value: the mean over its draws (NaN when one is left out)
+            let matrix: Vec<Vec<f64>> = (0..ours.len())
+                .map(|i| {
+                    (0..nb)
+                        .map(|j| {
+                            let xs: Vec<f64> = (0..n).map(|k| wd.at[(i * nb + j) * n + k].value(&values, blend)).collect();
+                            if xs.iter().all(|x| x.is_finite()) {
+                                xs.iter().sum::<f64>() / n as f64
+                            } else {
+                                f64::NAN
+                            }
+                        })
+                        .collect()
+                })
+                .collect();
+            let scores: Vec<Option<f64>> = matrix.iter().map(|row| blended(row, &p, blend)).collect();
+            let wd_ = &worlds[*wi];
+            let rv = values[wd.root] as f64;
+            runs.push(WorldRun { id: wd_.id(), weight: wd_.weight, members: wd_.members.clone(), theirs: wd.theirs, matrix, scores, state: *st, odds: p, opp_actions: wd.entries, value: rv.is_finite().then_some(rv) });
+        }
+        let weights: Vec<f64> = runs.iter().map(|r| r.weight).collect();
+        let per_world: Vec<Vec<Option<f64>>> = runs.iter().map(|r| r.scores.clone()).collect();
+        let scores = mean_scores(&per_world, &weights, ours.len());
+        let (mut sum, mut wsum) = (0.0, 0.0);
+        for r in &runs {
+            if let Some(v) = r.value {
+                sum += v * r.weight;
+                wsum += r.weight;
+            }
+        }
+        let scored = Scored { value: (wsum > 0.0).then(|| sum / wsum), positions: m, history: n_hist, replaced, capped, ended, blend, scale, obs_ms, scorer_ms, notes: scorer_notes };
+        let (theirs, matrix, state) = (runs[0].theirs.clone(), runs[0].matrix.clone(), runs[0].state);
+        Ok(Analysis { actions: acts, theirs, matrix, scores, state, worlds: runs.len(), runs, depth: 1, steps, closed, scored: Some(scored) })
+    }
+
+    /// Our earlier requests in this battle wanted before a root (at most `n`, oldest first): the stored
+    /// ones before the request `b` itself.
+    fn history_of(&self, b: &Battle, kind: ReqKind, n: usize) -> Vec<(ReqKind, Battle)> {
+        let Some((_, v)) = self.requests.get(&b.key).filter(|_| n > 0) else { return Vec::new() };
+        let mut end = v.len();
+        if v.last().map_or(false, |(k, x)| *k == kind && x == b) {
+            end -= 1;
+        }
+        v[end.saturating_sub(n)..end].to_vec()
+    }
+
+    /// Stores our request `b` (`kind`) for the scorer's history (only with a scorer that wants one): each
+    /// request of ours once, in order, per battle (`Battle::key`); a request asked again after a refusal
+    /// replaces the one it repeats; one already stored (a repeat, a replay) is not stored again. At most
+    /// `MAX_BATTLES` battles are kept, the least recently used dropped.
+    pub fn record(&mut self, b: &Battle, kind: ReqKind) {
+        if self.scorer.as_ref().map_or(true, |s| s.history() == 0) || b.result.is_some() {
+            return;
+        }
+        self.tick += 1;
+        let tick = self.tick;
+        if !self.requests.contains_key(&b.key) && self.requests.len() >= MAX_BATTLES {
+            if let Some(old) = self.requests.iter().min_by_key(|(_, (t, _))| *t).map(|(k, _)| *k) {
+                self.requests.remove(&old);
+            }
+        }
+        let e = self.requests.entry(b.key).or_insert_with(|| (tick, Vec::new()));
+        e.0 = tick;
+        let v = &mut e.1;
+        if v.iter().any(|(k, x)| *k == kind && x == b) {
+            return;
+        }
+        if let Some((k, last)) = v.last() {
+            let more = (0..last.refused.len()).all(|i| !last.refused[i] || b.refused[i]) && last.refused != b.refused;
+            if *k == kind && last.turn == b.turn && more {
+                v.pop();
+            }
+        }
+        v.push((kind, *b));
+    }
+
+    /// Drops the stored requests of every battle.
+    pub fn forget(&mut self) {
+        self.requests.clear();
+    }
+
+    /// Our stored requests of the battle with key `key` (the scorer's history store).
+    pub fn requests(&self, key: u64) -> usize {
+        self.requests.get(&key).map_or(0, |(_, v)| v.len())
     }
 
     /// The last decision's search as JSON (`notes.search` of a live reply, contracts/LIVE.md section 3).
@@ -989,10 +1354,32 @@ impl LookaheadPlayer {
                 w.set("theirs", r.theirs.iter().map(|c| their_order(&r.state, 1, *c)).collect::<Vec<_>>());
                 w.set("matrix", r.matrix.iter().map(|row| Json::from(row.iter().map(|&v| score(Some(v))).collect::<Vec<_>>())).collect::<Vec<_>>());
                 w.set("scores", r.scores.iter().map(|&s| score(s)).collect::<Vec<_>>());
+                if an.scored.is_some() {
+                    w.set("odds", r.odds.iter().map(|&p| Json::from(p)).collect::<Vec<_>>());
+                    w.set("opp_actions", r.opp_actions.iter().map(|&e| Json::from(e as i64)).collect::<Vec<_>>());
+                    w.set("value", score(r.value));
+                }
                 w
             })
             .collect();
         o.set("worlds", worlds);
+        if let Some(sd) = &an.scored {
+            let mut x = Json::obj();
+            x.set("value", score(sd.value));
+            x.set("scale", vec![Json::from(sd.scale.0), Json::from(sd.scale.1)]);
+            x.set("blend", sd.blend);
+            x.set("positions", sd.positions as i64);
+            x.set("history", sd.history as i64);
+            x.set("replaced", sd.replaced as i64);
+            x.set("capped", sd.capped as i64);
+            x.set("ended", sd.ended as i64);
+            if let Some(j) = sd.notes.as_deref().and_then(|t| Json::parse(t).ok()) {
+                x.set("notes", j);
+            }
+            x.set("obs_ms", (sd.obs_ms * 100.0).round() / 100.0);
+            x.set("scorer_ms", (sd.scorer_ms * 100.0).round() / 100.0);
+            o.set("scorer", x);
+        }
         Some(o)
     }
 
@@ -1100,6 +1487,9 @@ impl Player for LookaheadPlayer {
     fn choose_move(&mut self, b: &Battle, kind: ReqKind, rng: &mut Rng) -> usize {
         self.fired.hit(R_DECISIONS);
         self.last = None;
+        if self.scorer.is_some() {
+            self.record(b, kind);
+        }
         let l = legal(b, kind);
         if l.count() == 0 {
             return 0;
@@ -1126,7 +1516,8 @@ impl Player for LookaheadPlayer {
         a
     }
     fn fired(&self) -> Vec<(&'static str, u64)> {
-        self.fired.list().into_iter().chain(self.mask_fired.list()).collect()
+        let scored = if self.scorer.is_some() { self.scorer_counts.list() } else { Vec::new() };
+        self.fired.list().into_iter().chain(self.mask_fired.list()).chain(scored).collect()
     }
     fn search_notes(&mut self) -> Option<Json> {
         self.notes_json()
