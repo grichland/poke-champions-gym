@@ -36,7 +36,7 @@ use crate::from_battle::{items_may_move, mega_form_ability, OppGuess};
 use crate::sets::{BuildTable, Cand};
 use crate::teams::mix;
 use battle::facts::{Shows, ENTRY, ENTRY_MASK, F_CHOICE_LOCK, N_FACTS};
-use battle::facts_items::{F_LEFTOVERS, F_LIFE_ORB, F_LIFE_ORB_SF};
+use battle::facts_items::{F_LEFTOVERS, F_LIFE_ORB, F_LIFE_ORB_SF, F_ROCKY_HELMET};
 use battle::{Battle, ItemState, MonState};
 use cg_engine::sim::data::*;
 use cg_engine::sim::MonSpec;
@@ -62,6 +62,8 @@ pub enum Exclusion {
     Leftovers,
     /// its damaging move hit without a Life Orb row, and the build holds Life Orb
     LifeOrb,
+    /// our contact move hit it without a Rocky Helmet row, and the build holds Rocky Helmet
+    RockyHelmet,
     /// another of theirs holds the item, or a build drawn before in the world does (evidence kinds go
     /// before this one)
     ItemClause,
@@ -77,14 +79,15 @@ pub const EXCLUSIONS: [(Exclusion, &str); N_EXCLUSIONS] = [
     (Exclusion::Entry, "entry"),
     (Exclusion::Leftovers, "leftovers"),
     (Exclusion::LifeOrb, "life_orb"),
+    (Exclusion::RockyHelmet, "rocky_helmet"),
     (Exclusion::ItemClause, "item_clause"),
 ];
 
 /// The number of `Exclusion` kinds.
-pub const N_EXCLUSIONS: usize = 9;
+pub const N_EXCLUSIONS: usize = 10;
 
 /// The evidence checks in use (`lookahead` options `checks`, `choice_lock`, `entry`, `leftovers`,
-/// `life_orb`). `Default` is the
+/// `life_orb`, `rocky_helmet`). `Default` is the
 /// kinds that deleted the true build zero times in the gate (bench `evidence_gate`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Checks {
@@ -92,17 +95,19 @@ pub struct Checks {
     pub entry: bool,
     pub leftovers: bool,
     pub life_orb: bool,
+    pub rocky_helmet: bool,
 }
 
 impl Checks {
-    pub const NONE: Checks = Checks { choice_lock: false, entry: false, leftovers: false, life_orb: false };
-    pub const ALL: Checks = Checks { choice_lock: true, entry: true, leftovers: true, life_orb: true };
+    pub const NONE: Checks = Checks { choice_lock: false, entry: false, leftovers: false, life_orb: false, rocky_helmet: false };
+    pub const ALL: Checks = Checks { choice_lock: true, entry: true, leftovers: true, life_orb: true, rocky_helmet: true };
     /// The fact bits these checks read.
     pub fn mask(self) -> u32 {
         (if self.choice_lock { F_CHOICE_LOCK } else { 0 })
             | (if self.entry { ENTRY_MASK } else { 0 })
             | (if self.leftovers { F_LEFTOVERS } else { 0 })
             | (if self.life_orb { F_LIFE_ORB | F_LIFE_ORB_SF } else { 0 })
+            | (if self.rocky_helmet { F_ROCKY_HELMET } else { 0 })
     }
 }
 
@@ -141,6 +146,7 @@ fn item_fact_excludes(fact: u32, c: &MonSpec, free: bool) -> Option<bool> {
         F_LEFTOVERS => held(items::LEFTOVERS),
         F_LIFE_ORB => held(items::LIFEORB) && c.ability != abilities::MAGICGUARD,
         F_LIFE_ORB_SF => held(items::LIFEORB) && c.ability != abilities::MAGICGUARD && c.ability != abilities::SHEERFORCE,
+        F_ROCKY_HELMET => held(items::ROCKYHELMET),
         _ => return None,
     })
 }
@@ -156,6 +162,7 @@ pub fn evidence(facts: u32, c: &MonSpec, free: bool) -> Option<Exclusion> {
                 F_CHOICE_LOCK => Exclusion::ChoiceLock,
                 F_LEFTOVERS => Exclusion::Leftovers,
                 F_LIFE_ORB | F_LIFE_ORB_SF => Exclusion::LifeOrb,
+                F_ROCKY_HELMET => Exclusion::RockyHelmet,
                 _ => Exclusion::Entry,
             });
         }

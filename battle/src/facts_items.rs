@@ -12,9 +12,14 @@
 //!   next action row (`AfterMoveSecondarySelf`, engine `moves.rs` and `items.rs`). `_SF` when the move has
 //!   secondary effects (Sheer Force removes them and the recoil). Not from: a user that fainted, a Red
 //!   Card row, Magic Room, an ability change or Transform in its stay.
+//! - `F_ROCKY_HELMET`: our contact move (by the move's flag; not with our Long Reach or Magic Guard, not a
+//!   called move or Struggle) took HP from it with its first row, and no `Held Item: Rocky Helmet` row
+//!   came before the next action row (`DamagingHit`, engine `items.rs`). Not from: either Pokemon fainting
+//!   in the move, Magic Room, an ability change or Transform in its stay.
 //!
 //! Every fact is pending until the framework's commit point, like the others, and none is recorded while
-//! the opposing item is shown or while an Illusion is possible (`facts::quiet`).
+//! the opposing item is shown, or from a watch or move during which an Illusion was possible
+//! (`facts::quiet`) or ended.
 
 use crate::event::{Event, Mon, Side, StartEnd};
 use crate::facts::{quiet, ENTRY};
@@ -29,10 +34,12 @@ pub const F_LEFTOVERS: u32 = 1 << BIT0;
 pub const F_LIFE_ORB: u32 = 1 << (BIT0 + 1);
 /// No Life Orb recoil after a damaging move with secondary effects (Sheer Force explains it).
 pub const F_LIFE_ORB_SF: u32 = 1 << (BIT0 + 2);
+/// No Rocky Helmet row after our contact move took HP from it.
+pub const F_ROCKY_HELMET: u32 = 1 << (BIT0 + 3);
 /// Item fact names, in bit order.
-pub const NAMES: [&str; 3] = ["leftovers", "life_orb", "life_orb_sf"];
+pub const NAMES: [&str; 4] = ["leftovers", "life_orb", "life_orb_sf", "rocky_helmet"];
 /// Every item fact bit.
-pub const MASK: u32 = F_LEFTOVERS | F_LIFE_ORB | F_LIFE_ORB_SF;
+pub const MASK: u32 = F_LEFTOVERS | F_LIFE_ORB | F_LIFE_ORB_SF | F_ROCKY_HELMET;
 
 /// The end-of-turn watch of the opposing Pokemon on the field.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -102,8 +109,9 @@ fn pend(b: &mut Battle, slot: u8, bit: u32) {
 fn watch(b: &Battle, armed: bool) -> Option<Res> {
     let w = b.active(Side::Opp)?;
     let known = b.facts.items.hp_known[w.slot as usize] && !b.mon(w).hp_estimated;
-    // Magic Room or Heal Block up at any point of the watch: it may have stopped the recovery
-    let off = b.field.rooms[R_MAGICROOM].is_some() || has_vol(b, w, conds::HEALBLOCK);
+    // Magic Room or Heal Block up at any point of the watch: it may have stopped the recovery; an
+    // Illusion possible at any point: the rows may be another's
+    let off = b.field.rooms[R_MAGICROOM].is_some() || has_vol(b, w, conds::HEALBLOCK) || quiet(b);
     Some(Res { slot: w.slot, armed, max: known.then_some(b.mon(w).hp), off })
 }
 
@@ -125,7 +133,11 @@ fn close(b: &mut Battle) {
     if !h.landed || h.shown || h.off {
         return;
     }
-    let (opp, bit) = (h.user, if h.mv.data().secondaries.is_empty() || h.mv == moves::ELECTROSHOT { F_LIFE_ORB } else { F_LIFE_ORB_SF });
+    let (opp, bit) = if h.user.side == Side::Opp {
+        (h.user, if h.mv.data().secondaries.is_empty() || h.mv == moves::ELECTROSHOT { F_LIFE_ORB } else { F_LIFE_ORB_SF })
+    } else {
+        (h.target, F_ROCKY_HELMET)
+    };
     if blocked(b, opp) {
         return;
     }
@@ -135,7 +147,7 @@ fn close(b: &mut Battle) {
 /// A `move` row: the window it opens, if any.
 fn open(b: &Battle, who: &Mon, mv: &str, called: bool) -> Option<Hit> {
     let user = who_of(b, who)?;
-    if called || b.active(user.side) != Some(user) {
+    if called || b.active(user.side) != Some(user) || quiet(b) {
         return None;
     }
     let mv = MoveId::from_id(mv)?;
@@ -144,7 +156,12 @@ fn open(b: &Battle, who: &Mon, mv: &str, called: bool) -> Option<Hit> {
         return None;
     }
     let d = mv.data();
-    let ok = user.side == Side::Opp && d.category != Category::Status && d.target != Target::Self_ && d.flags & flag::FUTUREMOVE == 0 && !blocked(b, user);
+    let ok = if user.side == Side::Opp {
+        d.category != Category::Status && d.target != Target::Self_ && d.flags & flag::FUTUREMOVE == 0 && !blocked(b, user)
+    } else {
+        let ab = b.mon(user).ability;
+        d.category != Category::Status && d.flags & flag::CONTACT != 0 && ab != Some(abilities::LONGREACH) && ab != Some(abilities::MAGICGUARD) && !blocked(b, target)
+    };
     ok.then_some(Hit { user, target, mv, clean: true, landed: false, shown: false, off: false })
 }
 
@@ -167,9 +184,10 @@ pub fn after_event(b: &mut Battle, e: &Event) {
                 }
                 match e {
                     Event::Item { who, item, .. } => {
+                        let holder = if h.user.side == Side::Opp { h.user } else { h.target };
                         let it = ItemId::from_id(item);
                         let named = who.as_ref().and_then(|m| who_of(b, m));
-                        if named == Some(h.user) && it == Some(items::LIFEORB) {
+                        if named == Some(holder) && it == Some(if holder == h.user { items::LIFEORB } else { items::ROCKYHELMET }) {
                             h.shown = true;
                         }
                         if it == Some(items::REDCARD) {
@@ -177,11 +195,13 @@ pub fn after_event(b: &mut Battle, e: &Event) {
                         }
                     }
                     Event::Faint { who } => {
-                        if who_of(b, who) == Some(h.user) {
+                        let w = who_of(b, who);
+                        if w == Some(h.user) || (h.user.side == Side::Own && w == Some(h.target)) {
                             h.off = true;
                         }
                     }
                     Event::AbilityChange { .. } | Event::Transform { .. } => h.off = true,
+                    Event::VolatileEnd { effect, .. } if effect == "illusion" => h.off = true,
                     Event::Field { effect, what: StartEnd::Start } if effect == "magicroom" => h.off = true,
                     _ => {}
                 }
@@ -217,6 +237,7 @@ pub fn after_event(b: &mut Battle, e: &Event) {
                     Event::Item { who: Some(m), item, .. } if who_of(b, m) == Some(w) && ItemId::from_id(item) == Some(items::LEFTOVERS) => r.off = true,
                     Event::Volatile { who, effect, .. } if who_of(b, who) == Some(w) && effect == "healblock" => r.off = true,
                     Event::AbilityChange { .. } | Event::Transform { .. } => r.off = true,
+                    Event::VolatileEnd { effect, .. } if effect == "illusion" => r.off = true,
                     Event::Field { effect, .. } if effect == "magicroom" => r.off = true,
                     _ => {}
                 }

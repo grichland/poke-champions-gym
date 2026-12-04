@@ -196,10 +196,80 @@ fn life_orb_silence_cases_record_nothing() {
     assert_eq!(facts(&t, CHOMP) & (F_LIFE_ORB | F_LIFE_ORB_SF), 0);
 }
 
+// ---------------------------------------------------------------------------------------------- Rocky Helmet
+
+#[test]
+fn rocky_helmet_silence_after_our_contact_hit_is_recorded() {
+    let mut t = T::new("garchomp", "corviknight");
+    t.turn(1);
+    t.es(&[&mv("own", "garchomp", "outrage"), &hp_opp("corviknight", 100, 70), &mv("opp", "corviknight", "roost"), &hp_opp("corviknight", 70, 100)]);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV), F_ROCKY_HELMET);
+}
+
+#[test]
+fn rocky_helmet_row_is_a_reveal_not_a_fact() {
+    let mut t = T::new("garchomp", "corviknight");
+    t.turn(1);
+    t.es(&[&mv("own", "garchomp", "outrage"), &hp_opp("corviknight", 100, 70), &item("opp", "corviknight", "rockyhelmet"), &hp_own("garchomp", 183, 153)]);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV) & F_ROCKY_HELMET, 0);
+    assert_eq!(t.opp(CORV as u8).item, ItemState::Held(cg_engine::sim::data::items::ROCKYHELMET));
+}
+
+#[test]
+fn rocky_helmet_silence_cases_record_nothing() {
+    let cases: [&[&str]; 4] = [
+        // not a contact move
+        &[&mv("own", "garchomp", "earthquake"), &hp_opp("corviknight", 100, 90)],
+        // our attacker fainted in the move (another effect took it first)
+        &[&mv("own", "garchomp", "outrage"), &hp_opp("corviknight", 100, 70), &hp_own("garchomp", 10, 0), &faint("own", "garchomp")],
+        // the holder fainted
+        &[&mv("own", "garchomp", "outrage"), &hp_opp("corviknight", 100, 0), &faint("opp", "corviknight")],
+        // into its Substitute
+        &[&mv("own", "garchomp", "outrage"), r#"{"k":"volatile_hit","effect":"substitute","side":"opp","mon":"corviknight"}"#],
+    ];
+    for (i, rows) in cases.iter().enumerate() {
+        let mut t = T::new("garchomp", "corviknight");
+        t.turn(1);
+        t.es(rows);
+        t.turn(2);
+        assert_eq!(facts(&t, CORV) & F_ROCKY_HELMET, 0, "case {}", i);
+    }
+    // under Magic Room
+    let mut t = T::new("garchomp", "corviknight");
+    t.turn(1);
+    t.es(&[r#"{"k":"field","effect":"magicroom","what":"start"}"#, &mv("own", "garchomp", "outrage"), &hp_opp("corviknight", 100, 70)]);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV) & F_ROCKY_HELMET, 0);
+}
+
 #[test]
 fn item_facts_have_names() {
     for (i, n) in NAMES.iter().enumerate() {
         assert_eq!(facts::fact_name(BIT0 + i), *n);
     }
     assert_eq!(facts::N_FACTS, BIT0 + NAMES.len());
+}
+
+#[test]
+fn nothing_is_recorded_while_an_illusion_is_possible() {
+    // Zoroark-Hisui disguised as Rotom-Heat takes our contact hit and faints: the rows were Zoroark's
+    let mut t = T { b: Builder::new(), rec: vec![] };
+    let pv = ["garchomp", "zoroarkhisui", "corviknight", "rotomheat", "dragonite", "ditto"].iter().map(|s| Some(s.to_string())).collect();
+    t.input(Input::Msg(msg(Body::BattleStart { own_team: team(), opp_preview: pv })));
+    t.input(Input::Picks(Picks { picks: vec![1, 0, 2] }));
+    t.es(&[&enter("own", "garchomp"), &enter("opp", "rotomheat")]);
+    t.turn(1);
+    t.es(&[
+        &mv("own", "garchomp", "outrage"),
+        &hp_opp("rotomheat", 100, 0),
+        r#"{"k":"volatile_end","side":"opp","mon":"zoroarkhisui","effect":"illusion"}"#,
+        &faint("opp", "zoroarkhisui"),
+        &enter("opp", "rotomheat"),
+    ]);
+    t.turn(2);
+    for slot in 0..6 {
+        assert_eq!(facts(&t, slot), 0, "slot {}", slot);
+    }
 }
