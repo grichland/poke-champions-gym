@@ -59,15 +59,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev3-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev4-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev3-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev4-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+tells builds apart (0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
 with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
 restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
@@ -85,6 +85,35 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
+
+### 0.9.0.dev4
+
+`lookahead` checks its guessed builds against what the battle showed without a reveal ("evidence checks",
+with worlds 2 or more, the default included). The builder records small facts in the Battle as events arrive
+(`battle/src/facts.rs`, `facts_items.rs`, `speed.rs`), for training and live play alike, and a build that
+contradicts one is excluded like one that lacks a revealed move: `choice_lock` (two different moves chosen in
+one stay), `entry` (no announcement on entry where its ability or item would write one), `leftovers`,
+`life_orb`, `rocky_helmet` (no row where the item would write one) and `speed` (the turn's order against our
+known speed). Nothing is recorded from a turn with a gap, an unread row or a new anomaly, a fact that would
+leave a Pokémon no build is dropped and named in `notes.search` (`dropped`), and `speedfix` repairs the drawn
+build's nature and Speed points when no known build fits the speed facts (`repaired` in the notes). All are on
+by default and each has its option (table below); `checks=0` turns every one off and plays exactly as
+0.9.0.dev3. Each kind is on only because it excluded the opponent's true build zero times in simulation
+(`bench/src/evidence_gate.rs`; `bench/results/2026-12-04-lookahead-checks.md`, `-items.md`, `-speed.md`),
+also on a pool built to reach rare mechanics (`bench/data/gate_rare.json`). Against tower the default plays
+65.3% over seeds 4411 to 4413 and `checks=0` 64.9% (3000 games each, margin 0.9): in simulation the pool
+holds every true build, so the checks have little to remove; about 14 ms per decision on one thread, as
+before. The Battle grows by about 0.7 KB.
+
+A caller's scorer can replace `lookahead`'s reward (`contracts/SCORER.md` 0.3): a value per position and the
+odds of the opponent's actions, asked once per decision for every world. See "Trees and lookahead" below and
+`champions_gym.scorer`. Replies answered while a scorer is set say who answered (`notes.search.answered_by`),
+and the Session's status carries the scorer's `player_status`.
+
+The Battle on rare mechanics: no Choice lock from a move used while the item does nothing (Magic Room,
+Klutz); the release of a charge move that Copycat or a similar move called is not counted among the user's
+own moves (it used to exclude the true build of an opposing Pokémon); Pressure PP charged against a
+disguised Illusion user is given back when the disguise ends (`bench/results/2026-12-04-rare-pool.md`).
 
 ### 0.9.0.dev3
 
@@ -401,6 +430,13 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `checks` | 0, 1 (1) | with worlds: builds are also excluded by what the battle showed without a reveal (`battle/src/facts.rs`), read only from turns whose log was clean; 0 turns every evidence check off; a fact that would leave a Pokémon no build is dropped and named in `notes.search` (`dropped`) |
 | `choice_lock` | 0, 1 (1) | it chose two different moves in one stay: no Choice item (a Klutz build passes); overrides `checks` in any order |
 | `entry` | 0, 1 (1) | it came in without the announcement its ability or item would make then (Intimidate, Pressure, Mold Breaker, Slow Start, Supreme Overlord, Frisk, the weather and Grassy or Psychic terrain setters, Air Balloon, Grassy or Psychic Seed), where the engine writes it and the phone's log carries it; overrides `checks` |
+| `leftovers` | 0, 1 (1) | it ended a turn on the field below full HP with no Leftovers row: no Leftovers (a Klutz build passes; silent under Magic Room, Heal Block, an ability change, when it fainted or entered late); overrides `checks` |
+| `life_orb` | 0, 1 (1) | its damaging move hit ours with no Life Orb row after it: no Life Orb (Magic Guard and Klutz builds pass, Sheer Force on a move with a secondary effect; silent for called moves, a hit into our Substitute, a user that fainted); overrides `checks` |
+| `rocky_helmet` | 0, 1 (1) | our contact move hit it with no Rocky Helmet row: no Rocky Helmet (silent when either fainted, with Long Reach or Magic Guard on ours, a hit into a Substitute); overrides `checks` |
+| `speed` | 0, 1 (1) | turn order against speed: it moved first while every speed the build can have there is below ours, or second while every one is above (`battle/src/speed.rs`); a tie never excludes; recorded only when both sides' first action is a plain move of the same priority, and never under Trick Room, Encore that turn, a Quick Claw or Quick Draw row, Transform, a possible Illusion, after Speed Swap, with an order-changing ability or item on our side, or after any gap, unread row or anomaly in the battle; overrides `checks` |
+| `speedfix` | 0, 1 (1) | with `speed`: when every build that passes the other tests fails the speed facts, the build drawn gets the nearest nature and Speed points that fit them (item, ability and moves kept; points taken from stats its moves do not use), marked `repaired` in `notes.search`; when nothing fits, the speed facts are dropped and named in `dropped`; overrides `checks` |
+| `blend` | 0..1 (0.8) | with a scorer: the share of an action's score taken from its values weighted by the opponent's odds; the rest is its worst value |
+| `rowsfirst` | 0, 1 (0) | with a scorer: the order in which the environment shows a replace request, for the replace requests inside a searched line: 0 before its turn's rows (the live order, `BatchEnv(replace_before_rows=True)`), 1 after them |
 | `rules` | 0, 1 (0) | 1: every rule mask below, the limits at 3 and `mirrors=primarina`; a single rule's option overrides it, in any order (`lookahead@rules=1,maxsame=4`) |
 | `maxsame` | 0..255 (0) | the same move of the same Pokémon used this many turns in a row is closed while another move is open (0: no limit) |
 | `maxswitches` | 0..255 (0) | after this many switches by choice in a row, switching is closed while a move is open |
@@ -711,6 +747,7 @@ before a model plays on the phone: `docs/neural-player.md`; an adapter for pcsa-
 - `contracts/MODEL.md`: the observation, the action space and the labels: everything a model needs.
 - `contracts/LIVE.md`: the battle-log events a Battle is built from, in training (emitted by the engine)
   and live (from a phone controller).
+- `contracts/SCORER.md`: what `lookahead` asks a caller's scorer and what the scorer returns.
 
 ## Layout
 
