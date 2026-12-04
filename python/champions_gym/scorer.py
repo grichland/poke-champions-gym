@@ -19,7 +19,7 @@ The scorer protocol:
 
 `batch` (`ScorerBatch`): `battle_key`, `turn` (ints), `worlds` (list of str), `n`, the positions' fields
 as int32 arrays [N] (`world`, `root`, `root_index`, `ours`, `theirs`, `our_action`, `their_action`,
-`history`, `after`) and `obs`, a `champions_gym.Tensors` with a leading N. Fields are read as attributes or
+`history`, `after`, `between`, `prev`) and `obs`, a `champions_gym.Tensors` with a leading N. Fields are read as attributes or
 by key (`batch["rows"]`, `batch["root"]`). Arrays are numpy arrays when numpy is installed (read-only),
 else typed memoryviews.
 """
@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import math
 import threading
 from array import array
 from typing import Any, Dict, List, Optional
@@ -42,7 +43,7 @@ except ImportError:  # works without numpy, through memoryviews
     np = None
 
 #: the positions' fields, in the order the extension sends them
-POSITION_FIELDS = ("world", "root", "root_index", "ours", "theirs", "our_action", "their_action", "history", "after")
+POSITION_FIELDS = ("world", "root", "root_index", "ours", "theirs", "our_action", "their_action", "history", "after", "between", "prev")
 
 
 def _arr(buf: bytes, dtype: str, shape: tuple) -> Any:
@@ -91,8 +92,20 @@ def _batch(raw: tuple) -> ScorerBatch:
     return ScorerBatch(int(key), int(turn), list(worlds), int(n), positions, obs)
 
 
-def _floats(x: Any, n: int, name: str) -> Any:
-    """`x` as a flat float32 buffer of `n` values."""
+def _floats(x: Any, n: int, name: str, cols: int = 0) -> Any:
+    """`x` as a flat float32 buffer: [n] values, or [n, cols] with `cols`. A shape other than that is
+    refused (odds given as [14, N] would otherwise be read as other positions' odds)."""
+    want = (n, cols) if cols else (n,)
+    shape = getattr(x, "shape", None)
+    if shape is not None:
+        if tuple(shape) != want:
+            raise ValueError("scorer %s: shape %s, need %s" % (name, tuple(shape), want))
+    elif cols:
+        if len(x) != n or any(len(r) != cols for r in x):
+            raise ValueError("scorer %s: shape [%d, ...], need %s" % (name, len(x), want))
+    elif len(x) != n:
+        raise ValueError("scorer %s: %d values, need %d" % (name, len(x), n))
+    n = n * (cols or 1)
     if np is not None:
         a = np.ascontiguousarray(np.asarray(x, dtype=np.float32).reshape(-1))
     else:
@@ -118,8 +131,32 @@ def _score(scorer: Any, raw: tuple) -> tuple:
     out = scorer.score(b)
     if not isinstance(out, (tuple, list)) or len(out) not in (2, 3):
         raise TypeError("scorer.score must return (values, odds) or (values, odds, notes)")
-    notes = json.dumps(out[2]) if len(out) == 3 and out[2] is not None else None
-    return _floats(out[0], b.n, "values"), _floats(out[1], b.n * 14, "odds"), notes
+    notes = _notes_text(out[2]) if len(out) == 3 and out[2] is not None else None
+    return _floats(out[0], b.n, "values"), _floats(out[1], b.n, "odds", 14), notes
+
+
+def _plain(x: Any) -> Any:
+    """`x` with numpy scalars and arrays as Python numbers and lists, and numbers that are not finite as None."""
+    if np is not None:
+        if isinstance(x, np.ndarray):
+            return _plain(x.tolist())
+        if isinstance(x, np.generic):
+            return _plain(x.item())
+    if isinstance(x, float):
+        return x if math.isfinite(x) else None
+    if isinstance(x, dict):
+        return {str(k): _plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_plain(v) for v in x]
+    return x
+
+
+def _notes_text(notes: Any) -> str:
+    """The scorer's notes as JSON text; never fails the decision."""
+    try:
+        return json.dumps(_plain(notes), allow_nan=False)
+    except (TypeError, ValueError) as e:
+        return json.dumps("notes not serialisable: %s" % str(e)[:100])
 
 
 def _value(obj: Any, name: str, default: Any) -> Any:
@@ -220,14 +257,50 @@ class ScorerPlayer(Player):
             j = self._core.search_notes()
         return json.loads(j) if j else None
 
+    def status(self) -> Dict[str, Any]:
+        """For the Session's `status` answer (`player_status`): the scorer's `info` as it gave it, its history
+        and scale, the blend, and running counts (decisions, scorer calls and errors, fallback answers)."""
+        with self._lock:
+            c = dict(self._core.counts())
+            errors = list(self._core.errors()[1])
+            blend = self._core.blend
+        lo, hi, history = _spec(self.scorer)
+        info = _value(self.scorer, "info", None)
+        try:
+            info = json.loads(json.dumps(info, default=str)) if info is not None else None
+        except (TypeError, ValueError):
+            info = repr(info)
+        return {
+            "name": self.name,
+            "scorer": type(self.scorer).__module__ + "." + type(self.scorer).__qualname__,
+            "info": info,
+            "history": history,
+            "scale": [lo, hi],
+            "blend": blend,
+            "decisions": c.get("decisions", 0),
+            "searched": c.get("scorer_decisions", 0),
+            "scorer_calls": c.get("scorer_calls", 0),
+            "scorer_errors": c.get("scorer_errors", 0),
+            "fallback": c.get("fallback", 0),
+            "last_error": errors[-1][:200] if errors else None,
+        }
+
     def counts(self) -> Dict[str, int]:
         """Rule firings and the scorer's counts: decisions, calls, positions, history positions, leaves
         through replacements, microseconds building the positions (`scorer_obs_us`) and in the call."""
-        return dict(self._core.counts())
+        with self._lock:
+            return dict(self._core.counts())
 
     @property
     def errors(self) -> List[str]:
-        return list(self._core.errors())
+        """The scorer's last failures (at most 100; `error_count` counts them all)."""
+        with self._lock:
+            return list(self._core.errors()[1])
+
+    @property
+    def error_count(self) -> int:
+        with self._lock:
+            return int(self._core.errors()[0])
 
 
 def load(name: str = "lookahead", scorer: Any = None, scorer_args: Optional[Dict[str, Any]] = None, seed: int = 0) -> ScorerPlayer:

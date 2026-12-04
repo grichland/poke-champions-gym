@@ -77,7 +77,7 @@ class Session:
         if fallback is not None and not _cg.live_has_player(fallback):
             raise ValueError("fallback %r is not a built-in player (%s)" % (fallback, ", ".join(builtin_names())))
         self.fallback = fallback
-        player = load_player(player, player_args)
+        player = load_player(player, player_args, seed)
         if isinstance(player, str):
             self._builtin: Optional[str] = player
             self._player: Any = None
@@ -405,7 +405,7 @@ class Session:
         self.close()
 
 
-def load_player(spec: Any, player_args: Optional[Dict[str, Any]] = None) -> Any:
+def load_player(spec: Any, player_args: Optional[Dict[str, Any]] = None, seed: int = 0) -> Any:
     """A built-in name (checked), "module:attr" (a class or factory is called with `player_args`), or an
     object, returned as it is."""
     args = dict(player_args or {})
@@ -429,7 +429,7 @@ def load_player(spec: Any, player_args: Optional[Dict[str, Any]] = None) -> Any:
         if scorer is not None:
             from .scorer import ScorerPlayer
 
-            return ScorerPlayer(spec, scorer=scorer, scorer_args=scorer_args)
+            return ScorerPlayer(spec, scorer=scorer, scorer_args=scorer_args, seed=seed)
         if not _cg.live_has_player(spec):
             raise ValueError("no built-in player %r (built-in: %s; or give 'module:attr')" % (spec, ", ".join(builtin_names())))
         return spec
