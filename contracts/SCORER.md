@@ -1,13 +1,13 @@
 # CG scorer contract
 
-Version 0.1, draft, 4 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
+Version 0.2, draft, 4 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
 returns, and how `lookahead` plays with it. Written for whoever wraps a trained network as a scorer: the
 network reads only the observation arrays of `contracts/MODEL.md` (0.7).
 
-Built (phase 1): the Rust core, `env::scorer` (the `Scorer` trait, the positions, the mapping, the blend)
-and lookahead's search with a scorer (`LookaheadPlayer::with_scorer`). Not built yet (phase 2): the Python
-binding (section 8) and the feed of earlier decisions after a restart (section 7, marked open). Without a
-scorer `lookahead` is unchanged.
+Built: the Rust core (`env::scorer`, `LookaheadPlayer::with_scorer`) and the Python binding
+(`champions_gym.scorer`: `ScorerPlayer`, a live `Session` naming a scorer, `play_games`). Without a scorer
+`lookahead` is unchanged. 0.2 replaces 0.1's history kept by the scorer with a history CG sends (section 7),
+and plays every pending replacement on to our next turn request (sections 2 and 6).
 
 ## 1. What a scorer is
 
@@ -17,8 +17,8 @@ and their builds filled in by one guess (a **world**, section 7). For each posit
 - a **value** for us on a scale it declares (section 4), and
 - **odds** of the opponent's 14 actions (MODEL.md section 5, numbered from our seat's observation).
 
-All positions of one decision come in **one call** (a batch): every world's root and every leaf of every
-world. With a scorer, lookahead searches **one turn** (depth 1).
+All positions of one decision come in **one call** (a batch): every world's history, root and leaves. With
+a scorer, lookahead searches **one turn** (depth 1).
 
 ## 2. The search with a scorer
 
@@ -31,104 +31,117 @@ At each of our turn and replace requests with more than one legal action:
 3. **Their choices** in a world: every choice the world's State offers the opponent (moves, Mega moves,
    switches; with `unseen=0`, the default, switches only to members that have entered unless nothing else
    is left; `unseen=1`: to any member of the world's three). `None` alone when they do not choose.
-4. **Positions**: per world its **root** (our Battle at the request, section 3) and, for each of our
-   actions against each of their choices, `samples` draws of one engine step (default 1 with a scorer; seeds
-   shared across our actions, as without a scorer); each step reached is a **leaf**, unless the game ended
-   or the step failed (section 6). A replace request at the root is stepped the same way: the leaf is the
-   position after the replacement.
-5. **One call** with all positions of all worlds.
-6. **A pair's value** v(i, j): the mean over its draws of the leaf values (a finished game: its fixed value;
-   a failed step or a value that is not finite: the pair is left out).
+4. **Lines**: for each of our actions against each of their choices, `samples` draws (default 1 with a
+   scorer; seeds shared across our actions) of one engine step, then **every pending replacement played
+   on**, ours and theirs, until our next turn request, a turn where we have no choice, or the end of the
+   game (section 6). Each end that is not a finished game is a **leaf**. At a replace request the root's
+   actions are our replacements and the line is played on the same way.
+5. **Positions**: per world its history (section 7), its **root** (our Battle at the request) and its
+   leaves. **One call** with all positions of all worlds.
+6. **A line's value**: a leaf's value; a finished game's fixed value; where replacements were played,
+   over our replacements the best (we choose), over theirs `blend` × mean + (1 − `blend`) × worst with
+   equal odds; a value that is not finite, a failed step or a line past the cap is left out.
+   **A pair's value** v(i, j): the mean over its draws (left out when one draw is).
 7. **Reply odds** p(j) of a world: the root's 14 odds mapped onto the world's choices (section 5).
 8. **An action's score in a world**: `blend` × Σ p(j) v(i, j) / Σ p(j) + (1 − `blend`) × min v(i, j), over
    the pairs not left out (p all 0 among them: equal weights). `blend` is an option, 0..1, default 0.8.
 9. **An action's final score**: the worlds' weighted mean of its scores (worlds where it has none left
-   out, as without a scorer). The highest wins; ties to the lower action index; the rule guard as without
-   a scorer.
+   out). The highest wins; ties to the lower action index; the rule guard as without a scorer.
 
 With a scorer, `share`, `discount`, `onehit`, `replies` and `width` have no effect. A **stated depth above
-1 is refused** (`with_scorer`: "lookahead with a scorer searches one turn: depth=2 is refused (depth 1
-only)"); without a stated depth it is 1. `samples` stated is kept. A scorer whose scale has no bottom
-below its top is refused. When the scorer's call fails, the decision falls back to max damage as any failed
-search does (counted as `fallback` and `scorer_errors`). Team preview is unchanged.
+1 is refused** ("lookahead with a scorer searches one turn: depth=2 is refused (depth 1 only)"); without a
+stated depth it is 1. `samples` stated is kept. A scorer whose scale has no bottom below its top is refused.
+When the scorer's call fails, the decision falls back to max damage as any failed search does (counted as
+`fallback` and `scorer_errors`). Team preview is unchanged.
 
 ## 3. What the scorer is given
 
-One `Batch` per call (`env::scorer::Batch`):
+One batch per call (`env::scorer::Batch`; in Python `champions_gym.scorer.ScorerBatch`):
 
 | Field | Type | Contents |
 |---|---|---|
-| `battle_key` | u64 | `Battle::key`: tells battles apart (one scorer may serve several) |
-| `turn` | u16 | the Battle's turn at the decision |
-| `worlds` | [W] strings | the world ids (section 7), in `notes.search.worlds` order |
-| `positions` | [N] | one per position, below |
-| `obs` | the MODEL.md arrays with a leading N | `rows` [N,6,312], `row_ids` [N,6,8], `field` [N,86], `last` [N,45], `last_ids` [N,4], `mask` [N,14], `opp_prior` [N,14], `opp_preview` [N,6], `opp_preview_seen` [N,6], `seat` [N], `kind` [N], `decision` [N] (and `set_fallbacks` [N], all 0) |
+| `battle_key` | int (u64) | `Battle::key`: tells battles apart (one scorer may serve several) |
+| `turn` | int | the Battle's turn at the decision |
+| `worlds` | list of str [W] | the world ids (section 7), in `notes.search.worlds` order |
+| per position | [N] each | `world`, `root`, `root_index`, `ours`, `theirs`, `our_action`, `their_action`, `history`, `after` (below) |
+| `obs` | MODEL.md arrays with a leading N | `rows` [N,6,312], `row_ids` [N,6,8], `field` [N,86], `last` [N,45], `last_ids` [N,4], `mask` [N,14], `opp_prior` [N,14], `opp_preview` [N,6], `opp_preview_seen` [N,6], `seat` [N], `kind` [N], `decision` [N] |
 
-Per position (`env::scorer::Position`):
+| Position field | History entry | Root | Leaf |
+|---|---|---|---|
+| `world` | index into `worlds` | the same | the same |
+| `root` | 0 | 1 | 0 |
+| `history` | 1 | 0 | 0 |
+| `root_index` | its world's root | its own index | its world's root |
+| `ours` | −1 | −1 | index into our searched actions (`notes.search.actions`) |
+| `theirs` | −1 | −1 | index into the world's choices (`notes.search.worlds[w].theirs`) |
+| `our_action` | −1 | −1 | our action, 0..10 (MODEL.md section 5) |
+| `their_action` | −1 | −1 | their choice as an action of the root's observation, 0..13 (section 5) |
+| `after` | 0 | 0 | replacement steps played on after the step (0: none) |
 
-| Field | Root | Leaf |
-|---|---|---|
-| `world` | index into `worlds` | the same |
-| `root` | true | false |
-| `root_index` | its own index | the index of its world's root |
-| `ours` | −1 | index into our searched actions (`notes.search.actions`) |
-| `theirs` | −1 | index into the world's choices (`notes.search.worlds[w].theirs`) |
-| `our_action` | −1 | our action, 0..10 (MODEL.md section 5) |
-| `their_action` | −1 | their choice as an action of the root's observation, 0..13 (section 5) |
-
-Order: per world, its root, then its leaves by our action, their choice and draw (finished games and failed
-steps skipped). Every world has exactly one root.
+Order: per world, its history entries oldest first, its root, then its leaves by our action, their choice
+and draw (and, within a line, our replacement and theirs). Every world has exactly one root. In Python the
+position fields are int32 arrays [N] (`root` and `history` 0 or 1), numpy when installed (read-only), else
+typed memoryviews; every field and every `obs` array is read as an attribute (`batch.rows`, `batch.root`,
+`batch.obs.rows`) or by key (`batch["rows"]`); `worlds` is a list of str, `battle_key`, `turn` and `n` ints.
 
 **The arrays** are those `champions_gym.tensors(battle, opp_sets=S)` gives for the position's Battle, S being
-the world's three as its engine State holds them (`opp_sets::true_rows` of those sets: the oracle fill,
-MODEL.md section 2, with the world's guess as the truth):
+the world's three as its engine State holds them (MODEL.md section 2's fill with the truth, the world's guess
+as the truth):
 
-- the **root**: our Battle at the request; `mask` its legal actions (before rule masks), `kind` 1 or 2;
-- a **leaf**: a copy of our Battle as a Builder (`battle::Builder`), given our order, the step's events for
-  our seat (`emit`, the rows the phone's log would show) and the next request as the environment sends it.
-  The rows reach the Battle before the next request (`replace_before_rows=False`, the training default):
-  a replace request sees the rows of its turn. `mask` and `kind` are those of that request; where we are
-  not asked (section 6) `kind` is 3 and `mask` all 0, the arrays observed as for a turn.
-- `seat` is 0 and `decision` −1 everywhere (the Rust Player is not told its seat or the request id).
-- `opp_prior` is the one `obs` computes with the world's sets revealed (MODEL.md section 6, `opp_sets`), not
-  the engine's options.
+- a **root** or a **history entry**: our Battle at that request **as the environment gave it**, in whatever
+  order it ran (in the live order a replace request comes before the rows of its turn, MODEL.md section 1);
+  `mask` its legal actions (before rule masks), `kind` 1 or 2;
+- a **leaf**: a copy of the root's Battle as a Builder (`battle::Builder`), given our orders, each step's
+  events for our seat (`emit`, the rows the phone's log would show) and the requests as the environment sends
+  them, played on to our next turn request (`kind` 1) or to a turn where we have no choice (`kind` 3, `mask`
+  all 0, observed as for a turn). A leaf never ends at a replace request, so it is the same Battle in both
+  orders of the environment: **the scorer needs no order setting**;
+- `opp_prior` everywhere is MODEL.md section 6 computed from the Battle with the world's sets revealed (the
+  `opp_sets` case: 0 or 1; a 0 there is an action that is no choice in that world's sets), not the engine's
+  options;
+- `seat` is 0 and `decision` −1 everywhere (the Player is not told its seat or the request id).
 
-Held by a test (`env/tests/scorer.rs`, `a_searched_step_gives_the_real_next_observation`): on 240 random games
-(6 seeds), replaying each real step from our Battle at the request (with the real State and outcomes), the
-Battle and arrays reached equal those of our seat's real next request with the true sets, in 4,111 of 4,111
-steps followed by our request (465 of them replace requests) and the Battle in all 470 steps after which we
-were not asked, except 7 differences in 6 steps under an Illusion user's disguise: a fresh emitter does not
-know the disguise (with the game's own emitter there are none). The search's worlds have no disguise
-either: `from_battle` takes what the Battle saw as true.
+Held by tests (`env/tests/scorer.rs`): (a) `a_searched_step_gives_the_real_next_observation`: on 240 random
+games, replaying each real step from our Battle at the request with the real State and outcomes, the Battle
+and arrays reached equal our seat's real next request with the true sets in 4,111 of 4,111 steps (465 of
+them ending at replace requests, rows applied first) and the Battle in all 470 steps after which we were not
+asked, except 7 differences in 6 steps under an Illusion user's disguise, which a fresh emitter does not know
+(with the game's own emitter there are none; the search's worlds have no disguise either: `from_battle` takes
+what the Battle saw as true). (b) `played_on_to_the_next_turn_request_in_both_orders`: from each turn
+request of ours through every step to our next turn request (our replacements and theirs between), with the
+real States, outcomes and emitter: equal Battle and arrays in 2,708 of 2,708 (589 through replacements) with
+`replace_before_rows=False` and 2,703 of 2,703 (582) with `True`.
 
 ## 4. What it returns; the scale
 
-`Scorer::score(&mut self, batch, values, odds)` fills, both arriving zeroed:
+Rust: `Scorer::score(&mut self, batch, values, odds)` fills, both arriving zeroed, `values` f32 [N] and
+`odds` f32 [N, 14]; `Scorer::scale() -> (bottom, top)`; `Scorer::history()` (section 7, default 0);
+`Scorer::notes()`, its own notes on the last call as JSON text (default none). Python: section 8.
 
-- `values` f32 [N]: each position's value for us;
-- `odds` f32 [N, 14]: the opponent's actions' odds. Read at the roots only (phase 1); leaves' odds are
-  ignored. They need not sum to 1; an entry not finite or below 0 counts 0.
-
-`Scorer::scale() -> (bottom, top)`: a lost game is worth `bottom`, a won one `top`, a finished game
-otherwise (a tie) the middle. Values should lie inside the scale; they are used as given. A finished game is
-never sent to the scorer. An error from `score` fails the decision's search (section 2).
+- `values`: each position's value for us. Read at leaves and roots (a root's value is the world's value of
+  the current position in the notes); not read at history entries.
+- `odds`: the opponent's actions' odds. Read at the roots only; leaves' and history entries' are ignored
+  (returning zeros there is fine). They need not sum to 1; an entry not finite or below 0 counts 0.
+- The scale: a lost game is worth `bottom`, a won one `top`, a finished game otherwise (a tie) the middle.
+  Values should lie inside the scale (a scorer may clamp into it); they are used as given. A finished game
+  is never sent to the scorer. An error from `score` fails the decision's search (section 2).
 
 ## 5. Their actions and the engine's choices
 
 The odds are over the 14 actions of the **root's** observation in the world (MODEL.md sections 5 and 6, the
-oracle fill with the world's three): 0–3 their active's move slots, 4–7 the same with Mega Evolution, 8–10
-their token rows 3, 4, 5. Each of the world's choices is one action, by the rule the training labels use
-(`labels::opp_entries`, the same code path as `step_labels`; held by the test above: the opponent's real
-choice maps to its label's `opp_action` in 4,581 of 4,581 labelled steps):
+fill with the world's three as the truth): 0–3 their active's move slots, 4–7 the same with Mega Evolution,
+8–10 their token rows 3, 4, 5. Each of the world's choices is one action, by the rule the training labels use
+(`labels::opp_entries`, the same helpers as `step_labels`; held by test (a): the opponent's real choice maps
+to its label's `opp_action` in 4,581 of 4,581 labelled steps):
 
-- **Move**: the slot of the move in their active's move slots as the oracle fill shows them (revealed moves
-  of the set in their slots, the set's other moves in set order in the empty slots); with Mega Evolution
-  +4. A transformed active: its copied moves' slots. Under Illusion, the slots of the row of the Pokémon
-  really on the field.
+- **Move**: the slot of the move in their active's move slots as that fill shows them (revealed moves of the
+  set in their slots, the set's other moves in set order in the empty slots); with Mega Evolution +4. A
+  transformed active: its copied moves' slots. Under Illusion, the slots of the row of the Pokémon really on
+  the field.
 - **Struggle, a recharge, or a locked move outside the slots**: 0. A locked move in the slots: its slot.
-- **Switch** to the world's member in State slot p: 8 + its row − 3, its row being its place in the oracle
-  rows (row 3 their active, then those seen, then the world's members not seen yet, each in preview order).
-  So with `unseen=1` a switch to a member not seen yet is 9 or 10: its row in the world's truth.
+- **Switch** to the world's member in State slot p: 8 + its row − 3, its row being its place in the rows of
+  that fill (row 3 their active, then those seen, then the world's members not seen yet, each in preview
+  order). With `unseen=1` a switch to a member not seen yet is 9 or 10: its row in the world's truth.
 - **No choice** (they do not choose this step): 0.
 - **At our replace request**: only their replacement at the same moment is a choice (a switch as above);
   otherwise their one choice is "none", 0.
@@ -137,104 +150,122 @@ Then: each choice takes the odds of its action; choices that share an action sha
 actions that are no choice in the world are dropped; the rest is renormalised; when nothing is left (all 0
 on the choices), the choices are equally likely (`scorer::reply_odds`).
 
-## 6. Where a step ends
+## 6. Where a line ends
 
-| After the step | The position |
+| After a step | Then |
 |---|---|
 | the game is over | not asked: top, bottom or middle of the scale |
-| the step failed (the engine refused it) | not asked; the pair is left out |
-| we must send in a replacement (a faint, a pivot move, a forced switch; also when both sides replace) | asked: our replace request, `kind` 2 |
-| they alone must replace, we wait | asked, `kind` 3 (no request of ours), `mask` 0. As in today's search the line ends there: their replacement is not played, their fainted active stays in row 3 at 0 HP |
-| we have no real choice next turn (locked into a move, recharging, Struggle only) | asked, `kind` 3, `mask` 0: the environment shows no request then (`auto_locked`) |
-| a normal turn | asked: our turn request, `kind` 1 |
+| the step failed (the engine refused it) | not asked; the line is left out |
+| a replacement is pending: ours, theirs or both (a faint, a pivot move, a forced switch, a double KO) | played on: one step per combination of our replacement and theirs (all their remaining members of the world's three may come in); over ours the best, over theirs `blend` × mean + (1 − `blend`) × worst with equal odds; a double KO is at most 2 × 2 lines per draw. A replacement that itself faints and needs another is played on by the same rule |
+| more than 4 replacement steps after the step (`MAX_AFTER`) | the line is left out and counted (`capped`) |
+| we have no real choice next turn (locked into a move, recharging, Struggle only) | a leaf, `kind` 3, `mask` 0: the environment shows no request then (`auto_locked`) |
+| a normal turn | a leaf at our turn request, `kind` 1 |
 
-## 7. Worlds through a battle, and the scorer's history
+## 7. Worlds through a battle, and the history
 
 **Ids.** A world's id is `c<three>-d<draw>-r<redraws>`, e.g. `c013-d0-r2`: the three preview indices of
 the opponent's team it holds (ascending), its draw number within that three, and the number of better-keyed
 builds now excluded, summed over its three. Worlds are a pure function of the Battle, the battle's key, the
-player's `seed`, the builds table and the bring rates, so the same Battle gives the same worlds after a
-restart (with the same table and rates).
+player's `seed`, the builds table and the bring rates: the same Battle gives the same worlds after a restart
+(with the same table and rates).
 
-- **What stays**: from one decision to the next a world keeps its id and its builds while nothing it holds
-  is contradicted. `c013-d0` (the three and the draw) stays as long as that three is possible.
+- **What stays**: from one decision to the next a world keeps its id and its drawn builds while nothing it
+  holds is contradicted. `c013-d0` (the three and the draw) stays as long as that three is possible.
 - **A redraw**: when a reveal (a move, item, ability, Mega Stone) excludes one of its builds, that member
-  takes its next passing build and `r` grows; the other members keep theirs. Item Clause can move another
-  member's build at the same time (an item freed or taken). In that rare case two members change and the sum
-  `r` can stay equal: compare the builds in `notes.search.worlds[].three` to be exact.
+  takes its next passing build and `r` grows; Item Clause can move another member's build at the same time,
+  and in that rare case the sum `r` can stay equal: compare `notes.search.worlds[].three` to be exact.
+  A member with no build in the table keeps the fixed rule (revealed moves plus placeholders), which changes
+  as moves are revealed without changing the id.
 - **The completions narrow**: when an opposing Pokémon enters, every world whose three lacks it disappears
   (10 possible threes once their lead is out, 4 after a second has entered, 1 after the third). The total
-  stays max(`worlds`, threes), so a surviving three can gain draws: new ids `c013-d1`, `c013-d2`, ... with no
-  history. Existing draws keep their builds. Weights are renormalised.
-- `worlds=1` (and `sets=`, `oracle=1` without `worlds`): one world with the fixed fill; its three is the
-  lead, the others shown, then the lowest unseen preview indices, so its id follows what has been shown.
+  stays max(`worlds`, threes), so a surviving three can gain draws: new ids `c013-d1`, ... Weights are
+  renormalised.
+- `worlds=1` (and `sets=`, `oracle=1` without `worlds`): one world with the fixed fill.
 
-**History (built in phase 1): the scorer keeps it.** A network that reads its last 16 decisions needs, for a
-leaf, that world's earlier observations. At every searched decision the batch carries each world's root (our
-Battle at the request with that world's builds) with the world's id and `battle_key`. A scorer keeps one
-history per `(battle_key, stable id)`, the stable id being `c<three>-d<draw>`:
+**History: CG sends it; the scorer keeps nothing.** A scorer declares how many earlier requests it wants
+(`history`, default 0; a network reading its last 16 decisions asks for 15). At every call, for every
+current world, CG puts up to that many earlier requests of ours in this battle before the world's root,
+oldest first, each our Battle as it was at that request **re-observed with that world's current builds**
+(the same fill as the root). A root's window is its history, then the root; a leaf's window is its world's
+history, the root, then the leaf.
 
-- append the root of each world at each call; a leaf's window is its world's history, then the leaf;
-- an id seen for the first time (the first decision, a new draw after the completions narrowed) has no
-  history; a scorer may start it from the same three's `d0` history (same position, other builds) or empty;
-- a stable id with a new `r` (a redraw): the earlier entries hold the old build of one member; keep them or
-  drop them (the scorer's choice; an exact rebuild is the open proposal below);
-- a stable id no longer present: its three is impossible now; drop its history;
-- a new `battle_key`: a new battle.
+- **Which requests**: every request of our seat that a training window (`BatchEnv`) holds, in order, ending
+  just before the root: turn and replace requests, those with a single legal action and those answered by
+  the max damage fallback included; not the turns where we are not asked (`auto_locked`). A request asked
+  again after the game refused our choice appears once (the later one); a request seen again (a resend, a
+  replay) is not added twice.
+- **Why stateless**: the owner's rule for this network is to recompute the memory from scratch when a build
+  guess turns out wrong, and its training sequences hold one build from the first decision to the last. A
+  scorer that held arrays could not refill them after a redraw; re-observing every earlier request with the
+  world's current builds does exactly that, and needs no per-world state in the scorer.
+- **Where the store lives**: in the player (`LookaheadPlayer`, kept only when the scorer wants a history):
+  per battle key our Battle and request kind at each request, 2,705 bytes each; a battle of 30 requests of
+  ours is about 81 KB. At most 1,024 battles are kept (the least recently used dropped). The Python player
+  drops them all at `battle_end` and at a `battle_start` that is not a resend.
+- **How requests reach it**: `choose_move` stores the request before anything else (single legal action
+  included). A request answered without asking it (a live restart's replay with `played`, a resend) reaches
+  it through the Session's `observe(battle, action, how)` hook with the Battle as it was at that request
+  (LIVE.md section 3), which `ScorerPlayer.observe` stores.
+- **Exact after a restart**: a request's search draws from a source seeded `mix_seed(seed, battle.decision)`,
+  so it does not depend on what was asked before; with the store rebuilt from the replayed requests, a
+  Session restarted mid-battle gives its scorer the same batches as one that did not restart
+  (`python/tests/test_scorer.py`, `test_restart_gives_the_same_batches`: 4 battles, every batch after the
+  restart equal, each with a non-empty history). In a simulation every request of ours is asked, so the
+  store is complete by construction (`env/tests/scorer.rs`, `history_and_lines_played_on`: the history has
+  min(15, earlier requests) entries in every world of 319 decisions, and for a world whose builds did not
+  change, its last entry equals the root it had then, 1,932 times).
+- **Not covered**: the store is per player object; two players do not share it. An Illusion disguise is not
+  known to the leaves (section 3).
 
-What CG passes is only the current decision's roots. Two gaps remain, both **open**:
-
-1. **Decisions not searched.** A request with one legal action, or one where the search failed and max
-   damage answered, sends no batch, so its root never reaches the scorer; nor does a request answered
-   without asking (a restart's replay). Training windows (`BatchEnv`) do hold such requests. Proposal: an
-   optional `Scorer::observe(batch)` given the roots alone (no leaves, no answer expected) at each such
-   request.
-2. **A restart.** The Rust Player keeps nothing per battle. A live Session replays every earlier request
-   of the battle into its Player's `observe(battle, action, how)` hook with the Battle as it was at that
-   request (LIVE.md section 3; `champions_gym.live`). Proposal for phase 2: the Python lookahead-with-scorer
-   player builds, for each replayed Battle, that request's worlds and roots (the same ids and arrays as at
-   the time: worlds are a pure function of the Battle and key) and passes them to `Scorer.observe`, so the
-   scorer rebuilds its histories as if it had not restarted. CG can rebuild: every earlier Battle (from the
-   Session's record), the worlds of each, and the roots' arrays exactly. CG cannot rebuild: what the scorer
-   computed itself, or worlds drawn with another builds table or bring rates than now. An alternative that
-   makes the scorer stateless: CG keeps our Battles of the battle's requests and sends, per current world,
-   the last 15 roots re-observed with that world's current builds (exact after a redraw too); measured at
-   about 11 µs per root (4.4 µs for the view, 6.7 µs for the arrays), about 1.7 ms per decision for 10
-   worlds × 15 roots. Not decided.
-
-## 8. Naming from Python (phase 2, not built)
-
-As the neural player names its policy:
+## 8. From Python
 
 ```python
-Session(player="lookahead@worlds=5,blend=0.8", player_args={"scorer": "package.module:attr", "scorer_args": {...}})
+from champions_gym.scorer import ScorerPlayer
+p = ScorerPlayer("lookahead@worlds=5,blend=0.8", scorer="package.module:attr", scorer_args={...})
+cg.play_games(p, "tower", 300)
+Session(player="lookahead", player_args={"scorer": "package.module:attr", "scorer_args": {...}})
 ```
 
-`package.module:attr` is imported and called with `scorer_args` to give an object with `scale` (a pair or a
-method returning it) and `score(batch) -> (values [N], odds [N, 14])`, `batch` holding the fields of section
-3 with the arrays as numpy arrays (a `champions_gym.Tensors` with a leading N) and the positions as arrays.
-Optional: `observe(batch)` (section 7) and `info` as for a policy (contract and layout hash, checked
-against this build). The binding, its checks and its errors are phase 2.
+As the neural player loads its policy: `package.module:attr` is imported; a class or factory is called with
+`scorer_args`; an object with `score` is used as it is (then `scorer_args` is refused). `player_args` of a
+lookahead name may also hold `builds` and `brings`. The scorer object:
+
+- `scale`: (bottom, top), or a method returning it (required);
+- `history`: an int or a method (optional, default 0);
+- `info`: a dict or a method (optional): checked as a policy's (`champions_gym.neural.check_info`: `contract`
+  "0.7", `layout_hash`, `shapes` and `vocab` must all agree with this build; a mismatch raises
+  `ModelMismatch`);
+- `score(batch) -> (values, odds)` or `(values, odds, notes)`: values [N], odds [N, 14] (numpy arrays or
+  nested sequences), `notes` an optional dict put under `notes.search.scorer.notes`.
+
+Threading: the search runs on the calling thread with the GIL held, one decision at a time per player (a
+lock); `score` is called from one thread at a time. `play_games` interleaves many games through one player
+(the history store is per battle key). There is no multi-threaded search with a Python scorer.
+
+The batch's arrays are copied once into Python (bytes, then read-only numpy views): about 8 KB per position.
 
 ## 9. `notes.search` with a scorer
 
-The reply's `notes.search` (LIVE.md section 3) keeps all it has; `matrix` holds the pair values v(i, j)
-(null where left out) and `scores` the world's blended scores. Added with a scorer:
+The reply's `notes.search` (LIVE.md section 3; a Python player's `search_notes()`, which the Session puts
+there) keeps all it has; `matrix` holds the pair values v(i, j) (null where left out) and `scores` the
+world's blended scores. Added with a scorer:
 
 ```
 "worlds": [{"id": "c013-d0-r0", ..., "theirs": [...],
             "odds": [0.61, 0.09, 0.30], "opp_actions": [1, 0, 9], "value": 0.12}, ...],
-"scorer": {"value": 0.08, "scale": [-1.0, 1.0], "blend": 0.8, "positions": 151, "ended": 4,
-           "obs_ms": 2.31, "scorer_ms": 0.92}
+"scorer": {"value": 0.08, "scale": [-1.0, 1.0], "blend": 0.8, "positions": 210, "history": 28,
+           "replaced": 73, "capped": 0, "ended": 6, "obs_ms": 4.31, "scorer_ms": 1.20, "notes": {...}}
 ```
 
 - per world: `odds`, the reply odds used, lined up one to one with `theirs` (after the mapping and
-  renormalising of section 5); `opp_actions`, each choice's action (0..13) in the root's observation; `value`,
-  the root's value (null when not finite);
+  renormalising of section 5); `opp_actions`, each choice's action (0..13) in the root's observation;
+  `value`, the root's value (null when not finite);
 - `scorer.value`: the value of the current position, the worlds' weighted mean of their roots' values;
-  `positions`: positions asked; `ended`: leaves not asked because the game was over; `obs_ms`: building the
-  positions (the steps, their events and the arrays); `scorer_ms`: the call; `scale` and `blend` as used.
-  `ms` (the whole decision) and `steps` (leaf steps) as before.
+  `positions`: positions asked, all kinds; `history`: of them history entries; `replaced`: of them leaves
+  reached through replacements played on; `capped`: lines left out at the cap; `ended`: lines that ended in
+  a finished game (not asked); `obs_ms`: building the positions (the steps, their events, the arrays);
+  `scorer_ms`: the call; `scale` and `blend` as used; `notes`: the scorer's own, when it gave some.
+  `ms` (the whole decision) and `steps` (engine steps of the lines) as before.
 
 **The odds each world gave to the action the opponent then took** are logged, not used, and need no state
 in the player: the next reply's Battle shows what they did in that turn (the training labels' rule, section
@@ -244,8 +275,12 @@ stable part `c<three>-d<draw>` when the change came from the reveal of that very
 
 ## 10. Cost (measured 4 Dec 2026, one thread)
 
-`bench/src/scorer_cost.rs` on 4,062 searched decisions of `lookahead` against tower (500 games, seed 1,
-rig pool), every position built as the search builds it (worlds as the default, depth 1, one draw):
+`bench/src/scorer_cost.rs`, 500 games of `lookahead` against tower (seed 1, rig pool), 4,062 searched
+decisions of ours, one thread. Two runs of it: in the morning (0.1, before history and play-on) and in the
+afternoon on a busier machine (the plain engine step took 9.5 µs there against 5.0 µs in the morning, so
+the afternoon's times are about 1.9 times slower; compare times within one run).
+
+Counts per decision (they do not depend on the machine):
 
 | Per decision | mean | median | p90 | p99 | max |
 |---|---|---|---|---|---|
@@ -253,23 +288,52 @@ rig pool), every position built as the search builds it (worlds as the default, 
 | their choices B per world (`unseen=0`) | 3.9 | 4 | 8 | 8 | 9 |
 | their choices B per world (`unseen=1`) | 4.9 | 5 | 8 | 10 | 10 |
 | worlds W | 6.5 | 5 | 10 | 10 | 10 |
-| positions (`unseen=0`) | 157.5 | 105 | 370 | 770 | 810 |
-| positions (`unseen=1`) | 201.6 | 130 | 490 | 970 | 1010 |
-| CG's time to build them, ms | 2.77 | 1.72 | 6.51 | 15.27 | 25.91 |
+| positions, one step per pair (0.1) | 157.5 | 105 | 370 | 770 | 810 |
+| positions, replacements played on, history 0 | 181.8 | 105 | 424 | 948 | 1361 |
+| of them through replacements | 69.4 | 27 | 206 | 498 | 1040 |
+| positions, replacements played on, history 15 | 205.9 | 142 | 434 | 948 | 1361 |
+| of them history | 24.1 | 20 | 50 | 75 | 150 |
 
-Per leaf: 11.4 µs for the step with its events and the next request (the plain engine step alone 5.0 µs) and
-6.7 µs for the arrays (1.8 µs without the damage estimates). The scorer's own time comes on top.
+No line reached the cap of 4 replacement steps.
 
-## 11. Versions and open questions
+Time per position (morning): 11.4 µs for a step with its events and the next request (the plain engine step
+5.0 µs), 6.7 µs for the arrays (1.8 µs without the damage estimates), 4.4 µs for a root's view.
+
+Time per decision building the positions, ms (the lines' steps, their events and the arrays):
+
+| | mean | median | p90 | p99 | max |
+|---|---|---|---|---|---|
+| morning, one step per pair (0.1) | 2.77 | 1.72 | 6.51 | 15.27 | 25.91 |
+| afternoon, played on, history 0 | 8.05 | 4.63 | 19.51 | 46.93 | 71.84 |
+| afternoon, played on, history 15 | 8.52 | 5.32 | 20.09 | 43.11 | 70.48 |
+
+History 15 adds 24.1 positions and 0.47 ms per decision on the mean (0.69 ms on the median) in the
+afternoon's run, about 0.25 ms at the morning's speed (0.1 estimated 1.7 ms for 10 worlds x 15 entries: most
+decisions have fewer worlds or fewer earlier requests). Playing the replacements on is the larger cost.
+The scorer's own time comes on top; through Python see `bench/results/2026-12-04-lookahead-scorer.md`.
+
+## 11. Versions, confirmations, open questions
 
 | Item | Value |
 |---|---|
-| Contract | 0.1, 4 Dec 2026, draft: phase 1 |
+| Contract | 0.2, 4 Dec 2026, draft. 0.1 (same day): history kept by the scorer, leaves at replace requests |
 | Observation | `contracts/MODEL.md` 0.7 |
 | Live replies | `contracts/LIVE.md` 0.10 (`notes.search`) |
 
-Open: the feed of unsearched and replayed decisions and the restart (section 7); whether `unseen` should
-default to 1 with a scorer (it stays 0); leaves' odds (asked, not used, until deeper search); a leaf asked
-where we are not asked (`kind` 3) is a position no training request shows; at our replace request asked
-before the rows of its turn (the live order), the root Battle lacks those rows and so do its leaves (the
-test above covers the training order only).
+What a scorer may rely on: the roots' `opp_prior` is MODEL.md section 6 with the world's sets (returning the
+network's opponent probabilities at roots, exactly 0 where the prior is 0, and zeros elsewhere is fine); a
+scale of (−1, 1) with values clamped into it; the batch's fields by attribute or key as above; `score` from
+one thread at a time; `info` checked as a policy's; `kind` 3 leaves where we have no choice.
+
+Known gaps and open questions:
+
+1. **Replace roots in the live order.** At a replace request asked before the rows of its turn, the root (and
+   later its history entry) is the Battle without those rows, as the environment gave it. The search's State
+   is built from that Battle too, and the leaves played on from it never receive the unread rows: they hold
+   the replacement's and the next turn's rows only. Turn roots are exact in both orders (test (b)).
+2. **`screen_messages`.** In a live Session the Player's Battle at a replacement can be the provisional copy
+   with the screen messages applied. The root's arrays are built from the Battle the player is given (the
+   provisional copy then); building them from the Battle without the messages while stepping from the
+   provisional one needs both Battles in the player and is not built.
+3. `unseen` stays 0 with a scorer (the opponent switches in the search only to members that have entered).
+4. Leaves' odds are not used until a deeper search needs them.
