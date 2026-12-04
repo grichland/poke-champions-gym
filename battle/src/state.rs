@@ -368,6 +368,8 @@ pub struct Battle {
     pub key: u64,
     /// evidence facts about the opponent's builds (`facts.rs`)
     pub facts: crate::facts::Facts,
+    /// turn order against speed (`speed.rs`)
+    pub speed: crate::speed::SpeedFacts,
 }
 
 /// The key of a battle tag (`Battle::key`): FNV-1a over its bytes.

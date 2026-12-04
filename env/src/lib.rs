@@ -18,6 +18,7 @@ pub mod pool;
 pub mod ruleset;
 pub mod scorer;
 pub mod sets;
+pub mod speedfix;
 pub mod style;
 pub mod teams;
 pub mod views;

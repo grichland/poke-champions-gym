@@ -49,7 +49,10 @@
 //!   entry announcement: not that ability or item), and the item effects (`battle::facts_items`)
 //!   `leftovers`, `life_orb` and `rocky_helmet` (no row where the engine writes one: not that item).
 //!   `checks=0|1` switches all, each by its name `=0|1`; default as `worlds::Checks`. A fact that would leave a Pokemon no candidate is dropped and named in
-//!   the notes (`dropped`) and counted (`facts_dropped`).
+//!   the notes (`dropped`) and counted (`facts_dropped`). `speed=0|1`: turn order against speed
+//!   (`battle::speed`); `speedfix=0|1`: when every build passing the other checks fails it, the build drawn
+//!   gets the nearest nature and Speed points that fit (`speedfix`, notes `repaired`), else the speed facts
+//!   are dropped.
 //! - Search notes: `analyse` returns every world's guess, replies, one-turn matrix and scores; after a
 //!   decision `search_notes` gives them as JSON (a live reply's `notes.search`, contracts/LIVE.md).
 //! - Team preview: the three with the best worst-case matchup (`players::matchup`) over the six shown,
@@ -157,7 +160,7 @@ impl Default for Config {
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, blend 0..1 (with a scorer); and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, speed 0|1, speedfix 0|1, blend 0..1 (with a scorer); and sets, oracle";
 
 impl Config {
     /// The options a built-in name stands for; None when it is not a lookahead name or an option is bad.
@@ -168,8 +171,8 @@ impl Config {
     /// `parse` with the reason a name is refused. Options: `depth`, `width`, `samples`, `replies`, `seed`,
     /// `fill`, `share`, `discount`, `onehit`, `worlds`, `builds` and `brings` (file paths without commas,
     /// read here), `megaonly`, `unseen`, `onemega`, `lead` (species ids joined by `+`); `checks` (every
-    /// evidence check), then `choice_lock`, `entry`, `leftovers`, `life_orb` and `rocky_helmet` (each, whatever
-    /// their order); the rule masks
+    /// evidence check), then `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `speed` and
+    /// `speedfix` (each, whatever their order); the rule masks
     /// (`masks::KEYS`, `masks::Rules::from_options`).
     pub fn check(name: &str) -> Result<Config, String> {
         let (head, opts) = match name.split_once('@') {
@@ -181,7 +184,7 @@ impl Config {
         }
         let mut c = Config::default();
         let mut masks: Vec<(&str, &str)> = Vec::new();
-        let (mut all, mut each): (Option<bool>, [Option<bool>; 5]) = (None, [None; 5]);
+        let (mut all, mut each): (Option<bool>, [Option<bool>; 7]) = (None, [None; 7]);
         for kv in opts.split(',').filter(|s| !s.trim().is_empty()) {
             let (k, v) = kv.split_once('=').map(|(k, v)| (k.trim(), v.trim())).ok_or_else(|| format!("lookahead option {:?}: need key=value", kv))?;
             let bad = |want: &str| format!("lookahead option {}={}: need {}", k, v, want);
@@ -208,6 +211,8 @@ impl Config {
                 "leftovers" => each[2] = Some(int(0, 1)? == 1),
                 "life_orb" => each[3] = Some(int(0, 1)? == 1),
                 "rocky_helmet" => each[4] = Some(int(0, 1)? == 1),
+                "speed" => each[5] = Some(int(0, 1)? == 1),
+                "speedfix" => each[6] = Some(int(0, 1)? == 1),
                 "lead" => {
                     let ids: Option<Vec<SpeciesId>> = v.split('+').map(|x| SpeciesId::from_id(x.trim())).collect();
                     c.lead = ids.filter(|l| !l.is_empty()).ok_or_else(|| bad("species ids joined by +"))?;
@@ -239,6 +244,8 @@ impl Config {
             leftovers: each[2].or(all).unwrap_or(d.leftovers),
             life_orb: each[3].or(all).unwrap_or(d.life_orb),
             rocky_helmet: each[4].or(all).unwrap_or(d.rocky_helmet),
+            speed: each[5].or(all).unwrap_or(d.speed),
+            speedfix: each[6].or(all).unwrap_or(d.speedfix),
         };
         for (name, given) in [("builds", c.builds.is_some()), ("brings", c.brings.is_some())] {
             if given && c.worlds < 2 {
@@ -519,7 +526,7 @@ pub fn opponent_worlds_with(b: &Battle, fill: u8, table: &BuildTable, n: usize, 
 fn single_world(guesses: Vec<OppGuess>, shown: &[bool; TEAM]) -> World {
     let mut three: Vec<u8> = guesses.iter().map(|g| g.slot).collect();
     three.sort();
-    let members = guesses.into_iter().enumerate().map(|(k, g)| Member { slot: g.slot, shown: shown.get(k).copied().unwrap_or(false), guess: g, given: true, passed_over: 0, reasons: [0; crate::worlds::N_EXCLUSIONS], dropped: 0 }).collect();
+    let members = guesses.into_iter().enumerate().map(|(k, g)| Member { slot: g.slot, shown: shown.get(k).copied().unwrap_or(false), guess: g, given: true, passed_over: 0, reasons: [0; crate::worlds::N_EXCLUSIONS], dropped: 0, repaired: None, speed_dropped: 0 }).collect();
     World { completion: 0, three: three.iter().map(|d| char::from(b'0' + d)).collect(), draw: 0, weight: 1.0, members }
 }
 
@@ -1042,10 +1049,12 @@ impl LookaheadPlayer {
         let worlds = opponent_worlds_with(b, self.cfg.fill, &table, self.cfg.worlds as usize, self.rates.as_deref(), key, self.cfg.checks);
         // each fact dropped for a Pokemon, once per decision
         let mut dropped = [0u32; 6];
+        let mut speed_dropped = [0u8; 6];
         for m in worlds.iter().flat_map(|w| w.members.iter()) {
             dropped[m.slot as usize % 6] |= m.dropped;
+            speed_dropped[m.slot as usize % 6] = speed_dropped[m.slot as usize % 6].max(m.speed_dropped);
         }
-        for _ in 0..dropped.iter().map(|d| d.count_ones()).sum::<u32>() {
+        for _ in 0..dropped.iter().map(|d| d.count_ones()).sum::<u32>() + speed_dropped.iter().map(|&d| d as u32).sum::<u32>() {
             self.fired.hit(R_DROPPED);
         }
         // those entered come first in every world: one switch mask serves all
@@ -1386,7 +1395,19 @@ impl LookaheadPlayer {
                             why.set(name, m.reasons[k] as i64);
                         }
                         x.set("reasons", why);
-                        x.set("dropped", (0..battle::facts::N_FACTS).filter(|k| m.dropped & (1 << k) != 0).map(|k| Json::from(battle::facts::fact_name(k))).collect::<Vec<_>>());
+                        let mut dropped: Vec<Json> = (0..battle::facts::N_FACTS).filter(|k| m.dropped & (1 << k) != 0).map(|k| Json::from(battle::facts::fact_name(k))).collect();
+                        dropped.extend((0..m.speed_dropped).map(|_| Json::from("speed")));
+                        x.set("dropped", dropped);
+                        if let Some(r) = &m.repaired {
+                            let pts = |p: &[u8; 6]| Json::from(p.iter().map(|&v| Json::from(v as i64)).collect::<Vec<_>>());
+                            let mut f = Json::obj();
+                            f.set("nature_before", NATURES[r.nature_before as usize % NATURES.len()].id);
+                            f.set("points_before", pts(&r.points_before));
+                            f.set("nature", NATURES[r.nature as usize % NATURES.len()].id);
+                            f.set("points", pts(&r.points));
+                            f.set("donor", r.donor.map_or(Json::Null, |d| Json::from(["hp", "atk", "def", "spa", "spd", "spe"][d])));
+                            x.set("repaired", f);
+                        }
                         x
                     })
                     .collect();

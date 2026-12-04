@@ -580,13 +580,14 @@ impl Builder {
             self.battle.ctx.sent_in = None;
             self.battle.ctx.replace_answer = None;
         }
+        crate::speed::before_event(&mut self.battle, e);
         match e {
             Event::Turn { n } => self.turn(*n),
             Event::Refused { order } => self.refuse(order),
             Event::End { result } => self.end(result),
             Event::Enter { who, forced } => self.enter(who, *forced),
             Event::Withdraw { who, pivot } => self.withdraw(who, *pivot),
-            Event::Move { who, mv, called_by, .. } => self.mv(who, mv, called_by.as_deref(), prev),
+            Event::Move { who, mv, priority, called_by } => self.mv(who, mv, called_by.as_deref(), *priority, prev),
             Event::Prepare { who, mv } => self.prepare(who, mv.as_deref(), prev),
             Event::Cant { who, reason } => self.cant(who.as_ref(), reason),
             Event::Protect { who } => self.on_last_move(Some(who), |r| r.protected = true),
@@ -695,6 +696,9 @@ impl Builder {
         // `confusion` row ("X is confused!") comes on every attempt, hurt or not
         let self_hit = effect == "confusion_self_hit" || (effect == "confusion" && who.is_none());
         if let (Some(w), true) = (w, self_hit) {
+            crate::speed::on_action(&mut self.battle, w.side);
+        }
+        if let (Some(w), true) = (w, self_hit) {
             let r = &mut self.battle.side_mut(w.side).now;
             r.confusion_hit = true;
             if r.mon.is_none() {
@@ -734,6 +738,7 @@ impl Builder {
         if n <= b.turn && b.turn != START_TURN {
             self.anomaly(format!("turn {} after turn {}", n, self.battle.turn));
         }
+        crate::speed::at_turn(&mut self.battle, n);
         self.pre_move = None;
         self.eaten = None;
         self.choice_unknown = false;
@@ -1133,7 +1138,7 @@ impl Builder {
         self.withdraw_row[side.idx()] = true;
     }
 
-    fn mv(&mut self, m: &Mon, mv: &str, called_by: Option<&str>, prev: u8) {
+    fn mv(&mut self, m: &Mon, mv: &str, called_by: Option<&str>, priority: Option<i32>, prev: u8) {
         let Some(w) = self.find_active(m) else { return };
         let Some(id) = MoveId::from_id(mv).filter(|x| !x.is_none()) else {
             self.anomaly(format!("unknown move {}", mv));
@@ -1168,6 +1173,7 @@ impl Builder {
         }
         if !self.provisional {
             crate::facts::on_move(&mut self.battle, w, id, by_move.is_some(), by_ability.is_some());
+            crate::speed::on_move(&mut self.battle, side, id, by_move.is_some() || by_ability.is_some(), priority, self.choice_unknown);
         }
         if let Some(ab) = by_ability {
             self.reveal_ability(w, ab);

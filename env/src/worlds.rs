@@ -26,6 +26,12 @@
 //!   passes the reveals passes every fact, facts are dropped one at a time in fact-bit order (`choice_lock`,
 //!   then the entry announcements in `battle::facts::ENTRY` order) until one passes; `Member::dropped` names
 //!   them.
+//! - Speed (`Checks::speed`, `battle::speed`, `speedfix`): a build whose speed interval contradicts a turn's
+//!   order is excluded. When every candidate passing the other checks fails it: with `speedfix`, each world
+//!   takes the first candidate in its own order that passes the other checks (and Item Clause, then without)
+//!   and can be repaired, with the nearest nature and Speed points that fit every speed fact
+//!   (`Member::repaired`; the id gains `-s`); else, or when none can be repaired, the speed facts are
+//!   dropped (`Member::speed_dropped`).
 //!
 //! To add a check: record its fact in `battle::facts` (a bit, the events that set it, where it stays
 //! silent), give it an `Exclusion` kind and a `Checks` switch here, test it in `fact_excludes`, and add its
@@ -34,6 +40,8 @@
 
 use crate::from_battle::{items_may_move, mega_form_ability, OppGuess};
 use crate::sets::{BuildTable, Cand};
+use crate::speedfix::{repair, repaired, speed_excluded, Repair};
+use battle::speed::SpeedFact;
 use crate::teams::mix;
 use battle::facts::{Shows, ENTRY, ENTRY_MASK, F_CHOICE_LOCK, N_FACTS};
 use battle::facts_items::{F_LEFTOVERS, F_LIFE_ORB, F_LIFE_ORB_SF, F_ROCKY_HELMET};
@@ -64,6 +72,8 @@ pub enum Exclusion {
     LifeOrb,
     /// our contact move hit it without a Rocky Helmet row, and the build holds Rocky Helmet
     RockyHelmet,
+    /// a turn's order: it moved first while surely slower, or second while surely faster (`battle::speed`)
+    Speed,
     /// another of theirs holds the item, or a build drawn before in the world does (evidence kinds go
     /// before this one)
     ItemClause,
@@ -80,11 +90,12 @@ pub const EXCLUSIONS: [(Exclusion, &str); N_EXCLUSIONS] = [
     (Exclusion::Leftovers, "leftovers"),
     (Exclusion::LifeOrb, "life_orb"),
     (Exclusion::RockyHelmet, "rocky_helmet"),
+    (Exclusion::Speed, "speed"),
     (Exclusion::ItemClause, "item_clause"),
 ];
 
 /// The number of `Exclusion` kinds.
-pub const N_EXCLUSIONS: usize = 10;
+pub const N_EXCLUSIONS: usize = 11;
 
 /// The evidence checks in use (`lookahead` options `checks`, `choice_lock`, `entry`, `leftovers`,
 /// `life_orb`, `rocky_helmet`). `Default` is the
@@ -96,11 +107,15 @@ pub struct Checks {
     pub leftovers: bool,
     pub life_orb: bool,
     pub rocky_helmet: bool,
+    /// turn order against speed
+    pub speed: bool,
+    /// the speed repair (`speedfix`), with `speed`
+    pub speedfix: bool,
 }
 
 impl Checks {
-    pub const NONE: Checks = Checks { choice_lock: false, entry: false, leftovers: false, life_orb: false, rocky_helmet: false };
-    pub const ALL: Checks = Checks { choice_lock: true, entry: true, leftovers: true, life_orb: true, rocky_helmet: true };
+    pub const NONE: Checks = Checks { choice_lock: false, entry: false, leftovers: false, life_orb: false, rocky_helmet: false, speed: false, speedfix: false };
+    pub const ALL: Checks = Checks { choice_lock: true, entry: true, leftovers: true, life_orb: true, rocky_helmet: true, speed: true, speedfix: true };
     /// The fact bits these checks read.
     pub fn mask(self) -> u32 {
         (if self.choice_lock { F_CHOICE_LOCK } else { 0 })
@@ -221,6 +236,42 @@ pub fn excluded(m: &MonState, facts: u32, c: &MonSpec, free: bool) -> Option<Exc
         return Some(Exclusion::Ability);
     }
     evidence(facts, c, free)
+}
+
+/// `excluded`, then the speed facts `sp` (`battle::speed`, those in use): `Exclusion::Speed` when the build's
+/// speed contradicts a turn's order.
+pub fn excluded_with(m: &MonState, facts: u32, sp: &[SpeedFact], c: &MonSpec, free: bool) -> Option<Exclusion> {
+    excluded(m, facts, c, free).or_else(|| speed_excluded(sp, c, free).map(|_| Exclusion::Speed))
+}
+
+/// How the speed facts of one opposing Pokemon are used in its draws.
+#[derive(Clone, Debug, Default)]
+pub struct SpeedUse {
+    /// tested per candidate
+    pub facts: Vec<SpeedFact>,
+    /// no candidate passing the other checks passes them: per candidate index, its repair (`speedfix`)
+    pub repairs: Option<Vec<Option<Repair>>>,
+    /// facts dropped: no candidate passing the other checks passes or can be repaired
+    pub dropped: u8,
+}
+
+/// The speed facts of preview index `i` and their use for candidates `cands` (`facts`: the evidence bits in
+/// use): tested when one candidate passing the other checks passes them; else repaired (`speedfix`) when one
+/// such candidate can be; else dropped.
+pub fn speed_use(b: &Battle, i: usize, cands: &[Cand], facts: u32, checks: Checks, free: bool) -> SpeedUse {
+    let sp: Vec<SpeedFact> = if checks.speed && !free { b.speed.of(i).copied().collect() } else { Vec::new() };
+    let m = &b.sides[1].team[i];
+    let open = |c: &Cand| excluded(m, facts, &c.spec, free).is_none();
+    if sp.is_empty() || !cands.iter().any(open) || cands.iter().any(|c| open(c) && speed_excluded(&sp, &c.spec, free).is_none()) {
+        return SpeedUse { facts: sp, ..SpeedUse::default() };
+    }
+    if checks.speedfix {
+        let repairs: Vec<Option<Repair>> = cands.iter().map(|c| if open(c) { repair(&c.spec, &sp) } else { None }).collect();
+        if repairs.iter().any(|r| r.is_some()) {
+            return SpeedUse { facts: sp, repairs: Some(repairs), dropped: 0 };
+        }
+    }
+    SpeedUse { facts: Vec::new(), repairs: None, dropped: sp.len() as u8 }
 }
 
 /// Per species, the rate at which it is brought when shown at preview (a `brings` file).
@@ -397,6 +448,10 @@ pub struct Member {
     pub reasons: [u32; N_EXCLUSIONS],
     /// evidence facts dropped because no candidate passing the reveals passed them all (fact bits)
     pub dropped: u32,
+    /// the build drawn had its nature and Speed points repaired to fit the turn order (`speedfix`)
+    pub repaired: Option<Repair>,
+    /// speed facts dropped (none passes or can be repaired)
+    pub speed_dropped: u8,
 }
 
 /// One guess of the opponent's three.
@@ -417,9 +472,18 @@ impl World {
     pub fn redraws(&self) -> u32 {
         self.members.iter().map(|m| m.passed_over).sum()
     }
-    /// `c013-d0-r2`: the three, draw number and redraw count.
+    /// `c013-d0-r2`: the three, draw number and redraw count; `-s` and four hex digits of the repairs when
+    /// a build was repaired (`speedfix`).
     pub fn id(&self) -> String {
-        format!("c{}-d{}-r{}", self.three, self.draw, self.redraws())
+        let fixes: Vec<&Member> = self.members.iter().filter(|m| m.repaired.is_some()).collect();
+        if fixes.is_empty() {
+            return format!("c{}-d{}-r{}", self.three, self.draw, self.redraws());
+        }
+        let h = fixes.iter().fold(0u64, |h, m| {
+            let r = m.repaired.unwrap();
+            r.points.iter().fold(mix(mix(h, m.slot as u64), r.nature as u64), |h, &p| mix(h, p as u64))
+        });
+        format!("c{}-d{}-r{}-s{:04x}", self.three, self.draw, self.redraws(), h & 0xffff)
     }
     pub fn guesses(&self) -> Vec<OppGuess> {
         self.members.iter().map(|m| m.guess.clone()).collect()
@@ -468,7 +532,14 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
         .collect();
     // the facts used per preview index, and those dropped
     let facts: Vec<(u32, u32)> = (0..6usize).map(|i| usable_facts(&opp.team[i], b.facts.mons[i] & checks.mask(), cands[i], free)).collect();
-    let drawable = |i: u8| cands[i as usize].iter().any(|c| excluded(&opp.team[i as usize], facts[i as usize].0, &c.spec, free).is_none());
+    let speed: Vec<SpeedUse> = (0..6usize).map(|i| speed_use(b, i, cands[i], facts[i].0, checks, free)).collect();
+    let drawable = |i: u8| {
+        let (u, cs) = (&speed[i as usize], cands[i as usize]);
+        match &u.repairs {
+            Some(r) => r.iter().any(|x| x.is_some()),
+            None => cs.iter().any(|c| excluded_with(&opp.team[i as usize], facts[i as usize].0, &u.facts, &c.spec, free).is_none()),
+        }
+    };
     let open: Vec<bool> = comps.iter().map(|c| c.slots.iter().any(|&i| drawable(i))).collect();
     let weights: Vec<f64> = comps.iter().map(|c| c.weight).collect();
     let per = allocate(&weights, &open, n.max(comps.len()));
@@ -494,25 +565,40 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                 let m = &opp.team[slot as usize];
                 let shown = comp.slots.iter().position(|&s| s == slot).map_or(false, |p| p < comp.entered);
                 let (used, dropped) = facts[slot as usize];
-                let mut mem = Member { slot, shown, guess: base(slot), given: true, passed_over: 0, reasons: [0; N_EXCLUSIONS], dropped };
+                let su = &speed[slot as usize];
+                let mut mem = Member { slot, shown, guess: base(slot), given: true, passed_over: 0, reasons: [0; N_EXCLUSIONS], dropped, repaired: None, speed_dropped: su.dropped };
                 let cs = cands[slot as usize];
                 if !cs.is_empty() {
                     let mut order: Vec<(f64, usize)> = cs.iter().enumerate().map(|(k, c)| (race_key(mix(mix(mix(key, mask), j as u64), mix(slot as u64, content_hash(&c.spec))), c.count), k)).collect();
                     order.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)));
                     let taken = known(slot);
-                    let why = |c: &Cand, clause: bool| -> Option<Exclusion> {
-                        excluded(m, used, &c.spec, free).or_else(|| (clause && !c.spec.item.is_none() && (taken.contains(&c.spec.item) || drawn.contains(&c.spec.item))).then_some(Exclusion::ItemClause))
+                    // repairing: a candidate passing the other checks counts when it can be repaired
+                    let speed_why = |k: usize| -> Option<Exclusion> {
+                        match &su.repairs {
+                            Some(r) => r[k].is_none().then_some(Exclusion::Speed),
+                            None => speed_excluded(&su.facts, &cs[k].spec, free).map(|_| Exclusion::Speed),
+                        }
                     };
-                    let pick = order.iter().position(|&(_, k)| why(&cs[k], true).is_none()).map(|p| (p, true)).or_else(|| order.iter().position(|&(_, k)| why(&cs[k], false).is_none()).map(|p| (p, false)));
+                    let why_k = |k: usize, clause: bool| -> Option<Exclusion> {
+                        let c = &cs[k];
+                        excluded(m, used, &c.spec, free).or_else(|| speed_why(k)).or_else(|| (clause && !c.spec.item.is_none() && (taken.contains(&c.spec.item) || drawn.contains(&c.spec.item))).then_some(Exclusion::ItemClause))
+                    };
+                    let pick = order.iter().position(|&(_, k)| why_k(k, true).is_none()).map(|p| (p, true)).or_else(|| order.iter().position(|&(_, k)| why_k(k, false).is_none()).map(|p| (p, false)));
                     let (upto, clause) = pick.unwrap_or((order.len(), false));
                     for &(_, k) in &order[..upto] {
-                        if let Some(e) = why(&cs[k], clause) {
+                        if let Some(e) = why_k(k, clause) {
                             mem.reasons[EXCLUSIONS.iter().position(|x| x.0 == e).unwrap()] += 1;
                         }
                     }
                     mem.passed_over = upto as u32;
                     if let Some((p, _)) = pick {
-                        let s = cs[order[p].1].spec;
+                        let k = order[p].1;
+                        let fix = su.repairs.as_ref().and_then(|r| r[k]);
+                        let s = match &fix {
+                            Some(r) => repaired(&cs[k].spec, r),
+                            None => cs[k].spec,
+                        };
+                        mem.repaired = fix;
                         if !s.item.is_none() {
                             drawn.push(s.item);
                         }

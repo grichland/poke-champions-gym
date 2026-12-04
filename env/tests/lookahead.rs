@@ -178,7 +178,16 @@ fn worlds_respect_reveals_and_items_and_repeat() {
                 if !item.is_none() && taken.contains(&item) {
                     // the evidence facts in use count as well
                     let used = env::worlds::usable_facts(m, b.facts.mons[g.slot as usize] & env::worlds::Checks::default().mask(), table.get(sp), free).0;
-                    let alt = table.get(sp).iter().any(|c| (c.spec.item.is_none() || !taken.contains(&c.spec.item)) && env::worlds::excluded(m, used, &c.spec, free).is_none());
+                    // and the speed facts: a candidate that passes them, or one that can be repaired to
+                    let cs = table.get(sp);
+                    let su = env::worlds::speed_use(b, g.slot as usize, cs, used, env::worlds::Checks::default(), free);
+                    let alt = cs.iter().enumerate().any(|(k, c)| {
+                        let speed_ok = match &su.repairs {
+                            Some(r) => r[k].is_some(),
+                            None => env::worlds::excluded_with(m, used, &su.facts, &c.spec, free).is_none(),
+                        };
+                        (c.spec.item.is_none() || !taken.contains(&c.spec.item)) && env::worlds::excluded(m, used, &c.spec, free).is_none() && speed_ok
+                    });
                     assert!(!alt, "item {} taken, with another build left", item.id());
                 }
                 if !item.is_none() {
@@ -831,10 +840,13 @@ fn reveals(b: &Battle) -> String {
 }
 
 /// The same Battle gives the same worlds; a later Battle of the same battle with nothing more revealed
-/// (other HP, turns, field) gives the same builds under the same ids; the key is the battle's.
+/// (other HP, turns, field) gives the same builds under the same ids; the key is the battle's. Turn-order
+/// facts (new evidence most turns) are left out here.
 #[test]
 fn worlds_stay_through_a_battle() {
     let table = env::sets::default_builds();
+    let no_speed = env::worlds::Checks { speed: false, speedfix: false, ..env::worlds::Checks::default() };
+    let opponent_worlds = |b: &Battle, fill, table: &env::sets::BuildTable, n, rates, key| env::lookahead::opponent_worlds_with(b, fill, table, n, rates, key, no_speed);
     let bs = battles(12, 113);
     let (mut same_turn, mut later, mut games) = (0, 0, 1);
     for (i, (b, _)) in bs.iter().enumerate() {
