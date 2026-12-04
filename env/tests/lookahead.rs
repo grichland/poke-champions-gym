@@ -176,7 +176,9 @@ fn worlds_respect_reveals_and_items_and_repeat() {
                     .collect();
                 taken.extend(earlier.iter().copied());
                 if !item.is_none() && taken.contains(&item) {
-                    let alt = table.get(sp).iter().any(|c| (c.spec.item.is_none() || !taken.contains(&c.spec.item)) && env::lookahead::agrees(m, &c.spec, free));
+                    // the evidence facts in use count as well
+                    let used = env::worlds::usable_facts(m, b.facts.mons[g.slot as usize] & env::worlds::Checks::default().mask(), table.get(sp), free).0;
+                    let alt = table.get(sp).iter().any(|c| (c.spec.item.is_none() || !taken.contains(&c.spec.item)) && env::worlds::excluded(m, used, &c.spec, free).is_none());
                     assert!(!alt, "item {} taken, with another build left", item.id());
                 }
                 if !item.is_none() {

@@ -366,6 +366,8 @@ pub struct Battle {
     /// a number for this battle from the tag of its `battle_start` (`tag_key`): the same in a Battle rebuilt
     /// from the same messages; players draw guesses that stay put through a battle from it
     pub key: u64,
+    /// evidence facts about the opponent's builds (`facts.rs`)
+    pub facts: crate::facts::Facts,
 }
 
 /// The key of a battle tag (`Battle::key`): FNV-1a over its bytes.

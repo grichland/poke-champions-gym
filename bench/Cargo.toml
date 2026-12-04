@@ -61,3 +61,7 @@ path = "src/doubles_obs_speed.rs"
 [[bin]]
 name = "scorer_cost"
 path = "src/scorer_cost.rs"
+
+[[bin]]
+name = "evidence_gate"
+path = "src/evidence_gate.rs"
