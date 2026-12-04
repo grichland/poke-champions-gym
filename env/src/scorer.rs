@@ -15,6 +15,9 @@
 //!   the rest is dropped and the remainder renormalised; nothing left: all equal.
 //! - An action's score in a world (`blended`): blend x the odds-weighted mean of its values against the
 //!   choices + (1 - blend) x its value against the worst choice; failed steps are left out.
+//! - Deeper (depth 2..4, `LookaheadPlayer::scored`): one batch per searched turn (`Batch::call`,
+//!   `Batch::offset`), its positions related to the earlier calls by `Position::level` and
+//!   `Position::parent`; the scorer may also give our own actions' odds (`Scorer::score_with_ours`).
 
 use crate::batch::{battle_options, each_turn_action};
 use crate::from_battle::{items_may_move, opp_spec, OppGuess};
@@ -55,6 +58,12 @@ pub struct Position {
     /// a leaf or a `between` position: the index of the last `between` position before it in its line (-1:
     /// none); following `prev` gives our replace requests between the root and the leaf, latest first
     pub prev: i32,
+    /// our turns searched to reach it: 0 a history entry or a root, 1 a leaf of the root's lines (or a
+    /// `between` position in one), d a position of the d-th call (depth 2 and up)
+    pub level: u8,
+    /// level 2 and up: the position of ours it was reached from by one searched turn, as its decision index
+    /// (its call's `Batch::offset` + its index in that call); -1 at levels 0 and 1
+    pub parent: i32,
 }
 
 /// The positions of one decision, every world's root and leaves, with their observation arrays.
@@ -69,6 +78,11 @@ pub struct Batch {
     pub positions: Vec<Position>,
     /// one entry per position, in `positions` order
     pub obs: ObsArrays,
+    /// the call of this decision, 1 first (depth d: at most d calls, one per searched turn)
+    pub call: u8,
+    /// the decision index of this batch's first position: the number of positions in the decision's earlier
+    /// calls (0 in the first); position i of this batch is the decision's position `offset + i`
+    pub offset: u32,
 }
 
 impl Batch {
@@ -81,11 +95,19 @@ impl Batch {
 }
 
 /// A caller's scorer: a batch of positions in; per position a value (`values`, [N]) and the odds of the
-/// opponent's 14 actions (`odds`, [N, 14], read at the roots only). Both arrays arrive zeroed.
+/// opponent's 14 actions (`odds`, [N, 14], read at the roots and at the positions searched further). Both
+/// arrays arrive zeroed. Optionally (`score_with_ours`) the odds of our own actions too.
 pub trait Scorer: Send {
     /// (bottom, top) of the value scale: a lost game is the bottom, a won one the top.
     fn scale(&self) -> (f64, f64);
     fn score(&mut self, batch: &Batch, values: &mut [f32], odds: &mut [f32]) -> Result<(), String>;
+    /// `score`, and also our own actions' odds `ours` [N, 14] in our observation's numbering (the entries of
+    /// `mask`), arriving zeroed; true when it gave them. The search calls this one; the default calls
+    /// `score` and gives none (false). Read only where depth 3 and up keeps our best actions (`keepours`).
+    fn score_with_ours(&mut self, batch: &Batch, values: &mut [f32], odds: &mut [f32], ours: &mut [f32]) -> Result<bool, String> {
+        let _ = ours;
+        self.score(batch, values, odds).map(|_| false)
+    }
     /// Earlier requests of ours wanted before each world's root (0: none).
     fn history(&self) -> usize {
         0

@@ -69,3 +69,7 @@ path = "src/evidence_gate.rs"
 [[bin]]
 name = "speed_repair"
 path = "src/speed_repair.rs"
+
+[[bin]]
+name = "scorer_depth"
+path = "src/scorer_depth.rs"

@@ -1,6 +1,6 @@
 # CG scorer contract
 
-Version 0.3, draft, 4 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
+Version 0.4, draft, 4 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
 returns, and how `lookahead` plays with it. Written for whoever wraps a trained network as a scorer: the
 network reads only the observation arrays of `contracts/MODEL.md` (0.7).
 
@@ -9,7 +9,11 @@ Built: the Rust core (`env::scorer`, `LookaheadPlayer::with_scorer`) and the Pyt
 `lookahead` is unchanged. 0.2 replaces 0.1's history kept by the scorer with a history CG sends (section 7),
 and plays every pending replacement on to our next turn request (sections 2 and 6). 0.3 adds our replace
 requests inside a line (`between` positions, section 3, option `rowsfirst`), the marker of who answered on
-every reply and the player's status (section 9).
+every reply and the player's status (section 9). 0.4 adds the search deeper than one turn (`depth` 2 to 4,
+section 2.1): one call per searched turn, the odds of every position searched further, pruning from depth 3
+(`rootkeep`, `keeptheirs`, `mass`, a worst-reply guard, `keepours`) with our own action odds as an optional
+answer (`ours`, section 4), a time budget (`budget_ms`, default 7000 ms for live play), the position fields
+`level` and `parent` and the batch fields `call` and `offset` (section 3), and the depth notes (section 9).
 
 ## 1. What a scorer is
 
@@ -19,8 +23,9 @@ and their builds filled in by one guess (a **world**, section 7). For each posit
 - a **value** for us on a scale it declares (section 4), and
 - **odds** of the opponent's 14 actions (MODEL.md section 5, numbered from our seat's observation).
 
-All positions of one decision come in **one call** (a batch): every world's history, root and leaves. With
-a scorer, lookahead searches **one turn** (depth 1).
+At depth 1 (the default with a scorer) all positions of one decision come in **one call** (a batch): every
+world's history, root and leaves. At depth d (2..4) the search makes **at most d calls**, one per searched
+turn (section 2.1).
 
 ## 2. The search with a scorer
 
@@ -51,9 +56,68 @@ At each of our turn and replace requests with more than one legal action:
    out). The highest wins; an exact tie goes to the first in the order of our actions, which lists the Mega
    variants first (as without a scorer); the rule guard as without a scorer.
 
-With a scorer, `share`, `discount`, `onehit`, `replies` and `width` have no effect. A **stated depth above
-1 is refused** ("lookahead with a scorer searches one turn: depth=2 is refused (depth 1 only)"); without a
-stated depth it is 1. `samples` stated is kept. A scorer whose scale has no bottom below its top is refused.
+With a scorer, `discount`, `onehit`, `replies` and `width` have no effect, and `share` only enters the
+worst-reply guard and the fallback ranking of section 2.1 (the built-in position one step ahead). **Depth**:
+without a stated depth it is 1; 1 to 4 are searched (section 2.1); a **stated depth above 4 is refused**
+("lookahead with a scorer searches at most 4 turns: depth=5 is refused (depth 1..4)"). `samples` stated is
+kept. A scorer whose scale has no bottom below its top is refused.
+
+### 2.1 Deeper: depth 2 to 4
+
+Depth 1 is the search above, unchanged bit for bit (held by `env/tests/scorer_depth.rs`,
+`depth_one_is_unchanged`: the digests of every batch and every score over 424 decisions in three
+configurations equal those of 0.9.0.dev4's code). From depth 2:
+
+1. **Call 1** is the depth-1 batch (history, roots, the root's lines played on to their leaves). Its leaves
+   that are positions of ours (a turn request, or a turn where we have no choice) are the level-1 positions.
+2. **Expanding** a position of ours P (level L, below the depth): our actions there (every action its request
+   allows, Mega variants first, actions 0..10 in our observation at P; where we are not asked, our one
+   forced choice: the engine's automatic one, or none) against the opponent's choices there (section 2 step
+   3's rule; the switch rule keeps the root's set of members that have entered), `samples` draws each, one
+   engine step, then every pending replacement played on exactly as from the root (section 6, `MAX_AFTER`,
+   between positions included). The ends that are positions of ours are level L + 1. Draw seeds:
+   mix(mix(s, 0xd00), 64 j + k) for their choice j and draw k, s the seed of the step that reached P (shared
+   across our actions). P's reply odds: P's own 14 odds mapped onto its choices (section 5's rule with P's
+   Battle and State, `scorer::reply_odds`).
+3. **One call per level**: call L + 1 holds every position of level L + 1 of every world (and their between
+   positions); nothing else. A finished game stays a fixed value at any level.
+4. **Depth 2: no pruning.** Every root action against every choice, every level-1 position expanded with all
+   our actions against all their choices.
+5. **Depth 3 and 4: pruned.**
+   - `rootkeep` (default 3, 1..11): after call 1, the root actions are ranked by their depth-1 score (section
+     2's step 9); only the best `rootkeep` are searched deeper. **Only they can be chosen**: the others keep
+     their depth-1 scores in the notes (`scorer.kept` false).
+   - `keeptheirs` (default 3, 1..14) and `mass` (default 0.9, above 0 to 1): at every expanded position (the
+     root included, for its kept actions) the opponent's choices are kept most likely first (ties to the lower
+     index) until their odds reach `mass` or `keeptheirs` are kept (at least one).
+   - **Worst-reply guard**: per kept action of ours at that position, its reply that is worst for us by the
+     built-in position (`lookahead::position`, `share`) one engine step ahead (one draw, the seed of their
+     first draw) is kept too when it was not (counted: `guard_added`). Low odds do not make a punishing reply
+     harmless. So an action keeps at most `keeptheirs` + 1 replies.
+   - `keepours` (default 2, 1..11): at expanded positions below the root our actions are ranked by **our
+     odds** there (`ours`, section 4: entries not finite or below 0 count 0) and the best `keepours` kept
+     (ties: the order of our actions, Mega variants first). Where the scorer gave no usable odds of ours
+     (none given, or all 0 on our actions), the built-in one-turn worst case ranks them instead (per action,
+     the least built-in position one step ahead over all their choices), counted as `ours_missing`.
+6. **Values backed up**, deepest first: at a position of ours P with kept actions A, each action's score is
+   the blend of section 2 step 8 over its **kept** replies (P's odds renormalised over them; a pair's value
+   the mean of its draws; over replacements as section 2 step 6), and P's value is the best of A's scores.
+   P keeps the scorer's own value when every line from it was left out. A position not expanded (the depth
+   reached, the budget hit) keeps the scorer's value. The root: as at depth 1 with these values (a kept root
+   action blends over its kept replies only), each world's scores, then the worlds' weighted mean.
+7. **Time budget** `budget_ms` (default **7000**, the live setting for a phone; 0 = no limit): after each
+   call, and before each position expanded while a level is built, past `budget_ms` since the decision began
+   no further turn is searched: a level whose building ran past the budget is dropped (not asked), so every
+   frontier position keeps the scorer's value of one level (`budget_stopped`, `depth_reached`). The call
+   under way is not cut, so the search can pass the budget by one call's scorer time. **Pass a smaller
+   budget for training and simulation** (`budget_ms=50` to 200 is about right for many games), or 0 for an
+   exact, repeatable search. With a budget the depth reached depends on the machine's speed and load:
+   **a search is deterministic for a seed only with `budget_ms=0`** (or a budget never reached).
+
+Held by `env/tests/scorer_depth.rs`: depth 2 equals a plain recursion written in the test with the material
+scorer (every pair value and score, 70 decisions, 10 at replace requests); calls = levels and the fields
+below relate as stated; the pruning bounds; the guard keeps the built-in worst reply; the fallback ranking
+without our odds; the budget; determinism with `budget_ms=0`.
 When the scorer's call fails, the decision falls back to max damage as any failed search does (counted as
 `fallback` and `scorer_errors`). Team preview is unchanged.
 
@@ -66,7 +130,9 @@ One batch per call (`env::scorer::Batch`; in Python `champions_gym.scorer.Scorer
 | `battle_key` | int (u64) | `Battle::key`: tells battles apart (one scorer may serve several) |
 | `turn` | int | the Battle's turn at the decision |
 | `worlds` | list of str [W] | the world ids (section 7), in `notes.search.worlds` order |
-| per position | [N] each | `world`, `root`, `root_index`, `ours`, `theirs`, `our_action`, `their_action`, `history`, `after`, `between`, `prev` (below) |
+| `call` | int | the call of this decision, 1 first (depth d: at most d) |
+| `offset` | int | the positions of the decision's earlier calls: this batch's position i is the decision's position `offset` + i (its **decision index**); 0 in call 1 |
+| per position | [N] each | `world`, `root`, `root_index`, `ours`, `theirs`, `our_action`, `their_action`, `history`, `after`, `between`, `prev`, `level`, `parent` (below) |
 | `obs` | MODEL.md arrays with a leading N | `rows` [N,6,312], `row_ids` [N,6,8], `field` [N,86], `last` [N,45], `last_ids` [N,4], `mask` [N,14], `opp_prior` [N,14], `opp_preview` [N,6], `opp_preview_seen` [N,6], `seat` [N], `kind` [N], `decision` [N] |
 
 | Position field | History entry | Root | Between | Leaf |
@@ -82,6 +148,25 @@ One batch per call (`env::scorer::Batch`; in Python `champions_gym.scorer.Scorer
 | `their_action` | −1 | −1 | the line's pair | their choice as an action of the root's observation, 0..13 (section 5) |
 | `after` | 0 | 0 | replacement steps before it | replacement steps played on after the step (0: none) |
 | `prev` | −1 | −1 | the `between` before it in its line, −1 none | the last `between` before it in its line, −1 none |
+| `level` | 0 | 0 | its line's level | 1 in call 1 |
+| `parent` | −1 | −1 | its line's | −1 in call 1 |
+
+**Positions of call 2 and up** (depth 2 and up) are leaves and between positions only, all of level c in
+call c. Each batch is self-contained (`prev` and the arrays index within it), and these fields relate it to
+the earlier calls of the decision:
+
+- `parent`: the decision index of the position of ours it was reached from by one searched turn (a leaf of
+  the call before, same world, level c − 1);
+- `ours`, `theirs`: our action's index among the parent's actions (Mega variants first) and their choice's
+  index among the parent's opposing choices; `our_action`: that action in the parent's observation (0..10,
+  −1 where we were not asked at the parent), `their_action`: their choice as an action of the parent's
+  observation (0..13);
+- `root_index`: the decision index of its world's root (in call 1, so also its index there);
+- `after`, `between`, `prev`: as in call 1, within its own line from the parent.
+
+A deeper leaf's window is: its world's history, the root, then for each level its between positions and its
+leaf in order (follow `parent` and `prev`). A scorer that wants those earlier positions keeps the batches of
+the decision (one `battle_key`, `turn`, and `call` counting up from 1); CG does not send them again.
 
 A **between** position is one of our replace requests inside a line (a faint or a pivot of ours during the
 step, or a replacement that itself fainted): our Battle at that request in the **environment's order**
@@ -93,7 +178,8 @@ the root, its between positions in order, the leaf.
 
 Order: per world, its history entries oldest first, its root, then its lines by our action, their choice
 and draw (within a line: a between position before the lines that answer it, then our replacement and
-theirs). Every world has exactly one root. In Python the
+theirs). Every world has exactly one root, in call 1. In call 2 and up: by parent (in decision index order),
+then by our kept action, their kept choice and draw. In Python the
 position fields are int32 arrays [N] (`root` and `history` 0 or 1), numpy when installed (read-only), else
 typed memoryviews; every field and every `obs` array is read as an attribute (`batch.rows`, `batch.root`,
 `batch.obs.rows`) or by key (`batch["rows"]`); `worlds` is a list of str, `battle_key`, `turn` and `n` ints.
@@ -132,12 +218,20 @@ real request's in 315 of 315 (`False`) and 302 of 302 (`True`).
 
 Rust: `Scorer::score(&mut self, batch, values, odds)` fills, both arriving zeroed, `values` f32 [N] and
 `odds` f32 [N, 14]; `Scorer::scale() -> (bottom, top)`; `Scorer::history()` (section 7, default 0);
-`Scorer::notes()`, its own notes on the last call as JSON text (default none). Python: section 8.
+`Scorer::notes()`, its own notes on the last call as JSON text (default none). The search calls
+`Scorer::score_with_ours(&mut self, batch, values, odds, ours) -> Result<bool, _>`, which also may fill `ours`
+f32 [N, 14] (arriving zeroed) and returns whether it did; its default calls `score` and returns false, so a
+scorer of 0.3 works unchanged. Python: section 8.
 
 - `values`: each position's value for us. Read at leaves and roots (a root's value is the world's value of
   the current position in the notes); not read at history and between positions.
-- `odds`: the opponent's actions' odds. Read at the roots only; other positions' are ignored
-  (returning zeros there is fine). They need not sum to 1; an entry not finite or below 0 counts 0.
+- `odds`: the opponent's actions' odds. Read at the roots and, from depth 2, at every position searched one
+  turn further (section 2.1), each against its own observation; others are ignored (returning zeros there is
+  fine). They need not sum to 1; an entry not finite or below 0 counts 0.
+- `ours` (optional): our own 14 actions' odds in each position's observation (the entries of `mask`, MODEL.md
+  section 5). Read only at depth 3 and up, at expanded positions below the root, to keep our `keepours` best
+  actions; an entry not finite or below 0 counts 0; none given, or all 0 on our actions at a position: the
+  built-in fallback ranks them there (section 2.1).
 - The scale: a lost game is worth `bottom`, a won one `top`, a finished game otherwise (a tie) the middle.
   Values should lie inside the scale (a scorer may clamp into it); they are used as given. A finished game
   is never sent to the scorer. An error from `score` fails the decision's search (section 2).
@@ -263,11 +357,15 @@ lookahead name may also hold `builds` and `brings`. The scorer object:
 - `info`: a dict or a method (optional): checked as a policy's (`champions_gym.neural.check_info`: `contract`
   "0.7", `layout_hash`, `shapes` and `vocab` must all agree with this build; a mismatch raises
   `ModelMismatch`);
-- `score(batch) -> (values, odds)` or `(values, odds, notes)`: values [N], odds [N, 14] (numpy arrays or
-  nested sequences), `notes` an optional dict put under `notes.search.scorer.notes`.
+- `score(batch) -> (values, odds)` or `(values, odds, notes)`, or a dict with `"values"`, `"odds"` and
+  optionally `"notes"` and `"ours"`: values [N], odds [N, 14], ours [N, 14] (numpy arrays or nested
+  sequences, checked by shape as odds are), `notes` an optional dict put under `notes.search.scorer.notes`
+  (with several calls, the last call's). A scorer returning a tuple gives no `ours`.
+- the batch also carries `call`, `offset` and the position fields `level` and `parent` (section 3).
 
 Threading: the search runs on the calling thread with the GIL held, one decision at a time per player (a
-lock); `score` is called from one thread at a time. `play_games` interleaves many games through one player
+lock); `score` is called from one thread at a time, once per searched turn of a decision (`call` 1, 2, ...).
+`play_games` interleaves many games through one player
 (the history store is per battle key). There is no multi-threaded search with a Python scorer.
 
 The batch's arrays are copied once into Python (bytes, then read-only numpy views): about 8 KB per position.
@@ -331,6 +429,23 @@ battle.decision)`).
   a finished game (not asked); `obs_ms`: building the positions (the steps, their events, the arrays);
   `scorer_ms`: the call; `scale` and `blend` as used; `notes`: the scorer's own, when it gave some.
   `ms` (the whole decision) and `steps` (engine steps of the lines) as before.
+- the depth (0.4; at depth 1 too): `depth` the depth asked for, `depth_reached` the turns searched (also
+  `notes.search.depth`), `calls` the calls made, `level_positions` the positions of each call (summing to
+  `positions`; `obs_ms` and `scorer_ms` are summed over the calls, `between`, `replaced`, `capped` and
+  `ended` over all levels), `level_expanded` the positions of ours searched one turn further per level (level
+  0: the worlds' roots; empty at depth 1), `replies_kept` the replies kept summed over the kept actions of
+  every expanded position and of them `guard_added` those the guard added, `pruned_theirs` the replies left
+  out, `pruned_root` the root actions not searched deeper, `pruned_ours` our actions left out below the
+  root, `ours_missing` the positions where our odds were missing (the fallback ranked our actions),
+  `budget_stopped`, and `kept`, per root action whether it was searched to the depth reached (only those can
+  be chosen; all true at depth 1 and 2, and when nothing was searched deeper);
+- per world from depth 2: `kept`, per action the replies its score was taken over (indices into `theirs`;
+  null where the action was not searched deeper). `matrix` then holds the backed-up pair values (depth-1
+  values for pairs not searched deeper) and `scores` each action's score as used.
+
+Counts (`ScorerPlayer.counts()`, `Player::fired`): 0.4 appends `scorer_levels` (depth reached, summed over
+decisions), `scorer_expanded`, `scorer_guard`, `scorer_ours_missing` and `scorer_budget` (decisions the budget
+cut short); `scorer_calls` counts every call, so it equals `scorer_decisions` only at depth 1.
 
 **The odds each world gave to the action the opponent then took** are logged, not used, and need no state
 in the player: the next reply's Battle shows what they did in that turn (the training labels' rule, section
@@ -377,11 +492,25 @@ afternoon's run, about 0.25 ms at the morning's speed (0.1 estimated 1.7 ms for 
 decisions have fewer worlds or fewer earlier requests). Playing the replacements on is the larger cost.
 The scorer's own time comes on top; through Python see `bench/results/2026-12-04-lookahead-scorer.md`.
 
+**Deeper (0.4)**, `bench/src/scorer_depth.rs` with the material scorer (a toy: cost, not strength), the
+shipped pool, default options, `budget_ms=0`, one thread (`bench/results/2026-12-04-scorer-depth.md`):
+
+| Per decision, mean (median) | depth 1 | depth 2 | depth 3 | depth 4 |
+|---|---|---|---|---|
+| positions, call 1 / 2 / 3 / 4 | 200 (145) | 200 / 6,315 (3,312) | 200 / 453 / 3,148 (1,796) | 206 / 453 / 3,198 / 21,709 (11,616) |
+| calls | 1 | 2 | 3 | 4 |
+| engine steps | 213 | 7,171 | 17,157 | 128,092 |
+| ms building positions | 5.4 (3.5) | 302 (129) | 253 (138) | 1,822 (849) |
+| p90 / max ms total | 13 / 40 | 797 / 4,449 | 719 / 1,341 | 5,876 / 13,049 |
+
+Depth 2 is unpruned and so dearer than depth 3; from depth 3 each level costs about 7 to 8 times the one
+before. With `budget_ms=200` the slowest of 1,200 decisions took 228 ms.
+
 ## 11. Versions, confirmations, open questions
 
 | Item | Value |
 |---|---|
-| Contract | 0.3, 4 Dec 2026, draft: between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
+| Contract | 0.4, 4 Dec 2026, draft: depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
 | Observation | `contracts/MODEL.md` 0.7 |
 | Live replies | `contracts/LIVE.md` 0.10 (`notes.search`) |
 
@@ -408,4 +537,12 @@ Known gaps and open questions:
    test, against 244 leaves); not timed separately.
 5. `unseen`: its default stays 0 with a scorer (the opponent switches in the search only to members that
    have entered unless nothing else is left); `unseen=1` is honoured (sections 2 and 5).
-6. Leaves' odds are not used until a deeper search needs them.
+6. Deeper levels keep the root's set of opposing members that have entered (`unseen=0`): a member that
+   enters inside a line is not yet a switch target there, as in the built-in search.
+7. The pruning's guard and fallback ranking use the built-in position, not the scorer: cheap and independent
+   of the network, but blind to what the built-in reward misses.
+8. Cost grows about 7 to 8 times per level from depth 3 (section 10): with a real network depth 4 is for
+   budgets of seconds; the budget is checked between positions and calls, not inside the scorer's call.
+   Depth 5 (about 8 times depth 4 again, some 250,000 positions in its last call with the default worlds)
+   is refused.
+9. Positions in different lines that are the same position are asked once each (no transposition table).

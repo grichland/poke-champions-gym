@@ -349,9 +349,10 @@ fn a_scripted_scorer_gives_the_scores_by_hand() {
 fn a_scorer_searches_one_turn() {
     use env::lookahead::{Config, LookaheadPlayer};
     let mk = |n: &str| LookaheadPlayer::with_scorer(Config::parse(n).unwrap(), Box::new(env::scorer::Material::default()));
-    let e = mk("lookahead@depth=2").err().unwrap();
-    assert!(e.contains("depth=2") && e.contains("depth 1"), "{}", e);
-    assert!(mk("lookahead@depth=3,worlds=2").is_err());
+    // 0.4: depth 1..4 with a scorer (env/tests/scorer_depth.rs), 5 refused
+    let e = mk("lookahead@depth=5").err().unwrap();
+    assert!(e.contains("depth=5") && e.contains("depth 1..4"), "{}", e);
+    assert_eq!(mk("lookahead@depth=3,worlds=2").unwrap().cfg.depth, 3);
     let p = mk("lookahead").unwrap();
     assert_eq!((p.cfg.depth, p.cfg.samples, p.cfg.blend), (1, 1, 0.8));
     let p = mk("lookahead@depth=1,samples=3,blend=0.5").unwrap();

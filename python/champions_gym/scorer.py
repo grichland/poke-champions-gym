@@ -13,15 +13,19 @@ The scorer protocol:
         world's root (re-observed with that world's current builds).
     scorer.info -> dict (optional), or a method: as a policy's (champions_gym.neural): "contract",
         "layout_hash", "shapes", "vocab"; checked against this build when given.
-    scorer.score(batch) -> (values [N], odds [N, 14]) or (values, odds, notes): values for us, the
-        opponent's 14 actions' odds (read at the roots), and an optional dict of the scorer's own notes
-        (`notes.search.scorer.notes`). Called once per decision, from one thread at a time.
+    scorer.score(batch) -> (values [N], odds [N, 14]) or (values, odds, notes), or a dict with "values",
+        "odds" and optionally "notes" and "ours": values for us, the opponent's 14 actions' odds (read at the
+        roots and at the positions searched further), an optional dict of the scorer's own notes
+        (`notes.search.scorer.notes`) and optionally our own 14 actions' odds [N, 14] in our observation's
+        numbering (the entries of `mask`; read where depth 3 and up keeps our best actions, `keepours`).
+        Called once per searched turn of a decision (depth d: at most d calls), from one thread at a time.
 
-`batch` (`ScorerBatch`): `battle_key`, `turn` (ints), `worlds` (list of str), `n`, the positions' fields
+`batch` (`ScorerBatch`): `battle_key`, `turn` (ints), `worlds` (list of str), `n`, `call` (1 for a
+decision's first call) and `offset` (the positions of the decision's earlier calls), the positions' fields
 as int32 arrays [N] (`world`, `root`, `root_index`, `ours`, `theirs`, `our_action`, `their_action`,
-`history`, `after`, `between`, `prev`) and `obs`, a `champions_gym.Tensors` with a leading N. Fields are read as attributes or
-by key (`batch["rows"]`, `batch["root"]`). Arrays are numpy arrays when numpy is installed (read-only),
-else typed memoryviews.
+`history`, `after`, `between`, `prev`, `level`, `parent`) and `obs`, a `champions_gym.Tensors` with a
+leading N. Fields are read as attributes or by key (`batch["rows"]`, `batch["root"]`). Arrays are numpy
+arrays when numpy is installed (read-only), else typed memoryviews.
 """
 
 from __future__ import annotations
@@ -43,7 +47,7 @@ except ImportError:  # works without numpy, through memoryviews
     np = None
 
 #: the positions' fields, in the order the extension sends them
-POSITION_FIELDS = ("world", "root", "root_index", "ours", "theirs", "our_action", "their_action", "history", "after", "between", "prev")
+POSITION_FIELDS = ("world", "root", "root_index", "ours", "theirs", "our_action", "their_action", "history", "after", "between", "prev", "level", "parent")
 
 
 def _arr(buf: bytes, dtype: str, shape: tuple) -> Any:
@@ -56,12 +60,14 @@ def _arr(buf: bytes, dtype: str, shape: tuple) -> Any:
 class ScorerBatch:
     """One decision's positions (contracts/SCORER.md section 3)."""
 
-    def __init__(self, battle_key: int, turn: int, worlds: List[str], n: int, positions: Dict[str, Any], obs: Tensors):
+    def __init__(self, battle_key: int, turn: int, worlds: List[str], n: int, positions: Dict[str, Any], obs: Tensors, call: int = 1, offset: int = 0):
         self.battle_key = battle_key
         self.turn = turn
         self.worlds = worlds
         self.n = n
         self.obs = obs
+        self.call = call
+        self.offset = offset
         for k, v in positions.items():
             setattr(self, k, v)
 
@@ -77,19 +83,22 @@ class ScorerBatch:
     def __getitem__(self, key: str) -> Any:
         if key in Tensors._fields:
             return getattr(self.obs, key)
-        if key in POSITION_FIELDS or key in ("battle_key", "turn", "worlds", "n", "obs"):
+        if key in POSITION_FIELDS or key in _BATCH_KEYS:
             return getattr(self, key)
         raise KeyError(key)
 
     def keys(self) -> List[str]:
-        return ["battle_key", "turn", "worlds", "n", "obs"] + list(POSITION_FIELDS) + list(Tensors._fields)
+        return list(_BATCH_KEYS) + list(POSITION_FIELDS) + list(Tensors._fields)
+
+
+_BATCH_KEYS = ("battle_key", "turn", "worlds", "n", "obs", "call", "offset")
 
 
 def _batch(raw: tuple) -> ScorerBatch:
-    key, turn, worlds, n, pos, arrays = raw
+    key, turn, worlds, n, pos, arrays, call, offset = raw
     positions = {k: _arr(b, "int32", (n,)) for k, b in zip(POSITION_FIELDS, pos)}
     obs = Tensors(*(_arr(b, DTYPES[k], (n,) + SHAPES[k]) for k, b in zip(Tensors._fields, arrays)))
-    return ScorerBatch(int(key), int(turn), list(worlds), int(n), positions, obs)
+    return ScorerBatch(int(key), int(turn), list(worlds), int(n), positions, obs, int(call), int(offset))
 
 
 def _floats(x: Any, n: int, name: str, cols: int = 0) -> Any:
@@ -126,13 +135,24 @@ def _floats(x: Any, n: int, name: str, cols: int = 0) -> Any:
 
 
 def _score(scorer: Any, raw: tuple) -> tuple:
-    """The extension's call: the batch built, `score` called, its answers as float32 buffers."""
+    """The extension's call: the batch built, `score` called, its answers as float32 buffers (our odds None
+    when not given)."""
     b = _batch(raw)
     out = scorer.score(b)
-    if not isinstance(out, (tuple, list)) or len(out) not in (2, 3):
-        raise TypeError("scorer.score must return (values, odds) or (values, odds, notes)")
-    notes = _notes_text(out[2]) if len(out) == 3 and out[2] is not None else None
-    return _floats(out[0], b.n, "values"), _floats(out[1], b.n, "odds", 14), notes
+    if isinstance(out, dict):
+        if "values" not in out or "odds" not in out:
+            raise TypeError("scorer.score's dict needs 'values' and 'odds' (and optionally 'notes', 'ours')")
+        bad = set(out) - {"values", "odds", "notes", "ours"}
+        if bad:
+            raise TypeError("scorer.score's dict: unknown keys %s" % sorted(bad))
+        v, o, notes, ours = out["values"], out["odds"], out.get("notes"), out.get("ours")
+    elif isinstance(out, (tuple, list)) and len(out) in (2, 3):
+        v, o, notes, ours = out[0], out[1], out[2] if len(out) == 3 else None, None
+    else:
+        raise TypeError("scorer.score must return (values, odds), (values, odds, notes) or a dict")
+    notes = _notes_text(notes) if notes is not None else None
+    q = _floats(ours, b.n, "ours", 14) if ours is not None else None
+    return _floats(v, b.n, "values"), _floats(o, b.n, "odds", 14), notes, q
 
 
 def _plain(x: Any) -> Any:

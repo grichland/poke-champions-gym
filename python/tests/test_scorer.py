@@ -141,11 +141,18 @@ def test_material_plays_games():
 
 def test_depth_and_scorer_refused():
     try:
-        ScorerPlayer("lookahead@depth=2", scorer=Material())
+        ScorerPlayer("lookahead@depth=5", scorer=Material())
     except cg.CGError as e:
-        assert "depth" in str(e)
+        assert "depth=5" in str(e) and "depth 1..4" in str(e)
     else:
-        raise AssertionError("depth=2 with a scorer must be refused")
+        raise AssertionError("depth=5 with a scorer must be refused")
+    for bad in ("rootkeep=0", "keeptheirs=15", "mass=0", "keepours=12", "budget_ms=x"):
+        try:
+            ScorerPlayer("lookahead@" + bad, scorer=Material())
+        except cg.CGError as e:
+            assert bad.split("=")[0] in str(e)
+        else:
+            raise AssertionError(bad)
     for bad in [object(), type("NoScale", (), {"score": lambda self, b: None})()]:
         try:
             ScorerPlayer("lookahead", scorer=bad)
@@ -163,6 +170,99 @@ def test_depth_and_scorer_refused():
         assert "contract" in str(e)
     else:
         raise AssertionError("a scorer for another contract must be refused")
+
+
+class Deep:
+    """Material's values and odds, keeping every batch; with `ours` (a function of the action) our odds too,
+    returned in a dict."""
+
+    scale = (-1.0, 1.0)
+
+    def __init__(self, ours=None):
+        self.m = Material()
+        self.ours = ours
+        self.batches = []
+
+    def score(self, b):
+        v, o = self.m.score(b)
+        self.batches.append(b)
+        if self.ours is None:
+            return v, o
+        q = [[float(self.ours(a)) for a in range(14)] for _ in range(b.n)]
+        return {"values": v, "odds": o, "ours": q, "notes": {"call": b.call}}
+
+
+class Noted(ScorerPlayer):
+    """Keeps every searched decision's notes and the batches of its calls."""
+
+    def __init__(self, name, scorer):
+        super().__init__(name, scorer=scorer)
+        self.seen = []
+
+    def choose_move(self, battle):
+        before = len(self.scorer.batches)
+        a = super().choose_move(battle)
+        if len(self.scorer.batches) > before:
+            self.seen.append((self.search_notes(), self.scorer.batches[before:], a))
+        return a
+
+
+def _check_levels(n, batches, depth):
+    sc = n["scorer"]
+    assert sc["depth"] == depth and sc["calls"] == len(batches) <= sc["depth_reached"] == n["depth"] <= depth
+    assert sc["level_positions"] == [b.n for b in batches] and sc["positions"] == sum(b.n for b in batches)
+    off = 0
+    for c, b in enumerate(batches):
+        assert b.call == c + 1 and b.offset == off
+        for i in range(b.n):
+            lv, par = int(b.level[i]), int(b.parent[i])
+            if c == 0:
+                assert par == -1 and lv == (0 if b.root[i] or b.history[i] else 1)
+            else:
+                prev = batches[c - 1]
+                assert lv == c + 1 and prev.offset <= par < off and int(prev.level[par - prev.offset]) == c
+        off += b.n
+
+
+def test_deeper_without_our_odds():
+    """A scorer returning (values, odds) only: depth 2 asks two calls a decision, depth 3 ranks our actions by
+    the built-in worst case (counted and noted as missing)."""
+    for depth in (2, 3):
+        p = Noted("lookahead@depth=%d,worlds=1,budget_ms=0" % depth, Deep())
+        cg.play_games(p, "tower", 1, seed=8, batch=1)
+        assert p.seen and not p.errors
+        for n, batches, _ in p.seen:
+            _check_levels(n, batches, depth)
+        c = p.counts()
+        assert c["scorer_levels"] >= c["scorer_calls"] > c["scorer_decisions"]
+        if depth == 3:
+            assert c["scorer_ours_missing"] > 0 and sum(n["scorer"]["ours_missing"] for n, _, _ in p.seen) == c["scorer_ours_missing"]
+
+
+def test_deeper_with_our_odds():
+    """Our odds given (a dict with "ours"): no fallback, and below the root only the two best by them are
+    searched: here the two highest legal actions of each parent position. Only kept root actions are chosen."""
+    p = Noted("lookahead@depth=3,worlds=1,budget_ms=0", Deep(ours=lambda a: a + 1))
+    cg.play_games(p, "tower", 1, seed=9, batch=1)
+    assert p.seen and not p.errors and p.counts()["scorer_ours_missing"] == 0
+    parents = 0
+    for n, batches, a in p.seen:
+        _check_levels(n, batches, 3)
+        assert n["scorer"]["notes"] == {"call": len(batches)}
+        acts = [x["action"] for x in n["actions"]]
+        if n["answered_by"] == "scorer":
+            assert n["scorer"]["kept"][acts.index(a)] is True
+        for c in range(1, len(batches)):
+            b, prev = batches[c], batches[c - 1]
+            by = {}
+            for i in range(b.n):
+                by.setdefault(int(b.parent[i]), set()).add(int(b.our_action[i]))
+            for par, got in by.items():
+                legal = [k for k in range(14) if prev.mask[par - prev.offset][k]]
+                want = set(legal[-2:]) if legal else {-1}
+                assert got <= want, (got, legal)
+                parents += 1
+    assert parents > 20
 
 
 def selfplay(seed):

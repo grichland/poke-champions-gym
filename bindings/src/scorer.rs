@@ -59,6 +59,8 @@ impl PyScorer {
             col(&|x| x.after as i32),
             col(&|x| x.between as i32),
             col(&|x| x.prev),
+            col(&|x| x.level as i32),
+            col(&|x| x.parent),
         ];
         let pos: Vec<Bound<'py, PyBytes>> = pos.iter().map(|v| PyBytes::new(py, bytes_of(v))).collect();
         let arrays: Vec<Bound<'py, PyBytes>> = vec![
@@ -75,7 +77,7 @@ impl PyScorer {
             PyBytes::new(py, bytes_of(&o.kind)),
             PyBytes::new(py, bytes_of(&o.decision)),
         ];
-        (b.battle_key, b.turn, b.worlds.clone(), b.len(), pos, arrays).into_pyobject(py)
+        (b.battle_key, b.turn, b.worlds.clone(), b.len(), pos, arrays, b.call, b.offset).into_pyobject(py)
     }
 }
 
@@ -90,11 +92,15 @@ impl Scorer for PyScorer {
         self.notes.take()
     }
     fn score(&mut self, batch: &Batch, values: &mut [f32], odds: &mut [f32]) -> Result<(), String> {
+        let mut ours = vec![0f32; batch.len() * env::scorer::N_OPP];
+        self.score_with_ours(batch, values, odds, &mut ours).map(|_| ())
+    }
+    fn score_with_ours(&mut self, batch: &Batch, values: &mut [f32], odds: &mut [f32], ours: &mut [f32]) -> Result<bool, String> {
         let n = batch.len();
-        let r = Python::attach(|py| -> PyResult<Option<String>> {
+        let r = Python::attach(|py| -> PyResult<(Option<String>, bool)> {
             let raw = PyScorer::raw(py, batch)?;
             let out = self.call.bind(py).call1((self.obj.bind(py), raw))?;
-            let (v, o, notes): (Bound<'_, PyAny>, Bound<'_, PyAny>, Option<String>) = out.extract()?;
+            let (v, o, notes, q): (Bound<'_, PyAny>, Bound<'_, PyAny>, Option<String>, Option<Bound<'_, PyAny>>) = out.extract()?;
             let read = |x: &Bound<'_, PyAny>, len: usize, into: &mut [f32], name: &str| -> PyResult<()> {
                 let b = PyBuffer::<f32>::get(x)?;
                 let s = b.as_slice(py).ok_or_else(|| crate::err(format!("scorer {}: not C-contiguous", name)))?;
@@ -108,12 +114,19 @@ impl Scorer for PyScorer {
             };
             read(&v, n, values, "values")?;
             read(&o, n * env::scorer::N_OPP, odds, "odds")?;
-            Ok(notes)
+            let gave = match &q {
+                Some(q) => {
+                    read(q, n * env::scorer::N_OPP, ours, "ours")?;
+                    true
+                }
+                None => false,
+            };
+            Ok((notes, gave))
         });
         match r {
-            Ok(notes) => {
+            Ok((notes, gave)) => {
                 self.notes = notes;
-                Ok(())
+                Ok(gave)
             }
             Err(e) => {
                 let s = e.to_string();

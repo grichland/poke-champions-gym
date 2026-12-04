@@ -59,15 +59,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev4-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev5-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev4-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev5-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+tells builds apart (0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
 with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
 restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
@@ -85,6 +85,26 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
+
+### 0.9.0.dev5
+
+`lookahead` with a caller's scorer searches deeper than one turn (`contracts/SCORER.md` 0.4): `depth` 1 to 4
+(5 and above are refused; depth 1, the default with a scorer, is unchanged bit for bit). Depth d asks the scorer at most
+d times per decision, once per searched turn, each call holding every position of that level of every world;
+every position searched further uses its own odds of the opponent's actions. Depth 2 searches every action
+against every reply at both turns; from depth 3 the search is pruned: the best `rootkeep` (3) root actions
+by their one-turn score are searched deeper and only they can be chosen; at every position searched further
+the opponent's likeliest choices are kept until their odds reach `mass` (0.9), at most `keeptheirs` (3),
+plus, per action kept, its worst reply by the built-in reward one step ahead (a guard: low odds do not make
+a punishing reply harmless); below the root our best `keepours` (2) actions are kept by our own odds, which
+a scorer may now return (`ours`, optional: a Python scorer returns a dict with `"ours"`; one that does not
+keeps working and the built-in one-turn worst case ranks our actions). `budget_ms` (default 7000, for live
+play on the phone; 0 no limit) stops searching deeper once spent: pass a much smaller one in training and
+simulation (50 to 200), and note that with a budget the search depends on the machine's speed; `budget_ms=0`
+keeps it deterministic for a seed. The batch gains `call` and `offset`, the positions `level` and `parent`,
+and `notes.search.scorer` the depth reached, the calls, the positions per level and the pruning counts. Cost
+and plumbing with the toy material scorer: `bench/results/2026-12-04-scorer-depth.md` (about 7 to 8 times
+the positions per extra level from depth 3).
 
 ### 0.9.0.dev4
 
@@ -106,8 +126,9 @@ also on a pool built to reach rare mechanics (`bench/data/gate_rare.json`). Agai
 holds every true build, so the checks have little to remove; about 14 ms per decision on one thread, as
 before. The Battle grows by about 0.7 KB.
 
-A caller's scorer can replace `lookahead`'s reward (`contracts/SCORER.md` 0.3): a value per position and the
-odds of the opponent's actions, asked once per decision for every world. See "Trees and lookahead" below and
+A caller's scorer can replace `lookahead`'s reward (`contracts/SCORER.md` 0.4): a value per position and the
+odds of the opponent's actions, asked once per decision for every world at depth 1, once per searched turn
+deeper (0.9.0.dev5: depth 1 to 4). See "Trees and lookahead" below and
 `champions_gym.scorer`. Replies answered while a scorer is set say who answered (`notes.search.answered_by`),
 and the Session's status carries the scorer's `player_status`.
 
@@ -412,11 +433,11 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 
 | Option | Range (default) | What it does |
 |---|---|---|
-| `depth` | 1..6 (2) | turns searched; deeper, the best `width` actions of the one-turn search, each against its `width` worst replies, are searched again one turn shorter from each drawn position (one draw per pair), recursively |
+| `depth` | 1..6 (2) | turns searched; deeper, the best `width` actions of the one-turn search, each against its `width` worst replies, are searched again one turn shorter from each drawn position (one draw per pair), recursively. With a scorer: 1..4 (1), see `rootkeep` to `budget_ms` and SCORER.md section 2.1 |
 | `width` | 1..11 (3) | actions, and replies of each, searched deeper |
 | `samples` | 1..16 (4) | outcome draws per pair of actions at the first turn |
 | `replies` | 1..11 (2) | worst opposing replies averaged (1: maximin) |
-| `share` | 0..1 (0.25) | part of the standing value lost only at the faint (1: 10 per Pokémon standing, whatever its HP) |
+| `share` | 0..1 (0.25) | part of the standing value lost only at the faint (1: 10 per Pokémon standing, whatever its HP); with a scorer used only by the pruning's guard and fallback ranking (depth 3 and up) |
 | `discount` | above 0 to 1 (0.9) | factor per turn on gains; 1 scores the last position less the first |
 | `onehit` | 0, 1 (1) | the strongest next hit taken at the end of each line |
 | `worlds` | 1..64 (5) | 1: the fixed fill above, the unseen brought Pokémon the lowest unseen preview indices and no opposing switch to one it has not shown; N: the search runs in max(N, possible threes) worlds, at least one per possible three (those entered plus a choice of unseen preview members: 10 once only the lead is out, 4 after a second, 1 after the third), the rest shared by the threes' weights (`brings`); in each world a build for each opposing Pokémon whose build is unknown, from the builds that agree with what it revealed (moves, item, ability, Mega), in proportion to count, no item another of theirs holds or was drawn; species without one keep the fixed fill. The opponent switches only to those that have entered (`unseen`). Action scores are the worlds' weighted mean. A world keeps its builds through a battle (drawn from the battle's key, see below) until a reveal excludes one |
@@ -437,6 +458,11 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `speed` | 0, 1 (1) | turn order against speed: it moved first while every speed the build can have there is below ours, or second while every one is above (`battle/src/speed.rs`); a tie never excludes; recorded only when both sides' first action is a plain move of the same priority, and never under Trick Room, Encore that turn, a Quick Claw or Quick Draw row, Transform, a possible Illusion, after Speed Swap, with an order-changing ability or item on our side, or after any gap, unread row or anomaly in the battle; overrides `checks` |
 | `speedfix` | 0, 1 (1) | with `speed`: when every build that passes the other tests fails the speed facts, the build drawn gets the nearest nature and Speed points that fit them (item, ability and moves kept; points taken from stats its moves do not use), marked `repaired` in `notes.search`; when nothing fits, the speed facts are dropped and named in `dropped`; overrides `checks` |
 | `blend` | 0..1 (0.8) | with a scorer: the share of an action's score taken from its values weighted by the opponent's odds; the rest is its worst value |
+| `rootkeep` | 1..11 (3) | with a scorer at depth 3 and up: the root actions searched deeper, the best by their one-turn score; only they can be chosen (the others keep their one-turn score in `notes.search`) |
+| `keeptheirs` | 1..14 (3) | with a scorer at depth 3 and up: at most this many opposing choices kept at each position searched further, likeliest first by that position's odds ... |
+| `mass` | above 0 to 1 (0.9) | ... until their odds reach this share; plus, per action of ours kept, its worst reply by the built-in reward one step ahead (the guard, which uses `share`) |
+| `keepours` | 1..11 (2) | with a scorer at depth 3 and up: our actions kept at each position below the root, the best by the scorer's odds of our actions (`ours`); without them, by the built-in one-turn worst case |
+| `budget_ms` | 0..3600000 (7000) | with a scorer: past this many ms in a decision no further turn is searched (a level not finished in time is dropped); 7000 is for live play: pass 50 to 200 in training and simulation; 0 no limit, the only setting that makes a deeper search repeatable for a seed (with a budget the depth reached depends on the machine) |
 | `rowsfirst` | 0, 1 (0) | with a scorer: the order in which the environment shows a replace request, for the replace requests inside a searched line: 0 before its turn's rows (the live order, `BatchEnv(replace_before_rows=True)`, `players_run`), 1 after them (`BatchEnv`'s default `replace_before_rows=False`, so also `play_games`) |
 | `rules` | 0, 1 (0) | 1: every rule mask below, the limits at 3 and `mirrors=primarina`; a single rule's option overrides it, in any order (`lookahead@rules=1,maxsame=4`) |
 | `maxsame` | 0..255 (0) | the same move of the same Pokémon used this many turns in a row is closed while another move is open (0: no limit) |
@@ -475,11 +501,16 @@ depth 2 (`bench/results/2026-12-03-lookahead-worlds.md`). Results against tower 
 
 A caller's scorer can replace the built-in reward (`contracts/SCORER.md`; `champions_gym.scorer.ScorerPlayer`
 in Python, `Session(player="lookahead", player_args={"scorer": "module:attr", "scorer_args": {...}})` live,
-`LookaheadPlayer::with_scorer` in Rust): one turn deep, every pending replacement played on to our next turn
-request; per world the history the scorer asks for, the root and every leaf go to the scorer in one batch as
-MODEL.md arrays with the world's builds as the opponent's sets; it returns a value per position and the odds
-of the opponent's 14 actions; an action's score in a world is `blend` (default 0.8) x its values weighted by
-the root's odds + the rest x its worst value (`bench/results/2026-12-04-lookahead-scorer.md`).
+`LookaheadPlayer::with_scorer` in Rust): one turn deep by default, every pending replacement played on to our
+next turn request; per world the history the scorer asks for, the root and every leaf go to the scorer in one
+batch as MODEL.md arrays with the world's builds as the opponent's sets; it returns a value per position and the
+odds of the opponent's 14 actions; an action's score in a world is `blend` (default 0.8) x its values weighted
+by the root's odds + the rest x its worst value (`bench/results/2026-12-04-lookahead-scorer.md`). With
+`depth` 2 to 4 the leaves that are positions of ours are searched further the same way, one call per level,
+each with its own odds; depth 2 unpruned, from depth 3 pruned by `rootkeep`, `keeptheirs`, `mass`, a
+worst-reply guard and `keepours` (with the scorer's optional odds of our own actions), and `budget_ms`
+(default 7000 for live play: pass 50 to 200 in simulation, 0 for a repeatable search) bounds the time
+(SCORER.md section 2.1; cost in `bench/results/2026-12-04-scorer-depth.md`).
 
 Rule masks (`rules=1` and the single rules above, `env/src/masks.rs`; all off by default): at a turn request
 the actions they close are not searched and cannot be chosen; when the search fails and the fallback (max

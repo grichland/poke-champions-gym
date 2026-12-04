@@ -1,0 +1,788 @@
+//! lookahead with a scorer searching deeper than one turn (contracts/SCORER.md 0.4).
+
+mod common;
+
+/// Every turn and replace Battle (more than one legal action) of `games` games of tower against max damage,
+/// with the request kind; and every request of the first seat's player in order (for the history).
+fn golden_battles(games: u64, seed: u64) -> Vec<(battle::Battle, battle::ReqKind, bool)> {
+    use env::batch::preview_action;
+    use env::teams::TeamMode;
+    use env::{BatchEnv, EnvConfig, Picker, RequestKind};
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true, pickers: [Picker::Manual; 2] };
+    let mut env = BatchEnv::new(std::sync::Arc::new(common::pool()), cfg);
+    let mut ps = [env::builtin::by_name("tower").unwrap(), env::builtin::by_name("max_damage").unwrap()];
+    let mut out = vec![];
+    let mut rng = players::Rng::new(seed);
+    let mut lg = Vec::new();
+    while env.games_done < games {
+        let p = env.pending(0);
+        let seat = p.seat as usize;
+        let b = *env.battle(0, seat);
+        let act = match p.kind {
+            RequestKind::Preview => preview_action(ps[seat].teampreview(&b, &mut rng)).unwrap(),
+            k => {
+                let rk = if k == RequestKind::Replace { battle::ReqKind::Replace } else { battle::ReqKind::Turn };
+                if seat == 0 {
+                    out.push((b, rk, battle::legal(&b, rk).count() > 1));
+                }
+                ps[seat].choose_move(&b, rk, &mut rng) as u16
+            }
+        };
+        env.legal_actions(0, &mut lg);
+        env.act(&[if lg.contains(&act) { act } else { lg[0] }]).unwrap();
+    }
+    out
+}
+
+/// Material, hashing every batch it is given: its positions' fields of contract 0.3 and all arrays.
+struct GoldenRec {
+    m: env::scorer::Material,
+    h: std::sync::Arc<std::sync::Mutex<u64>>,
+}
+
+fn golden_mix(h: u64, x: u64) -> u64 {
+    (h ^ x).wrapping_mul(0x100000001b3).rotate_left(17)
+}
+
+impl env::scorer::Scorer for GoldenRec {
+    fn scale(&self) -> (f64, f64) {
+        (-1.0, 1.0)
+    }
+    fn history(&self) -> usize {
+        self.m.history
+    }
+    fn score(&mut self, b: &env::scorer::Batch, values: &mut [f32], odds: &mut [f32]) -> Result<(), String> {
+        let mut h = *self.h.lock().unwrap();
+        for p in &b.positions {
+            for x in [p.world as u64, p.root as u64, p.root_index as u64, p.ours as u64, p.theirs as u64, p.our_action as u64, p.their_action as u64, p.history as u64, p.after as u64, p.between as u64, p.prev as u64] {
+                h = golden_mix(h, x);
+            }
+        }
+        let o = &b.obs;
+        for x in o.rows.iter().chain(&o.field).chain(&o.last).chain(&o.opp_prior) {
+            h = golden_mix(h, x.to_bits() as u64);
+        }
+        macro_rules! ints {
+            ($($a:expr),*) => {$(for x in $a.iter() { h = golden_mix(h, *x as u64); })*};
+        }
+        ints!(o.row_ids, o.last_ids, o.mask, o.opp_preview, o.opp_preview_seen, o.kind);
+        *self.h.lock().unwrap() = h;
+        self.m.score(b, values, odds)
+    }
+}
+
+/// A digest of the depth-1 search with the material scorer over `games` games' decisions: every batch, and
+/// per decision the actions, every world's odds, matrix, scores and value, the final scores and the steps.
+fn golden_digest(name: &str, games: u64, seed: u64) -> (u64, usize) {
+    use env::lookahead::{Config, LookaheadPlayer};
+    let h = std::sync::Arc::new(std::sync::Mutex::new(0u64));
+    let mut p = LookaheadPlayer::with_scorer(Config::parse(name).unwrap(), Box::new(GoldenRec { m: env::scorer::Material { history: 3 }, h: h.clone() })).unwrap();
+    let mut n = 0;
+    for (k, (b, kind, many)) in golden_battles(games, seed).iter().enumerate() {
+        p.record(b, *kind);
+        if !*many {
+            continue;
+        }
+        let Ok(an) = p.analyse(b, *kind, k as u64) else { continue };
+        n += 1;
+        let mut d = *h.lock().unwrap();
+        let f = |x: f64| x.to_bits();
+        for a in &an.actions {
+            d = golden_mix(d, *a as u64);
+        }
+        for s in &an.scores {
+            d = golden_mix(d, s.map_or(7, f));
+        }
+        for r in &an.runs {
+            for x in r.odds.iter().chain(r.matrix.iter().flatten()) {
+                d = golden_mix(d, f(*x));
+            }
+            for s in &r.scores {
+                d = golden_mix(d, s.map_or(7, f));
+            }
+            d = golden_mix(d, r.value.map_or(7, f));
+        }
+        let sd = an.scored.as_ref().unwrap();
+        d = golden_mix(d, sd.positions as u64 * 31 + sd.ended as u64 + an.steps * 1000 + an.depth as u64);
+        *h.lock().unwrap() = d;
+    }
+    let d = *h.lock().unwrap();
+    (d, n)
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The search with a scorer at depth 2 and up (contracts/SCORER.md 0.4).
+
+use battle::ReqKind;
+use cg_engine::sim::outcome::Seeded;
+use cg_engine::sim::state::State;
+use cg_engine::sim::{Choice, Kind, MonSpec};
+use env::batch::{auto_choice, battle_options, choice_of, each_turn_action};
+use env::lookahead::{Config, LookaheadPlayer, MAX_AFTER};
+use env::observe::ObsArrays;
+use env::scorer::{blended, end_value, leaf, observe, observe_request, reply_odds, root_views_in, world_team, Batch, Material, Position, Scorer};
+use env::teams::mix;
+use env::views::Views;
+use std::sync::{Arc, Mutex};
+
+/// The depth-1 digests the code of 0.9.0.dev4 (commit aa150c6) gives for `GOLDEN_CASES` (computed there with
+/// this file's `golden_digest`).
+const GOLDEN: &[(u64, usize)] = &[(0xef7c7623a21e4952, 207), (0x27928db83346f780, 108), (0x56eb986301539311, 109)];
+
+const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead", 30, 5), ("lookahead@worlds=2,samples=2", 15, 6), ("lookahead@worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
+
+/// Depth 1 is the search of 0.9.0.dev4 bit for bit: every batch (its positions' 0.3 fields and arrays), the
+/// odds, matrices, scores, values, positions and steps, over three configurations' decisions.
+#[test]
+fn depth_one_is_unchanged() {
+    for ((name, games, seed), want) in GOLDEN_CASES.iter().zip(GOLDEN) {
+        let got = golden_digest(name, *games, *seed);
+        println!("{} -> {:#018x} over {} decisions", name, got.0, got.1);
+        assert_eq!(got, *want, "{}", name);
+    }
+}
+
+fn dummy() -> Position {
+    Position { world: 0, root: false, root_index: 0, ours: -1, theirs: -1, our_action: -1, their_action: -1, history: false, after: 0, between: false, prev: -1, level: 0, parent: -1 }
+}
+
+/// Material's value (NaN when not finite) and odds for one position, its arrays written by `fill`.
+fn material_one(fill: impl FnOnce(&mut ObsArrays)) -> (f64, [f32; 14]) {
+    let mut o = ObsArrays::new(1);
+    fill(&mut o);
+    let batch = Batch { battle_key: 0, turn: 0, worlds: vec![], positions: vec![dummy()], obs: o, call: 1, offset: 0 };
+    let (mut v, mut q) = (vec![0f32; 1], [0f32; 14]);
+    Material::default().score(&batch, &mut v, &mut q).unwrap();
+    let x = v[0] as f64;
+    (if x.is_finite() { x } else { f64::NAN }, q)
+}
+
+/// A side's choices at a State (the search's rule): `None` alone when it does not choose; with `shown`, no
+/// switch to a member not shown unless nothing else is left.
+fn choices(st: &State, side: usize, shown: Option<&[bool; 3]>) -> Vec<Option<Choice>> {
+    let o = st.options()[side];
+    if !matches!(o.kind, Kind::Turn | Kind::Replace) {
+        return vec![None];
+    }
+    let mut v = Vec::new();
+    each_turn_action(&o, |a| {
+        let ok = match (a, shown) {
+            (8..=10, Some(s)) => s[(a - 8) as usize],
+            _ => true,
+        };
+        if ok {
+            if let Some(c) = choice_of(&o, a) {
+                v.push(Some(c));
+            }
+        }
+    });
+    if v.is_empty() {
+        each_turn_action(&o, |a| v.extend(choice_of(&o, a).map(Some)));
+    }
+    if v.is_empty() {
+        v.push(None);
+    }
+    v
+}
+
+/// Our actions at a searched position, the Mega variants first; our forced choice where we are not asked.
+fn our_choices(st: &State, v: &Views) -> Vec<Option<Choice>> {
+    let mut both: Vec<(u16, Option<Choice>)> = Vec::new();
+    if v.open[0].is_some() {
+        each_turn_action(&v.opts[0], |a| {
+            if let Some(c) = choice_of(&v.opts[0], a) {
+                both.push((a, Some(c)));
+            }
+        });
+        both.sort_by_key(|&(a, _)| match a {
+            4..=7 => 0,
+            0..=3 => 1,
+            _ => 2,
+        });
+    }
+    if both.is_empty() {
+        both.push((0, auto_choice(st, 0, &st.options()[0])));
+    }
+    both.into_iter().map(|x| x.1).collect()
+}
+
+/// The search of depth 2 written out as a plain recursion: every action, every reply, every turn.
+struct Brute<'a> {
+    team: &'a [MonSpec; 6],
+    picks: [u8; 3],
+    shown: [bool; 3],
+    blend: f64,
+}
+
+impl Brute<'_> {
+    /// A line from a step: a finished game, a position of ours, else every pending replacement played on.
+    fn line(&self, v: Views, st: State, after: u8, seed: u64, rem: u8) -> f64 {
+        if st.ended {
+            return end_value(&st, 0, (-1.0, 1.0));
+        }
+        let o = st.options();
+        let (ours, theirs) = (o[0].kind == Kind::Replace, o[1].kind == Kind::Replace);
+        if !ours && !theirs {
+            let mut v = v;
+            if v.open[0].is_none() {
+                v.seats.flush(0);
+            }
+            return self.value(&v, &st, seed, rem);
+        }
+        if after >= MAX_AFTER {
+            return f64::NAN;
+        }
+        let a_ch = if ours { choices(&st, 0, None) } else { vec![None] };
+        let o_ch = if theirs { choices(&st, 1, None) } else { vec![None] };
+        let mut best = f64::NAN;
+        for (ai, &a) in a_ch.iter().enumerate() {
+            let row: Vec<f64> = o_ch
+                .iter()
+                .enumerate()
+                .map(|(oi, &c)| {
+                    let s = mix(seed, 0x7e00 + (ai * 16 + oi) as u64);
+                    match leaf(&v, &st, [a, c], s, &mut Vec::new()) {
+                        Err(_) => f64::NAN,
+                        Ok((s1, v1)) => self.line(v1, s1, after + 1, s, rem),
+                    }
+                })
+                .collect();
+            if let Some(x) = blended(&row, &vec![1.0; row.len()], self.blend) {
+                if best.is_nan() || x > best {
+                    best = x;
+                }
+            }
+        }
+        best
+    }
+
+    /// A position of ours: Material's value with `rem` 0, else its best action's blend over every reply.
+    fn value(&self, v: &Views, st: &State, seed: u64, rem: u8) -> f64 {
+        let (val, q) = material_one(|o| observe(v, o, 0).unwrap());
+        if rem == 0 {
+            return val;
+        }
+        let ours = our_choices(st, v);
+        let theirs = choices(st, 1, Some(&self.shown));
+        let entries = env::labels::opp_entries(v.battle(0), st, 0, self.team, self.picks, false, &theirs);
+        let p = reply_odds(&q, &entries);
+        let nseed = mix(seed, 0xd00);
+        let mut best: Option<f64> = None;
+        for &a in &ours {
+            let row: Vec<f64> = theirs
+                .iter()
+                .enumerate()
+                .map(|(j, &c)| {
+                    let s0 = mix(nseed, (j * 64) as u64);
+                    let x = match leaf(v, st, [a, c], s0, &mut Vec::new()) {
+                        Err(_) => f64::NAN,
+                        Ok((s1, v1)) => self.line(v1, s1, 0, s0, rem - 1),
+                    };
+                    if x.is_finite() {
+                        x
+                    } else {
+                        f64::NAN
+                    }
+                })
+                .collect();
+            if let Some(s) = blended(&row, &p, self.blend) {
+                best = Some(best.map_or(s, |b: f64| b.max(s)));
+            }
+        }
+        best.unwrap_or(val)
+    }
+}
+
+fn mk(name: &str, s: Box<dyn Scorer>) -> LookaheadPlayer {
+    LookaheadPlayer::with_scorer(Config::parse(name).unwrap(), s).unwrap()
+}
+
+/// Depth 2 is every root action against every reply, then at every leaf of ours every action against every
+/// reply, Material's values at the second turn's leaves, backed up by the blend and the best: the search's
+/// scores and pair values equal a plain recursion written here (one world, one draw per pair).
+#[test]
+fn depth_two_equals_a_brute_force_recursion() {
+    let bs = golden_battles(10, 9);
+    let mut p = mk("lookahead@depth=2,worlds=1,budget_ms=0", Box::new(Material::default()));
+    let (mut checked, mut replace, mut deep) = (0usize, 0usize, 0usize);
+    for (k, (b, kind, many)) in bs.iter().enumerate() {
+        if !*many || checked >= 70 {
+            continue;
+        }
+        let seed = 1000 + k as u64;
+        let Ok(an) = p.analyse(b, *kind, seed) else { continue };
+        let sd = an.scored.as_ref().unwrap();
+        let r = &an.runs[0];
+        let guesses: Vec<_> = r.members.iter().map(|m| m.guess.clone()).collect();
+        let (team, picks) = world_team(b, &guesses).unwrap();
+        let shown = env::lookahead::opponent_three(b, 2).1;
+        let bf = Brute { team: &team, picks, shown, blend: 0.8 };
+        let st = r.state;
+        let theirs = choices(&st, 1, Some(&shown));
+        assert_eq!(theirs, r.theirs);
+        let (_, q) = material_one(|o| observe_request(b, *kind, &team, picks, o, 0));
+        let entries = env::labels::opp_entries(b, &st, 0, &team, picks, *kind == ReqKind::Replace, &theirs);
+        let pr = reply_odds(&q, &entries);
+        let bo = battle_options(b, if *kind == ReqKind::Replace { Kind::Replace } else { Kind::Turn });
+        let root = root_views_in(b, *kind, &st, &team, picks, false);
+        for (i, &a) in an.actions.iter().enumerate() {
+            let ca = choice_of(&bo, a as u16);
+            let row: Vec<f64> = theirs
+                .iter()
+                .enumerate()
+                .map(|(j, &c)| {
+                    let s0 = mix(seed, (j * 64) as u64);
+                    let x = match leaf(&root, &st, [ca, c], s0, &mut Vec::new()) {
+                        Err(_) => f64::NAN,
+                        Ok((s1, v1)) => bf.line(v1, s1, 0, s0, 1),
+                    };
+                    if x.is_finite() {
+                        x
+                    } else {
+                        f64::NAN
+                    }
+                })
+                .collect();
+            for j in 0..row.len() {
+                assert!(row[j] == r.matrix[i][j] || (row[j].is_nan() && r.matrix[i][j].is_nan()), "decision {} action {} reply {}: {} vs {}", k, i, j, row[j], r.matrix[i][j]);
+            }
+            let want = blended(&row, &pr, 0.8);
+            match (want, an.scores[i]) {
+                (Some(x), Some(y)) => assert!((x - y).abs() < 1e-12, "decision {} action {}: {} vs {}", k, i, x, y),
+                (x, y) => assert_eq!(x, y),
+            }
+        }
+        // a second call unless no line from the root reached a position of ours (each ended the game), or
+        // every line from them did
+        assert!(an.depth == sd.reached && sd.calls <= sd.reached as usize && sd.reached <= 2, "{:?}", (an.depth, sd.reached, sd.calls));
+        assert!(sd.kept.iter().all(|&x| x) && sd.guard_added == 0 && sd.pruned_ours == 0 && sd.pruned_theirs == 0 && sd.pruned_root == 0, "no pruning at depth 2");
+        checked += 1;
+        replace += (*kind == ReqKind::Replace) as usize;
+        deep += sd.level_expanded.get(1).copied().unwrap_or(0);
+    }
+    println!("decisions checked {} ({} replace), positions searched a second turn {}", checked, replace, deep);
+    assert!(checked >= 60 && replace >= 3 && deep > 500, "{} {} {}", checked, replace, deep);
+}
+
+/// Keeps every batch it is given; answers as Material, with our odds by `ours` (None: not given).
+struct Rec {
+    seen: Arc<Mutex<Vec<Batch>>>,
+    ours: Option<fn(usize) -> f32>,
+    /// the opposing odds only on the lowest action the prior allows
+    peaked: bool,
+    sleep_ms: u64,
+}
+
+impl Scorer for Rec {
+    fn scale(&self) -> (f64, f64) {
+        (-1.0, 1.0)
+    }
+    fn score(&mut self, b: &Batch, values: &mut [f32], odds: &mut [f32]) -> Result<(), String> {
+        let mut q = vec![0f32; b.len() * 14];
+        self.score_with_ours(b, values, odds, &mut q).map(|_| ())
+    }
+    fn score_with_ours(&mut self, b: &Batch, values: &mut [f32], odds: &mut [f32], ours: &mut [f32]) -> Result<bool, String> {
+        Material::default().score(b, values, odds)?;
+        if self.peaked {
+            for i in 0..b.len() {
+                let pr = &b.obs.opp_prior[i * 14..(i + 1) * 14];
+                let first = (0..14).find(|&k| pr[k] > 0.0);
+                for k in 0..14 {
+                    odds[i * 14 + k] = if Some(k) == first { 1.0 } else { 0.0 };
+                }
+            }
+        }
+        if let Some(f) = self.ours {
+            for i in 0..b.len() {
+                for a in 0..14 {
+                    ours[i * 14 + a] = f(a);
+                }
+            }
+        }
+        if self.sleep_ms > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(self.sleep_ms));
+        }
+        self.seen.lock().unwrap().push(b.clone());
+        Ok(self.ours.is_some())
+    }
+}
+
+fn rec(ours: Option<fn(usize) -> f32>, peaked: bool, sleep_ms: u64) -> (Box<Rec>, Arc<Mutex<Vec<Batch>>>) {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    (Box::new(Rec { seen: seen.clone(), ours, peaked, sleep_ms }), seen)
+}
+
+/// What the calls of one decision hold, checked: call c is numbered c, its offset counts the earlier
+/// calls' positions; the first holds levels 0 and 1, call c level c; a position of call 2 and up has a
+/// parent of the call before, a leaf of ours (not a between position, not a root) of the same world, and
+/// its `ours`, `our_action` among that parent's legal actions. Returns per parent (decision index) the
+/// kept our actions and per one the kept replies' count, and the parents' level and mask.
+#[allow(clippy::type_complexity)]
+fn check_calls(batches: &[Batch]) -> std::collections::BTreeMap<i32, (u8, Vec<u8>, std::collections::BTreeMap<i8, std::collections::BTreeSet<i16>>)> {
+    let mut groups = std::collections::BTreeMap::new();
+    let mut off = 0usize;
+    for (c, b) in batches.iter().enumerate() {
+        assert_eq!((b.call as usize, b.offset as usize), (c + 1, off));
+        for (i, p) in b.positions.iter().enumerate() {
+            if c == 0 {
+                assert!(p.level == if p.root || p.history { 0 } else { 1 } && p.parent == -1);
+                continue;
+            }
+            assert_eq!(p.level as usize, c + 1);
+            assert!(!p.root && !p.history);
+            if p.prev >= 0 {
+                assert!((p.prev as usize) < i && b.positions[p.prev as usize].between);
+            }
+            let pg = p.parent as usize;
+            let prev = &batches[c - 1];
+            assert!(pg >= prev.offset as usize && pg < off, "the parent is in the call before");
+            let pp = &prev.positions[pg - prev.offset as usize];
+            assert!(!pp.between && !pp.root && !pp.history && pp.world == p.world && pp.level as usize == c);
+            assert_eq!(p.root_index, pp.root_index);
+            let pi = pg - prev.offset as usize;
+            let mask: Vec<u8> = prev.obs.mask[pi * 14..(pi + 1) * 14].to_vec();
+            if p.our_action >= 0 {
+                assert_eq!(mask[p.our_action as usize], 1, "our action is legal at the parent");
+            } else {
+                assert!(mask.iter().all(|&m| m == 0), "a forced action where we are not asked");
+            }
+            if !p.between {
+                assert!(prev.obs.kind[pi] == 1 || prev.obs.kind[pi] == 3);
+            }
+            let e = groups.entry(p.parent).or_insert_with(|| (pp.level, mask, std::collections::BTreeMap::new()));
+            e.2.entry(p.our_action).or_insert_with(std::collections::BTreeSet::new).insert(p.theirs);
+        }
+        off += b.len();
+    }
+    groups
+}
+
+/// Depth d makes at most d calls, one per searched turn, each the positions of one level; the notes and
+/// counts say so.
+#[test]
+fn one_call_per_level() {
+    let bs = golden_battles(8, 11);
+    for depth in 1..=4u8 {
+        let (s, seen) = rec(None, false, 0);
+        let mut p = mk(&format!("lookahead@depth={},worlds=2,budget_ms=0", depth), s);
+        let (mut decisions, mut full) = (0usize, 0usize);
+        for (k, (b, kind, many)) in bs.iter().enumerate().filter(|x| x.1 .2).take(if depth >= 3 { 25 } else { 40 }) {
+            let _ = many;
+            seen.lock().unwrap().clear();
+            let Ok(an) = p.analyse(b, *kind, k as u64) else { continue };
+            let sd = an.scored.as_ref().unwrap();
+            let batches = seen.lock().unwrap();
+            assert_eq!(batches.len(), sd.calls);
+            assert_eq!(sd.level_positions, batches.iter().map(|x| x.len()).collect::<Vec<_>>());
+            assert_eq!(sd.positions, batches.iter().map(|x| x.len()).sum::<usize>());
+            assert!(sd.calls <= depth as usize && sd.reached <= depth && sd.calls <= sd.reached as usize && an.depth == sd.reached && sd.depth == depth);
+            assert!(!sd.budget_stopped);
+            check_calls(&batches);
+            decisions += 1;
+            full += (sd.calls == depth as usize) as usize;
+        }
+        println!("depth {}: {} decisions, {} with {} calls", depth, decisions, full, depth);
+        assert!(decisions >= 20 && full * 10 >= decisions * 9, "{} {}", decisions, full);
+        let f: std::collections::BTreeMap<_, _> = players::Player::fired(&p).into_iter().collect();
+        assert!(f["scorer_levels"] >= f["scorer_calls"]);
+        assert!(f["scorer_calls"] >= f["scorer_decisions"] && f["scorer_calls"] <= depth as u64 * f["scorer_decisions"]);
+    }
+}
+
+/// Pruning (depth 3 and up): at most `rootkeep` root actions searched deeper and only they can be chosen;
+/// at every position below the root at most `keepours` of our actions, the best by our odds; per kept
+/// action at most `keeptheirs` replies plus the guard's.
+#[test]
+fn pruning_bounds_and_our_odds() {
+    let bs = golden_battles(8, 13);
+    // our odds rise with the action: the highest legal actions are kept
+    let (s, seen) = rec(Some(|a| (a + 1) as f32), false, 0);
+    let mut p = mk("lookahead@depth=3,worlds=2,budget_ms=0,rootkeep=2,keepours=2,keeptheirs=2", s);
+    let (mut parents, mut checked, mut guard) = (0usize, 0usize, 0usize);
+    for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(40) {
+        seen.lock().unwrap().clear();
+        let Ok(an) = p.analyse(b, *kind, k as u64) else { continue };
+        let sd = an.scored.as_ref().unwrap();
+        let batches = seen.lock().unwrap();
+        let groups = check_calls(&batches);
+        if sd.reached < 2 {
+            continue;
+        }
+        checked += 1;
+        assert_eq!(sd.ours_missing, 0);
+        let kept: Vec<usize> = (0..an.actions.len()).filter(|&i| sd.kept[i]).collect();
+        assert!(kept.len() <= 2 && sd.pruned_root == an.actions.len() - kept.len());
+        // the kept root actions: the best by their depth-1 score (the call-1 values)
+        for (parent, (level, mask, by_ours)) in &groups {
+            let _ = parent;
+            if *level == 0 {
+                continue;
+            }
+            parents += 1;
+            if *level == 1 {
+                // a child of the root's lines: its root action was kept
+            }
+            let legal: Vec<i8> = (0..14).filter(|&a| mask[a] == 1).map(|a| a as i8).collect();
+            let want: Vec<i8> = if legal.is_empty() { vec![-1] } else { legal.iter().rev().take(2).rev().copied().collect() };
+            let got: Vec<i8> = by_ours.keys().copied().collect();
+            // our actions whose every line ended the game ask nothing: a subset
+            assert!(got.iter().all(|a| want.contains(a)), "kept ours {:?}, want {:?} (mask {:?})", got, want, legal);
+            for ts in by_ours.values() {
+                assert!(ts.len() <= 3, "at most keeptheirs + the guard's");
+            }
+        }
+        for r in &an.runs {
+            for (i, kj) in r.kept.iter().enumerate() {
+                assert_eq!(kj.is_some(), sd.kept[i]);
+                if let Some(js) = kj {
+                    assert!(js.len() <= 3 && !js.is_empty());
+                }
+            }
+        }
+        guard += sd.guard_added;
+        // only a kept action can be chosen
+        let best = (0..an.actions.len()).filter(|&i| sd.kept[i]).max_by(|&x, &y| an.scores[x].partial_cmp(&an.scores[y]).unwrap().then(y.cmp(&x)));
+        assert!(best.is_some());
+    }
+    println!("decisions {} parents {} replies added by the guard {}", checked, parents, guard);
+    assert!(checked >= 25 && parents > 200, "{} {}", checked, parents);
+}
+
+#[test]
+fn the_mass_rule() {
+    use env::lookahead::{keep_best, keep_replies};
+    let p = [0.05, 0.5, 0.3, 0.15];
+    assert_eq!(keep_replies(&p, 0.9, 3), vec![1, 2, 3], "0.5 + 0.3 < 0.9: a third");
+    assert_eq!(keep_replies(&p, 0.8, 3), vec![1, 2], "0.5 + 0.3 reach 0.8");
+    assert_eq!(keep_replies(&p, 1.0, 2), vec![1, 2], "at most two");
+    assert_eq!(keep_replies(&p, 0.1, 3), vec![1], "at least one");
+    assert_eq!(keep_replies(&[0.25; 4], 0.5, 4), vec![0, 1], "ties to the lower index");
+    assert_eq!(keep_best(&[1.0, 3.0, 3.0, f64::NAN, 2.0], 2), vec![1, 2]);
+    assert_eq!(keep_best(&[f64::NAN, 0.0], 1), vec![1], "NaN last");
+    assert_eq!(keep_best(&[5.0, 5.0, 5.0], 2), vec![0, 1], "ties: the existing order");
+}
+
+/// The worst-reply guard: at the root, with the opposing odds on one choice only (so `mass` keeps that
+/// one), each kept action also keeps its reply that is worst for us by the built-in position one step
+/// ahead.
+#[test]
+fn the_guard_keeps_the_worst_reply() {
+    let bs = golden_battles(3, 17);
+    let (s, _seen) = rec(None, true, 0);
+    let mut p = mk("lookahead@depth=3,worlds=1,budget_ms=0", s);
+    let (mut checked, mut added) = (0usize, 0usize);
+    for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(40) {
+        let seed = 77 + k as u64;
+        let Ok(an) = p.analyse(b, *kind, seed) else { continue };
+        let sd = an.scored.as_ref().unwrap();
+        if sd.reached < 2 {
+            continue;
+        }
+        let r = &an.runs[0];
+        let bo = battle_options(b, if *kind == ReqKind::Replace { Kind::Replace } else { Kind::Turn });
+        let top = (0..r.odds.len()).max_by(|&x, &y| r.odds[x].partial_cmp(&r.odds[y]).unwrap().then(y.cmp(&x))).unwrap();
+        for (i, kj) in r.kept.iter().enumerate() {
+            let Some(js) = kj else { continue };
+            let ca = choice_of(&bo, an.actions[i] as u16);
+            let pos: Vec<f64> = r
+                .theirs
+                .iter()
+                .enumerate()
+                .map(|(j, &c)| {
+                    let mut s = r.state;
+                    match s.step([ca, c], &mut Seeded::new(mix(seed, (j * 64) as u64))) {
+                        Ok(_) => env::lookahead::position(&s, 0, 0.25),
+                        Err(_) => f64::NAN,
+                    }
+                })
+                .collect();
+            let worst = (0..pos.len()).filter(|&j| !pos[j].is_nan()).min_by(|&x, &y| pos[x].partial_cmp(&pos[y]).unwrap().then(x.cmp(&y)));
+            if r.odds[top] > 0.9 {
+                assert!(js.contains(&top));
+                assert!(js.len() <= 2);
+            }
+            if let Some(w) = worst {
+                assert!(js.contains(&w), "decision {} action {}: the worst reply {} kept {:?}", k, i, w, js);
+                added += (w != top) as usize;
+            }
+            checked += 1;
+        }
+    }
+    println!("kept actions checked {}, of them with the guard's reply not the likeliest {}", checked, added);
+    assert!(checked > 50 && added > 10, "{} {}", checked, added);
+}
+
+/// A scorer without our odds (Material), or with all of them 0: the built-in one-turn worst case ranks our
+/// actions, counted and noted; with them, never.
+#[test]
+fn missing_our_odds_fall_back() {
+    let bs = golden_battles(2, 19);
+    for (label, ours) in [("none", None), ("zeros", Some((|_| 0.0) as fn(usize) -> f32)), ("given", Some((|a| (a + 1) as f32) as fn(usize) -> f32))] {
+        let (s, seen) = rec(ours, false, 0);
+        let mut p = mk("lookahead@depth=3,worlds=1,budget_ms=0", s);
+        let (mut missing, mut below) = (0usize, 0usize);
+        for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(25) {
+            seen.lock().unwrap().clear();
+            let Ok(an) = p.analyse(b, *kind, k as u64) else { continue };
+            let sd = an.scored.as_ref().unwrap();
+            missing += sd.ours_missing;
+            let groups = check_calls(&seen.lock().unwrap());
+            for (_, (level, mask, by_ours)) in groups.iter().filter(|g| g.1 .0 >= 1) {
+                let _ = level;
+                below += (mask.iter().filter(|&&m| m == 1).count() > 2) as usize;
+                assert!(by_ours.len() <= 2);
+            }
+        }
+        let f: std::collections::BTreeMap<_, _> = players::Player::fired(&p).into_iter().collect();
+        println!("{}: positions with our odds missing {} (positions with more than 2 actions {})", label, missing, below);
+        assert_eq!(f["scorer_ours_missing"], missing as u64);
+        if label == "given" {
+            assert_eq!(missing, 0);
+        } else {
+            assert!(missing >= below && missing > 20, "{} {}", missing, below);
+        }
+    }
+}
+
+/// The time budget: past it after a call, no further turn is searched; the depth reached is noted.
+#[test]
+fn the_budget_stops_at_a_level() {
+    assert_eq!(Config::default().budget_ms, 7000, "the default is for live play");
+    let bs = golden_battles(1, 23);
+    let (b, kind) = bs.iter().find(|x| x.2 && x.1 == ReqKind::Turn).map(|x| (x.0, x.1)).unwrap();
+    // each call takes 60 ms: a budget of 30 stops after the first
+    let (s, seen) = rec(None, false, 60);
+    let mut p = mk("lookahead@depth=4,worlds=1,budget_ms=30", s);
+    let an = p.analyse(&b, kind, 1).unwrap();
+    let sd = an.scored.as_ref().unwrap();
+    assert!(sd.budget_stopped && sd.reached == 1 && sd.calls == 1 && an.depth == 1 && seen.lock().unwrap().len() == 1);
+    // a budget of 100: stops after the second call (120 ms and more by then)
+    let (s, seen) = rec(None, false, 60);
+    let mut p = mk("lookahead@depth=4,worlds=1,budget_ms=100", s);
+    let an = p.analyse(&b, kind, 1).unwrap();
+    let sd = an.scored.as_ref().unwrap();
+    assert!(sd.budget_stopped && sd.reached == 2 && sd.calls == 2 && seen.lock().unwrap().len() == 2, "{:?}", (sd.reached, sd.calls));
+    let f: std::collections::BTreeMap<_, _> = players::Player::fired(&p).into_iter().collect();
+    assert_eq!(f["scorer_budget"], 1);
+    // the notes say so
+    use players::Player;
+    p.choose_move(&b, kind, &mut players::Rng::new(3));
+    let n = p.search_notes().unwrap();
+    let sc = n.get("scorer").unwrap();
+    assert_eq!(sc.get("depth").and_then(|x| x.as_f64()), Some(4.0));
+    assert_eq!(sc.get("depth_reached").and_then(|x| x.as_f64()), Some(2.0));
+    assert_eq!(n.get("depth").and_then(|x| x.as_f64()), Some(2.0));
+    assert_eq!(sc.get("budget_stopped").map(|x| x.to_string()), Some("true".into()));
+    // no limit: all four turns
+    let (s, _) = rec(None, false, 0);
+    let mut p = mk("lookahead@depth=4,worlds=1,budget_ms=0", s);
+    let sd = p.analyse(&b, kind, 1).unwrap().scored.unwrap();
+    assert!(!sd.budget_stopped && sd.reached == 4, "{}", sd.reached);
+    // a level whose building runs past the budget is dropped: depth 4 (seconds unbounded) stays near it
+    let mut p = mk("lookahead@depth=4,budget_ms=150", Box::new(Material::default()));
+    let (mut stopped, mut slow) = (0, 0);
+    for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(8) {
+        let t = std::time::Instant::now();
+        let Ok(an) = p.analyse(b, *kind, k as u64) else { continue };
+        let ms = t.elapsed().as_secs_f64() * 1000.0;
+        let sd = an.scored.unwrap();
+        stopped += sd.budget_stopped as usize;
+        slow += (ms > 150.0 + 400.0) as usize;
+        assert!(sd.calls == sd.level_positions.len() && an.depth == sd.reached && sd.calls <= sd.reached as usize);
+    }
+    println!("depth 4 with budget 150 ms: stopped {}, over 550 ms {}", stopped, slow);
+    assert!(stopped >= 3 && slow == 0, "{} {}", stopped, slow);
+}
+
+/// Depth 1..4 with a scorer, 5 refused; the new options' ranges.
+#[test]
+fn depth_and_options() {
+    let e = LookaheadPlayer::with_scorer(Config::parse("lookahead@depth=5").unwrap(), Box::new(Material::default())).err().unwrap();
+    assert!(e.contains("depth=5") && e.contains("depth 1..4"), "{}", e);
+    for d in 1..=4 {
+        let p = mk(&format!("lookahead@depth={}", d), Box::new(Material::default()));
+        assert_eq!(p.cfg.depth, d);
+    }
+    let p = mk("lookahead", Box::new(Material::default()));
+    assert_eq!((p.cfg.depth, p.cfg.rootkeep, p.cfg.keeptheirs, p.cfg.mass, p.cfg.keepours, p.cfg.budget_ms), (1, 3, 3, 0.9, 2, 7000));
+    let c = Config::parse("lookahead@rootkeep=11,keeptheirs=14,mass=1,keepours=1,budget_ms=0").unwrap();
+    assert_eq!((c.rootkeep, c.keeptheirs, c.mass, c.keepours, c.budget_ms), (11, 14, 1.0, 1, 0));
+    for bad in ["rootkeep=0", "rootkeep=12", "keeptheirs=0", "keeptheirs=15", "mass=0", "mass=1.5", "mass=x", "keepours=0", "keepours=12", "budget_ms=-1", "budget_ms=x", "budget_ms=3600001"] {
+        let e = Config::check(&format!("lookahead@{}", bad)).unwrap_err();
+        assert!(e.contains(bad.split('=').next().unwrap()), "{}: {}", bad, e);
+    }
+    // without a scorer the options stay as they are (depth 2 by default)
+    assert_eq!(Config::parse("lookahead@keepours=3").map(|c| c.depth), Some(2));
+}
+
+/// The same seed gives the same search: batches, scores, notes.
+#[test]
+fn deeper_search_is_deterministic() {
+    let bs = golden_battles(3, 29);
+    let run = || {
+        let h = Arc::new(Mutex::new(0u64));
+        let mut p = mk("lookahead@depth=3,worlds=3,budget_ms=0", Box::new(GoldenRec { m: Material { history: 2 }, h: h.clone() }));
+        let mut out = Vec::new();
+        for (k, (b, kind, many)) in bs.iter().enumerate() {
+            p.record(b, *kind);
+            if !*many {
+                continue;
+            }
+            let an = p.analyse(b, *kind, 5 + k as u64).unwrap();
+            out.push((an.scores.clone(), an.steps, an.scored.as_ref().unwrap().level_positions.clone()));
+        }
+        let d = *h.lock().unwrap();
+        (out, d)
+    };
+    let (a, b) = (run(), run());
+    assert!(a.0.len() > 10);
+    assert_eq!(format!("{:?}", a.0), format!("{:?}", b.0));
+    assert_eq!(a.1, b.1);
+}
+
+/// Whole games at depth 3 with Material: legal, no failure, the counters add up.
+#[test]
+fn depth_three_plays_games() {
+    use env::batch::preview_action;
+    use env::teams::TeamMode;
+    use env::{BatchEnv, EnvConfig, Picker, RequestKind};
+    use players::Player;
+    let cfg = EnvConfig { games: 1, seed: 31, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: true, keep_records: true, auto_locked: true, replace_before_rows: true, pickers: [Picker::Manual; 2] };
+    let mut env = BatchEnv::new(Arc::new(common::pool()), cfg);
+    let mut ps: [Box<dyn Player>; 2] = [Box::new(mk("lookahead@depth=3,budget_ms=0", Box::new(Material::default()))), env::builtin::by_name("tower").unwrap()];
+    let (mut lg, mut outside, mut not_kept) = (Vec::new(), 0, 0);
+    while env.games_done < 6 {
+        let p = env.pending(0);
+        let seat = p.seat as usize;
+        let who = (seat + env.games_done as usize) % 2;
+        let b = *env.battle(0, seat);
+        let mut rng = players::Rng::new(env.decisions);
+        let act = match p.kind {
+            RequestKind::Preview => preview_action(ps[who].teampreview(&b, &mut rng)).unwrap(),
+            k => {
+                let rk = if k == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
+                let a = ps[who].choose_move(&b, rk, &mut rng);
+                if who == 0 {
+                    outside += !battle::legal(&b, rk).mask[a] as usize;
+                    if let Some(n) = ps[0].search_notes() {
+                        if let (Some(acts), Some(kept)) = (n.get("actions").and_then(|x| x.as_arr()), n.get("scorer").and_then(|s| s.get("kept")).and_then(|x| x.as_arr())) {
+                            let i = acts.iter().position(|x| x.get("action").and_then(|v| v.as_f64()) == Some(a as f64));
+                            if n.get("answered_by").and_then(|x| x.as_str()) == Some("scorer") {
+                                not_kept += i.map_or(0, |i| (kept[i].to_string() != "true") as usize);
+                            }
+                        }
+                    }
+                }
+                a as u16
+            }
+        };
+        env.legal_actions(0, &mut lg);
+        env.act(&[if lg.contains(&act) { act } else { lg[0] }]).unwrap();
+    }
+    let f: std::collections::BTreeMap<_, _> = ps[0].fired().into_iter().collect();
+    println!("{:?}", f);
+    assert_eq!((outside, not_kept), (0, 0));
+    assert_eq!(f["scorer_errors"], 0);
+    assert!(f["scorer_levels"] > 2 * f["scorer_decisions"] && f["scorer_calls"] <= 3 * f["scorer_decisions"] && f["scorer_expanded"] > 0 && f["scorer_ours_missing"] > 0);
+    assert!(f["fallback"] * 50 <= f["decisions"], "{:?}", f);
+}
