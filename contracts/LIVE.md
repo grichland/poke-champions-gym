@@ -305,7 +305,9 @@ State, or a repeated or replayed reply):
               "three": [{"mon": "garchomp", "shown": true, "item": "choicescarf", "ability": "roughskin",
                          "nature": "jolly", "points": [2,32,0,0,0,32], "moves": ["earthquake", ...],
                          "given": false, "passed_over": 0,
-                         "reasons": {"move": 0, "item": 0, "mega_stone": 0, "ability": 0, "item_clause": 0}}, ...],
+                         "reasons": {"move": 0, "item": 0, "mega_stone": 0, "ability": 0, "choice_lock": 0,
+                                     "entry": 0, "item_clause": 0},
+                         "dropped": []}, ...],
               "theirs": [{"kind":"move","move":"flamethrower","mega":false}, {"kind":"switch","mon":"rotomwash"}, ...],
               "matrix": [[1.5, -4.0, ...], ...], "scores": [3.1, null, ...]}, ...]}}
 ```
@@ -316,7 +318,13 @@ full depth); `chosen` is the action sent. Each world is one guess of the opponen
 the engine State's team (those entered first, the lead first), and of their builds: `item` is `""` for no
 item and null where the fixed rule applies, as are `ability`, `nature` and `points`; `given` is true when the
 build was not drawn (the caller supplied it, or no build in the table agrees with what it revealed);
-`passed_over` counts the builds the draw preferred that a reveal now excludes, by kind in `reasons`. The id is
+`passed_over` counts the builds the draw preferred that a reveal or an evidence check now excludes, by kind in
+`reasons`: `choice_lock` (it chose two different moves in one stay: no Choice item) and `entry` (it came in
+without the announcement that build's ability or item makes on entry, such as Intimidate, a weather or terrain
+setter, Pressure or Air Balloon) are evidence checks, read only from turns whose log was clean (lookahead options
+`checks`, `choice_lock`, `entry`). Readers take `reasons` as an object whose keys may grow. `dropped` names the
+evidence facts set aside for that Pokémon because no build that agrees with its reveals passed them all
+(`choice_lock`, `entry:intimidate`, ...); usually empty. The id is
 `c<the three preview indices>-d<draw>-r<builds passed over in all three>`: a world keeps its id from one reply
 to the next until a reveal replaces one of its builds, so an id that changed between replies marks a world
 replaced. `theirs` are the opponent's choices in that world (null where it does not choose), `matrix[i][j]`

@@ -4,7 +4,8 @@
 //!
 //! - `F_CHOICE_LOCK`: two different moves chosen in one stay (its own `move` rows: not a called move, not
 //!   Struggle, not one a `cant nopp` row undid) while its item was never shown, with no Dancer or Magic
-//!   Bounce row of it, Encore, Gastro Acid, Transform or Mega Evolution on it, Magic Room up or our Neutralizing
+//!   Bounce row of it, Encore, Gastro Acid, an ability change (Trace or Skill Swap to Klutz), Transform or
+//!   Mega Evolution on it, Magic Room up or our Neutralizing
 //!   Gas on the field in that stay. The engine binds a Choice lock to the first move used (choicelock's
 //!   onStart) and drops it only when the item goes, the move is no longer known or a new item starts.
 //! - Entry announcements (`ENTRY`, bit `1 << (1 + i)`): an opposing Pokemon came in and the row the
@@ -281,7 +282,8 @@ fn is_opp(m: &crate::event::Mon) -> bool {
 pub fn after_event(b: &mut Battle, e: &Event) {
     if b.facts.stay.slot.is_some() {
         let taint = match e {
-            Event::Mega { who, .. } | Event::MegaStone { who, .. } | Event::Transform { who, .. } => is_opp(who),
+            // an ability changed on the field (Trace, Skill Swap) may be Klutz
+            Event::Mega { who, .. } | Event::MegaStone { who, .. } | Event::Transform { who, .. } | Event::AbilityChange { who, .. } => is_opp(who),
             Event::Volatile { who, effect, .. } => is_opp(who) && matches!(effect.as_str(), "encore" | "gastroacid"),
             Event::VolatileEnd { effect, .. } => effect == "illusion",
             Event::Field { effect, what: StartEnd::Start } => effect == "magicroom",
@@ -393,10 +395,13 @@ fn close(b: &mut Battle) {
     if w.off || quiet(b) {
         return;
     }
+    // an ability shown since tells the rest
+    let m = &b.sides[1].team[w.slot as usize];
+    let ability_open = w.ability_open && m.base_ability.is_none() && m.ability.is_none();
     let mut bits = 0;
     for (i, x) in ENTRY.iter().enumerate() {
         let open = match x.shows {
-            Shows::Ability(_) => w.ability_open && w.no_gas,
+            Shows::Ability(_) => ability_open && w.no_gas,
             Shows::Item(_) => w.item_unknown,
         };
         let need = match x.needs {

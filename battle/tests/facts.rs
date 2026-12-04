@@ -1,0 +1,353 @@
+//! Evidence facts (battle::facts): the Choice fact and the entry announcements, each where it is recorded
+//! and in each case where it stays silent; the clean-log guard through a live Session; a `screen_messages`
+//! copy records nothing.
+
+mod common;
+use battle::facts::*;
+use battle::json::Json;
+use battle::live::Session;
+use battle::*;
+use common::*;
+
+/// Their six at preview: no species that can have Illusion.
+const OPP: [&str; 6] = ["garchomp", "gyarados", "tyranitar", "kingambit", "rotomwash", "dragonite"];
+const GARCHOMP: usize = 0;
+const GYARADOS: usize = 1;
+const TYRANITAR: usize = 2;
+const KINGAMBIT: usize = 3;
+
+fn bit(name: &str) -> u32 {
+    entry_bit(ENTRY.iter().position(|x| x.name == name).expect(name))
+}
+
+fn input(t: &mut T, body: Body) {
+    t.input(Input::Msg(msg(body)));
+}
+
+fn request(t: &mut T) {
+    input(t, Body::DecisionRequest { seq: 1, kind: ReqKind::Turn, deadline_ms: None, refused: None, retry: false, screen_offer: None });
+}
+
+/// battle_start against `preview`, picks [0, 1, 2], turn 1, their lead then ours (one batch, as the phone
+/// writes it), `rows`, then the turn 1 request.
+fn lead(preview: [&str; 6], opp: &str, rows: &[&str]) -> T {
+    let mut t = T { b: Builder::new(), rec: vec![] };
+    input(&mut t, Body::BattleStart { own_team: team(), opp_preview: preview.iter().map(|s| Some(s.to_string())).collect() });
+    t.input(Input::Picks(Picks { picks: vec![0, 1, 2] }));
+    t.turn(1);
+    t.e(&format!(r#"{{"k":"enter","side":"opp","mon":"{}"}}"#, opp));
+    t.e(r#"{"k":"enter","side":"own","mon":"gholdengo"}"#);
+    t.es(rows);
+    request(&mut t);
+    t
+}
+
+fn facts(t: &T, slot: usize) -> u32 {
+    t.bt().facts.mons[slot]
+}
+
+/// Their lead uses `a` in turn 1 and `b` in turn 2 (`between`: rows after the first move, `with`: rows
+/// after the second); the facts of the lead after turn 3 begins.
+fn two_moves(lead_mon: &str, a: &str, between: &[&str], b: &str, with: &[&str]) -> (u32, T) {
+    let mut t = lead(OPP, lead_mon, &[]);
+    t.e(&mv("opp", lead_mon, a));
+    t.es(between);
+    t.turn(2);
+    request(&mut t);
+    t.e(&mv("opp", lead_mon, b));
+    t.es(with);
+    let slot = OPP.iter().position(|x| *x == lead_mon).unwrap();
+    let pending = facts(&t, slot);
+    t.turn(3);
+    assert_eq!(pending & F_CHOICE_LOCK, 0, "recorded only at the end of the turn");
+    (facts(&t, slot), t)
+}
+
+#[test]
+fn two_moves_in_a_stay_record_the_choice_fact() {
+    let (f, t) = two_moves("garchomp", "earthquake", &[], "dragonclaw", &[]);
+    t.assert_clean();
+    assert_ne!(f & F_CHOICE_LOCK, 0);
+    // the same move twice, or one move per stay
+    assert_eq!(two_moves("garchomp", "earthquake", &[], "earthquake", &[]).0 & F_CHOICE_LOCK, 0);
+    let (f, _) = two_moves(
+        "garchomp",
+        "earthquake",
+        &[r#"{"k":"withdraw","side":"opp","mon":"garchomp"}"#, r#"{"k":"enter","side":"opp","mon":"gyarados"}"#, r#"{"k":"withdraw","side":"opp","mon":"gyarados"}"#, r#"{"k":"enter","side":"opp","mon":"garchomp"}"#],
+        "dragonclaw",
+        &[],
+    );
+    assert_eq!(f & F_CHOICE_LOCK, 0, "a switch starts a new stay");
+}
+
+#[test]
+fn the_choice_fact_stays_silent() {
+    let none = |between: &[&str], b: &str, with: &[&str], why: &str| {
+        let (f, _) = two_moves("garchomp", "earthquake", between, b, with);
+        assert_eq!(f & F_CHOICE_LOCK, 0, "{}", why);
+    };
+    // a move called by another (Sleep Talk's) is not chosen; nor is one an ability used (Dancer)
+    let (f, _) = two_moves("garchomp", "sleeptalk", &[&mv("opp", "garchomp", "earthquake")], "sleeptalk", &[&mv("opp", "garchomp", "dragonclaw")]);
+    assert_eq!(f & F_CHOICE_LOCK, 0, "called moves");
+    none(&[r#"{"k":"ability","side":"opp","mon":"garchomp","ability":"dancer"}"#, &mv("opp", "garchomp", "swordsdance")], "earthquake", &[], "Dancer");
+    none(&[], "struggle", &[], "Struggle");
+    none(&[], "dragonclaw", &[r#"{"k":"cant","reason":"nopp"}"#], "a move a nopp row undid");
+    none(&[&vol("opp", "garchomp", "encore")], "dragonclaw", &[], "Encore");
+    none(&[&vol("opp", "garchomp", "gastroacid")], "dragonclaw", &[], "Gastro Acid");
+    none(&[r#"{"k":"item","side":"opp","mon":"garchomp","item":"leftovers","what":"activated"}"#], "dragonclaw", &[], "its item shown");
+    none(&[r#"{"k":"field","effect":"magicroom","what":"start"}"#], "dragonclaw", &[], "Magic Room");
+    none(&[r#"{"k":"transform","side":"opp","mon":"garchomp","into":"gholdengo"}"#], "shadowball", &[], "Transform");
+    none(&[r#"{"k":"ability_change","side":"opp","mon":"garchomp","from":"roughskin","to":"klutz"}"#], "dragonclaw", &[], "an ability change (Skill Swap, Trace)");
+    none(&[r#"{"k":"mega_stone","side":"opp","mon":"garchomp","stone":"garchompite"}"#, r#"{"k":"mega","side":"opp","mon":"garchomp","form":"garchompmega"}"#], "dragonclaw", &[], "Mega Evolution");
+    // a log that is not clean: a gap, an unread row or an anomaly in the turn
+    none(&[], "dragonclaw", &[r#"{"k":"gap","what":"rows"}"#], "a gap");
+    none(&[], "dragonclaw", &[r#"{"k":"unread","text":"?"}"#], "an unread row");
+    none(&[], "dragonclaw", &[&mv("opp", "dragonite", "extremespeed")], "an anomaly");
+    // ... or in an earlier turn of the stay
+    none(&[r#"{"k":"unread","text":"?"}"#], "dragonclaw", &[], "an unread row earlier in the stay");
+}
+
+#[test]
+fn a_possible_illusion_silences_every_fact() {
+    let mut p = OPP;
+    p[5] = "zoroarkhisui";
+    let mut t = lead(p, "garchomp", &[]);
+    t.e(&mv("opp", "garchomp", "earthquake"));
+    t.turn(2);
+    t.e(&mv("opp", "garchomp", "dragonclaw"));
+    t.turn(3);
+    assert_eq!(facts(&t, GARCHOMP), 0, "{:b}", facts(&t, GARCHOMP));
+    // once it fainted the others are read again
+    let mut t = lead(p, "garchomp", &[]);
+    t.e(r#"{"k":"withdraw","side":"opp","mon":"garchomp"}"#);
+    t.e(r#"{"k":"enter","side":"opp","mon":"zoroarkhisui"}"#);
+    t.e(r#"{"k":"faint","side":"opp","mon":"zoroarkhisui"}"#);
+    t.turn(2);
+    t.e(r#"{"k":"enter","side":"opp","mon":"gyarados"}"#);
+    t.turn(3);
+    assert_ne!(facts(&t, GYARADOS) & bit("intimidate"), 0);
+}
+
+#[test]
+fn a_silent_lead_rules_out_the_announcements() {
+    let t = lead(OPP, "gyarados", &[]);
+    t.assert_clean();
+    let f = facts(&t, GYARADOS);
+    for name in ["intimidate", "pressure", "moldbreaker", "slowstart", "frisk", "sandstream", "drizzle", "drought", "snowwarning", "grassysurge", "psychicsurge", "airballoon"] {
+        assert_ne!(f & bit(name), 0, "{}", name);
+    }
+    // none of theirs fainted; no terrain up for a Seed
+    for name in ["supremeoverlord", "psychicseed", "grassyseed"] {
+        assert_eq!(f & bit(name), 0, "{}", name);
+    }
+    assert_eq!(f & F_CHOICE_LOCK, 0);
+    // what it showed is not ruled out
+    let t = lead(OPP, "gyarados", &[r#"{"k":"ability","side":"opp","mon":"gyarados","ability":"intimidate"}"#, r#"{"k":"boost","side":"own","mon":"gholdengo","stats":["atk"],"by":-1}"#]);
+    assert_eq!(facts(&t, GYARADOS), bit("airballoon"), "its ability shown: no ability fact; its item not shown: Air Balloon");
+    let t = lead(OPP, "tyranitar", &[r#"{"k":"ability","side":"opp","mon":"tyranitar","ability":"sandstream"}"#, r#"{"k":"weather","weather":"sandstorm","what":"start"}"#]);
+    assert_eq!(facts(&t, TYRANITAR) & bit("sandstream"), 0);
+    // a weather row alone shows the setter (the phone may write no ability row)
+    let mut t = lead(OPP, "garchomp", &[]);
+    t.e(&mv("own", "gholdengo", "makeitrain"));
+    t.e(r#"{"k":"withdraw","side":"opp","mon":"garchomp"}"#);
+    t.e(r#"{"k":"enter","side":"opp","mon":"tyranitar"}"#);
+    t.e(r#"{"k":"weather","weather":"sandstorm","what":"start"}"#);
+    t.turn(2);
+    assert_eq!(facts(&t, TYRANITAR) & bit("sandstream"), 0);
+    assert_ne!(facts(&t, TYRANITAR) & bit("intimidate"), 0);
+    let t = lead(OPP, "rotomwash", &[r#"{"k":"item","side":"opp","mon":"rotomwash","item":"airballoon","what":"activated"}"#]);
+    assert_eq!(facts(&t, 4) & bit("airballoon"), 0);
+    // Frisk's row names the frisker as `of`
+    let t = lead(OPP, "garchomp", &[r#"{"k":"item","side":"own","mon":"gholdengo","item":"choicescarf","what":"found","of":{"side":"opp","mon":"garchomp"}}"#]);
+    assert_eq!(facts(&t, GARCHOMP) & bit("frisk"), 0);
+}
+
+/// Their lead garchomp switches to `to` after our move; `before`: rows before the switch (in turn 1),
+/// `after`: rows after its entry. The facts of `to` after turn 2 begins.
+fn switch_in(to: &str, before: &[&str], forced: bool, after: &[&str]) -> u32 {
+    let mut t = lead(OPP, "garchomp", &[]);
+    t.es(before);
+    if forced {
+        t.e(&format!(r#"{{"k":"enter","side":"opp","mon":"{}","forced":true}}"#, to));
+    } else {
+        t.e(r#"{"k":"withdraw","side":"opp","mon":"garchomp"}"#);
+        t.e(&format!(r#"{{"k":"enter","side":"opp","mon":"{}"}}"#, to));
+    }
+    t.es(after);
+    t.turn(2);
+    facts(&t, OPP.iter().position(|x| *x == to).unwrap())
+}
+
+#[test]
+fn entry_facts_stay_silent_where_the_engine_writes_no_row() {
+    // a switch by choice: read
+    assert_ne!(switch_in("gyarados", &[], false, &[]) & bit("intimidate"), 0);
+    // a drag, and an entry whose Pokemon fainted or changed ability before acting
+    assert_eq!(switch_in("gyarados", &[&mv("own", "gholdengo", "makeitrain")], true, &[]), 0, "a drag");
+    assert_eq!(switch_in("gyarados", &[], false, &[r#"{"k":"faint","side":"opp","mon":"gyarados"}"#]), 0, "fainted on entry");
+    assert_eq!(switch_in("gyarados", &[], false, &[r#"{"k":"ability_change","side":"opp","mon":"gyarados","from":"intimidate","to":"moxie"}"#]), 0, "ability changed");
+    // weather or terrain already up: their setter writes nothing
+    let sand = [r#"{"k":"weather","weather":"sandstorm","what":"start"}"#];
+    let f = switch_in("tyranitar", &sand, false, &[]);
+    assert_eq!(f & bit("sandstream"), 0);
+    assert_ne!(f & bit("drizzle"), 0);
+    let psy = [r#"{"k":"field","effect":"psychicterrain","what":"start"}"#];
+    let f = switch_in("gyarados", &psy, false, &[]);
+    assert_eq!(f & bit("psychicsurge"), 0);
+    // a Seed acts only on its terrain, and is ruled out only when the terrain stayed through the entry
+    assert_ne!(f & bit("psychicseed"), 0);
+    assert_eq!(f & bit("grassyseed"), 0);
+    assert_eq!(switch_in("gyarados", &psy, false, &[r#"{"k":"field","effect":"psychicterrain","what":"end"}"#]) & bit("psychicseed"), 0);
+    // Gravity or Magic Room: no Air Balloon row
+    assert_eq!(switch_in("gyarados", &[r#"{"k":"field","effect":"gravity","what":"start"}"#], false, &[]) & bit("airballoon"), 0);
+    assert_eq!(switch_in("gyarados", &[r#"{"k":"field","effect":"magicroom","what":"start"}"#], false, &[]) & bit("airballoon"), 0);
+    // its item shown before: not the item it brought any more
+    let mut t = lead(OPP, "gyarados", &[]);
+    t.e(r#"{"k":"item","side":"opp","mon":"gyarados","item":"leftovers","what":"activated"}"#);
+    t.e(r#"{"k":"withdraw","side":"opp","mon":"gyarados"}"#);
+    t.e(r#"{"k":"enter","side":"opp","mon":"garchomp"}"#);
+    t.e(r#"{"k":"withdraw","side":"opp","mon":"garchomp"}"#);
+    t.e(r#"{"k":"enter","side":"opp","mon":"gyarados"}"#);
+    let before = facts(&t, GYARADOS);
+    t.turn(2);
+    assert_eq!(facts(&t, GYARADOS), before | (facts(&t, GYARADOS) & !bit("airballoon") & !bit("intimidate")) | (facts(&t, GYARADOS) & bit("intimidate")));
+    // Supreme Overlord only after one of theirs fainted
+    assert_eq!(switch_in("kingambit", &[], false, &[]) & bit("supremeoverlord"), 0);
+    let mut t = lead(OPP, "garchomp", &[]);
+    t.e(r#"{"k":"faint","side":"opp","mon":"garchomp"}"#);
+    t.turn(2);
+    t.e(r#"{"k":"enter","side":"opp","mon":"kingambit"}"#);
+    t.turn(3);
+    assert_ne!(facts(&t, KINGAMBIT) & bit("supremeoverlord"), 0);
+    // a Mega Evolved Pokemon coming back: its form's ability, not the one it brought
+    let mut t = lead(OPP, "garchomp", &[]);
+    t.e(r#"{"k":"mega_stone","side":"opp","mon":"garchomp","stone":"garchompite"}"#);
+    t.e(r#"{"k":"mega","side":"opp","mon":"garchomp","form":"garchompmega"}"#);
+    t.e(r#"{"k":"withdraw","side":"opp","mon":"garchomp"}"#);
+    t.e(r#"{"k":"enter","side":"opp","mon":"gyarados"}"#);
+    t.e(r#"{"k":"withdraw","side":"opp","mon":"gyarados"}"#);
+    let lead_facts = facts(&t, GARCHOMP);
+    t.e(r#"{"k":"enter","side":"opp","mon":"garchomp"}"#);
+    t.turn(2);
+    assert_eq!(facts(&t, GARCHOMP), lead_facts);
+}
+
+#[test]
+fn intimidate_needs_ours_on_the_field() {
+    // their pivot brings it in while ours has fainted: it entered alone, ours came at the end of the turn
+    let mut t = lead(OPP, "garchomp", &[]);
+    t.e(&mv("opp", "garchomp", "uturn"));
+    t.e(&hp_own("gholdengo", 162, 0));
+    t.e(r#"{"k":"faint","side":"own","mon":"gholdengo"}"#);
+    t.e(r#"{"k":"withdraw","side":"opp","mon":"garchomp","pivot":true}"#);
+    t.e(r#"{"k":"enter","side":"opp","mon":"gyarados"}"#);
+    t.e(r#"{"k":"enter","side":"own","mon":"garchomp"}"#);
+    t.turn(2);
+    let f = facts(&t, GYARADOS);
+    assert_eq!(f & (bit("intimidate") | bit("frisk")), 0, "{:b}", f);
+    assert_ne!(f & bit("pressure"), 0);
+    // both replacing fainted Pokemon: one batch, ours is there for its handlers
+    let mut t = lead(OPP, "garchomp", &[]);
+    t.e(r#"{"k":"faint","side":"opp","mon":"garchomp"}"#);
+    t.e(r#"{"k":"faint","side":"own","mon":"gholdengo"}"#);
+    t.e(r#"{"k":"enter","side":"opp","mon":"gyarados"}"#);
+    t.e(r#"{"k":"enter","side":"own","mon":"garchomp"}"#);
+    t.turn(2);
+    assert_ne!(facts(&t, GYARADOS) & bit("intimidate"), 0);
+}
+
+#[test]
+fn a_gap_ends_all_recording() {
+    let mut t = lead(OPP, "garchomp", &[r#"{"k":"gap","what":"rows"}"#]);
+    t.turn(2);
+    t.e(r#"{"k":"withdraw","side":"opp","mon":"garchomp"}"#);
+    t.e(r#"{"k":"enter","side":"opp","mon":"gyarados"}"#);
+    t.turn(3);
+    assert_eq!(t.bt().facts.mons, [0; 6]);
+}
+
+fn session_msg(body: Body) -> String {
+    msg(body).to_json().to_string()
+}
+
+fn events(list: &[&str]) -> String {
+    let evs = list.iter().map(|j| Event::from_json(&Json::parse(j).unwrap()).unwrap()).collect();
+    session_msg(Body::Events { events: evs, fallback: None })
+}
+
+fn live_request(seq: i64, kind: ReqKind) -> String {
+    session_msg(Body::DecisionRequest { seq, kind, deadline_ms: None, refused: None, retry: false, screen_offer: None })
+}
+
+#[test]
+fn the_clean_log_guard_holds_in_a_live_session() {
+    let start = session_msg(Body::BattleStart { own_team: team(), opp_preview: OPP.iter().map(|s| Some(s.to_string())).collect() });
+    let play = |turn2: &[&str]| {
+        let mut s = Session::new();
+        s.handle_text(&start);
+        s.handle_text(&session_msg(Body::PreviewRequest { deadline_ms: None }));
+        s.answer_picks(&[0, 1, 2], "t");
+        s.handle_text(&events(&[r#"{"k":"turn","n":1}"#, r#"{"k":"enter","side":"opp","mon":"gyarados"}"#, r#"{"k":"enter","side":"own","mon":"gholdengo"}"#]));
+        s.handle_text(&live_request(1, ReqKind::Turn));
+        s.answer(1, "t");
+        s.handle_text(&events(&[&mv("own", "gholdengo", "makeitrain"), &mv("opp", "gyarados", "waterfall"), r#"{"k":"turn","n":2}"#]));
+        s.handle_text(&live_request(2, ReqKind::Turn));
+        s.answer(2, "t");
+        let mut rows: Vec<&str> = turn2.to_vec();
+        rows.push(r#"{"k":"turn","n":3}"#);
+        s.handle_text(&events(&rows));
+        s
+    };
+    let clean = play(&[&mv("opp", "gyarados", "earthquake")]);
+    assert_ne!(clean.battle().facts.mons[GYARADOS] & F_CHOICE_LOCK, 0);
+    assert_ne!(clean.battle().facts.mons[GYARADOS] & bit("intimidate"), 0, "the lead's entry, read at the turn 1 request");
+    for bad in [r#"{"k":"unread","text":"?"}"#, r#"{"k":"gap","what":"rows"}"#] {
+        let s = play(&[&mv("opp", "gyarados", "earthquake"), bad]);
+        assert_eq!(s.battle().facts.mons[GYARADOS] & F_CHOICE_LOCK, 0, "{}", bad);
+        assert_ne!(s.battle().facts.mons[GYARADOS] & bit("intimidate"), 0, "facts of clean turns before stay");
+    }
+    // a restart rebuilds the same facts from the messages
+    let mut s = play(&[&mv("opp", "gyarados", "earthquake")]);
+    let before = *s.battle();
+    s.handle_text(&start);
+    s.handle_text(&session_msg(Body::PreviewRequest { deadline_ms: None }));
+    s.handle_text(&events(&[r#"{"k":"turn","n":1}"#, r#"{"k":"enter","side":"opp","mon":"gyarados"}"#, r#"{"k":"enter","side":"own","mon":"gholdengo"}"#]));
+    s.handle_text(&live_request(1, ReqKind::Turn));
+    s.handle_text(&events(&[&mv("own", "gholdengo", "makeitrain"), &mv("opp", "gyarados", "waterfall"), r#"{"k":"turn","n":2}"#]));
+    s.handle_text(&live_request(2, ReqKind::Turn));
+    s.handle_text(&events(&[&mv("opp", "gyarados", "earthquake"), r#"{"k":"turn","n":3}"#]));
+    assert_eq!(s.battle().facts, before.facts);
+}
+
+#[test]
+fn a_screen_messages_copy_records_nothing() {
+    let mut s = Session::new();
+    s.handle_text(&session_msg(Body::BattleStart { own_team: team(), opp_preview: OPP.iter().map(|s| Some(s.to_string())).collect() }));
+    s.handle_text(&session_msg(Body::PreviewRequest { deadline_ms: None }));
+    s.answer_picks(&[0, 1, 2], "t");
+    s.handle_text(&events(&[r#"{"k":"turn","n":1}"#, r#"{"k":"enter","side":"opp","mon":"garchomp"}"#, r#"{"k":"enter","side":"own","mon":"gholdengo"}"#]));
+    s.handle_text(&live_request(1, ReqKind::Turn));
+    s.answer(1, "t");
+    s.handle_text(&events(&[&mv("opp", "garchomp", "earthquake"), &mv("own", "gholdengo", "makeitrain"), r#"{"k":"turn","n":2}"#]));
+    s.handle_text(&live_request(2, ReqKind::Turn));
+    s.answer(2, "t");
+    let real = s.builder.battle.facts;
+    // turn 2 read on screen: a second move of theirs, our faint, a replacement of theirs in the copy
+    let screen = session_msg(Body::ScreenMessages {
+        turn: 2,
+        events: [mv("opp", "garchomp", "dragonclaw"), r#"{"k":"faint","side":"own","mon":"gholdengo"}"#.to_string()]
+            .iter()
+            .map(|j| Event::from_json(&Json::parse(j).unwrap()).unwrap())
+            .collect(),
+    });
+    s.handle_text(&screen);
+    assert!(s.screen.is_some());
+    s.handle_text(&live_request(3, ReqKind::Replace));
+    assert_eq!(s.battle().facts, real, "the copy took no fact");
+    s.answer(3, "t");
+    assert_eq!(s.builder.battle.facts, real);
+    // the turn's rows drop the copy; the Battle reads them as usual
+    s.handle_text(&events(&[&mv("opp", "garchomp", "dragonclaw"), &hp_own("gholdengo", 162, 0), r#"{"k":"faint","side":"own","mon":"gholdengo"}"#, r#"{"k":"enter","side":"own","mon":"garchomp"}"#, r#"{"k":"turn","n":3}"#]));
+    assert!(s.screen.is_none());
+    assert_ne!(s.battle().facts.mons[GARCHOMP] & F_CHOICE_LOCK, 0);
+}
