@@ -98,6 +98,17 @@ default plays 62.4% against tower (main 65.5%, margin 1.5 each) at about 23 ms p
 (was 14 ms; `bench/results/2026-12-03-lookahead-worlds.md`). `worlds=1`, `sets=`, `oracle=1` and the style
 pilots are unchanged. Training battle tags are `g<game>-e<episode>-s<seed>`.
 
+`lookahead` takes optional rule masks (`env/src/masks.rs`; all off by default, so every existing name plays
+as before): `rules=1` turns on every rule (`maxsame`, `maxswitches`, `maxboosts`, `maxheals` at 3; `nonull`,
+`noboostko`, `nofailstatus`, `noredundant`, `nodoubleprotect`, `nowasted`; `mirrors=primarina`), and each rule
+has its own option that overrides it (option table below). At a turn request the actions a rule closes are not
+searched and cannot be chosen; inside the search nothing is masked. The runs they read are new counters in the
+Battle's `track` (`run_mon`, `run_move`, `same_run`, `setup_run`, `heal_run`), kept by the builder, so a Battle
+rebuilt from its messages has them; nothing the observation reads changed. Rule counts `mask_*` in `fired`,
+`closed` in `notes.search`, and `cg.rule_mask(battle, kind=None, options="rules=1")`. `lookahead@rules=1`
+plays as plain `lookahead` within one margin (vs tower 61.4% / 61.3%, vs disciplined 63.0% / 62.7%, 3000 games
+each, margin 0.9; `bench/results/2026-12-03-lookahead-masks.md`).
+
 numpy is an optional extra (`champions_gym[numpy]`). With numpy every array the package returns is a
 numpy array; without it the same data comes back as typed `memoryview`s of the same shape (indexable as
 `m[g, a]`, convertible with `.tolist()`), and nothing else is lost.
