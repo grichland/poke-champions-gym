@@ -84,3 +84,17 @@ worlds score 65.6 against main's 64.4 (difference 1.2 ± 1.0), and the stable dr
 redrawing (65.6 against 65.3, ± 1.0). unseen=1 does not turn passive: it switches less (6.8% against 8.3%)
 and is as fast to finish games; a fresh unseen member at full HP as a reply makes our switches and
 positions look worse, and the worst-replies rule (`replies` 2) weighs that threat in every world.
+
+## Team preview: one Mega Stone holder
+
+`players_run --a lookahead@onemega=1 --b tower --games 1000 --seed <s> --threads 16`, seeds 4411..4413, next to
+the plain default (unseen=1) on the same seeds (4411 above; 4412 and 4413 from the coordinator's runs of this
+branch, whose default play is unchanged):
+
+| Player | 4411 | 4412 | 4413 | Mean ± margin |
+|---|---|---|---|---|
+| `lookahead` | 62.4 | 61.2 | 60.3 | 61.3 ± 0.9 |
+| `lookahead@onemega=1` | 62.8 | 64.0 | 64.1 | 63.6 ± 0.9 |
+
+Over the shipped-pool previews of the test (`onemega_brings_one_stone_holder`), the rule changes the three in
+76 of 158 previews with a stone holder. The gain, 2.3 ± 1.2 points, is under twice its margin.

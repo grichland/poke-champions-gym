@@ -41,7 +41,10 @@
 //! - Search notes: `analyse` returns every world's guess, replies, one-turn matrix and scores; after a
 //!   decision `search_notes` gives them as JSON (a live reply's `notes.search`, contracts/LIVE.md).
 //! - Team preview: the three with the best worst-case matchup (`players::matchup`) over the six shown,
-//!   the one with the best worst case leading.
+//!   the one with the best worst case leading. `onemega=1`: only threes with exactly one Mega Stone holder
+//!   (our set's item is a Mega Stone of its species) are compared, when our team has one and such a three
+//!   exists; `lead=a+b`: the first listed species among the three leads, the three unchanged. Both also
+//!   adjust max damage's picks when no opposing preview is shown (not with fewer than three of ours).
 //! - No State (a replace request before its rows with nobody left, ...): max damage decides.
 //! - Defaults: depth 2, width 3, five worlds (at least one per completion; `sets=` or `oracle=1` without
 //!   `worlds`: one world), `unseen` 1.
@@ -110,16 +113,21 @@ pub struct Config {
     /// with worlds, the opponent in the search may switch to any member of its world (0: only to those that
     /// have entered, unless nothing else is left)
     pub unseen: bool,
+    /// team preview: the three bring exactly one Mega Stone holder when our team has one and such a three
+    /// exists
+    pub onemega: bool,
+    /// team preview: the first of these species among the three chosen leads (the three are unchanged)
+    pub lead: Vec<SpeciesId>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: true }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: true, onemega: false, lead: Vec::new() }
     }
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1; and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...]; and sets, oracle";
 
 impl Config {
     /// The options a built-in name stands for; None when it is not a lookahead name or an option is bad.
@@ -129,7 +137,7 @@ impl Config {
 
     /// `parse` with the reason a name is refused. Options: `depth`, `width`, `samples`, `replies`, `seed`,
     /// `fill`, `share`, `discount`, `onehit`, `worlds`, `builds` and `brings` (file paths without commas,
-    /// read here), `megaonly`, `unseen`.
+    /// read here), `megaonly`, `unseen`, `onemega`, `lead` (species ids joined by `+`).
     pub fn check(name: &str) -> Result<Config, String> {
         let (head, opts) = match name.split_once('@') {
             Some((h, o)) => (h, o),
@@ -157,6 +165,11 @@ impl Config {
                 "worlds" => c.worlds = int(1, MAX_WORLDS as u64)? as u8,
                 "megaonly" => c.megaonly = int(0, 1)? == 1,
                 "unseen" => c.unseen = int(0, 1)? == 1,
+                "onemega" => c.onemega = int(0, 1)? == 1,
+                "lead" => {
+                    let ids: Option<Vec<SpeciesId>> = v.split('+').map(|x| SpeciesId::from_id(x.trim())).collect();
+                    c.lead = ids.filter(|l| !l.is_empty()).ok_or_else(|| bad("species ids joined by +"))?;
+                }
                 "builds" => {
                     if v.is_empty() {
                         return Err(bad("a file path"));
@@ -930,8 +943,20 @@ impl LookaheadPlayer {
     fn preview(&mut self, b: &Battle) -> [u8; 3] {
         let n = (b.n_own as usize).clamp(1, 6);
         let opp: Vec<u8> = (0..6u8).filter(|&j| b.sides[1].team[j as usize].preview.or(b.sides[1].team[j as usize].species).is_some()).collect();
-        if n < 3 || opp.is_empty() {
+        if n < 3 {
             return players::max_damage::preview_picks(b);
+        }
+        let stones: Vec<bool> = (0..n).map(|i| holds_stone(b, i)).collect();
+        let holders = stones.iter().filter(|x| **x).count();
+        // a three with exactly one holder needs one holder and two others
+        let one_mega = self.cfg.onemega && holders >= 1 && n - holders >= 2;
+        if opp.is_empty() {
+            let mut set = players::max_damage::preview_picks(b);
+            if one_mega {
+                one_stone(&mut set, &stones);
+            }
+            lead_first(b, &mut set, &self.cfg.lead);
+            return set;
         }
         self.est.reset(b);
         let p = HeuristicParams::default();
@@ -946,6 +971,9 @@ impl LookaheadPlayer {
             for y in x + 1..n {
                 for z in y + 1..n {
                     let set = [x, y, z];
+                    if one_mega && set.iter().filter(|&&i| stones[i]).count() != 1 {
+                        continue;
+                    }
                     let ans: Vec<f32> = opp.iter().map(|&j| set.iter().map(|&i| mu[i][j as usize]).fold(f32::NEG_INFINITY, f32::max)).collect();
                     let worst = ans.iter().copied().fold(f32::INFINITY, f32::min);
                     let mean = ans.iter().sum::<f32>() / ans.len() as f32;
@@ -968,7 +996,38 @@ impl LookaheadPlayer {
             }
         }
         set.swap(0, li);
+        lead_first(b, &mut set, &self.cfg.lead);
         set
+    }
+}
+
+/// Our team member `i` holds a Mega Stone of its own species.
+fn holds_stone(b: &Battle, i: usize) -> bool {
+    let s = &b.sets[i];
+    s.item.map_or(false, |it| it.data().mega_stone.iter().any(|(from, _)| *from == s.species))
+}
+
+/// Picks made with exactly one Mega Stone holder: a missing one replaces the last pick, extra ones (after
+/// the first) give way to the lowest-index members without a stone not picked.
+fn one_stone(set: &mut [u8; 3], stones: &[bool]) {
+    let held: Vec<usize> = (0..3).filter(|&k| stones[set[k] as usize]).collect();
+    let free = |set: &[u8; 3], want: bool| (0..stones.len()).find(|&i| stones[i] == want && !set.contains(&(i as u8))).map(|i| i as u8);
+    if held.is_empty() {
+        if let Some(i) = free(set, true) {
+            set[2] = i;
+        }
+    }
+    for &k in held.iter().skip(1) {
+        if let Some(i) = free(set, false) {
+            set[k] = i;
+        }
+    }
+}
+
+/// The first of `lead` (species as brought) among the three leads.
+fn lead_first(b: &Battle, set: &mut [u8; 3], lead: &[SpeciesId]) {
+    if let Some(k) = lead.iter().find_map(|sp| set.iter().position(|&i| b.sets[i as usize].species == *sp)) {
+        set.swap(0, k);
     }
 }
 

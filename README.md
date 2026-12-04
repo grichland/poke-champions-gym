@@ -96,7 +96,10 @@ through a battle until a reveal excludes one; action scores are the worlds' weig
 switch to any of its world's three. In a live Session its replies carry `notes.search` (LIVE 0.10). The
 default plays 62.4% against tower (main 65.5%, margin 1.5 each) at about 23 ms per decision on one thread
 (was 14 ms; `bench/results/2026-12-03-lookahead-worlds.md`). `worlds=1`, `sets=`, `oracle=1` and the style
-pilots are unchanged. Training battle tags are `g<game>-e<episode>-s<seed>`.
+pilots are unchanged. Training battle tags are `g<game>-e<episode>-s<seed>`. Option `unseen=0` keeps the
+opponent in the search to the members that have entered (65.6% against tower over five seeds, against 61.3%
+with the default `unseen=1`). Team preview options, both off by default: `onemega=1` brings exactly one Mega
+Stone holder, `lead=a+b` puts the first listed species among the three in the lead.
 
 numpy is an optional extra (`champions_gym[numpy]`). With numpy every array the package returns is a
 numpy array; without it the same data comes back as typed `memoryview`s of the same shape (indexable as
@@ -364,6 +367,8 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `brings` | a file path without commas (none) | bring rates weighting the possible threes: a JSON object of species id to a rate 0..1 (`{"garchomp": 0.8, "rotomwash": 0.35}`); a three weighs the product of rate for its unseen members and 1 - rate for the unseen ones left out, normalised; a species missing from the file has 0.5. Without it all threes weigh the same. Needs `worlds` 2 or more |
 | `builds` | a file path without commas (none) | the table `worlds` draws from: a JSON object of species names, each a list of sets in teams.json's format with an optional `count` (`{"Garchomp": [{"count": 12, "item": "Choice Scarf", "ability": "Rough Skin", "moves": [...], "nature": "Jolly", "evs": {...}}]}`), or a plain teams.json (each distinct set counted by how often it appears). Without it: the pool in use (`players_run --teams`, `BatchEnv`, `play_games(teams=)`), else the shipped pool (a live Session). Needs `worlds` 2 or more |
 | `unseen` | 0, 1 (1) | with `worlds` 2 or more: 1, the opponent in the search may switch to any member of its world; 0, only to those that have entered (its forced replacement still offers the unseen ones when nothing else is left, as with one world) |
+| `onemega` | 0, 1 (0) | team preview: only threes with exactly one Mega Stone holder (our set's item is a Mega Stone of its species) are compared, when our team has one and such a three exists; with no opposing preview shown, max damage's picks are adjusted the same way |
+| `lead` | species ids joined by `+` (none) | team preview: the first listed species (as brought, so a Mega by its base species) that is among the three chosen leads; the three are unchanged. An unknown id is refused |
 | `seed` | any (0) | mixed into the draws |
 | `fill` | 1, 2 (2) | placeholders: 2 a STAB move per type and a coverage move, 1 without the coverage move |
 | `megaonly` | 0, 1 (0) | 0: with Mega Evolution offered, each move is searched both plain and with Mega Evolution (an exact tie goes to the Mega one); 1: at the first turn the Mega variants only (the rule before 0.9.0.dev2) |

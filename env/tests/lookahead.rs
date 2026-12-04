@@ -1042,3 +1042,102 @@ fn unseen_0_keeps_the_opponent_to_those_entered() {
     }
     assert!(searched > 20 && shown_switches > 0, "{} {}", searched, shown_switches);
 }
+
+// ---- team preview options
+
+/// Team preview Battles of both seats over `games` games (tower against max_damage).
+fn previews(games: u64, seed: u64) -> Vec<Battle> {
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true, pickers: [env::Picker::Manual; 2] };
+    let mut env = BatchEnv::new(Arc::new(common::pool()), cfg);
+    let mut ps = [by_name("tower").unwrap(), by_name("max_damage").unwrap()];
+    let mut out = vec![];
+    let mut rng = Rng::new(seed);
+    let mut lg = Vec::new();
+    while env.games_done < games {
+        let p = env.pending(0);
+        let seat = p.seat as usize;
+        let b = *env.battle(0, seat);
+        let act = match p.kind {
+            RequestKind::Preview => {
+                out.push(b);
+                preview_action(ps[seat].teampreview(&b, &mut rng)).unwrap()
+            }
+            k => ps[seat].choose_move(&b, if k == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn }, &mut rng) as u16,
+        };
+        env.legal_actions(0, &mut lg);
+        env.act(&[if lg.contains(&act) { act } else { lg[0] }]).unwrap();
+    }
+    out
+}
+
+fn stone_holder(b: &Battle, i: u8) -> bool {
+    let s = &b.sets[i as usize];
+    s.item.map_or(false, |it| it.data().mega_stone.iter().any(|(from, _)| *from == s.species))
+}
+
+fn picks(name: &str, b: &Battle) -> [u8; 3] {
+    by_name(name).unwrap().teampreview(b, &mut Rng::new(1))
+}
+
+/// `onemega=1` brings exactly one Mega Stone holder when the team has one (and two others), and changes
+/// nothing for a team without; also on max damage's picks when no opposing preview is shown.
+#[test]
+fn onemega_brings_one_stone_holder() {
+    let (mut with, mut without, mut changed) = (0, 0, 0);
+    for b in previews(40, 151) {
+        let no_preview = {
+            let mut x = b;
+            for m in x.sides[1].team.iter_mut() {
+                m.preview = None;
+                m.species = None;
+            }
+            x
+        };
+        for bt in [b, no_preview] {
+            let plain = picks("lookahead", &bt);
+            let one = picks("lookahead@onemega=1", &bt);
+            let holders = (0..b.n_own).filter(|&i| stone_holder(&bt, i)).count();
+            if holders >= 1 && b.n_own as usize - holders >= 2 {
+                assert_eq!(one.iter().filter(|&&i| stone_holder(&bt, i)).count(), 1, "{:?} {:?}", one, plain);
+                with += 1;
+                changed += (one != plain) as usize;
+            } else {
+                assert_eq!(one, plain, "no rule without a stone holder");
+                without += (holders == 0 && bt == b) as usize;
+            }
+            let mut s = one;
+            s.sort();
+            assert!(s[0] < s[1] && s[1] < s[2] && (s[2] as usize) < b.n_own as usize);
+        }
+    }
+    println!("previews with a stone holder {}, changed {}, teams without {}", with, changed, without);
+    assert!(with > 40 && changed > 0, "{} {}", with, changed);
+}
+
+/// `lead=` puts the named Pokemon first when it is among the three and changes nothing else; several: the
+/// first listed that is present; a species not among the three changes nothing; an unknown id is refused.
+#[test]
+fn lead_puts_the_named_pokemon_first() {
+    let bs = previews(20, 157);
+    for b in &bs {
+        let plain = picks("lookahead", b);
+        let sp = |i: u8| b.sets[i as usize].species.id();
+        let same_three = |x: [u8; 3]| {
+            let (mut a, mut c) = (x, plain);
+            a.sort();
+            c.sort();
+            a == c
+        };
+        let second = picks(&format!("lookahead@lead={}", sp(plain[1])), b);
+        assert!(same_three(second) && second[0] == plain[1], "{:?} {:?}", second, plain);
+        let out = (0..b.n_own).find(|i| !plain.contains(i)).unwrap();
+        assert_eq!(picks(&format!("lookahead@lead={}", sp(out)), b), plain, "not among the three: no change");
+        let several = picks(&format!("lookahead@lead={}+{}+{}", sp(out), sp(plain[2]), sp(plain[1])), b);
+        assert!(same_three(several) && several[0] == plain[2], "the first listed that is present leads");
+    }
+    assert_eq!(Config::parse("lookahead@lead=garchomp+gholdengo").unwrap().lead.len(), 2);
+    for bad in ["lookahead@lead=nosuchmon", "lookahead@lead=garchomp+nosuchmon", "lookahead@lead=", "lookahead@onemega=2"] {
+        assert!(by_name(bad).is_none(), "{}", bad);
+    }
+    assert!(env::builtin::unknown_name("lookahead@lead=nosuchmon").contains("lead=nosuchmon: need species ids joined by +"));
+}
