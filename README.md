@@ -59,15 +59,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev2-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev3-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev2-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev3-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+tells builds apart (0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
 with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
 restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
@@ -95,8 +95,8 @@ world's builds are drawn from the battle's key (`Battle.key`, from the `battle_s
 through a battle until a reveal excludes one; action scores are the worlds' weighted mean; the opponent in
 the search switches only to members that have entered (`unseen=0`, the default; `unseen=1`: to any of its
 world's three). In a live Session its replies carry `notes.search` (LIVE 0.10). The default plays 65.6%
-against tower over seeds 4411 to 4415 (main 64.4%, margin 0.7 each; `unseen=1` 61.3%) at about 23 ms per
-decision on one thread with `unseen=1` (was 14 ms; `bench/results/2026-12-03-lookahead-worlds.md`).
+against tower over seeds 4411 to 4415 (0.9.0.dev2: 64.4%, margin 0.7 each; `unseen=1` 61.3%) at about 15 ms per
+decision on one thread (0.9.0.dev2: 14 ms; `unseen=1`: 23 ms; `bench/results/2026-12-03-lookahead-worlds.md`).
 `worlds=1`, `sets=`, `oracle=1` and the style pilots are unchanged. Training battle tags are
 `g<game>-e<episode>-s<seed>`. Team preview options, both off by default: `onemega=1` brings exactly one Mega
 Stone holder, `lead=a+b` puts the first listed species among the three in the lead.
@@ -109,14 +109,13 @@ searched and cannot be chosen; inside the search nothing is masked. The runs the
 Battle's `track` (`run_mon`, `run_move`, `same_run`, `setup_run`, `heal_run`), kept by the builder, so a Battle
 rebuilt from its messages has them; nothing the observation reads changed. Rule counts `mask_*` in `fired`,
 `closed` in `notes.search`, and `cg.rule_mask(battle, kind=None, options="rules=1")`. `lookahead@rules=1`
-plays as plain `lookahead` within one margin (vs tower 61.4% / 61.3%, vs disciplined 63.0% / 62.7%, 3000 games
-each, margin 0.9; `bench/results/2026-12-03-lookahead-masks.md`).
+plays as plain `lookahead` within one margin (vs tower 64.7% / 64.9%, vs disciplined 66.0% / 66.0%, 3000 games
+each, margin 0.9, with the default `unseen=0`; `bench/results/2026-12-03-lookahead-masks.md` holds the same
+comparison with `unseen=1`).
 
 numpy is an optional extra (`champions_gym[numpy]`). With numpy every array the package returns is a
 numpy array; without it the same data comes back as typed `memoryview`s of the same shape (indexable as
 `m[g, a]`, convertible with `.tolist()`), and nothing else is lost.
-
-### 0.9.0.dev3
 
 LIVE 0.10 (`contracts/LIVE.md`). Critical hits: the `crit` event, the nameless row "A critical hit!" the log
 writes since game version 1.3.0; the Battle marks the move it follows in that side's turn record and changes

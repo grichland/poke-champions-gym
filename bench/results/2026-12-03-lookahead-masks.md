@@ -75,3 +75,16 @@ that does nothing scores no better than the others, so closing it rarely changes
 decision is unchanged within run-to-run noise (about 42 ms per decision on 16 busy threads for both).
 `maxboosts` and `maxswitches` never fired: `lookahead` rarely sets up or switches three turns in a row.
 Inside the search nothing is masked (our later turns, the opponent's choices).
+
+## With the released default (`unseen=0`)
+
+The runs above were made before `unseen=0` became the default. The same comparison on the merged tree,
+`players_run --games 1000 --threads 16`, seeds 4411 / 4412 / 4413 (margin 1.5 a run, 0.9 over 3000 games):
+
+| Opponent | `lookahead` | `lookahead@rules=1` |
+|---|---|---|
+| tower | 65.0 / 65.3 / 64.5% (64.9%) | 65.7 / 65.0 / 63.4% (64.7%) |
+| disciplined | 64.9 / 66.2 / 66.8% (66.0%) | 65.4 / 66.3 / 66.4% (66.0%) |
+
+Time per decision on one thread (`lookahead_speed --games 30 --seed 1 --threads 1 --rounds 1`): `lookahead` 15.4 ms,
+`lookahead@rules=1` 14.9 ms, `lookahead@unseen=1` 22.9 ms.

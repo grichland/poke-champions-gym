@@ -321,7 +321,9 @@ build was not drawn (the caller supplied it, or no build in the table agrees wit
 to the next until a reveal replaces one of its builds, so an id that changed between replies marks a world
 replaced. `theirs` are the opponent's choices in that world (null where it does not choose), `matrix[i][j]`
 the one-turn score of our action `actions[i]` against `theirs[j]` (null where the step failed) and `scores`
-the world's final score per action. Numbers are finite; no NaN is written.
+the world's final score per action. `closed` lists the actions a rule mask closed at this request, each
+`{"action": 2, "rule": "null_move"}` (an empty list with the rules off); closed actions are not in `actions`.
+Numbers are finite; no NaN is written.
 
 ## 4. Events
 
