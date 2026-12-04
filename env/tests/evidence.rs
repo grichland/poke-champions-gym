@@ -60,8 +60,8 @@ fn options_switch_the_checks() {
     assert_eq!(c("lookahead"), Ok(Checks::default()));
     assert_eq!(c("lookahead@checks=0"), Ok(Checks::NONE));
     assert_eq!(c("lookahead@checks=1"), Ok(Checks::ALL));
-    assert_eq!(c("lookahead@checks=0,entry=1"), Ok(Checks { choice_lock: false, entry: true }));
-    assert_eq!(c("lookahead@entry=1,checks=0"), Ok(Checks { choice_lock: false, entry: true }), "the kind wins whatever the order");
+    assert_eq!(c("lookahead@checks=0,entry=1"), Ok(Checks { entry: true, ..Checks::NONE }));
+    assert_eq!(c("lookahead@entry=1,checks=0"), Ok(Checks { entry: true, ..Checks::NONE }), "the kind wins whatever the order");
     assert_eq!(c("lookahead@choice_lock=0"), Ok(Checks { choice_lock: false, ..Checks::default() }));
     assert_eq!(Checks::NONE.mask(), 0);
     assert!(Config::check("lookahead@checks=2").unwrap_err().contains("checks=2"));
