@@ -304,6 +304,13 @@ TABLE = [
     ("T149", "-", r"^A critical hit" + END, "crit", None),
     ("T150", "-", r"^" + OPP + M + r" cut its own HP and maximized its (?P<s>.+?)" + END, "boost_to", (6,)),
     ("T151", "-", r"^" + OPP + M + r" maxed its (?P<s>.+?)" + END, "boost_to", (6,)),
+    # recorded on the phone, not in the phone-log inventory
+    ("T152", "-", r"^" + OPP + M + r" is overflowing with space power" + END, "prepare", None),
+    ("T153", "-", r"^" + OPP + M + r" became trapped by swirling magma" + END, "vol", ("magmastorm",)),
+    ("T154", "-", r"^" + OPP + M + r" is slow to get going" + END, "ability", ("slowstart",)),
+    ("T155", "-", r"^" + OPP + M + r" was subjected to torment" + END, "vol", ("torment",)),
+    ("T156", "-", r"^" + OPP + M + r"'s (?P<it>.+?) snapped it out of its confusion" + END, "vol_end", ("confusion",)),
+    ("T157", "-", r"^(?P<src>.+?)(?<!became) trapped (?P<m>.+?)" + END, "vol_named", ("thundercage",)),
 ]
 TABLE = [(tid, pl, re.compile(p), h, a) for tid, pl, p, h, a in TABLE]
 # rows the controller cannot read as battle text
@@ -725,6 +732,10 @@ class Battle:
 
     def h_vol(self, m, a, r, i, rows):
         w = self.who(m)
+        return [self.ev("volatile", w, effect=a[0])] if w else None
+
+    def h_vol_named(self, m, a, r, i, rows):
+        w = self.named(m.group("m"))
         return [self.ev("volatile", w, effect=a[0])] if w else None
 
     def h_vol_move(self, m, a, r, i, rows):
