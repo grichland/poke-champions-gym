@@ -11,7 +11,19 @@ use players::{Player, Rng};
 use pyo3::buffer::PyBuffer;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyTuple};
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
+
+/// Failures kept for `errors()`: the last ones of this many, and the count of all.
+const KEEP_ERRORS: usize = 100;
+
+/// The scorer's failures: how many, the last `KEEP_ERRORS`, and an interrupt to raise from the decision.
+#[derive(Default)]
+struct Failures {
+    count: u64,
+    last: VecDeque<String>,
+    interrupt: Option<PyErr>,
+}
 
 fn bytes_of<T: Copy>(v: &[T]) -> &[u8] {
     // plain numbers: any byte view of them is valid
@@ -26,7 +38,7 @@ struct PyScorer {
     scale: (f64, f64),
     history: usize,
     notes: Option<String>,
-    errors: Arc<Mutex<Vec<String>>>,
+    errors: Arc<Mutex<Failures>>,
 }
 
 impl PyScorer {
@@ -104,7 +116,17 @@ impl Scorer for PyScorer {
             }
             Err(e) => {
                 let s = e.to_string();
-                self.errors.lock().unwrap_or_else(|x| x.into_inner()).push(s.clone());
+                let mut f = self.errors.lock().unwrap_or_else(|x| x.into_inner());
+                f.count += 1;
+                if f.last.len() >= KEEP_ERRORS {
+                    f.last.pop_front();
+                }
+                f.last.push_back(s.clone());
+                // an interrupt is not a scorer failure: it is raised from the decision
+                let stop = Python::attach(|py| e.is_instance_of::<pyo3::exceptions::PyKeyboardInterrupt>(py) || e.is_instance_of::<pyo3::exceptions::PySystemExit>(py));
+                if stop {
+                    f.interrupt = Some(e);
+                }
                 Err(s)
             }
         }
@@ -117,8 +139,9 @@ impl Scorer for PyScorer {
 #[pyclass(name = "ScoredLookahead", module = "champions_gym._cg", skip_from_py_object)]
 pub struct PyScoredLookahead {
     p: Mutex<LookaheadPlayer>,
+    #[pyo3(get)]
     seed: u64,
-    errors: Arc<Mutex<Vec<String>>>,
+    errors: Arc<Mutex<Failures>>,
     #[pyo3(get)]
     name: String,
 }
@@ -136,7 +159,7 @@ impl PyScoredLookahead {
         }
         let m = py.import("champions_gym.scorer")?;
         let (lo, hi, history): (f64, f64, usize) = m.getattr("_spec")?.call1((scorer.bind(py),))?.extract()?;
-        let errors = Arc::new(Mutex::new(Vec::new()));
+        let errors = Arc::new(Mutex::new(Failures::default()));
         let s = PyScorer { obj: scorer, call: m.getattr("_score")?.unbind(), scale: (lo, hi), history, notes: None, errors: errors.clone() };
         let p = LookaheadPlayer::with_scorer(cfg, Box::new(s)).map_err(crate::err)?;
         Ok(PyScoredLookahead { p: Mutex::new(p), seed, errors, name: name.to_string() })
@@ -161,7 +184,11 @@ impl PyScoredLookahead {
         }
         let kind = battle.req();
         let mut rng = Rng::new(mix(self.seed, battle.decision as u64));
-        crate::guarded(|| Ok(p.choose_move(&battle.b, kind, &mut rng))).map_err(crate::err)
+        let a = crate::guarded(|| Ok(p.choose_move(&battle.b, kind, &mut rng))).map_err(crate::err)?;
+        if let Some(e) = self.errors.lock().unwrap_or_else(|x| x.into_inner()).interrupt.take() {
+            return Err(e);
+        }
+        Ok(a)
     }
 
     /// A request of ours answered without asking (a restart's replay): stored for the scorer's history.
@@ -176,9 +203,9 @@ impl PyScoredLookahead {
         self.p.get_mut().unwrap_or_else(|e| e.into_inner()).forget();
     }
 
-    /// Requests stored for the battle with this key.
-    fn requests(&self, key: u64) -> usize {
-        self.p.lock().unwrap_or_else(|e| e.into_inner()).requests(key)
+    /// Requests stored for the battle and side of this Battle.
+    fn requests(&self, battle: &PyBattle) -> usize {
+        self.p.lock().unwrap_or_else(|e| e.into_inner()).requests(&battle.b)
     }
 
     /// The last decision's `notes.search` as JSON text (None when no search ran).
@@ -197,9 +224,10 @@ impl PyScoredLookahead {
         self.p.lock().unwrap_or_else(|e| e.into_inner()).cfg.blend
     }
 
-    /// The scorer's failures so far (its decisions fell back to max damage).
-    fn errors(&self) -> Vec<String> {
-        self.errors.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    /// The scorer's failures: (how many so far, the last ones, at most 100).
+    fn errors(&self) -> (u64, Vec<String>) {
+        let f = self.errors.lock().unwrap_or_else(|e| e.into_inner());
+        (f.count, f.last.iter().cloned().collect())
     }
 }
 

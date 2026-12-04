@@ -537,7 +537,7 @@ pub struct LookaheadPlayer {
     /// who answered the last decision ("scorer", "single", "fallback", "none") and why the fallback did
     answered: Option<(&'static str, Option<String>)>,
     /// with a scorer that wants a history: our requests per battle key, with a last-use tick (`record`)
-    requests: std::collections::HashMap<u64, (u64, Vec<(ReqKind, Battle)>)>,
+    requests: std::collections::HashMap<(u64, u64), (u64, Vec<(ReqKind, Battle)>)>,
     tick: u64,
 }
 
@@ -860,6 +860,24 @@ pub struct WorldRun {
     pub value: Option<f64>,
 }
 
+fn panic_text(p: &Box<dyn std::any::Any + Send>) -> String {
+    p.downcast_ref::<&str>().map(|x| x.to_string()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_default()
+}
+
+/// The history store's key of our Battle: the battle's key and our side (our team as brought to preview),
+/// so the two seats of one game are kept apart (unless both brought the very same six).
+fn store_key(b: &Battle) -> (u64, u64) {
+    let mut h = 0x5eed_u64;
+    for s in &b.sets[..(b.n_own as usize).min(6)] {
+        h = mix(h, s.species.0 as u64);
+        h = mix(h, s.item.map_or(0, |i| i.0 as u64 + 1));
+        for m in s.moves.iter() {
+            h = mix(h, m.map_or(0, |m| m.0 as u64 + 1));
+        }
+    }
+    (b.key, h)
+}
+
 /// A reason as the notes carry it: at most 200 characters.
 fn short(w: &str) -> String {
     let mut t: String = w.chars().take(200).collect();
@@ -1108,9 +1126,16 @@ impl LookaheadPlayer {
             return Err("no legal action maps to a choice".into());
         }
         if let Some(mut sc) = self.scorer.take() {
-            let r = self.scored(b, kind, &worlds, &states, acts, &ours, shown, closed, sc.as_mut());
+            // the scorer is put back whatever happens inside, a panic included
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.scored(b, kind, &worlds, &states, acts, &ours, shown, closed, sc.as_mut())));
             self.scorer = Some(sc);
-            return r;
+            return match r {
+                Ok(r) => r,
+                Err(p) => {
+                    self.scorer_counts.hit(S_ERRORS);
+                    Err(format!("panic in the search with the scorer: {}", panic_text(&p)))
+                }
+            };
         }
         let cfg = self.cfg.clone();
         let sr = Search { cfg: &cfg, us, shown, steps: Cell::new(0) };
@@ -1276,34 +1301,38 @@ impl LookaheadPlayer {
     /// Our earlier requests in this battle wanted before a root (at most `n`, oldest first): the stored
     /// ones before the request `b` itself.
     fn history_of(&self, b: &Battle, kind: ReqKind, n: usize) -> Vec<(ReqKind, Battle)> {
-        let Some((_, v)) = self.requests.get(&b.key).filter(|_| n > 0) else { return Vec::new() };
-        let mut end = v.len();
-        if v.last().map_or(false, |(k, x)| *k == kind && x == b) {
-            end -= 1;
-        }
+        let Some((_, v)) = self.requests.get(&store_key(b)).filter(|_| n > 0) else { return Vec::new() };
+        let end = v.iter().position(|(k, x)| *k == kind && x == b).unwrap_or(v.len());
         v[end.saturating_sub(n)..end].to_vec()
     }
 
     /// Stores our request `b` (`kind`) for the scorer's history (only with a scorer that wants one): each
-    /// request of ours once, in order, per battle (`Battle::key`); a request asked again after a refusal
-    /// replaces the one it repeats; one already stored (a repeat, a replay) is not stored again. At most
-    /// `MAX_BATTLES` battles are kept, the least recently used dropped.
+    /// request of ours once, in order, per battle and side (`store_key`). A request equal to a stored one (a
+    /// resend, a replay, the same game played again) cuts the entry back to it, so what follows is stored
+    /// again in order; a request of an earlier turn than the last stored one starts the entry afresh; a
+    /// request asked again after a refusal replaces the one it repeats. At most `MAX_BATTLES` entries are
+    /// kept, the least recently used dropped.
     pub fn record(&mut self, b: &Battle, kind: ReqKind) {
         if self.scorer.as_ref().map_or(true, |s| s.history() == 0) || b.result.is_some() {
             return;
         }
         self.tick += 1;
         let tick = self.tick;
-        if !self.requests.contains_key(&b.key) && self.requests.len() >= MAX_BATTLES {
+        let key = store_key(b);
+        if !self.requests.contains_key(&key) && self.requests.len() >= MAX_BATTLES {
             if let Some(old) = self.requests.iter().min_by_key(|(_, (t, _))| *t).map(|(k, _)| *k) {
                 self.requests.remove(&old);
             }
         }
-        let e = self.requests.entry(b.key).or_insert_with(|| (tick, Vec::new()));
+        let e = self.requests.entry(key).or_insert_with(|| (tick, Vec::new()));
         e.0 = tick;
         let v = &mut e.1;
-        if v.iter().any(|(k, x)| *k == kind && x == b) {
+        if let Some(i) = v.iter().position(|(k, x)| *k == kind && x == b) {
+            v.truncate(i + 1);
             return;
+        }
+        if v.last().map_or(false, |(_, last)| b.turn < last.turn) {
+            v.clear();
         }
         if let Some((k, last)) = v.last() {
             let more = (0..last.refused.len()).all(|i| !last.refused[i] || b.refused[i]) && last.refused != b.refused;
@@ -1314,14 +1343,16 @@ impl LookaheadPlayer {
         v.push((kind, *b));
     }
 
-    /// Drops the stored requests of every battle.
+    /// Drops the stored requests of every battle and the last decision's notes.
     pub fn forget(&mut self) {
         self.requests.clear();
+        self.last = None;
+        self.answered = None;
     }
 
-    /// Our stored requests of the battle with key `key` (the scorer's history store).
-    pub fn requests(&self, key: u64) -> usize {
-        self.requests.get(&key).map_or(0, |(_, v)| v.len())
+    /// Our stored requests of the battle and side of `b` (the scorer's history store).
+    pub fn requests(&self, b: &Battle) -> usize {
+        self.requests.get(&store_key(b)).map_or(0, |(_, v)| v.len())
     }
 
     /// The last decision's search as JSON (`notes.search` of a live reply, contracts/LIVE.md section 3).
@@ -1537,6 +1568,10 @@ impl Player for LookaheadPlayer {
     }
     fn teampreview(&mut self, b: &Battle, _rng: &mut Rng) -> [u8; 3] {
         self.fired.hit(R_PREVIEW);
+        // a new game: no notes of the last one, and none of its requests under this battle's key
+        self.last = None;
+        self.answered = None;
+        self.requests.retain(|k, _| k.0 != b.key);
         self.preview(b)
     }
     fn choose_move(&mut self, b: &Battle, kind: ReqKind, rng: &mut Rng) -> usize {
@@ -1561,8 +1596,7 @@ impl Player for LookaheadPlayer {
         let found = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.search(b, kind, seed))) {
             Ok(x) => x,
             Err(p) => {
-                let why = p.downcast_ref::<&str>().map(|x| x.to_string()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_default();
-                self.answered = Some(("fallback", Some(format!("panic: {}", why))));
+                self.answered = Some(("fallback", Some(format!("panic: {}", panic_text(&p)))));
                 None
             }
         };

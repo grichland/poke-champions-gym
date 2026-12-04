@@ -509,118 +509,223 @@ fn played_on_to_the_next_turn_request_in_both_orders() {
     }
 }
 
-/// With a history wanted, each world's positions are its earlier requests of ours in this battle (every
-/// request asked, single-action ones included, oldest first, at most the number wanted), the root, then
-/// leaves, all at a turn request of ours or where we have no choice (never at a replace request: pending
-/// replacements are played on). A history entry is the request re-observed with the world's current builds:
-/// for a world whose builds are unchanged (the notes' `three`), the last one equals the root it had then.
-#[test]
-fn history_and_lines_played_on() {
+/// A digest of position `i`'s arrays (all nine, and `kind`).
+fn pos_digest(b: &env::scorer::Batch, i: usize) -> u64 {
+    use env::observe::{ROWS_LEN, ROW_IDS_LEN};
+    let o = &b.obs;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    use std::hash::{Hash, Hasher};
+    o.rows[i * ROWS_LEN..(i + 1) * ROWS_LEN].iter().for_each(|x| x.to_bits().hash(&mut h));
+    o.row_ids[i * ROW_IDS_LEN..(i + 1) * ROW_IDS_LEN].hash(&mut h);
+    o.field[i * 86..(i + 1) * 86].iter().for_each(|x| x.to_bits().hash(&mut h));
+    o.last[i * 45..(i + 1) * 45].iter().for_each(|x| x.to_bits().hash(&mut h));
+    o.last_ids[i * 4..(i + 1) * 4].hash(&mut h);
+    o.mask[i * 14..(i + 1) * 14].hash(&mut h);
+    o.opp_prior[i * 14..(i + 1) * 14].iter().for_each(|x| x.to_bits().hash(&mut h));
+    o.opp_preview[i * 6..(i + 1) * 6].hash(&mut h);
+    o.opp_preview_seen[i * 6..(i + 1) * 6].hash(&mut h);
+    o.kind[i].hash(&mut h);
+    h.finish()
+}
+
+#[derive(Default, Debug)]
+struct HistoryRun {
+    searched: usize,
+    matched: usize,
+    after: usize,
+    leaves: usize,
+    hist: usize,
+    betweens: usize,
+    with_prev: usize,
+    /// every batch's digest, in order
+    digests: Vec<u64>,
+}
+
+/// `games` games of `la` against tower (or against itself, `both`), checking every batch: each world's
+/// history has min(want, earlier requests of that side) entries, then the root, then lines; between
+/// positions are our replace requests; and every history entry whose world held the same builds at that
+/// request equals, in all its arrays, the root that world had then (so the entries are those requests,
+/// oldest first).
+fn history_run(la: &mut env::lookahead::LookaheadPlayer, seen: &std::sync::Arc<std::sync::Mutex<Vec<env::scorer::Batch>>>, want: usize, seed: u64, games: u64, both: bool) -> HistoryRun {
     use env::batch::preview_action;
-    use env::lookahead::{Config, LookaheadPlayer};
     use players::Player;
-    let want = 15usize;
-    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let cfg = EnvConfig { games: 1, seed: 67, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true, pickers: [Picker::Manual; 2] };
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true, pickers: [Picker::Manual; 2] };
     let mut env = BatchEnv::new(Arc::new(common::pool()), cfg);
-    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Script { seen: seen.clone(), history: want })).unwrap();
     let mut tower = env::builtin::by_name("tower").unwrap();
     let mut lg = Vec::new();
-    let (mut asked, mut searched, mut matched, mut after, mut leaves, mut hist_total) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
-    let (mut betweens, mut with_prev) = (0usize, 0usize);
-    // per our request in this game: (world id, root rows) of the call, when searched
-    let mut prev: Option<(usize, Vec<(String, String, Vec<f32>, Vec<f32>)>)> = None;
-    let mut reask = false;
-    while env.games_done < 30 {
+    let mut r = HistoryRun::default();
+    // per side: requests asked this game, and per searched request the (world id, builds) -> root digest
+    let mut asked = [0usize; 2];
+    let mut roots: [Vec<Vec<(String, String, u64)>>; 2] = [Vec::new(), Vec::new()];
+    let mut reask = [false; 2];
+    while env.games_done < games {
         let p = env.pending(0);
         let seat = p.seat as usize;
-        let mine = seat == (env.games_done as usize) % 2;
+        let mine = both || seat == (env.games_done as usize) % 2;
         let b = *env.battle(0, seat);
         let mut rng = players::Rng::new(env.decisions);
         if p.kind == RequestKind::Preview {
             let pk = if mine { la.teampreview(&b, &mut rng) } else { tower.teampreview(&b, &mut rng) };
-            if mine {
-                asked = 0;
-                prev = None;
-            }
+            asked[seat] = 0;
+            roots[seat].clear();
             env.act(&[preview_action(pk).unwrap()]).unwrap();
             continue;
         }
         let rk = if p.kind == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
         let a = if mine { la.choose_move(&b, rk, &mut rng) } else { tower.choose_move(&b, rk, &mut rng) };
         // a request asked again after the game refused our choice is the same request
-        if mine && std::mem::replace(&mut reask, false) {
-            asked -= 1;
+        if mine && std::mem::replace(&mut reask[seat], false) {
+            asked[seat] -= 1;
+            roots[seat].pop();
         }
         if mine {
             let batch = seen.lock().unwrap().pop();
+            let mut now = Vec::new();
             if let Some(batch) = batch {
-                searched += 1;
+                r.searched += 1;
+                let mut d = 0u64;
+                for i in 0..batch.len() {
+                    d = d.wrapping_mul(1_000_003).wrapping_add(pos_digest(&batch, i));
+                }
+                r.digests.push(d);
                 let notes = la.search_notes().unwrap();
                 let threes: Vec<String> = notes.get("worlds").and_then(|w| w.as_arr()).unwrap().iter().map(|w| w.get("three").unwrap().to_string()).collect();
-                let mut roots = Vec::new();
                 for w in 0..batch.worlds.len() {
                     let ps: Vec<usize> = (0..batch.len()).filter(|&i| batch.positions[i].world == w as u16).collect();
                     let nh = ps.iter().take_while(|&&i| batch.positions[i].history).count();
-                    assert_eq!(nh, asked.min(want), "history of world {}", w);
-                    hist_total += nh;
+                    assert_eq!(nh, asked[seat].min(want), "history of world {}", w);
+                    r.hist += nh;
                     let root = ps[nh];
                     assert!(batch.positions[root].root && ps[..nh].iter().all(|&i| batch.positions[i].root_index as usize == root));
                     assert_eq!(batch.obs.kind[root], if rk == ReqKind::Replace { 2 } else { 1 });
+                    for (j, &i) in ps[..nh].iter().enumerate() {
+                        let req = asked[seat] - nh + j;
+                        if let Some((_, _, dg)) = roots[seat][req].iter().find(|(id, three, _)| *id == batch.worlds[w] && *three == threes[w]) {
+                            assert_eq!(*dg, pos_digest(&batch, i), "world {}: history entry {} is not the root it had at that request", batch.worlds[w], j);
+                            r.matched += 1;
+                        }
+                    }
                     for &i in &ps[nh + 1..] {
                         let q = &batch.positions[i];
                         assert!(!q.root && !q.history && q.root_index as usize == root);
                         if q.prev >= 0 {
-                            let b = &batch.positions[q.prev as usize];
-                            assert!(b.between && (q.prev as usize) < i && b.world == q.world && (b.ours, b.theirs) == (q.ours, q.theirs));
+                            let bt = &batch.positions[q.prev as usize];
+                            assert!(bt.between && (q.prev as usize) < i && bt.world == q.world && (bt.ours, bt.theirs) == (q.ours, q.theirs));
                         }
                         if q.between {
                             assert_eq!(batch.obs.kind[i], 2, "a between position is our replace request");
-                            betweens += 1;
+                            r.betweens += 1;
                             continue;
                         }
                         assert!(batch.obs.kind[i] == 1 || batch.obs.kind[i] == 3, "a leaf at a replace request");
-                        leaves += 1;
-                        after += (q.after > 0) as usize;
-                        with_prev += (q.prev >= 0) as usize;
+                        r.leaves += 1;
+                        r.after += (q.after > 0) as usize;
+                        r.with_prev += (q.prev >= 0) as usize;
                     }
-                    let rows = |i: usize| batch.obs.rows[i * 6 * 312..(i + 1) * 6 * 312].to_vec();
-                    let field = |i: usize| batch.obs.field[i * 86..(i + 1) * 86].to_vec();
-                    if let Some((at, prev_roots)) = &prev {
-                        if *at + 1 == asked && nh > 0 {
-                            if let Some((_, _, r, f)) = prev_roots.iter().find(|(id, three, _, _)| *id == batch.worlds[w] && *three == threes[w]) {
-                                assert!(*r == rows(ps[nh - 1]) && *f == field(ps[nh - 1]), "world {}: the last history entry is not the root it had", batch.worlds[w]);
-                                matched += 1;
-                            }
-                        }
-                    }
-                    roots.push((batch.worlds[w].clone(), threes[w].clone(), rows(root), field(root)));
+                    now.push((batch.worlds[w].clone(), threes[w].clone(), pos_digest(&batch, root)));
                 }
-                prev = Some((asked, roots));
             }
-            asked += 1;
-            assert_eq!(la.requests(b.key), asked, "every request of ours stored once: turn {} kind {:?} refused {:?} refusals {}", b.turn, rk, b.refused, env.counters.refusals);
+            roots[seat].push(now);
+            asked[seat] += 1;
+            assert_eq!(la.requests(&b), asked[seat], "every request of ours stored once: turn {} kind {:?}", b.turn, rk);
         }
         env.legal_actions(0, &mut lg);
         let r0 = env.counters.refusals;
         env.act(&[if lg.contains(&(a as u16)) { a as u16 } else { lg[0] }]).unwrap();
-        reask = mine && env.counters.refusals > r0;
+        reask[seat] = mine && env.counters.refusals > r0;
     }
+    r
+}
+
+/// With a history wanted, each world's positions are its earlier requests of ours in this battle (every
+/// request asked, single-action ones included, oldest first, at most the number wanted), the root, then
+/// lines; leaves are at a turn request of ours or where we have no choice (never at a replace request:
+/// pending replacements are played on, our replace requests sent as between positions). A history entry is
+/// the request re-observed with the world's current builds: where the world held the same builds then, it
+/// equals the root it had at that request in every array.
+#[test]
+fn history_and_lines_played_on() {
+    use env::lookahead::{Config, LookaheadPlayer};
+    let want = 15usize;
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Script { seen: seen.clone(), history: want })).unwrap();
+    let r = history_run(&mut la, &seen, want, 67, 30, false);
     println!("a stored request: {} bytes (Battle)", std::mem::size_of::<battle::Battle>() + std::mem::size_of::<ReqKind>());
-    println!("searched {}, history positions {}, last entry equal to the earlier root {}, leaves {} (through replacements {})", searched, hist_total, matched, leaves, after);
-    println!("between positions {}, leaves after one {}", betweens, with_prev);
-    assert!(searched > 150 && matched > 100 && after > 100 && betweens > 100 && with_prev > betweens);
+    println!("{:?}", HistoryRun { digests: vec![], ..r });
+    let r = history_run(&mut la, &seen, want, 67, 30, false);
+    assert!(r.searched > 150 && r.matched > 1000 && r.after > 100 && r.betweens > 100 && r.with_prev > r.betweens, "{:?}", HistoryRun { digests: vec![], ..r });
+}
+
+/// The store is safe without the caller's help: the same games played again by the same player give the
+/// same batches (the earlier run's requests are not taken for this one's), and one player on both seats of
+/// a game keeps each side's requests apart.
+#[test]
+fn history_store_on_a_rerun_and_both_seats() {
+    use env::lookahead::{Config, LookaheadPlayer};
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead@worlds=2").unwrap(), Box::new(Script { seen: seen.clone(), history: 6 })).unwrap();
+    let a = history_run(&mut la, &seen, 6, 71, 5, false);
+    let b = history_run(&mut la, &seen, 6, 71, 5, false);
+    assert!(a.searched > 25 && a.digests == b.digests, "{} {}", a.digests.len(), b.digests.len());
+    let mut fresh = LookaheadPlayer::with_scorer(Config::parse("lookahead@worlds=2").unwrap(), Box::new(Script { seen: seen.clone(), history: 6 })).unwrap();
+    assert_eq!(history_run(&mut fresh, &seen, 6, 71, 5, false).digests, a.digests, "a fresh player");
+    let both = history_run(&mut la, &seen, 6, 73, 3, true);
+    assert!(both.searched > 40 && both.matched > 50, "{:?}", HistoryRun { digests: vec![], ..both });
     // a repeat is stored once; a request asked again after a refusal replaces the one it repeats
-    let b = env.battle(0, 0);
+    let bt = both_battle(73);
     let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Script { seen: seen.clone(), history: 3 })).unwrap();
-    la.record(b, ReqKind::Turn);
-    la.record(b, ReqKind::Turn);
-    assert_eq!(la.requests(b.key), 1);
-    let mut again = *b;
+    la.record(&bt, ReqKind::Turn);
+    la.record(&bt, ReqKind::Turn);
+    assert_eq!(la.requests(&bt), 1);
+    let mut again = bt;
     again.refused[0] = true;
     la.record(&again, ReqKind::Turn);
-    assert_eq!(la.requests(b.key), 1);
+    assert_eq!(la.requests(&bt), 1);
     let mut no_history = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(env::scorer::Material::default())).unwrap();
-    no_history.record(b, ReqKind::Turn);
-    assert_eq!(no_history.requests(b.key), 0, "nothing kept without a history wanted");
+    no_history.record(&bt, ReqKind::Turn);
+    assert_eq!(no_history.requests(&bt), 0, "nothing kept without a history wanted");
+}
+
+/// Seat 0's Battle at its first turn request of a game.
+fn both_battle(seed: u64) -> battle::Battle {
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true, pickers: [Picker::Random; 2] };
+    let env = BatchEnv::new(Arc::new(common::pool()), cfg);
+    *env.battle(0, env.pending(0).seat as usize)
+}
+
+/// A scorer that panics on its second call: the player keeps its scorer, counts the failure and says so.
+struct Boom {
+    calls: usize,
+}
+
+impl env::scorer::Scorer for Boom {
+    fn scale(&self) -> (f64, f64) {
+        (-1.0, 1.0)
+    }
+    fn score(&mut self, b: &env::scorer::Batch, values: &mut [f32], odds: &mut [f32]) -> Result<(), String> {
+        self.calls += 1;
+        if self.calls == 2 {
+            panic!("boom");
+        }
+        env::scorer::Material::default().score(b, values, odds)
+    }
+}
+
+#[test]
+fn a_panic_keeps_the_scorer() {
+    use env::lookahead::{Config, LookaheadPlayer};
+    use players::Player;
+    let bs = battles(3, 11);
+    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Boom { calls: 0 })).unwrap();
+    let mut by = Vec::new();
+    for (k, (b, kind)) in bs.iter().enumerate().take(6) {
+        p.choose_move(b, *kind, &mut players::Rng::new(k as u64));
+        let n = p.search_notes().unwrap();
+        by.push((n.get("answered_by").and_then(|x| x.as_str()).unwrap().to_string(), n.get("reason").and_then(|x| x.as_str()).map(String::from)));
+    }
+    let f: std::collections::BTreeMap<_, _> = p.fired().into_iter().collect();
+    assert_eq!(by[1].0, "fallback");
+    assert!(by[1].1.as_deref().unwrap().contains("panic in the search with the scorer: boom"), "{:?}", by[1]);
+    assert!(by[2..].iter().all(|x| x.0 == "scorer"), "{:?}", by);
+    assert_eq!((f["scorer_errors"], f["fallback"], f["scorer_calls"]), (1, 1, 6));
 }
