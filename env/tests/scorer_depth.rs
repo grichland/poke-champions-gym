@@ -152,7 +152,7 @@ fn dummy() -> Position {
 fn material_one(fill: impl FnOnce(&mut ObsArrays)) -> (f64, [f32; 14]) {
     let mut o = ObsArrays::new(1);
     fill(&mut o);
-    let batch = Batch { battle_key: 0, turn: 0, worlds: vec![], positions: vec![dummy()], obs: o, call: 1, offset: 0 };
+    let batch = Batch { battle_key: 0, turn: 0, worlds: vec![], positions: vec![dummy()], obs: o, call: 1, offset: 0, preview: false };
     let (mut v, mut q) = (vec![0f32; 1], [0f32; 14]);
     Material::default().score(&batch, &mut v, &mut q).unwrap();
     let x = v[0] as f64;

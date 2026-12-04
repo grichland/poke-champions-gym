@@ -18,7 +18,8 @@ use std::sync::{Arc, Mutex};
 const KEEP_ERRORS: usize = 100;
 
 /// The decisions max damage answered (`fallback`: a failed scorer call, a panic in the search, any other
-/// failed search): how many, the last `KEEP_ERRORS` causes, and an interrupt to raise from the decision.
+/// failed search) and the team previews the matchup preview answered (`preview_fallback`): how many, the
+/// last `KEEP_ERRORS` causes, and an interrupt to raise from the decision.
 #[derive(Default)]
 struct Failures {
     count: u64,
@@ -77,7 +78,7 @@ impl PyScorer {
             PyBytes::new(py, bytes_of(&o.kind)),
             PyBytes::new(py, bytes_of(&o.decision)),
         ];
-        (b.battle_key, b.turn, b.worlds.clone(), b.len(), pos, arrays, b.call, b.offset).into_pyobject(py)
+        (b.battle_key, b.turn, b.worlds.clone(), b.len(), pos, arrays, b.call, b.offset, b.preview).into_pyobject(py)
     }
 }
 
@@ -176,15 +177,27 @@ impl PyScoredLookahead {
         Ok(PyScoredLookahead { p: Mutex::new(p), seed, errors, name: name.to_string() })
     }
 
-    /// Three team indices, lead first.
-    fn teampreview(&mut self, battle: &PyBattle) -> (u8, u8, u8) {
+    /// Three team indices, lead first: the preview with the scorer (contracts/SCORER.md section 2.2), or the
+    /// matchup preview when it fails (counted with its cause, as `choose_move`'s fallbacks).
+    fn teampreview(&mut self, battle: &PyBattle) -> PyResult<(u8, u8, u8)> {
         let p = self.p.get_mut().unwrap_or_else(|e| e.into_inner());
         if let Some(pool) = &battle.pool {
             p.use_pool(&pool.teams);
         }
         let mut rng = Rng::new(mix(self.seed, battle.decision as u64));
-        let k = p.teampreview(&battle.b, &mut rng);
-        (k[0], k[1], k[2])
+        let k = crate::guarded(|| Ok(p.teampreview(&battle.b, &mut rng))).map_err(crate::err)?;
+        let mut f = self.errors.lock().unwrap_or_else(|x| x.into_inner());
+        if let Some(e) = f.interrupt.take() {
+            return Err(e);
+        }
+        if let Some(why) = p.fallback_reason() {
+            f.count += 1;
+            if f.last.len() >= KEEP_ERRORS {
+                f.last.pop_front();
+            }
+            f.last.push_back(why.to_string());
+        }
+        Ok((k[0], k[1], k[2]))
     }
 
     /// A turn or replace action 0..10 (the search's, or max damage's when it fails).

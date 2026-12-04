@@ -18,6 +18,8 @@
 //! - Deeper (depth 2..4, `LookaheadPlayer::scored`): one batch per searched turn (`Batch::call`,
 //!   `Batch::offset`), its positions related to the earlier calls by `Position::level` and
 //!   `Position::parent`; the scorer may also give our own actions' odds (`Scorer::score_with_ours`).
+//! - Team preview (`Batch::preview`): one position per (our option, their world), each our Battle at our first
+//!   turn request (`turn_one`), roots of no search; see `LookaheadPlayer`'s preview.
 
 use crate::batch::{battle_options, each_turn_action};
 use crate::from_battle::{items_may_move, opp_spec, OppGuess};
@@ -83,6 +85,9 @@ pub struct Batch {
     /// the decision index of this batch's first position: the number of positions in the decision's earlier
     /// calls (0 in the first); position i of this batch is the decision's position `offset + i`
     pub offset: u32,
+    /// a team preview's batch (`LookaheadPlayer`'s preview with a scorer, contracts/SCORER.md section 2.2):
+    /// one position per (our option, their world), each our Battle at our first turn request
+    pub preview: bool,
 }
 
 impl Batch {
@@ -179,6 +184,26 @@ pub fn root_views_in(b: &Battle, kind: ReqKind, st: &State, team: &[MonSpec; 6],
     }
     v.truth = Some(([[MonSpec::default(); 6], *team], [[0, 1, 2], picks]));
     v
+}
+
+/// Our Battle at our first turn request of a game, from our Battle at team preview `b`: our picks `ours`
+/// (lead first) given, the game started from our team as the Battle holds it (`from_battle::own_spec`) and
+/// the opponent's sets `team` (by preview slot) with their picks `picks` (lead first), the leads' entry rows
+/// (drawn from `seed`: the engine draws only what the leads' entry effects draw) given to our seat, then the
+/// turn-1 request, as the environment sends them. Also the State at that request.
+pub fn turn_one(b: &Battle, ours: [u8; TEAM], team: &[MonSpec; 6], picks: [u8; TEAM], seed: u64) -> Result<(Battle, State), String> {
+    let mut own = [MonSpec::default(); 6];
+    for (i, o) in own.iter_mut().enumerate().take((b.n_own as usize).min(6)) {
+        *o = crate::from_battle::own_spec(b, i, None);
+    }
+    let mut rows = Vec::with_capacity(32);
+    let st = State::start_logged([&own[..], &team[..]], [ours, picks], &mut Seeded::new(seed), &mut rows)?;
+    let mut seats = Seats::new("scorer".into(), false);
+    seats.builders[0] = Builder { battle: *b, ..Builder::default() };
+    seats.picks(0, ours);
+    seats.leads(&rows, &st);
+    seats.request(0, ReqKind::Turn, None, emit::screen_offer(&st, 0));
+    Ok((seats.builders[0].battle, st))
 }
 
 /// One step of a world from its root: our choice and theirs, the step's events to our view, the next

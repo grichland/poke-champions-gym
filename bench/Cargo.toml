@@ -73,3 +73,7 @@ path = "src/speed_repair.rs"
 [[bin]]
 name = "scorer_depth"
 path = "src/scorer_depth.rs"
+
+[[bin]]
+name = "preview_cost"
+path = "src/preview_cost.rs"

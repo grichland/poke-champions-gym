@@ -567,6 +567,8 @@ fn history_run(la: &mut env::lookahead::LookaheadPlayer, seen: &std::sync::Arc<s
         let mut rng = players::Rng::new(env.decisions);
         if p.kind == RequestKind::Preview {
             let pk = if mine { la.teampreview(&b, &mut rng) } else { tower.teampreview(&b, &mut rng) };
+            // the preview's own batch (contracts/SCORER.md 0.5, section 2.2) is not a decision's
+            seen.lock().unwrap().retain(|x| !x.preview);
             asked[seat] = 0;
             roots[seat].clear();
             env.act(&[preview_action(pk).unwrap()]).unwrap();

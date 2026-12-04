@@ -54,6 +54,9 @@ Version 0.10, as CG 0.9.0.dev6 writes it, adds to each world member of `notes.se
 was made), `movefix` (the moves a function match swapped) and `topped`, and the world id's `-m` part (section 3,
 "Search notes"); every member's build is now complete, so `item`, `ability`, `nature` and `points` are null only
 for a build the caller supplied. Only fields were added; nothing the controller sends changes.
+Version 0.10, as CG 0.9.0.dev7 writes it, adds `notes.search` to the **picks** reply of `lookahead` with a
+scorer (section 3, "Search notes", and contracts/SCORER.md 0.5 section 2.2): the team preview is chosen by the
+scorer and its reply says how. Only a field was added; nothing the controller sends changes.
 Changes bump the version; both sides record the version they speak.
 
 ## 1. Rules
@@ -214,7 +217,8 @@ training environment) may also be used from any thread, one call at a time; a ca
 thread's call is under way raises an ordinary `RuntimeError` ("Already mutably borrowed"). CG before 0.8
 (package 0.2.0) panicked on any call from another thread than the one that made the object.
 
-**Picks** (answer to `preview_request`): `{"picks":[4,1,2]}`: indices into `own_team`, lead first.
+**Picks** (answer to `preview_request`): `{"picks":[4,1,2]}`: indices into `own_team`, lead first. A
+Player's notes go in `notes` as on an order (a `lookahead` with a scorer: `notes.search`, below).
 
 **Order** (answer to `decision_request`):
 ```
@@ -362,6 +366,18 @@ the one-turn score of our action `actions[i]` against `theirs[j]` (null where th
 the world's final score per action. `closed` lists the actions a rule mask closed at this request, each
 `{"action": 2, "rule": "null_move"}` (an empty list with the rules off); closed actions are not in `actions`.
 Numbers are finite; no NaN is written.
+
+**Team preview's search notes (CG 0.9.0.dev7).** With a scorer (`player: "lookahead@..."`,
+`player_args: {"scorer": ...}`) the team preview is chosen by the scorer (contracts/SCORER.md section 2.2) and
+the picks reply carries its `notes.search`, told apart by `"preview": true`: `options` (each of our threes with
+a lead, `picks` and `mons`, its `score`, `mean` and `worst`), `chosen` and `picks`, `worlds` (each of their
+threes with a lead: `id` such as `c013-d0-r0-l1`, `weight`, `used`, `lead`, `three` with members as above),
+`matrix` (option by used world), `world_count`, `answered_by`, `reason`, `ms`, and `scorer` (`positions`,
+`worlds_used`, `worlds_available`, `budget_stopped`, `previewms`, `obs_ms`, `scorer_ms`, `blend`, `scale`).
+It takes up to `previewms` (lookahead option, default 5000 ms) to build plus the scorer's time; CG sets no
+deadline of its own, so the controller waits up to its own preview deadline. A preview the scorer could not
+answer is answered by the matchup preview with `{"answered_by": "fallback", "reason": "preview: ..."}`.
+Without a scorer a picks reply has no `notes.search`, as before.
 
 ## 4. Events
 

@@ -21,7 +21,8 @@ The scorer protocol:
         Called once per searched turn of a decision (depth d: at most d calls), from one thread at a time.
 
 `batch` (`ScorerBatch`): `battle_key`, `turn` (ints), `worlds` (list of str), `n`, `call` (1 for a
-decision's first call) and `offset` (the positions of the decision's earlier calls), the positions' fields
+decision's first call), `offset` (the positions of the decision's earlier calls) and `preview` (True for a
+team preview's batch: one position per our option and their world, contracts/SCORER.md section 2.2), the positions' fields
 as int32 arrays [N] (`world`, `root`, `root_index`, `ours`, `theirs`, `our_action`, `their_action`,
 `history`, `after`, `between`, `prev`, `level`, `parent`) and `obs`, a `champions_gym.Tensors` with a
 leading N. Fields are read as attributes or by key (`batch["rows"]`, `batch["root"]`). Arrays are numpy
@@ -60,8 +61,9 @@ def _arr(buf: bytes, dtype: str, shape: tuple) -> Any:
 class ScorerBatch:
     """One decision's positions (contracts/SCORER.md section 3)."""
 
-    def __init__(self, battle_key: int, turn: int, worlds: List[str], n: int, positions: Dict[str, Any], obs: Tensors, call: int = 1, offset: int = 0):
+    def __init__(self, battle_key: int, turn: int, worlds: List[str], n: int, positions: Dict[str, Any], obs: Tensors, call: int = 1, offset: int = 0, preview: bool = False):
         self.battle_key = battle_key
+        self.preview = preview
         self.turn = turn
         self.worlds = worlds
         self.n = n
@@ -91,14 +93,14 @@ class ScorerBatch:
         return list(_BATCH_KEYS) + list(POSITION_FIELDS) + list(Tensors._fields)
 
 
-_BATCH_KEYS = ("battle_key", "turn", "worlds", "n", "obs", "call", "offset")
+_BATCH_KEYS = ("battle_key", "turn", "worlds", "n", "obs", "call", "offset", "preview")
 
 
 def _batch(raw: tuple) -> ScorerBatch:
-    key, turn, worlds, n, pos, arrays, call, offset = raw
+    key, turn, worlds, n, pos, arrays, call, offset, preview = raw
     positions = {k: _arr(b, "int32", (n,)) for k, b in zip(POSITION_FIELDS, pos)}
     obs = Tensors(*(_arr(b, DTYPES[k], (n,) + SHAPES[k]) for k, b in zip(Tensors._fields, arrays)))
-    return ScorerBatch(int(key), int(turn), list(worlds), int(n), positions, obs, int(call), int(offset))
+    return ScorerBatch(int(key), int(turn), list(worlds), int(n), positions, obs, int(call), int(offset), bool(preview))
 
 
 def _floats(x: Any, n: int, name: str, cols: int = 0) -> Any:
@@ -245,6 +247,8 @@ class ScorerPlayer(Player):
         self.outside_mask = 0
 
     def teampreview(self, battle: Any) -> List[int]:
+        """Three roster indices, lead first: the preview with the scorer (contracts/SCORER.md section 2.2; its
+        notes in `search_notes()`), or today's matchup preview when that fails."""
         with self._lock:
             return list(self._core.teampreview(battle))
 
@@ -279,9 +283,10 @@ class ScorerPlayer(Player):
 
     def status(self) -> Dict[str, Any]:
         """For the Session's `status` answer (`player_status`): the scorer's `info` as it gave it, its history
-        and scale, the blend, and running counts (decisions, scorer calls and errors, fallback answers).
+        and scale, the blend, and running counts (decisions, scorer calls and errors, fallback answers;
+        team previews: those asked of the scorer, its failed preview calls, those the matchup preview answered).
         `last_error` is the cause of the latest fallback answer (a failed scorer call, a panic in the search,
-        any other failed search), as `errors` keeps them."""
+        any other failed search; at preview prefixed "preview: "), as `errors` keeps them."""
         with self._lock:
             c = dict(self._core.counts())
             errors = list(self._core.errors()[1])
@@ -304,6 +309,9 @@ class ScorerPlayer(Player):
             "scorer_calls": c.get("scorer_calls", 0),
             "scorer_errors": c.get("scorer_errors", 0),
             "fallback": c.get("fallback", 0),
+            "previews": c.get("scorer_previews", 0),
+            "preview_errors": c.get("scorer_preview_errors", 0),
+            "preview_fallback": c.get("preview_fallback", 0),
             "last_error": errors[-1][:200] if errors else None,
         }
 
@@ -315,8 +323,8 @@ class ScorerPlayer(Player):
 
     @property
     def errors(self) -> List[str]:
-        """The causes of the last fallback answers (at most 100; `error_count` counts them all, as the
-        `fallback` count does). KeyboardInterrupt and SystemExit are not failures."""
+        """The causes of the last fallback answers, team previews' included (at most 100; `error_count` counts
+        them all, as `fallback` + `preview_fallback` do). KeyboardInterrupt and SystemExit are not failures."""
         with self._lock:
             return list(self._core.errors()[1])
 

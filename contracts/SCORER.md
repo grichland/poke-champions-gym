@@ -1,6 +1,6 @@
 # CG scorer contract
 
-Version 0.4, draft, 4 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
+Version 0.5, draft, 4 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
 returns, and how `lookahead` plays with it. Written for whoever wraps a trained network as a scorer: the
 network reads only the observation arrays of `contracts/MODEL.md` (0.7).
 
@@ -14,6 +14,10 @@ section 2.1): one call per searched turn, the odds of every position searched fu
 (`rootkeep`, `keeptheirs`, `mass`, a worst-reply guard, `keepours`) with our own action odds as an optional
 answer (`ours`, section 4), a time budget (`budget_ms`, default 7000 ms for live play), the position fields
 `level` and `parent` and the batch fields `call` and `offset` (section 3), and the depth notes (section 9).
+0.5 (CG 0.9.0.dev7) adds **team preview with the scorer** (section 2.2): one call holding one position per
+(our three and lead, their three and lead), each our Battle at our first turn request, chosen by the same
+blend; the batch field `preview` (section 3), the options `previewscorer` and `previewms`, the preview's
+`notes.search` and counts (section 9).
 
 ## 1. What a scorer is
 
@@ -119,7 +123,71 @@ scorer (every pair value and score, 70 decisions, 10 at replace requests); calls
 below relate as stated; the pruning bounds; the guard keeps the built-in worst reply; the fallback ranking
 without our odds; the budget; determinism with `budget_ms=0`.
 When the scorer's call fails, the decision falls back to max damage as any failed search does (counted as
-`fallback` and `scorer_errors`). Team preview is unchanged.
+`fallback` and `scorer_errors`). Team preview: section 2.2.
+
+### 2.2 Team preview (0.5)
+
+With a scorer, team preview asks it too (option `previewscorer`, default 1; `previewscorer=0`: the matchup
+preview of the README, as without a scorer, which stays exactly as it was: held by
+`env/tests/scorer_preview.rs`, `without_a_scorer_the_preview_is_unchanged`, the picks of 800 previews equal
+0.9.0.dev6's).
+
+1. **Our options**: every three of ours that `onemega` allows (all 20 of six without it), each with each of
+   its members as lead: **60 options**, 30 with `onemega=1` and one Mega Stone holder (36 with two). `lead=`:
+   in a three that holds one of the listed species, only the first listed one leads it (`lead=a+b` with
+   both in a three: a). An option's picks are its lead, then the other two in ascending index. Order: by
+   three ascending, then by lead, except that the **matchup preview's pick** (its three and lead) is first.
+2. **Their worlds**: every possible three of their six (20, `worlds::completions`), weighted by the bring
+   rates (`brings`: per three the product over their six of the rate of those in it and 1 − the rate of those
+   left out, normalised; all equal without a file); each three's builds as the turn search draws them
+   (section 7: `worlds` 2 or more gives max(`worlds`, 20) worlds, so one draw per three by default; `worlds=1`
+   the fill's builds per three), every member complete (`complete::problems`, counted in
+   `builds_incomplete`); then each world with **each of its members as lead** at a third of the world's
+   weight: **60 worlds** by default. Sorted by weight, heaviest first (ties keep that order). A preview
+   world's id is its world's id, `-l` and its lead's preview index: `c013-d0-r0-l1`.
+3. **Positions**: per world in that order, per option, our Battle at **our first turn request** with that
+   three and lead of ours against that three and lead of theirs: our Battle at team preview as a Builder, our
+   picks, the game started from our team (our sets as the Battle holds them) and the world's builds, the
+   leads' entry rows and the turn-1 request, as the environment sends them (`scorer::turn_one`). The engine
+   draws nothing before turn 1 but what the leads' entry effects draw; those draws come from a seed fixed per
+   world (mixed from the battle's key and `seed`), shared by every option. The arrays as a root's: `kind` 1,
+   `mask` our legal actions, the world's three as the truth (section 3). Held by
+   `turn_one_gives_the_real_first_turn_request`: on 300 real games (both orders of the environment), the
+   Battle and arrays built from the preview Battle, both sides' picks and the opponent's true sets equal our
+   seat's real first turn request in 300 of 300.
+4. **One call** with every position (the batch's `preview` true, `call` 1, `offset` 0). One value per
+   position is read; odds are not read. **No turn is searched** (pcsa's question 6, below).
+5. **An option's score**: `blend` × Σ weight(w) v(o, w) / Σ weight(w) + (1 − `blend`) × min v(o, w), over
+   the worlds where v(o, w) was built and is finite (`scorer::blended` with the worlds' weights as the odds:
+   the turn search's rule). The highest wins; an exact tie goes to the first option, so to the matchup
+   preview's pick whenever it ties for best (a scorer that cannot tell the options apart, such as the
+   material one, whose values are all equal at turn 1, keeps today's picks).
+6. **Time budget** `previewms` (default **5000**, 0 = no limit): before each world after the first, past
+   `previewms` ms since the preview began, no further world is added and the call is made with the worlds
+   built (notes `budget_stopped`, `worlds_used` below `worlds_available`): the worlds kept are the heaviest.
+   The call itself is not cut, so the answer can pass the budget by the scorer's time. Deterministic only
+   with `previewms=0` or a budget not reached (held by `a_preview_without_a_budget_is_deterministic`).
+7. **Failure**: the call fails (an error or a panic in the scorer or the preview), or no position could be
+   built (fewer than three of ours, no opposing preview): the matchup preview answers, counted as
+   `preview_fallback` (not in `fallback`), a failed call also as `scorer_preview_errors`; the reply's
+   `notes.search` is `{"answered_by": "fallback", "reason": "preview: scorer: ..."}`. `KeyboardInterrupt`
+   and `SystemExit` raised in `score` reach the caller and are not counted.
+
+**Question 6 (pcsa): one turn-1 value per pairing, no search.** The opening position already holds what a
+turn deeper would look at (both leads, both benches, every build): a value network trained on whole games
+prices the matchup there, and its value is what the blend needs. A turn deep per pairing would multiply the
+positions by the lines of turn 1 (about 5 of our actions × 4 of theirs, plus replacements played on): some
+72,000 positions instead of 3,600, about 1.3 s of building alone at the measured 18 µs per position before
+the network's own time, for a choice made once per battle from values that differ little at depth 1. One
+value per pairing is the request as asked; searching a turn deep can be added as an option later if turn-1
+values prove too flat to rank the options.
+
+**How long a preview may take in a live Session.** The Session answers a `preview_request` when the Player
+returns; CG sets no deadline of its own. The preview costs the building of its positions (about 66 ms for
+3,600 positions on one thread with the material scorer, section 10) plus the scorer's call on 3,600
+positions (with pcsa-modeling's network on CPU, batched, the call is the part to measure). `previewms` bounds
+the building only; pcsa waits for the answer up to its own deadline less its tap reserve, so set
+`previewms` below that by at least the scorer's time on 3,600 positions.
 
 ## 3. What the scorer is given
 
@@ -132,6 +200,7 @@ One batch per call (`env::scorer::Batch`; in Python `champions_gym.scorer.Scorer
 | `worlds` | list of str [W] | the world ids (section 7), in `notes.search.worlds` order |
 | `call` | int | the call of this decision, 1 first (depth d: at most d) |
 | `offset` | int | the positions of the decision's earlier calls: this batch's position i is the decision's position `offset` + i (its **decision index**); 0 in call 1 |
+| `preview` | bool | 0.5: true for a team preview's batch (section 2.2, positions below); false at every turn and replace request |
 | per position | [N] each | `world`, `root`, `root_index`, `ours`, `theirs`, `our_action`, `their_action`, `history`, `after`, `between`, `prev`, `level`, `parent` (below) |
 | `obs` | MODEL.md arrays with a leading N | `rows` [N,6,312], `row_ids` [N,6,8], `field` [N,86], `last` [N,45], `last_ids` [N,4], `mask` [N,14], `opp_prior` [N,14], `opp_preview` [N,6], `opp_preview_seen` [N,6], `seat` [N], `kind` [N], `decision` [N] |
 
@@ -150,6 +219,13 @@ One batch per call (`env::scorer::Batch`; in Python `champions_gym.scorer.Scorer
 | `prev` | −1 | −1 | the `between` before it in its line, −1 none | the last `between` before it in its line, −1 none |
 | `level` | 0 | 0 | its line's level | 1 in call 1 |
 | `parent` | −1 | −1 | its line's | −1 in call 1 |
+
+**Positions of a preview batch** (0.5, `preview` true): one per (their world, our option), by world (the
+order of `worlds`, heaviest first), then by option; each our Battle at our first turn request (section 2.2),
+read like a root: `world` the index into `worlds` (their three and lead), `root` 1, `root_index` its own
+index, `ours` the index into our options (`notes.search.options`), `history`, `between` 0, `theirs`,
+`our_action`, `their_action`, `prev`, `parent` −1, `after` and `level` 0; `turn` is the Battle's at preview
+(0). Its odds are not read.
 
 **Positions of call 2 and up** (depth 2 and up) are leaves and between positions only, all of level c in
 call c. Each batch is self-contained (`prev` and the arrays index within it), and these fields relate it to
@@ -361,10 +437,12 @@ lookahead name may also hold `builds` and `brings`. The scorer object:
   optionally `"notes"` and `"ours"`: values [N], odds [N, 14], ours [N, 14] (numpy arrays or nested
   sequences, checked by shape as odds are), `notes` an optional dict put under `notes.search.scorer.notes`
   (with several calls, the last call's). A scorer returning a tuple gives no `ours`.
-- the batch also carries `call`, `offset` and the position fields `level` and `parent` (section 3).
+- the batch also carries `call`, `offset` and the position fields `level` and `parent` (section 3), and
+  (0.5) `preview`, a bool: True for a team preview's batch (section 2.2).
 
 Threading: the search runs on the calling thread with the GIL held, one decision at a time per player (a
-lock); `score` is called from one thread at a time, once per searched turn of a decision (`call` 1, 2, ...).
+lock); `score` is called from one thread at a time, once per searched turn of a decision (`call` 1, 2, ...)
+and once per team preview (`ScorerPlayer.teampreview`, `preview` True).
 `play_games` interleaves many games through one player
 (the history store is per battle key). There is no multi-threaded search with a Python scorer.
 
@@ -397,16 +475,19 @@ A reply answered without a search holds only these two fields, e.g. `"search": {
 those searched, `scorer_errors` failed calls (a panic inside the search counts too; the scorer stays in
 place), `fallback` answers by max damage (each failed call or panic, and any other failed search),
 `last_error` the cause of the latest fallback answer, as its `reason` gave it. The counts run over the
-player's life. `ScorerPlayer.errors` keeps the causes of the last 100 fallback answers, `error_count`
-counts them all (equal to `fallback`). `KeyboardInterrupt` and `SystemExit` raised in `score` are not
+player's life. 0.5 adds `previews` (team previews asked of the scorer), `preview_errors` (their failed calls)
+and `preview_fallback` (team previews the matchup preview answered); `decisions`, `searched`,
+`scorer_calls`, `scorer_errors` and `fallback` count turn and replace requests only. `ScorerPlayer.errors`
+keeps the causes of the last 100 fallback answers, team previews' included (prefixed "preview: "),
+`error_count` counts them all (equal to `fallback` + `preview_fallback`). `KeyboardInterrupt` and `SystemExit` raised in `score` are not
 failures: they reach the caller and no count or error records them.
 
 **What `score` returns** is checked by shape: values [N] and odds [N, 14] (a numpy array of another shape,
 odds as [14, N] say, is refused as a failure). The scorer's notes are made JSON-safe (numpy numbers and
 arrays to plain ones, numbers that are not finite to null); notes that still cannot be written become the
 text `"notes not serialisable: ..."` and the decision keeps the scorer's answer. A team preview reply carries
-no search notes; the Session's `seed` reaches the player (each request's source is `mix_seed(seed,
-battle.decision)`).
+its own preview's notes (0.5, below; none of the battle before); the Session's `seed` reaches the player (each
+request's source is `mix_seed(seed, battle.decision)`).
 
 **The search.** `notes.search` keeps all it has (LIVE.md section 3); `matrix` holds the pair values v(i, j)
 (null where left out) and `scores` the world's blended scores. Added with a scorer:
@@ -445,7 +526,36 @@ battle.decision)`).
 
 Counts (`ScorerPlayer.counts()`, `Player::fired`): 0.4 appends `scorer_levels` (depth reached, summed over
 decisions), `scorer_expanded`, `scorer_guard`, `scorer_ours_missing` and `scorer_budget` (decisions the budget
-cut short); `scorer_calls` counts every call, so it equals `scorer_decisions` only at depth 1.
+cut short); `scorer_calls` counts every call of the turn search, so it equals `scorer_decisions` only at
+depth 1. 0.5 appends the team preview's own: `scorer_previews` (previews asked, one call each),
+`scorer_preview_positions`, `scorer_preview_obs_us` and `scorer_preview_us` (building, in the scorer),
+`scorer_preview_errors` and `scorer_preview_budget` (previews `previewms` cut short), and the rule count
+`preview_fallback`; none of them enters the turn counts above.
+
+**The team preview's notes (0.5).** With a scorer the picks reply carries `notes.search` too:
+
+```
+"search": {"preview": true, "ms": 70.21, "world_count": 60, "chosen": 0, "picks": [2, 0, 4],
+  "options": [{"picks": [2, 0, 4], "mons": ["garchomp", "rotomwash", "kingambit"],
+               "score": 0.12, "mean": 0.15, "worst": -0.02}, ...],
+  "worlds": [{"id": "c013-d0-r0-l1", "weight": 0.0167, "used": true, "lead": "pelipper",
+              "three": [{"mon": "pelipper", "shown": false, "item": "damprock", ...}, ...]}, ...],
+  "matrix": [[0.11, 0.09, ...], ...],
+  "answered_by": "scorer", "reason": null,
+  "scorer": {"positions": 3600, "worlds_used": 60, "worlds_available": 60, "left_out": 0,
+             "budget_stopped": false, "previewms": 5000, "obs_ms": 65.8, "scorer_ms": 1.4,
+             "blend": 0.8, "scale": [-1.0, 1.0], "notes": {...}}}
+```
+
+`options` in the order of section 2.2 (the first is the matchup preview's pick), each with its picks (our
+team indices, lead first), species, score, and the weighted mean and worst of its values; `chosen` the index
+of the option sent and `picks` the picks sent; `worlds` every world available, heaviest first, with `used`
+(the first `worlds_used` were asked), `lead` and `three` (members as at turns, the lead first); `matrix[o][w]`
+the value of option o against used world w (null where not built or not finite); `world_count` the worlds
+used; `scorer.positions` the positions asked, `left_out` pairings that could not be built, `obs_ms` building,
+`scorer_ms` the call, `ms` the whole preview. A preview answered by the matchup preview after a failure
+carries `answered_by` "fallback" and `reason` only (section 2.2 step 7). Without a scorer, or with
+`previewscorer=0`, a preview reply carries no `notes.search`.
 
 **The odds each world gave to the action the opponent then took** are logged, not used, and need no state
 in the player: the next reply's Battle shows what they did in that turn (the training labels' rule, section
@@ -506,11 +616,16 @@ shipped pool, default options, `budget_ms=0`, one thread (`bench/results/2026-12
 Depth 2 is unpruned and so dearer than depth 3; from depth 3 each level costs about 7 to 8 times the one
 before. With `budget_ms=200` the slowest of 1,200 decisions took 228 ms.
 
+**Team preview (0.5)**, `bench/src/preview_cost.rs` with the material scorer on 300 previews of the shipped
+pool, one thread (`bench/results/2026-12-04-preview.md`): 60 options × 60 worlds = 3,600 positions, 65.8 ms
+building them (median 65.8, max 77; about 18 µs a position: the turn-1 Battle and the arrays), 1.4 ms in the
+Rust material scorer; `onemega=1` 1,933 positions and 34 ms on the mean. The matchup preview takes 0.02 ms.
+
 ## 11. Versions, confirmations, open questions
 
 | Item | Value |
 |---|---|
-| Contract | 0.4, 4 Dec 2026, draft: depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
+| Contract | 0.5, 4 Dec 2026, draft: team preview with the scorer (section 2.2), the batch field `preview`. 0.4 (same day): depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
 | Observation | `contracts/MODEL.md` 0.7 |
 | Live replies | `contracts/LIVE.md` 0.10 (`notes.search`) |
 

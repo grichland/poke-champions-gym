@@ -59,15 +59,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev6-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev7-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev6-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev7-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+tells builds apart (0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
 with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
 restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
@@ -85,6 +85,30 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
+
+### 0.9.0.dev7
+
+`lookahead` with a caller's scorer chooses the team preview with the scorer too (`contracts/SCORER.md` 0.5,
+section 2.2). Our options are every three `onemega` allows, each with each of its members as lead (60; 30
+with `onemega=1` and one Mega Stone holder; `lead=` keeps only its species' lead in a three that holds it);
+their worlds are their 20 possible threes, weighted by the bring rates (`brings`) and given builds as the turn
+search draws them (every member complete), each with each of its members as lead at a third of its weight (60).
+Each pairing is our Battle at our first turn request, built from our preview Battle as the environment would
+send it, and all of them (3,600 by default) go to the scorer in one call, marked `preview` in the batch; one
+value per pairing, no turn searched. An option scores `blend` x its values weighted by the worlds' weights +
+the rest x its worst value, as at turns; an exact tie goes to the matchup preview's pick. `previewms`
+(default 5000, 0 none) stops adding worlds, heaviest first, once building has taken that long; a failed call
+falls back to the matchup preview (counted `preview_fallback`, cause in `ScorerPlayer.errors` prefixed
+"preview: "). The picks reply carries `notes.search` (`"preview": true`: options and scores, worlds with
+weights and builds, the choice, positions and times; contracts/LIVE.md section 3) in a live Session too.
+`previewscorer=0` keeps the matchup preview. Without a scorer nothing changes: the matchup preview gives the
+same picks as 0.9.0.dev6 on 800 previews. Cost with the toy material scorer on one thread: 66 ms building the
+3,600 positions and 1.4 ms in the scorer, against 0.02 ms for the matchup preview; against tower (1000 games,
+depth 1) material plays exactly the games of the matchup preview, since its values cannot tell openings
+apart and ties go to the matchup pick (`bench/results/2026-12-04-preview.md`). Python: the scorer's batch
+gains `preview`; the counts gain `scorer_previews`, `scorer_preview_positions`, `scorer_preview_obs_us`,
+`scorer_preview_us`, `scorer_preview_errors`, `scorer_preview_budget` and `preview_fallback` (the turn counts
+stay the turns' alone); `ScorerPlayer.status()` gains `previews`, `preview_errors` and `preview_fallback`.
 
 ### 0.9.0.dev6
 
@@ -161,9 +185,9 @@ also on a pool built to reach rare mechanics (`bench/data/gate_rare.json`). Agai
 holds every true build, so the checks have little to remove; about 14 ms per decision on one thread, as
 before. The Battle grows by about 0.7 KB.
 
-A caller's scorer can replace `lookahead`'s reward (`contracts/SCORER.md` 0.4): a value per position and the
+A caller's scorer can replace `lookahead`'s reward (`contracts/SCORER.md` 0.5): a value per position and the
 odds of the opponent's actions, asked once per decision for every world at depth 1, once per searched turn
-deeper (0.9.0.dev5: depth 1 to 4). See "Trees and lookahead" below and
+deeper (0.9.0.dev5: depth 1 to 4), and once per team preview (0.9.0.dev7). See "Trees and lookahead" below and
 `champions_gym.scorer`. Replies answered while a scorer is set say who answered (`notes.search.answered_by`),
 and the Session's status carries the scorer's `player_status`.
 
@@ -185,7 +209,8 @@ against tower over seeds 4411 to 4415 (0.9.0.dev2: 64.4%, margin 0.7 each; `unse
 decision on one thread (0.9.0.dev2: 14 ms; `unseen=1`: 23 ms; `bench/results/2026-12-03-lookahead-worlds.md`).
 `worlds=1`, `sets=`, `oracle=1` and the style pilots are unchanged. Training battle tags are
 `g<game>-e<episode>-s<seed>`. Team preview options, both off by default: `onemega=1` brings exactly one Mega
-Stone holder, `lead=a+b` puts the first listed species among the three in the lead.
+Stone holder, `lead=a+b` puts the first listed species among the three in the lead (with a scorer both
+apply to the scorer's preview options too, 0.9.0.dev7).
 
 `lookahead` takes optional rule masks (`env/src/masks.rs`; all off by default, so every existing name plays
 as before): `rules=1` turns on every rule (`maxsame`, `maxswitches`, `maxboosts`, `maxheals` at 3; `nonull`,
@@ -502,6 +527,8 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `mass` | above 0 to 1 (0.9) | ... until their odds reach this share; plus, per action of ours kept, its worst reply by the built-in reward one step ahead (the guard, which uses `share`) |
 | `keepours` | 1..11 (2) | with a scorer at depth 3 and up: our actions kept at each position below the root, the best by the scorer's odds of our actions (`ours`); without them, by the built-in one-turn worst case |
 | `budget_ms` | 0..3600000 (7000) | with a scorer: past this many ms in a decision no further turn is searched (a level not finished in time is dropped); 7000 is for live play: pass 50 to 200 in training and simulation; 0 no limit, the only setting that makes a deeper search repeatable for a seed (with a budget the depth reached depends on the machine) |
+| `previewscorer` | 0, 1 (1) | with a scorer: 1, team preview by the scorer (every three and lead of ours against every three and lead of theirs at our first turn request, one call, the `blend` rule; SCORER.md section 2.2); 0, the matchup preview, as without a scorer |
+| `previewms` | 0..3600000 (5000) | with a scorer at team preview: past this many ms building the positions, no further world is added (the heaviest are built first) and the scorer is asked about those built; 0 no limit (the only setting that makes the preview repeatable whatever the machine's speed). Live, keep it below the controller's preview deadline less the scorer's time on 3,600 positions |
 | `rowsfirst` | 0, 1 (0) | with a scorer: the order in which the environment shows a replace request, for the replace requests inside a searched line: 0 before its turn's rows (the live order, `BatchEnv(replace_before_rows=True)`, `players_run`), 1 after them (`BatchEnv`'s default `replace_before_rows=False`, so also `play_games`) |
 | `rules` | 0, 1 (0) | 1: every rule mask below, the limits at 3 and `mirrors=primarina`; a single rule's option overrides it, in any order (`lookahead@rules=1,maxsame=4`) |
 | `maxsame` | 0..255 (0) | the same move of the same Pokémon used this many turns in a row is closed while another move is open (0: no limit) |
@@ -550,7 +577,11 @@ by the root's odds + the rest x its worst value (`bench/results/2026-12-04-looka
 each with its own odds; depth 2 unpruned, from depth 3 pruned by `rootkeep`, `keeptheirs`, `mass`, a
 worst-reply guard and `keepours` (with the scorer's optional odds of our own actions), and `budget_ms`
 (default 7000 for live play: pass 50 to 200 in simulation, 0 for a repeatable search) bounds the time
-(SCORER.md section 2.1; cost in `bench/results/2026-12-04-scorer-depth.md`).
+(SCORER.md section 2.1; cost in `bench/results/2026-12-04-scorer-depth.md`). With a scorer the team preview
+is the scorer's too (0.9.0.dev7, SCORER.md section 2.2): every three and lead of ours against every three and
+lead of theirs (weighted by `brings`, builds as the search draws them), each pairing our first turn request,
+one call, the same `blend`; `previewms` bounds its building, `previewscorer=0` keeps the matchup preview, and
+its reply carries `notes.search` with `"preview": true`.
 
 Rule masks (`rules=1` and the single rules above, `env/src/masks.rs`; all off by default): at a turn request
 the actions they close are not searched and cannot be chosen; when the search fails and the fallback (max

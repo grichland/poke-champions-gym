@@ -270,7 +270,8 @@ pub(crate) fn opp_spec(m: &MonState, g: &OppGuess, rej: &mut Vec<Rejected>, orac
     Ok(MonSpec { species: sp, ability, item, moves: mv, nmoves: moves.len() as u8, nature, evs, gender: gender_of(sp, g.gender) })
 }
 
-fn own_spec(b: &Battle, i: usize, gender: Option<u8>) -> MonSpec {
+/// Our team member `i` as the Battle holds its set (a nature not given: Serious; points not given: 0).
+pub(crate) fn own_spec(b: &Battle, i: usize, gender: Option<u8>) -> MonSpec {
     let s = &b.sets[i];
     let mut mv = [MoveId::NONE; 4];
     let mut n = 0;

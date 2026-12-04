@@ -130,6 +130,54 @@ def test_hand_computable_scores():
         assert all(b.between[int(b.prev[i])] and int(b.prev[i]) < i for i in rest if int(b.prev[i]) >= 0)
 
 
+class PreviewRec:
+    """Keeps every batch; at a team preview the value rises with our option, so the last one wins."""
+
+    scale = (-1.0, 1.0)
+
+    def __init__(self):
+        self.batches = []
+
+    def score(self, b):
+        self.batches.append(b)
+        v = [0.01 * int(b.ours[i]) if b.preview else 0.0 for i in range(b.n)]
+        return v, [[1.0] * 14 for _ in range(b.n)]
+
+
+def test_the_preview_asks_the_scorer_once():
+    """0.9.0.dev7 (contracts/SCORER.md section 2.2): `ScorerPlayer.teampreview` sends one batch marked
+    `preview`, one position per our option and their world (our first turn request), and its notes say what
+    was asked and chosen."""
+    sc = PreviewRec()
+    p = ScorerPlayer("lookahead", scorer=sc)
+    got = []
+    orig = p.teampreview
+
+    def tp(battle):
+        k = orig(battle)
+        got.append((list(k), p.search_notes(), len(sc.batches)))
+        return k
+
+    p.teampreview = tp
+    cg.play_games(p, "tower", 3, seed=8, batch=1)
+    assert got
+    for k, n, nb in got:
+        b = sc.batches[nb - 1]
+        assert b.preview and b["preview"] and b.call == 1 and b.offset == 0
+        assert b.n == len(n["options"]) * n["world_count"] == n["scorer"]["positions"] == 3600, (b.n, len(n["options"]), n["world_count"])
+        assert list(b.worlds) == [w["id"] for w in n["worlds"] if w["used"]]
+        assert all(int(x) == 1 for x in b.root) and all(int(x) == 1 for x in b.kind) and all(int(x) == 0 for x in b.level)
+        assert [int(x) for x in b.ours[:60]] == list(range(60)) and all(int(x) == 0 for x in b.world[:60])
+        assert n["preview"] and n["answered_by"] == "scorer" and n["chosen"] == len(n["options"]) - 1
+        assert n["picks"] == k == n["options"][-1]["picks"]
+    assert sum(1 for b in sc.batches if b.preview) == len(got)
+    c = p.counts()
+    assert c["scorer_previews"] == len(got) and c["preview_fallback"] == 0 and c["scorer_preview_positions"] == 3600 * len(got)
+    assert c["scorer_calls"] == c["scorer_decisions"], "the turn counts are the turns' alone"
+    st = p.status()
+    assert st["previews"] == len(got) and st["preview_fallback"] == 0 and st["preview_errors"] == 0
+
+
 def test_material_plays_games():
     p = ScorerPlayer("lookahead", scorer=Material(history=15))
     r = cg.play_games(p, "tower", 30, seed=5, batch=10)
@@ -471,9 +519,12 @@ def test_scorer_notes_never_fail_a_decision():
 def test_odds_of_the_wrong_shape_are_refused():
     """RV-7: odds [14, N] are not read as [N, 14]."""
     p, seen = _first_notes("transposed")
-    assert all(n["answered_by"] == "fallback" and "shape" in n["reason"] for n in seen) and p.error_count == len(seen) > 0
+    # the team preview's call fails too (0.9.0.dev7): its matchup preview answers, counted apart
     c, st = p.counts(), p.status()
-    assert c["scorer_errors"] == c["fallback"] == p.error_count and "shape" in st["last_error"], (c, st)
+    assert c["preview_fallback"] == c["scorer_preview_errors"] == st["preview_fallback"] == st["previews"] >= 1, (c, st)
+    assert all(n["answered_by"] == "fallback" and "shape" in n["reason"] for n in seen) and p.error_count == len(seen) + c["preview_fallback"] > 1
+    assert c["scorer_errors"] == c["fallback"] == len(seen) and "shape" in st["last_error"], (c, st)
+    assert any(e.startswith("preview: scorer: ValueError: scorer odds: shape") for e in p.errors), p.errors
 
 
 def test_an_interrupt_goes_through_and_failures_are_bounded():
@@ -490,7 +541,8 @@ def test_an_interrupt_goes_through_and_failures_are_bounded():
     assert p.error_count == 0 and not p.errors and c["scorer_errors"] == 0 and c["fallback"] == 0, (p.errors, c)
     p = ScorerPlayer("lookahead@worlds=1", scorer=Odd("fail"))
     cg.play_games(p, "tower", 16, seed=4, batch=16)
-    assert len(p.errors) == 100 and p.error_count > 100 and p.counts()["fallback"] == p.error_count
+    c = p.counts()
+    assert len(p.errors) == 100 and p.error_count > 100 and c["fallback"] + c["preview_fallback"] == p.error_count and c["preview_fallback"] >= 16
 
 
 def test_counts_from_another_thread_during_a_decision():
@@ -514,15 +566,19 @@ def test_counts_from_another_thread_during_a_decision():
 
 
 def test_preview_and_seed_in_a_session():
-    """RV-5: a team preview reply carries no search notes of the last battle. RV-6: the Session's seed
-    reaches the scorer player."""
+    """RV-5: a team preview reply carries no search notes of the last battle: since 0.9.0.dev7 it carries
+    its own preview's (contracts/SCORER.md section 2.2). RV-6: the Session's seed reaches the scorer player."""
     s = Session("lookahead", seed=7, player_args={"scorer": "test_scorer:Script"})
     assert s._player._core.seed == 7
     replies = []
     for seed in (31, 33):
         replies += [s.handle(m) for m in selfplay(seed) if "type" in m]
     picks = [r for r in replies if r and "picks" in r]
-    assert len(picks) == 2 and all("search" not in r.get("notes", {}) for r in picks), picks
+    assert len(picks) == 2, picks
+    for r in picks:
+        n = r["notes"]["search"]
+        assert n["preview"] is True and n["answered_by"] == "scorer" and n["reason"] is None and n["picks"] == r["picks"], n
+        assert len(n["options"]) * n["world_count"] == n["scorer"]["positions"] and "actions" not in n
 
 
 if __name__ == "__main__":

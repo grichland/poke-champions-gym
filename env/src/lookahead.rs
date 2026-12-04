@@ -65,6 +65,15 @@
 //!   (our set's item is a Mega Stone of its species) are compared, when our team has one and such a three
 //!   exists; `lead=a+b`: the first listed species among the three leads, the three unchanged. Both also
 //!   adjust max damage's picks when no opposing preview is shown (not with fewer than three of ours).
+//!   With a scorer (and `previewscorer` 1, the default) the scorer chooses instead (contracts/SCORER.md
+//!   section 2.2, `scored_preview`): our options are every three `onemega` allows, each with each member as
+//!   lead (`lead=` keeps only its species' lead in the threes holding it); their worlds every possible three
+//!   (`worlds::completions`, weighted by `brings`) with builds as the turn search draws them, each with each
+//!   member as lead at a third of the three's weight, heaviest first; one position per (option, world): our
+//!   Battle at our first turn request (`scorer::turn_one`), all in one call (`Batch::preview`); an option's
+//!   score `blend` x its weighted mean value + (1 - `blend`) x its worst; the best wins, an exact tie going to
+//!   the matchup preview's pick. `previewms` (default 5000, 0 none): past it while building, no further world
+//!   is added. A failed call or nothing built: the matchup preview, counted (`preview_fallback`).
 //! - Scorer (`with_scorer`, contracts/SCORER.md, `scorer.rs`): a caller's scorer in place of the reward,
 //!   depth 1: per world the earlier requests of ours it wants (re-observed with the world's builds), its
 //!   root and every (our action, their choice, draw) line, pending replacements played on to our next turn
@@ -176,6 +185,12 @@ pub struct Config {
     /// with a scorer: after each call, past this many milliseconds since the decision began no further turn
     /// is searched (0: no limit; default 7000, for live play: pass a smaller one for simulation)
     pub budget_ms: u64,
+    /// with a scorer: team preview by the scorer (section "Team preview" of the header; default 1); 0: the
+    /// matchup preview, as without a scorer
+    pub previewscorer: bool,
+    /// with a scorer at team preview: past this many milliseconds building the positions, no further world
+    /// is added (0: no limit; default 5000)
+    pub previewms: u64,
     /// the option keys the name gave
     pub given: Vec<String>,
     /// evidence checks used with worlds, and `movefix` (`worlds::Checks`)
@@ -184,12 +199,12 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, rowsfirst: false, rootkeep: 3, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, given: Vec::new(), checks: crate::worlds::Checks::default() }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, rowsfirst: false, rootkeep: 3, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, given: Vec::new(), checks: crate::worlds::Checks::default() }
     }
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, speed 0|1, speedfix 0|1, movefix 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11 and budget_ms 0..3600000 (with a scorer); and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, speed 0|1, speedfix 0|1, movefix 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1 and previewms 0..3600000 (with a scorer); and sets, oracle";
 
 /// Deepest search with a scorer.
 pub const MAX_SCORER_DEPTH: u8 = 4;
@@ -205,7 +220,8 @@ impl Config {
     /// read here), `megaonly`, `unseen`, `onemega`, `lead` (species ids joined by `+`); `checks` (every
     /// evidence check), then `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `speed` and
     /// `speedfix` (each, whatever their order); `movefix` (not touched by `checks`); with a scorer `blend`,
-    /// `rowsfirst`, `rootkeep`, `keeptheirs`, `mass`, `keepours` and `budget_ms`; the rule masks (`masks::KEYS`,
+    /// `rowsfirst`, `rootkeep`, `keeptheirs`, `mass`, `keepours`, `budget_ms`, `previewscorer` and `previewms`;
+    /// the rule masks (`masks::KEYS`,
     /// `masks::Rules::from_options`).
     pub fn check(name: &str) -> Result<Config, String> {
         let (head, opts) = match name.split_once('@') {
@@ -254,6 +270,8 @@ impl Config {
                 "keepours" => c.keepours = int(1, 11)? as u8,
                 "mass" => c.mass = real(&|x| x > 0.0 && x <= 1.0, "a number above 0, at most 1")?,
                 "budget_ms" => c.budget_ms = int(0, 3_600_000)?,
+                "previewscorer" => c.previewscorer = int(0, 1)? == 1,
+                "previewms" => c.previewms = int(0, 3_600_000)?,
                 "lead" => {
                     let ids: Option<Vec<SpeciesId>> = v.split('+').map(|x| SpeciesId::from_id(x.trim())).collect();
                     c.lead = ids.filter(|l| !l.is_empty()).ok_or_else(|| bad("species ids joined by +"))?;
@@ -570,6 +588,12 @@ pub fn opponent_worlds_with(b: &Battle, fill: u8, table: &BuildTable, n: usize, 
 /// preview index for Item Clause, with the evidence facts of `checks`.
 pub fn single_world(b: &Battle, fill: u8, table: &BuildTable, checks: crate::worlds::Checks) -> World {
     let (guesses, shown) = opponent_three(b, fill);
+    fill_world(b, fill, table, checks, guesses, shown)
+}
+
+/// `single_world`'s rule for the opponent's three `guesses` (their fixed guesses, in the State's team order)
+/// with `shown` those that have entered.
+fn fill_world(b: &Battle, fill: u8, table: &BuildTable, checks: crate::worlds::Checks, guesses: Vec<OppGuess>, shown: [bool; TEAM]) -> World {
     let opp = &b.sides[1];
     let free = crate::from_battle::items_may_move(b);
     let mut three: Vec<u8> = guesses.iter().map(|g| g.slot).collect();
@@ -610,8 +634,9 @@ pub fn world_problems(b: &Battle, w: &World) -> Vec<String> {
 /// Rule counts; then, per decision searched and opposing Pokemon in its worlds, how its build was made (the
 /// furthest from the table over its worlds: given, exact, matched by function, generated by the fill), how
 /// many of those were topped up, and world members whose build is incomplete (`complete::problems`; zero
-/// unless a bug).
-pub const RULES: &[&str] = &["decisions", "single", "search", "search_replace", "depth2", "fallback", "preview", "worlds", "facts_dropped", "builds_given", "builds_exact", "builds_matched", "builds_generated", "builds_topped", "builds_incomplete"];
+/// unless a bug; team preview's worlds with a scorer counted too); team previews with a scorer that fell
+/// back to the matchup preview (`preview_fallback`, not in `fallback`).
+pub const RULES: &[&str] = &["decisions", "single", "search", "search_replace", "depth2", "fallback", "preview", "worlds", "facts_dropped", "builds_given", "builds_exact", "builds_matched", "builds_generated", "builds_topped", "builds_incomplete", "preview_fallback"];
 const R_DECISIONS: usize = 0;
 const R_SINGLE: usize = 1;
 const R_SEARCH: usize = 2;
@@ -624,6 +649,7 @@ const R_DROPPED: usize = 8;
 const R_BUILDS: usize = 9;
 const R_TOPPED: usize = 13;
 const R_INCOMPLETE: usize = 14;
+const R_PREVIEW_FALLBACK: usize = 15;
 
 /// The last decision's search, for `search_notes`.
 struct Last {
@@ -657,14 +683,18 @@ pub struct LookaheadPlayer {
     /// with a scorer that wants a history: our requests per battle key, with a last-use tick (`record`)
     requests: std::collections::HashMap<(u64, u64), (u64, Vec<(ReqKind, Battle)>)>,
     tick: u64,
+    /// with a scorer: the last team preview's notes (`notes.search` of its reply), until the next decision
+    preview_notes: Option<Json>,
 }
 
 /// With a scorer: decisions searched, calls, positions asked, leaves at a finished game, microseconds
 /// building the positions' arrays and in the scorer, failed calls; then (depth 2 and up) the turns reached
 /// summed over decisions, positions of ours searched one turn further, opposing replies the worst-reply
 /// guard added, positions where our odds were missing (the built-in fallback ranked our actions), and
-/// decisions the time budget cut short.
-pub const SCORER_COUNTS: &[&str] = &["scorer_decisions", "scorer_calls", "scorer_positions", "scorer_ended", "scorer_obs_us", "scorer_us", "scorer_errors", "scorer_history", "scorer_replaced", "scorer_capped", "scorer_levels", "scorer_expanded", "scorer_guard", "scorer_ours_missing", "scorer_budget"];
+/// decisions the time budget cut short. Team previews scored apart (not in the counts above): previews
+/// asked of the scorer (one call each), their positions, microseconds building them and in the scorer,
+/// failed preview calls, previews the preview budget (`previewms`) cut short.
+pub const SCORER_COUNTS: &[&str] = &["scorer_decisions", "scorer_calls", "scorer_positions", "scorer_ended", "scorer_obs_us", "scorer_us", "scorer_errors", "scorer_history", "scorer_replaced", "scorer_capped", "scorer_levels", "scorer_expanded", "scorer_guard", "scorer_ours_missing", "scorer_budget", "scorer_previews", "scorer_preview_positions", "scorer_preview_obs_us", "scorer_preview_us", "scorer_preview_errors", "scorer_preview_budget"];
 const S_DECISIONS: usize = 0;
 const S_CALLS: usize = 1;
 const S_POSITIONS: usize = 2;
@@ -680,12 +710,18 @@ const S_EXPANDED: usize = 11;
 const S_GUARD: usize = 12;
 const S_OURS_MISSING: usize = 13;
 const S_BUDGET: usize = 14;
+const S_PREVIEWS: usize = 15;
+const S_PREVIEW_POSITIONS: usize = 16;
+const S_PREVIEW_OBS_US: usize = 17;
+const S_PREVIEW_US: usize = 18;
+const S_PREVIEW_ERRORS: usize = 19;
+const S_PREVIEW_BUDGET: usize = 20;
 
 impl LookaheadPlayer {
     pub fn new(cfg: Config) -> LookaheadPlayer {
         let table = cfg.builds.as_deref().and_then(|p| crate::sets::builds_file(p).ok());
         let rates = cfg.brings.as_deref().and_then(|p| crate::worlds::rates_file(p).ok());
-        LookaheadPlayer { cfg, fallback: MaxDamagePlayer::default(), est: Estimator::default(), table, rates, last: None, fired: Fired::new(RULES), mask_fired: Fired::new(crate::masks::FIRED), scorer: None, scorer_counts: Fired::new(SCORER_COUNTS), requests: Default::default(), tick: 0, answered: None }
+        LookaheadPlayer { cfg, fallback: MaxDamagePlayer::default(), est: Estimator::default(), table, rates, last: None, fired: Fired::new(RULES), mask_fired: Fired::new(crate::masks::FIRED), scorer: None, scorer_counts: Fired::new(SCORER_COUNTS), requests: Default::default(), tick: 0, answered: None, preview_notes: None }
     }
 
     /// The player with a caller's scorer in place of the built-in reward (contracts/SCORER.md): depth 1
@@ -915,6 +951,55 @@ impl Search<'_> {
         }
         best(&first).unwrap_or_else(|| self.leaf(st))
     }
+}
+
+/// One opposing world member as `notes.search` writes it (contracts/LIVE.md section 3).
+fn member_json(opp: &battle::SideState, m: &Member) -> Json {
+    let g = &m.guess;
+    let mon = &opp.team[m.slot as usize];
+    let mut x = Json::obj();
+    x.set("mon", mon.species.or(mon.preview).map_or(Json::Null, |s| Json::from(s.id())));
+    x.set("shown", m.shown);
+    x.set("item", g.item.map_or(Json::Null, |i| Json::from(if i.is_none() { "" } else { i.id() })));
+    x.set("ability", g.ability.map_or(Json::Null, |a| Json::from(a.id())));
+    x.set("nature", g.nature.and_then(|n| NATURES.get(n as usize)).map_or(Json::Null, |n| Json::from(n.id)));
+    x.set("points", g.points.map_or(Json::Null, |p| Json::from(p.iter().map(|&v| Json::from(v as i64)).collect::<Vec<_>>())));
+    x.set("moves", g.moves.iter().map(|mv| Json::from(mv.id())).collect::<Vec<_>>());
+    x.set("given", m.given);
+    x.set("build", m.build.name());
+    if !m.movefix.is_empty() {
+        x.set("movefix", m.movefix.iter().map(|(o, i)| {
+            let mut f = Json::obj();
+            f.set("out", o.id());
+            f.set("in", i.id());
+            f
+        }).collect::<Vec<_>>());
+    }
+    if m.topped {
+        x.set("topped", true);
+    }
+    x.set("passed_over", m.passed_over as i64);
+    let mut why = Json::obj();
+    for (k, (_, name)) in EXCLUSIONS.iter().enumerate() {
+        why.set(name, m.reasons[k] as i64);
+    }
+    x.set("reasons", why);
+    let mut dropped: Vec<Json> = (0..battle::facts::N_FACTS).filter(|k| m.dropped & (1 << k) != 0).map(|k| Json::from(battle::facts::fact_name(k))).collect();
+    if m.speed_dropped > 0 {
+        dropped.push(Json::from("speed"));
+    }
+    x.set("dropped", dropped);
+    if let Some(r) = &m.repaired {
+        let pts = |p: &[u8; 6]| Json::from(p.iter().map(|&v| Json::from(v as i64)).collect::<Vec<_>>());
+        let mut f = Json::obj();
+        f.set("nature_before", NATURES[r.nature_before as usize % NATURES.len()].id);
+        f.set("points_before", pts(&r.points_before));
+        f.set("nature", NATURES[r.nature as usize % NATURES.len()].id);
+        f.set("points", pts(&r.points));
+        f.set("donor", r.donor.map_or(Json::Null, |d| Json::from(["hp", "atk", "def", "spa", "spd", "spe"][d])));
+        x.set("repaired", f);
+    }
+    x
 }
 
 /// Side `side`'s choice at `st` as LIVE writes an order: a move by id with `mega`, a switch by species.
@@ -1590,7 +1675,7 @@ impl LookaheadPlayer {
         let n_hist = pos.iter().filter(|p| p.history).count();
         // per decision index: its world
         let mut pos_world: Vec<u16> = pos.iter().map(|p| p.world).collect();
-        let batch = Batch { battle_key: b.key, turn: b.turn, worlds: states.iter().map(|(_, _, wi)| worlds[*wi].id()).collect(), positions: pos, obs, call: 1, offset: 0 };
+        let batch = Batch { battle_key: b.key, turn: b.turn, worlds: states.iter().map(|(_, _, wi)| worlds[*wi].id()).collect(), positions: pos, obs, call: 1, offset: 0, preview: false };
         let mut obs_ms = t0.elapsed().as_secs_f64() * 1000.0;
         let (values, mut odds, mut ours_odds, gave, mut scorer_notes, mut scorer_ms) = self.ask(sc, &batch)?;
         drop(batch);
@@ -1775,7 +1860,7 @@ impl LookaheadPlayer {
                     continue;
                 }
                 pos_world.extend(pos.iter().map(|p| p.world));
-                let batch = Batch { battle_key: b.key, turn: b.turn, worlds: states.iter().map(|(_, _, wi)| worlds[*wi].id()).collect(), positions: pos, obs: obs2, call: level, offset: offset as u32 };
+                let batch = Batch { battle_key: b.key, turn: b.turn, worlds: states.iter().map(|(_, _, wi)| worlds[*wi].id()).collect(), positions: pos, obs: obs2, call: level, offset: offset as u32, preview: false };
                 let build_ms = tb.elapsed().as_secs_f64() * 1000.0;
                 let (v2, o2, q2, gave2, notes2, ms2) = self.ask(sc, &batch)?;
                 drop(batch);
@@ -1953,6 +2038,7 @@ impl LookaheadPlayer {
         self.requests.clear();
         self.last = None;
         self.answered = None;
+        self.preview_notes = None;
     }
 
     /// Why max damage answered the last decision (`fallback`), None when it did not.
@@ -1970,6 +2056,9 @@ impl LookaheadPlayer {
 
     /// The last decision's search as JSON (`notes.search` of a live reply, contracts/LIVE.md section 3).
     fn notes_json(&self) -> Option<Json> {
+        if let Some(p) = &self.preview_notes {
+            return Some(p.clone());
+        }
         let Some(last) = self.last.as_ref() else {
             // with a scorer every reply says who answered, also when no search ran
             let (by, why) = self.answered.as_ref().filter(|_| self.scorer.is_some())?;
@@ -2019,57 +2108,7 @@ impl LookaheadPlayer {
                 let mut w = Json::obj();
                 w.set("id", r.id.as_str());
                 w.set("weight", r.weight);
-                let three: Vec<Json> = r
-                    .members
-                    .iter()
-                    .map(|m| {
-                        let g = &m.guess;
-                        let mon = &opp.team[m.slot as usize];
-                        let mut x = Json::obj();
-                        x.set("mon", mon.species.or(mon.preview).map_or(Json::Null, |s| Json::from(s.id())));
-                        x.set("shown", m.shown);
-                        x.set("item", g.item.map_or(Json::Null, |i| Json::from(if i.is_none() { "" } else { i.id() })));
-                        x.set("ability", g.ability.map_or(Json::Null, |a| Json::from(a.id())));
-                        x.set("nature", g.nature.and_then(|n| NATURES.get(n as usize)).map_or(Json::Null, |n| Json::from(n.id)));
-                        x.set("points", g.points.map_or(Json::Null, |p| Json::from(p.iter().map(|&v| Json::from(v as i64)).collect::<Vec<_>>())));
-                        x.set("moves", g.moves.iter().map(|mv| Json::from(mv.id())).collect::<Vec<_>>());
-                        x.set("given", m.given);
-                        x.set("build", m.build.name());
-                        if !m.movefix.is_empty() {
-                            x.set("movefix", m.movefix.iter().map(|(o, i)| {
-                                let mut f = Json::obj();
-                                f.set("out", o.id());
-                                f.set("in", i.id());
-                                f
-                            }).collect::<Vec<_>>());
-                        }
-                        if m.topped {
-                            x.set("topped", true);
-                        }
-                        x.set("passed_over", m.passed_over as i64);
-                        let mut why = Json::obj();
-                        for (k, (_, name)) in EXCLUSIONS.iter().enumerate() {
-                            why.set(name, m.reasons[k] as i64);
-                        }
-                        x.set("reasons", why);
-                        let mut dropped: Vec<Json> = (0..battle::facts::N_FACTS).filter(|k| m.dropped & (1 << k) != 0).map(|k| Json::from(battle::facts::fact_name(k))).collect();
-                        if m.speed_dropped > 0 {
-                            dropped.push(Json::from("speed"));
-                        }
-                        x.set("dropped", dropped);
-                        if let Some(r) = &m.repaired {
-                            let pts = |p: &[u8; 6]| Json::from(p.iter().map(|&v| Json::from(v as i64)).collect::<Vec<_>>());
-                            let mut f = Json::obj();
-                            f.set("nature_before", NATURES[r.nature_before as usize % NATURES.len()].id);
-                            f.set("points_before", pts(&r.points_before));
-                            f.set("nature", NATURES[r.nature as usize % NATURES.len()].id);
-                            f.set("points", pts(&r.points));
-                            f.set("donor", r.donor.map_or(Json::Null, |d| Json::from(["hp", "atk", "def", "spa", "spd", "spe"][d])));
-                            x.set("repaired", f);
-                        }
-                        x
-                    })
-                    .collect();
+                let three: Vec<Json> = r.members.iter().map(|m| member_json(opp, m)).collect();
                 w.set("three", three);
                 w.set("theirs", r.theirs.iter().map(|c| their_order(&r.state, 1, *c)).collect::<Vec<_>>());
                 w.set("matrix", r.matrix.iter().map(|row| Json::from(row.iter().map(|&v| score(Some(v))).collect::<Vec<_>>())).collect::<Vec<_>>());
@@ -2187,6 +2226,245 @@ impl LookaheadPlayer {
         lead_first(b, &mut set, &self.cfg.lead);
         set
     }
+
+    /// Our options at team preview with a scorer: every three `onemega` allows (every three without it),
+    /// ascending, each with each of its members as lead (only the first `lead` species among it when one
+    /// is), the lead first and the other two ascending; the option that is `first` (today's preview: its
+    /// three and lead) moved to the front, so an exact tie goes to it.
+    fn preview_options(&self, b: &Battle, first: [u8; 3]) -> Vec<[u8; 3]> {
+        let n = (b.n_own as usize).clamp(1, 6);
+        let stones: Vec<bool> = (0..n).map(|i| holds_stone(b, i)).collect();
+        let holders = stones.iter().filter(|x| **x).count();
+        let one_mega = self.cfg.onemega && holders >= 1 && n - holders >= 2;
+        let mut out: Vec<[u8; 3]> = Vec::new();
+        for x in 0..n as u8 {
+            for y in x + 1..n as u8 {
+                for z in y + 1..n as u8 {
+                    let set = [x, y, z];
+                    if one_mega && set.iter().filter(|&&i| stones[i as usize]).count() != 1 {
+                        continue;
+                    }
+                    let forced = self.cfg.lead.iter().find_map(|sp| set.iter().copied().find(|&i| b.sets[i as usize].species == *sp));
+                    for &l in &set {
+                        if forced.map_or(false, |f| f != l) {
+                            continue;
+                        }
+                        let rest: Vec<u8> = set.iter().copied().filter(|&i| i != l).collect();
+                        out.push([l, rest[0], rest[1]]);
+                    }
+                }
+            }
+        }
+        if let Some(k) = out.iter().position(|o| same_option(o, &first)) {
+            let o = out.remove(k);
+            out.insert(0, o);
+        }
+        out
+    }
+
+    /// Their worlds at team preview: each possible three (`worlds::completions`, weighted by the bring rates)
+    /// with builds as the turn search draws them (`worlds` 2 or more: `worlds::worlds`, max(`worlds`, threes)
+    /// worlds; `worlds` 1: the fill's builds, `single_world`'s rule, per three), each with each of its members
+    /// as lead at a third of its weight; heaviest first (ties in that order). (world, lead, weight).
+    fn preview_worlds(&mut self, b: &Battle) -> Vec<(World, u8, f64)> {
+        let table = self.table();
+        let ws: Vec<World> = if self.cfg.worlds >= 2 {
+            let key = mix(b.key, self.cfg.seed);
+            opponent_worlds_with(b, self.cfg.fill, &table, self.cfg.worlds as usize, self.rates.as_deref(), key, self.cfg.checks)
+        } else {
+            crate::worlds::completions(b, None)
+                .iter()
+                .enumerate()
+                .map(|(ci, c)| {
+                    let guesses = c.slots.iter().map(|&s| base_guess(b, s, self.cfg.fill)).collect();
+                    let mut w = fill_world(b, self.cfg.fill, &table, self.cfg.checks, guesses, [false; TEAM]);
+                    w.completion = ci;
+                    w.weight = c.weight;
+                    w
+                })
+                .collect()
+        };
+        let mut out: Vec<(World, u8, f64)> = Vec::with_capacity(3 * ws.len());
+        for w in ws {
+            let k = w.members.len().max(1) as f64;
+            for m in &w.members {
+                out.push((w.clone(), m.slot, w.weight / k));
+            }
+        }
+        out.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
+        out
+    }
+
+    /// Team preview with the scorer (header, "Team preview"): one position per (our option, their world),
+    /// our Battle at our first turn request (`scorer::turn_one`), in one call; an option's score `blend` x
+    /// its values weighted by the worlds' weights + (1 - `blend`) x its worst value; the best wins, an exact
+    /// tie to the first option (`preview_options`). `first`: today's preview. The picks and the notes.
+    fn scored_preview(&mut self, b: &Battle, sc: &mut dyn Scorer, first: [u8; 3]) -> Result<([u8; 3], Json), String> {
+        use crate::scorer::{blended, observe_request, turn_one, world_team, Batch, Position, N_OPP};
+        let t0 = Instant::now();
+        if (b.n_own as usize) < TEAM {
+            return Err("fewer than three of ours".into());
+        }
+        let options = self.preview_options(b, first);
+        let worlds = self.preview_worlds(b);
+        for (w, _, _) in &worlds {
+            for _ in 0..world_problems(b, w).len() {
+                self.fired.hit(R_INCOMPLETE);
+            }
+        }
+        if options.is_empty() || worlds.is_empty() {
+            return Err(format!("{} options, {} worlds", options.len(), worlds.len()));
+        }
+        let key = mix(mix(b.key, self.cfg.seed), 0x7072_6576);
+        let mut obs = crate::observe::ObsArrays::new(options.len() * worlds.len().min(8));
+        let mut pos: Vec<Position> = Vec::with_capacity(options.len() * worlds.len());
+        // per world used, per option: the position's batch index (None: not built)
+        let mut at: Vec<Vec<Option<usize>>> = Vec::with_capacity(worlds.len());
+        let mut ids: Vec<String> = Vec::with_capacity(worlds.len());
+        let (mut left_out, mut budget_stopped) = (0usize, false);
+        let budget = self.cfg.previewms;
+        for (k, (w, lead, _)) in worlds.iter().enumerate() {
+            if budget > 0 && k > 0 && t0.elapsed().as_secs_f64() * 1000.0 > budget as f64 {
+                budget_stopped = true;
+                break;
+            }
+            ids.push(preview_world_id(w, *lead));
+            let mut col = vec![None; options.len()];
+            // their three as the State holds it: the lead first, then the others ascending
+            let mut g = w.guesses();
+            if let Some(p) = g.iter().position(|x| x.slot == *lead) {
+                let x = g.remove(p);
+                g.insert(0, x);
+            }
+            match world_team(b, &g) {
+                Ok((team, picks)) => {
+                    let seed = mix(key, k as u64);
+                    for (o, opt) in options.iter().enumerate() {
+                        match turn_one(b, *opt, &team, picks, seed) {
+                            Ok((tb, _)) => {
+                                let i = pos.len();
+                                observe_request(&tb, ReqKind::Turn, &team, picks, &mut obs, i);
+                                pos.push(Position { world: k as u16, root: true, root_index: i as u32, ours: o as i16, theirs: -1, our_action: -1, their_action: -1, history: false, after: 0, between: false, prev: -1, level: 0, parent: -1 });
+                                col[o] = Some(i);
+                            }
+                            Err(_) => left_out += 1,
+                        }
+                    }
+                }
+                Err(_) => left_out += options.len(),
+            }
+            at.push(col);
+        }
+        let used = at.len();
+        if pos.is_empty() {
+            return Err("no preview position could be built".into());
+        }
+        let m = pos.len();
+        crate::scorer::truncate(&mut obs, m);
+        let obs_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        let batch = Batch { battle_key: b.key, turn: b.turn, worlds: ids, positions: pos, obs, call: 1, offset: 0, preview: true };
+        let (mut values, mut odds, mut ours) = (vec![0f32; m], vec![0f32; m * N_OPP], vec![0f32; m * N_OPP]);
+        let t1 = Instant::now();
+        self.scorer_counts.hit(S_PREVIEWS);
+        let c = &mut self.scorer_counts.n;
+        c[S_PREVIEW_POSITIONS] += m as u64;
+        c[S_PREVIEW_OBS_US] += (obs_ms * 1000.0) as u64;
+        c[S_PREVIEW_BUDGET] += budget_stopped as u64;
+        if let Err(e) = sc.score_with_ours(&batch, &mut values, &mut odds, &mut ours) {
+            if !sc.interrupted() {
+                self.scorer_counts.hit(S_PREVIEW_ERRORS);
+            }
+            return Err(format!("scorer: {}", e));
+        }
+        drop(batch);
+        let scorer_notes = sc.notes();
+        let scorer_ms = t1.elapsed().as_secs_f64() * 1000.0;
+        self.scorer_counts.n[S_PREVIEW_US] += (scorer_ms * 1000.0) as u64;
+        let blend = self.cfg.blend;
+        let weights: Vec<f64> = worlds[..used].iter().map(|x| x.2).collect();
+        let value = |i: Option<usize>| i.map(|i| values[i] as f64).filter(|v| v.is_finite()).unwrap_or(f64::NAN);
+        let matrix: Vec<Vec<f64>> = (0..options.len()).map(|o| at.iter().map(|col| value(col[o])).collect()).collect();
+        let scores: Vec<Option<f64>> = matrix.iter().map(|row| blended(row, &weights, blend)).collect();
+        let chosen = best_of(&scores).ok_or("no option was scored (every value left out)")?;
+        let picks = if same_option(&options[chosen], &first) { first } else { options[chosen] };
+        // the notes
+        let num = |x: f64| if x.is_finite() { Json::from(x) } else { Json::Null };
+        let ints = |v: &[u8]| Json::from(v.iter().map(|&k| Json::from(k as i64)).collect::<Vec<_>>());
+        let mut o = Json::obj();
+        o.set("preview", true);
+        o.set("world_count", used as i64);
+        let opts: Vec<Json> = options
+            .iter()
+            .zip(&matrix)
+            .zip(&scores)
+            .map(|((op, row), s)| {
+                let mut x = Json::obj();
+                x.set("picks", ints(op));
+                x.set("mons", op.iter().map(|&i| Json::from(b.sets[i as usize].species.id())).collect::<Vec<_>>());
+                x.set("score", num(s.unwrap_or(f64::NAN)));
+                x.set("mean", num(blended(row, &weights, 1.0).unwrap_or(f64::NAN)));
+                x.set("worst", num(blended(row, &weights, 0.0).unwrap_or(f64::NAN)));
+                x
+            })
+            .collect();
+        o.set("options", opts);
+        o.set("chosen", chosen as i64);
+        o.set("picks", ints(&picks));
+        let opp = &b.sides[1];
+        let ws: Vec<Json> = worlds
+            .iter()
+            .enumerate()
+            .map(|(k, (w, lead, weight))| {
+                let mut x = Json::obj();
+                x.set("id", preview_world_id(w, *lead));
+                x.set("weight", *weight);
+                x.set("used", k < used);
+                let l = &opp.team[*lead as usize % 6];
+                x.set("lead", l.species.or(l.preview).map_or(Json::Null, |s| Json::from(s.id())));
+                let mut ms: Vec<&Member> = w.members.iter().collect();
+                if let Some(p) = ms.iter().position(|m| m.slot == *lead) {
+                    let m = ms.remove(p);
+                    ms.insert(0, m);
+                }
+                x.set("three", ms.into_iter().map(|m| member_json(opp, m)).collect::<Vec<_>>());
+                x
+            })
+            .collect();
+        o.set("worlds", ws);
+        o.set("matrix", matrix.iter().map(|row| Json::from(row.iter().map(|&v| num(v)).collect::<Vec<_>>())).collect::<Vec<_>>());
+        o.set("answered_by", "scorer");
+        o.set("reason", Json::Null);
+        let mut x = Json::obj();
+        x.set("scale", vec![Json::from(sc.scale().0), Json::from(sc.scale().1)]);
+        x.set("blend", blend);
+        x.set("positions", m as i64);
+        x.set("left_out", left_out as i64);
+        x.set("worlds_used", used as i64);
+        x.set("worlds_available", worlds.len() as i64);
+        x.set("previewms", budget as i64);
+        x.set("budget_stopped", budget_stopped);
+        x.set("obs_ms", (obs_ms * 100.0).round() / 100.0);
+        x.set("scorer_ms", (scorer_ms * 100.0).round() / 100.0);
+        if let Some(j) = scorer_notes.as_deref().and_then(|t| Json::parse(t).ok()) {
+            x.set("notes", j);
+        }
+        o.set("scorer", x);
+        Ok((picks, o))
+    }
+}
+
+/// The same option at preview: the same lead and the same three.
+fn same_option(a: &[u8; 3], b: &[u8; 3]) -> bool {
+    let mut x = *a;
+    let mut y = *b;
+    x[1..].sort();
+    y[1..].sort();
+    x == y
+}
+
+/// A preview world's id: its world's id (`World::id`) and `-l` with its lead's preview index.
+fn preview_world_id(w: &World, lead: u8) -> String {
+    format!("{}-l{}", w.id(), lead)
 }
 
 /// Our team member `i` holds a Mega Stone of its own species.
@@ -2228,13 +2506,43 @@ impl Player for LookaheadPlayer {
         // a new game: no notes of the last one, and none of its requests under this battle's key
         self.last = None;
         self.answered = None;
+        self.preview_notes = None;
         self.requests.retain(|k, _| k.0 != b.key);
-        self.preview(b)
+        let first = self.preview(b);
+        if !self.cfg.previewscorer {
+            return first;
+        }
+        let Some(mut sc) = self.scorer.take() else { return first };
+        let t0 = Instant::now();
+        // the scorer is put back whatever happens inside, a panic included
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.scored_preview(b, sc.as_mut(), first)));
+        let stopped = sc.interrupted();
+        self.scorer = Some(sc);
+        let why = match r {
+            Ok(Ok((picks, mut notes))) => {
+                notes.set("ms", (t0.elapsed().as_secs_f64() * 100_000.0).round() / 100.0);
+                self.answered = Some(("scorer", None));
+                self.preview_notes = Some(notes);
+                return picks;
+            }
+            Ok(Err(e)) => e,
+            Err(p) => {
+                self.scorer_counts.hit(S_PREVIEW_ERRORS);
+                format!("panic in the preview with the scorer: {}", panic_text(&p))
+            }
+        };
+        // a scorer stopped by the caller: the answer is not used
+        if !stopped {
+            self.fired.hit(R_PREVIEW_FALLBACK);
+        }
+        self.answered = Some(("fallback", Some(format!("preview: {}", why))));
+        first
     }
     fn choose_move(&mut self, b: &Battle, kind: ReqKind, rng: &mut Rng) -> usize {
         self.fired.hit(R_DECISIONS);
         self.last = None;
         self.answered = None;
+        self.preview_notes = None;
         if self.scorer.is_some() {
             self.record(b, kind);
         }

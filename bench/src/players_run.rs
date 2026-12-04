@@ -7,7 +7,8 @@
 //!        [--save-events 50] [--no-checks] [--state-rule] [--team-mode real|stage3] [--teams-a FILE.json]
 //!        [--replace-after-rows] [--a-scorer material]
 //! `--a-scorer material`: A (a lookahead name) searches with `env::scorer::Material` as its scorer
-//! (contracts/SCORER.md; a plumbing check), and the run reports its positions and time split.
+//! (contracts/SCORER.md; a plumbing check), and the run reports its positions and time split, at turns and
+//! at team preview (0.9.0.dev7: the preview with the scorer, unless `previewscorer=0`).
 //! `--replace-after-rows`: each step's rows reach the seats at once, so a replacement is decided after the
 //! rows of its turn (the default is the live order: the replace request comes before them).
 //! With `--teams-a`, A draws its team from that file and B from `--teams` (per-seat team weights).
@@ -639,6 +640,17 @@ fn main() {
             total_ms - obs_ms - sc_ms,
             obs_ms,
             sc_ms
+        );
+        let pv = f("scorer_previews").max(1.0);
+        eprintln!(
+            "A scorer at team preview: {} previews asked, {:.0} positions each, ms each building {:.1} + scorer {:.2}; {} failed calls, {} cut by previewms, {} answered by the matchup preview",
+            f("scorer_previews"),
+            f("scorer_preview_positions") / pv,
+            f("scorer_preview_obs_us") / 1e3 / pv,
+            f("scorer_preview_us") / 1e3 / pv,
+            f("scorer_preview_errors"),
+            f("scorer_preview_budget"),
+            f("preview_fallback")
         );
     }
     if a.replace_before_rows {
