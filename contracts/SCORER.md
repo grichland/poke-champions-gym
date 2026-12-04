@@ -1,6 +1,6 @@
 # CG scorer contract
 
-Version 0.4, draft, 4 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
+Version 0.4.1, draft, 4 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
 returns, and how `lookahead` plays with it. Written for whoever wraps a trained network as a scorer: the
 network reads only the observation arrays of `contracts/MODEL.md` (0.7).
 
@@ -14,6 +14,8 @@ section 2.1): one call per searched turn, the odds of every position searched fu
 (`rootkeep`, `keeptheirs`, `mass`, a worst-reply guard, `keepours`) with our own action odds as an optional
 answer (`ours`, section 4), a time budget (`budget_ms`, default 7000 ms for live play), the position fields
 `level` and `parent` and the batch fields `call` and `offset` (section 3), and the depth notes (section 9).
+0.4.1 keeps the budget by predicting the scorer's time from its earlier calls: depth 2 prunes its second
+level before dropping it, and `notes.search.budget` says what the budget did (section 2.1 step 7).
 
 ## 1. What a scorer is
 
@@ -105,19 +107,50 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
    P keeps the scorer's own value when every line from it was left out. A position not expanded (the depth
    reached, the budget hit) keeps the scorer's value. The root: as at depth 1 with these values (a kept root
    action blends over its kept replies only), each world's scores, then the worlds' weighted mean.
-7. **Time budget** `budget_ms` (default **7000**, the live setting for a phone; 0 = no limit): after each
-   call, and before each position expanded while a level is built, past `budget_ms` since the decision began
-   no further turn is searched: a level whose building ran past the budget is dropped (not asked), so every
-   frontier position keeps the scorer's value of one level (`budget_stopped`, `depth_reached`). The call
-   under way is not cut, so the search can pass the budget by one call's scorer time. **Pass a smaller
-   budget for training and simulation** (`budget_ms=50` to 200 is about right for many games), or 0 for an
-   exact, repeatable search. With a budget the depth reached depends on the machine's speed and load:
-   **a search is deterministic for a seed only with `budget_ms=0`** (or a budget never reached).
+7. **Time budget** `budget_ms` (default **7000**, the live setting for a phone; 0 = no limit: nothing is
+   predicted or cut). The clock starts when the decision's search starts (before its worlds are built).
+   - **The prediction** (0.4.1). CG measures each call of the scorer (positions, ms) and each level it
+     builds (positions, ms building them: steps, events, arrays), the latest 16 of each, kept **across
+     decisions** by the player (reset when its scorer is set), so a decision's first call is predicted too.
+     A call of P positions is predicted to take `a + b x P` ms: the least-squares line through the calls
+     kept, its per-call part `a` held between 0 and the quickest call's ms (0 when every call had one size),
+     `b` the rest of the calls' ms over their positions. A margin is kept: a tenth of the budget, at least
+     100 ms but at most half the budget (so budgets under 200 ms can still search deeper). A level **fits**
+     when the ms elapsed + its positions x (ms building a position + `b`) + `a` + the margin is at most
+     `budget_ms`.
+   - **A level's size is estimated before it is built**: the frontier positions that can be searched
+     further x the children per such position. Level 2 unpruned: the roots' children in the first call (per
+     root all our actions x all their choices x the draws, with the between positions). Pruned and no
+     pruned level built yet: that x min(`keepours`, A) / A x min(`keeptheirs` + 1, T) / T, A and T the
+     roots' counts of our actions and of their choices (averaged over the worlds; `mass` keeps fewer, so
+     this tends to be high). Later levels: the children per position searched further of the level before.
+   - **The first call is always made**; when it is predicted not to fit (from earlier decisions' calls),
+     `first_over` says so.
+   - **Depth 2**: when the full level 2 does not fit, level 2 is built with the pruning of depth 3 (`rootkeep`,
+     `keeptheirs` and `mass` with the guard, `keepours`; only the kept root actions can then be chosen): cut
+     `pruned_level_2`. When that does not fit either, level 2 is dropped: cut `dropped_level_2`, depth
+     reached 1.
+   - **Depth 3 and 4**: a level that does not fit is dropped, and none deeper is searched, so every frontier
+     position keeps the scorer's value of one level (the depth stays uniform): cut `dropped_level_N`, depth
+     reached N - 1.
+   - **While a level is built**, before each position searched further: when the ms elapsed + the predicted
+     call for the positions built so far + the margin pass `budget_ms`, the building stops; at depth 2 the
+     level is then built pruned if that fits, else dropped (not asked).
+   - The call under way is not cut: the budget holds as well as the prediction does (a scorer much slower
+     than in its recent calls, say on a machine suddenly loaded, can still pass it). `budget_stopped` and
+     `depth_reached` say a level was dropped, `notes.search.budget` (section 9) what was predicted and cut.
+
+   **Pass a smaller budget for training and simulation** (`budget_ms=50` to 200 is about right for many
+   games), or 0 for an exact, repeatable search. With a budget the depth reached depends on the machine's
+   speed and load: **a search is deterministic for a seed only with `budget_ms=0`** (or a budget never
+   reached: then the prediction changes nothing).
 
 Held by `env/tests/scorer_depth.rs`: depth 2 equals a plain recursion written in the test with the material
 scorer (every pair value and score, 70 decisions, 10 at replace requests); calls = levels and the fields
 below relate as stated; the pruning bounds; the guard keeps the built-in worst reply; the fallback ranking
-without our odds; the budget; determinism with `budget_ms=0`.
+without our odds; the budget; determinism with `budget_ms=0`. `env/tests/scorer_budget.rs` holds 0.4.1: with
+a scorer of 5 ms per call and 0.2 ms per position each decision keeps a 600 ms budget at depth 2 and 4, depth
+2 prunes before it drops, the notes and counts, and `budget_ms=0` gives the search of 0.4 bit for bit.
 When the scorer's call fails, the decision falls back to max damage as any failed search does (counted as
 `fallback` and `scorer_errors`). Team preview is unchanged.
 
@@ -438,14 +471,20 @@ battle.decision)`).
   out, `pruned_root` the root actions not searched deeper, `pruned_ours` our actions left out below the
   root, `ours_missing` the positions where our odds were missing (the fallback ranked our actions),
   `budget_stopped`, and `kept`, per root action whether it was searched to the depth reached (only those can
-  be chosen; all true at depth 1 and 2, and when nothing was searched deeper);
+  be chosen; all true at depth 1, at depth 2 unless the budget pruned level 2, and when nothing was searched
+  deeper);
+- `notes.search.budget` (0.4.1, beside `notes.search.scorer`): `ms` the budget (0: none), `predicted_ms` the
+  decision's ms predicted before its last call (null when the scorer had never been called before),
+  `cut` null, `"pruned_level_2"` or `"dropped_level_N"` (section 2.1 step 7), `scorer_ms_per_position` and
+  `scorer_ms_per_call` the scorer's rates as predicted after the decision, `first_over` the first call was
+  predicted not to fit;
 - per world from depth 2: `kept`, per action the replies its score was taken over (indices into `theirs`;
   null where the action was not searched deeper). `matrix` then holds the backed-up pair values (depth-1
   values for pairs not searched deeper) and `scores` each action's score as used.
 
 Counts (`ScorerPlayer.counts()`, `Player::fired`): 0.4 appends `scorer_levels` (depth reached, summed over
 decisions), `scorer_expanded`, `scorer_guard`, `scorer_ours_missing` and `scorer_budget` (decisions the budget
-cut short); `scorer_calls` counts every call, so it equals `scorer_decisions` only at depth 1.
+changed: level 2 pruned or a level dropped); `scorer_calls` counts every call, so it equals `scorer_decisions` only at depth 1.
 
 **The odds each world gave to the action the opponent then took** are logged, not used, and need no state
 in the player: the next reply's Battle shows what they did in that turn (the training labels' rule, section
@@ -506,11 +545,16 @@ shipped pool, default options, `budget_ms=0`, one thread (`bench/results/2026-12
 Depth 2 is unpruned and so dearer than depth 3; from depth 3 each level costs about 7 to 8 times the one
 before. With `budget_ms=200` the slowest of 1,200 decisions took 228 ms.
 
+The budget kept (0.4.1, `bench/results/2026-12-04-budget.md`): with a scorer as slow as a CPU network
+(5 ms per call, 0.5 ms per position) and pcsa's options, the slowest decision at depth 2, 3 and 4 took
+5,602, 6,088 and 6,171 ms with `budget_ms=7000`, and 1,488, 1,763 and 1,785 ms with 2000; depth 2 pruned
+its level 2 in 19 of 60 and 72 of 100 decisions instead of overrunning.
+
 ## 11. Versions, confirmations, open questions
 
 | Item | Value |
 |---|---|
-| Contract | 0.4, 4 Dec 2026, draft: depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
+| Contract | 0.4.1, 4 Dec 2026, draft: the budget predicts the scorer's time, depth 2 prunes before it drops, `notes.search.budget`. 0.4 (same day): depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
 | Observation | `contracts/MODEL.md` 0.7 |
 | Live replies | `contracts/LIVE.md` 0.10 (`notes.search`) |
 
@@ -542,7 +586,8 @@ Known gaps and open questions:
 7. The pruning's guard and fallback ranking use the built-in position, not the scorer: cheap and independent
    of the network, but blind to what the built-in reward misses.
 8. Cost grows about 7 to 8 times per level from depth 3 (section 10): with a real network depth 4 is for
-   budgets of seconds; the budget is checked between positions and calls, not inside the scorer's call.
+   budgets of seconds; the budget predicts each call from the scorer's earlier ones and is checked between
+   positions and calls, not inside the scorer's call.
    Depth 5 (about 8 times depth 4 again, some 250,000 positions in its last call with the default worlds)
    is refused.
 9. Positions in different lines that are the same position are asked once each (no transposition table).
