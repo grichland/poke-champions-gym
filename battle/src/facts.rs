@@ -407,7 +407,8 @@ fn close(b: &mut Battle) {
         let need = match x.needs {
             Needs::Always => true,
             Needs::Foe => w.foe,
-            Needs::FoeItem => w.foe && w.foe_item,
+            // and still held: one used up in the same batch (a Seed) may have gone before Frisk acted
+            Needs::FoeItem => w.foe && w.foe_item && ours(b).1,
             Needs::Fainted => w.fainted,
             Needs::Weather(c) => w.weather != Some(c),
             Needs::Terrain(c) => w.terrain != Some(c),

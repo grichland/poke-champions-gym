@@ -157,6 +157,9 @@ fn a_silent_lead_rules_out_the_announcements() {
     assert_ne!(facts(&t, TYRANITAR) & bit("intimidate"), 0);
     let t = lead(OPP, "rotomwash", &[r#"{"k":"item","side":"opp","mon":"rotomwash","item":"airballoon","what":"activated"}"#]);
     assert_eq!(facts(&t, 4) & bit("airballoon"), 0);
+    // our item used up in the same batch (our Seed on our terrain) may be gone before Frisk acts
+    let t = lead(OPP, "garchomp", &[r#"{"k":"item","side":"own","mon":"gholdengo","item":"choicescarf","what":"used"}"#]);
+    assert_eq!(facts(&t, GARCHOMP) & bit("frisk"), 0);
     // Frisk's row names the frisker as `of`
     let t = lead(OPP, "garchomp", &[r#"{"k":"item","side":"own","mon":"gholdengo","item":"choicescarf","what":"found","of":{"side":"opp","mon":"garchomp"}}"#]);
     assert_eq!(facts(&t, GARCHOMP) & bit("frisk"), 0);
