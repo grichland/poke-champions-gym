@@ -47,6 +47,8 @@ pub struct Builder {
     pub choice_unknown: bool,
     /// per side: the withdraw before the next `enter` came from a `withdraw` row
     pub withdraw_row: [bool; 2],
+    /// the provisional copy of a `screen_messages` (live.rs): it records no evidence facts
+    pub provisional: bool,
 }
 
 /// Older contract versions whose messages this builder reads unchanged.
@@ -309,6 +311,9 @@ impl Builder {
                 }
                 if let Some(o) = refused {
                     self.refuse(o);
+                }
+                if *kind == ReqKind::Turn && !self.provisional {
+                    crate::facts::at_turn_request(&mut self.battle);
                 }
             }
             Body::BattleEnd { result } => self.end(result),
@@ -657,6 +662,9 @@ impl Builder {
             }
         }
         self.battle.ctx.prev = code;
+        if !self.provisional {
+            crate::facts::after_event(&mut self.battle, e);
+        }
         crate::track::after_event(&mut self.battle, e, turn_before);
         self.n_events += 1;
     }
@@ -890,6 +898,8 @@ impl Builder {
         let prev = self.battle.side(side).active;
         let withdrawn = self.battle.ctx.withdrawn[side.idx()];
         let turn = self.battle.turn;
+        // a lead, or a fainted Pokemon's replacement: the replacements of both sides come in one batch
+        let after_faint = prev.slot.map_or(true, |s| prev.out && self.battle.side(side).team[s as usize].fainted);
         if self.battle.mon(w).fainted {
             // the faint was an Illusion user's under this Pokémon's name: it goes to the opposing
             // Pokémon that can have Illusion, and this one is whole again
@@ -949,6 +959,7 @@ impl Builder {
             self.battle.ctx.post_residual = true;
         }
         let passed = self.battle.ctx.passed[side.idx()].take();
+        let was_passed = passed.is_some();
         // what the Battle held for the entering Pokémon, for an Illusion found out later
         self.battle.ctx.entering[side.idx()] = Some((w.slot, *self.battle.mon(w)));
         let mut a = Active { slot: Some(w.slot), entered: turn, ..Active::default() };
@@ -1053,6 +1064,9 @@ impl Builder {
         if side == Side::Opp && opp_seen > 3 {
             self.anomaly("more than three opposing Pokémon entered");
         }
+        if !self.provisional {
+            crate::facts::on_enter(&mut self.battle, w, forced, was_passed, after_faint);
+        }
     }
 
     /// The Pokémon leaves the field: abilities that act on switching out (silent in Champions), and a
@@ -1145,6 +1159,9 @@ impl Builder {
         };
         if called_by.is_some() && by_move.is_none() && by_ability.is_none() {
             self.anomaly(format!("unknown calling move {:?}", called_by));
+        }
+        if !self.provisional {
+            crate::facts::on_move(&mut self.battle, w, id, by_move.is_some(), by_ability.is_some());
         }
         if let Some(ab) = by_ability {
             self.reveal_ability(w, ab);
@@ -1357,6 +1374,9 @@ impl Builder {
                     self.battle.side_mut(w.side).active = act;
                     self.battle.side_mut(w.side).now = now;
                     self.battle.ctx.acted = acted;
+                    if !self.provisional {
+                        crate::facts::undo_move(&mut self.battle, w);
+                    }
                     if let Some(i) = self.slot_of(w, mv, false) {
                         self.spend_pp(w, i, u8::MAX);
                     }

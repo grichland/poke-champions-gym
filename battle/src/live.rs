@@ -198,6 +198,7 @@ impl Session {
             return Step::None;
         }
         let mut copy = self.builder.clone();
+        copy.provisional = true;
         let mut taken = 0;
         for (i, e) in events.iter().enumerate() {
             let why = match e {

@@ -21,10 +21,21 @@
 //!   takes an item another member's draw depends on).
 //! - A world's id: completion (its three preview indices, ascending), draw number and redraw count (the
 //!   candidates with a better key excluded now, over its three), as `c013-d0-r2`.
+//! - Evidence (`Checks`): the facts the Battle recorded about a Pokemon without a reveal
+//!   (`battle::facts`) exclude builds too, each kind only when its check is on. When no candidate that
+//!   passes the reveals passes every fact, facts are dropped one at a time in fact-bit order (`choice_lock`,
+//!   then the entry announcements in `battle::facts::ENTRY` order) until one passes; `Member::dropped` names
+//!   them.
+//!
+//! To add a check: record its fact in `battle::facts` (a bit, the events that set it, where it stays
+//! silent), give it an `Exclusion` kind and a `Checks` switch here, test it in `fact_excludes`, and add its
+//! option in `lookahead::Config::check` (`battle::facts` header: the five steps); tests go in
+//! `battle/tests/facts.rs` and `env/tests/evidence.rs`, the gate is `bench`'s `evidence_gate`.
 
 use crate::from_battle::{items_may_move, mega_form_ability, OppGuess};
 use crate::sets::{BuildTable, Cand};
 use crate::teams::mix;
+use battle::facts::{Shows, ENTRY, ENTRY_MASK, F_CHOICE_LOCK, N_FACTS};
 use battle::{Battle, ItemState, MonState};
 use cg_engine::sim::data::*;
 use cg_engine::sim::MonSpec;
@@ -41,17 +52,109 @@ pub enum Exclusion {
     MegaStone,
     /// the ability shown differs
     Ability,
-    /// another of theirs holds the item, or a build drawn before in the world does
+    /// two different moves chosen in one stay, and the build holds a Choice item (without Klutz) or has
+    /// Gorilla Tactics
+    ChoiceLock,
+    /// it entered without the row the build's ability or item writes on entry
+    Entry,
+    /// another of theirs holds the item, or a build drawn before in the world does (evidence kinds go
+    /// before this one)
     ItemClause,
 }
 
 /// The kinds of `Exclusion` in order, by the names the search notes use.
-pub const EXCLUSIONS: [(Exclusion, &str); 5] = [(Exclusion::Move, "move"), (Exclusion::Item, "item"), (Exclusion::MegaStone, "mega_stone"), (Exclusion::Ability, "ability"), (Exclusion::ItemClause, "item_clause")];
+pub const EXCLUSIONS: [(Exclusion, &str); 7] = [
+    (Exclusion::Move, "move"),
+    (Exclusion::Item, "item"),
+    (Exclusion::MegaStone, "mega_stone"),
+    (Exclusion::Ability, "ability"),
+    (Exclusion::ChoiceLock, "choice_lock"),
+    (Exclusion::Entry, "entry"),
+    (Exclusion::ItemClause, "item_clause"),
+];
 
-/// The first reveal of opposing Pokemon `m` that build `c` contradicts, or None when it passes: every move
-/// it used, its Mega Stone when it Mega Evolved, the item shown or lost (unless items may have changed
-/// hands, `free`), the ability shown (not a Mega form's own). Every check of a build is made here.
-pub fn excluded(m: &MonState, c: &MonSpec, free: bool) -> Option<Exclusion> {
+/// The evidence checks in use (`lookahead` options `checks`, `choice_lock`, `entry`). `Default` is the
+/// kinds that deleted the true build zero times in the gate (bench `evidence_gate`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Checks {
+    pub choice_lock: bool,
+    pub entry: bool,
+}
+
+impl Checks {
+    pub const NONE: Checks = Checks { choice_lock: false, entry: false };
+    pub const ALL: Checks = Checks { choice_lock: true, entry: true };
+    /// The fact bits these checks read.
+    pub fn mask(self) -> u32 {
+        (if self.choice_lock { F_CHOICE_LOCK } else { 0 }) | (if self.entry { ENTRY_MASK } else { 0 })
+    }
+}
+
+impl Default for Checks {
+    fn default() -> Self {
+        Checks::ALL
+    }
+}
+
+/// Whether fact bit `bit` excludes build `c` by the engine's rules (a build whose ability or item explains
+/// the observation passes): the Choice fact a Choice item without Klutz, or Gorilla Tactics; an entry fact
+/// the build's ability when its species has it outside a Mega form, or the build's item without Klutz
+/// (unless items may have changed hands, `free`).
+pub fn fact_excludes(bit: usize, c: &MonSpec, free: bool) -> bool {
+    let klutz = c.ability == abilities::KLUTZ;
+    if bit == 0 {
+        return (c.item.data().is_choice && !klutz) || c.ability == abilities::GORILLATACTICS;
+    }
+    match ENTRY.get(bit - 1).map(|x| x.shows) {
+        Some(Shows::Ability(a)) => c.ability == a && c.species.data().abilities.contains(&a),
+        Some(Shows::Item(i)) => !free && c.item == i && !klutz,
+        None => false,
+    }
+}
+
+/// The first evidence fact in `facts` that build `c` cannot explain, as its kind.
+pub fn evidence(facts: u32, c: &MonSpec, free: bool) -> Option<Exclusion> {
+    let mut f = facts;
+    while f != 0 {
+        let bit = f.trailing_zeros() as usize;
+        f &= f - 1;
+        if fact_excludes(bit, c, free) {
+            return Some(if bit == 0 { Exclusion::ChoiceLock } else { Exclusion::Entry });
+        }
+    }
+    None
+}
+
+/// The facts of `facts` used for a Pokemon whose candidates are `cands`: all of them, unless no candidate
+/// that passes the reveals passes them all; then facts are dropped in bit order until one does. Returns
+/// (used, dropped).
+pub fn usable_facts(m: &MonState, facts: u32, cands: &[Cand], free: bool) -> (u32, u32) {
+    if facts == 0 {
+        return (0, 0);
+    }
+    let open: Vec<&MonSpec> = cands.iter().map(|c| &c.spec).filter(|c| excluded(m, 0, c, free).is_none()).collect();
+    if open.is_empty() || open.iter().any(|c| evidence(facts, c, free).is_none()) {
+        return (facts, 0);
+    }
+    let (mut used, mut dropped) = (facts, 0);
+    for bit in 0..N_FACTS {
+        if used & (1 << bit) == 0 {
+            continue;
+        }
+        used &= !(1 << bit);
+        dropped |= 1 << bit;
+        if open.iter().any(|c| evidence(used, c, free).is_none()) {
+            break;
+        }
+    }
+    (used, dropped)
+}
+
+/// The first reveal of opposing Pokemon `m` that build `c` contradicts, then the first evidence fact of
+/// `facts` (`battle::facts` bits, those in use) it cannot explain, or None when it passes: every move it
+/// used, its Mega Stone when it Mega Evolved, the item shown or lost (unless items may have changed hands,
+/// `free`), the ability shown (not a Mega form's own). Every check of a build is made here.
+pub fn excluded(m: &MonState, facts: u32, c: &MonSpec, free: bool) -> Option<Exclusion> {
     let mv = &c.moves[..(c.nmoves as usize).min(4)];
     if m.moves.iter().flatten().any(|x| *x != moves::STRUGGLE && !mv.contains(x)) {
         return Some(Exclusion::Move);
@@ -72,7 +175,7 @@ pub fn excluded(m: &MonState, c: &MonSpec, free: bool) -> Option<Exclusion> {
     if shown_ab.map_or(false, |a| a != c.ability) {
         return Some(Exclusion::Ability);
     }
-    None
+    evidence(facts, c, free)
 }
 
 /// Per species, the rate at which it is brought when shown at preview (a `brings` file).
@@ -246,7 +349,9 @@ pub struct Member {
     /// candidates with a better key that are excluded now
     pub passed_over: u32,
     /// those by kind, in `EXCLUSIONS` order
-    pub reasons: [u32; 5],
+    pub reasons: [u32; 7],
+    /// evidence facts dropped because no candidate passing the reveals passed them all (fact bits)
+    pub dropped: u32,
 }
 
 /// One guess of the opponent's three.
@@ -299,8 +404,10 @@ fn race_key(h: u64, count: u32) -> f64 {
 }
 
 /// The worlds of Battle `b` (see the header). `base`: the fixed guess of a preview index (its revealed
-/// moves and placeholders); `given`: the caller gives its build (`players::view::opp_build`).
-pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, key: u64, base: &dyn Fn(u8) -> OppGuess, given: &dyn Fn(u8) -> bool) -> Vec<World> {
+/// moves and placeholders); `given`: the caller gives its build (`players::view::opp_build`); `checks`: the
+/// evidence used.
+#[allow(clippy::too_many_arguments)]
+pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, key: u64, base: &dyn Fn(u8) -> OppGuess, given: &dyn Fn(u8) -> bool, checks: Checks) -> Vec<World> {
     let opp = &b.sides[1];
     let free = items_may_move(b);
     let comps = completions(b, rates);
@@ -314,7 +421,9 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
             }
         })
         .collect();
-    let drawable = |i: u8| cands[i as usize].iter().any(|c| excluded(&opp.team[i as usize], &c.spec, free).is_none());
+    // the facts used per preview index, and those dropped
+    let facts: Vec<(u32, u32)> = (0..6usize).map(|i| usable_facts(&opp.team[i], b.facts.mons[i] & checks.mask(), cands[i], free)).collect();
+    let drawable = |i: u8| cands[i as usize].iter().any(|c| excluded(&opp.team[i as usize], facts[i as usize].0, &c.spec, free).is_none());
     let open: Vec<bool> = comps.iter().map(|c| c.slots.iter().any(|&i| drawable(i))).collect();
     let weights: Vec<f64> = comps.iter().map(|c| c.weight).collect();
     let per = allocate(&weights, &open, n.max(comps.len()));
@@ -339,14 +448,15 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
             for &slot in &by_index {
                 let m = &opp.team[slot as usize];
                 let shown = comp.slots.iter().position(|&s| s == slot).map_or(false, |p| p < comp.entered);
-                let mut mem = Member { slot, shown, guess: base(slot), given: true, passed_over: 0, reasons: [0; 5] };
+                let (used, dropped) = facts[slot as usize];
+                let mut mem = Member { slot, shown, guess: base(slot), given: true, passed_over: 0, reasons: [0; 7], dropped };
                 let cs = cands[slot as usize];
                 if !cs.is_empty() {
                     let mut order: Vec<(f64, usize)> = cs.iter().enumerate().map(|(k, c)| (race_key(mix(mix(mix(key, mask), j as u64), mix(slot as u64, content_hash(&c.spec))), c.count), k)).collect();
                     order.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)));
                     let taken = known(slot);
                     let why = |c: &Cand, clause: bool| -> Option<Exclusion> {
-                        excluded(m, &c.spec, free).or_else(|| (clause && !c.spec.item.is_none() && (taken.contains(&c.spec.item) || drawn.contains(&c.spec.item))).then_some(Exclusion::ItemClause))
+                        excluded(m, used, &c.spec, free).or_else(|| (clause && !c.spec.item.is_none() && (taken.contains(&c.spec.item) || drawn.contains(&c.spec.item))).then_some(Exclusion::ItemClause))
                     };
                     let pick = order.iter().position(|&(_, k)| why(&cs[k], true).is_none()).map(|p| (p, true)).or_else(|| order.iter().position(|&(_, k)| why(&cs[k], false).is_none()).map(|p| (p, false)));
                     let (upto, clause) = pick.unwrap_or((order.len(), false));

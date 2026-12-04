@@ -57,3 +57,7 @@ path = "src/doubles_run.rs"
 [[bin]]
 name = "doubles_obs_speed"
 path = "src/doubles_obs_speed.rs"
+
+[[bin]]
+name = "evidence_gate"
+path = "src/evidence_gate.rs"

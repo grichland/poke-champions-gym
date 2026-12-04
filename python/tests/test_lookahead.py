@@ -177,8 +177,9 @@ def test_live_search_notes():
             assert len(w["three"]) == 3 and len(w["matrix"]) == len(n["actions"]) == len(w["scores"])
             assert all(len(row) == len(w["theirs"]) for row in w["matrix"])
             for m in w["three"]:
-                assert set(m) >= {"mon", "shown", "item", "ability", "nature", "points", "moves", "given", "passed_over", "reasons"}
-                assert set(m["reasons"]) == {"move", "item", "mega_stone", "ability", "item_clause"}
+                assert set(m) >= {"mon", "shown", "item", "ability", "nature", "points", "moves", "given", "passed_over", "reasons", "dropped"}
+                assert set(m["reasons"]) == {"move", "item", "mega_stone", "ability", "item_clause", "choice_lock", "entry"}
+                assert isinstance(m["dropped"], list)
             for t in w["theirs"]:
                 assert t is None or t["kind"] in ("move", "switch")
     assert all("search" not in r["notes"] for r in _search_replies("tower"))

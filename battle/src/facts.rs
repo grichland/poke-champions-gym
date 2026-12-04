@@ -1,0 +1,434 @@
+//! Evidence facts: what the log showed about an opposing Pokemon's build without revealing it, kept in the
+//! Battle as events arrive (the same in training and live) and tested per candidate build by
+//! `env::worlds::excluded`. One `u32` of fact bits per preview index (`Facts::mons`):
+//!
+//! - `F_CHOICE_LOCK`: two different moves chosen in one stay (its own `move` rows: not a called move, not
+//!   Struggle, not one a `cant nopp` row undid) while its item was never shown, with no Dancer or Magic
+//!   Bounce row of it, Encore, Gastro Acid, Transform or Mega Evolution on it, Magic Room up or our Neutralizing
+//!   Gas on the field in that stay. The engine binds a Choice lock to the first move used (choicelock's
+//!   onStart) and drops it only when the item goes, the move is no longer known or a new item starts.
+//! - Entry announcements (`ENTRY`, bit `1 << (1 + i)`): an opposing Pokemon came in and the row the
+//!   engine writes at that moment for that ability or item (`ability_switch_in`, `ability_start`,
+//!   `item_start`) did not come before the next action row, while the condition under which it writes
+//!   it held (`Needs`). Only rows the phone's log carries are used (contracts/LIVE.md, tools/phone/convert.py),
+//!   so a live Battle and a training Battle record the same facts.
+//!
+//! Where nothing is recorded:
+//! - a log that is not clean: facts seen are pending until the next commit point (a `turn` event, a `turn`
+//!   request) and are kept only if no gap, unread row or anomaly came since the last one; a stay with such
+//!   a stretch gives no Choice fact; from the first gap on nothing is recorded;
+//! - while an opposing Pokemon that may have Illusion has not fainted (rows would be another's);
+//! - an entry that was a drag, a Baton Pass, a Mega Evolved Pokemon's, one whose Pokemon left, fainted or
+//!   changed ability before the next action, or (abilities) under our Neutralizing Gas or an unknown ability;
+//! - the provisional copy of a `screen_messages` (`Builder::provisional`).
+//!
+//! Adding a check, in five steps:
+//! 1. Record: a fact bit and one function here that sets `Facts::pend[slot]` from the events (called from
+//!    `after_event` or a `Builder` hook), silent wherever the engine might not write what it reads.
+//! 2. Commit: nothing to do; `commit` keeps pending bits only when the turn's log was clean.
+//! 3. Test per build: one block in `env::worlds::fact_excludes` (the engine's rules: a build that explains
+//!    the observation passes) and a `Checks` switch with its option in `env::lookahead::Config::check`.
+//! 4. Name: a new `Exclusion` kind, inserted before `ItemClause`, with its `EXCLUSIONS` name (snake_case).
+//! 5. Test: recording in `battle/tests/facts.rs`, exclusion in `env/tests/evidence.rs`; gate with `bench`'s
+//!    `evidence_gate`.
+
+use crate::event::{Event, ItemWhat, Side, StartEnd};
+use crate::state::*;
+use cg_engine::sim::data::*;
+
+/// Two different moves chosen in one stay: no Choice item (and not Gorilla Tactics).
+pub const F_CHOICE_LOCK: u32 = 1;
+
+/// What an entry row shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shows {
+    Ability(AbilityId),
+    Item(ItemId),
+}
+
+/// When the engine writes the row at switch-in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Needs {
+    /// always (Pressure, Mold Breaker, Slow Start)
+    Always,
+    /// an opposing Pokemon on the field (Intimidate)
+    Foe,
+    /// an opposing Pokemon on the field holding an item (Frisk)
+    FoeItem,
+    /// one of the holder's side has fainted (Supreme Overlord)
+    Fainted,
+    /// that weather not already up (`set_weather` fails on the same weather)
+    Weather(Cond),
+    /// that terrain not already up
+    Terrain(Cond),
+    /// no Gravity or Magic Room (Air Balloon)
+    NoRoom,
+    /// that terrain up through the entry, no Magic Room (a terrain Seed is used)
+    Seed(Cond),
+}
+
+/// One entry announcement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Entry {
+    pub name: &'static str,
+    pub shows: Shows,
+    pub needs: Needs,
+}
+
+/// The entry announcements checked, in fact-bit order. Left out: abilities and items whose row the phone's
+/// log has not been seen to carry (Unnerve's side-named row, Forewarn, Electric and Misty Terrain, Neutralizing
+/// Gas, the auras), and those whose row depends on more than the Battle holds (Trace, Imposter, Download,
+/// Anticipation).
+pub const ENTRY: [Entry; 15] = [
+    Entry { name: "intimidate", shows: Shows::Ability(abilities::INTIMIDATE), needs: Needs::Foe },
+    Entry { name: "pressure", shows: Shows::Ability(abilities::PRESSURE), needs: Needs::Always },
+    Entry { name: "moldbreaker", shows: Shows::Ability(abilities::MOLDBREAKER), needs: Needs::Always },
+    Entry { name: "slowstart", shows: Shows::Ability(abilities::SLOWSTART), needs: Needs::Always },
+    Entry { name: "supremeoverlord", shows: Shows::Ability(abilities::SUPREMEOVERLORD), needs: Needs::Fainted },
+    Entry { name: "frisk", shows: Shows::Ability(abilities::FRISK), needs: Needs::FoeItem },
+    Entry { name: "sandstream", shows: Shows::Ability(abilities::SANDSTREAM), needs: Needs::Weather(conds::SANDSTORM) },
+    Entry { name: "drizzle", shows: Shows::Ability(abilities::DRIZZLE), needs: Needs::Weather(conds::RAINDANCE) },
+    Entry { name: "drought", shows: Shows::Ability(abilities::DROUGHT), needs: Needs::Weather(conds::SUNNYDAY) },
+    Entry { name: "snowwarning", shows: Shows::Ability(abilities::SNOWWARNING), needs: Needs::Weather(conds::SNOWSCAPE) },
+    Entry { name: "grassysurge", shows: Shows::Ability(abilities::GRASSYSURGE), needs: Needs::Terrain(conds::GRASSYTERRAIN) },
+    Entry { name: "psychicsurge", shows: Shows::Ability(abilities::PSYCHICSURGE), needs: Needs::Terrain(conds::PSYCHICTERRAIN) },
+    Entry { name: "airballoon", shows: Shows::Item(items::AIRBALLOON), needs: Needs::NoRoom },
+    Entry { name: "psychicseed", shows: Shows::Item(items::PSYCHICSEED), needs: Needs::Seed(conds::PSYCHICTERRAIN) },
+    Entry { name: "grassyseed", shows: Shows::Item(items::GRASSYSEED), needs: Needs::Seed(conds::GRASSYTERRAIN) },
+];
+
+/// The bit of entry announcement `i`.
+pub const fn entry_bit(i: usize) -> u32 {
+    1 << (1 + i)
+}
+
+/// Every entry bit.
+pub const ENTRY_MASK: u32 = ((1u32 << ENTRY.len()) - 1) << 1;
+
+/// Number of fact bits.
+pub const N_FACTS: usize = 1 + ENTRY.len();
+
+/// A fact bit's name: `choice_lock`, or `entry:` and the announcement.
+pub fn fact_name(bit: usize) -> String {
+    match bit {
+        0 => "choice_lock".into(),
+        b if b <= ENTRY.len() => format!("entry:{}", ENTRY[b - 1].name),
+        b => format!("fact{}", b),
+    }
+}
+
+/// The opposing stay followed for the Choice fact.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Stay {
+    pub slot: Option<u8>,
+    /// the first move chosen in it
+    pub first: Option<MoveId>,
+    /// nothing can be read from it any more
+    pub taint: bool,
+    /// the pending bits before its last move row (a `cant nopp` undoes that row)
+    pub undo: u32,
+}
+
+/// An opposing entry being read: from its `enter` row to the next action row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Window {
+    pub slot: u8,
+    /// nothing is read from it
+    pub off: bool,
+    /// a lead or a fainted Pokemon's replacement while ours is fainted or not yet in, and only `enter` rows
+    /// since: an `enter` of ours now is in the same batch of switch-ins (the engine's instant switches)
+    pub batch: bool,
+    /// our Pokemon on the field for its handlers
+    pub foe: bool,
+    /// our Pokemon on the field holds an item
+    pub foe_item: bool,
+    /// no Neutralizing Gas of ours on the field, and our ability known
+    pub no_gas: bool,
+    pub weather: Option<Cond>,
+    pub terrain: Option<Cond>,
+    /// a terrain row came since it
+    pub terrain_rows: bool,
+    /// Gravity or Magic Room up, or begun since it
+    pub room: bool,
+    /// its item never shown
+    pub item_unknown: bool,
+    /// its ability never shown, not a Mega
+    pub ability_open: bool,
+    /// one of their side has fainted
+    pub fainted: bool,
+    /// announcements shown since it (fact bits)
+    pub seen: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Facts {
+    /// per opposing preview index: facts recorded
+    pub mons: [u32; 6],
+    /// facts seen since the last commit point
+    pub pend: [u32; 6],
+    /// the Battle's gaps, unread rows and anomalies at the last commit point
+    pub mark: [u16; 3],
+    pub stay: Stay,
+    pub win: Option<Window>,
+}
+
+/// An opposing Pokemon that may have Illusion (its species can, it has not fainted, no other ability shown;
+/// an unread preview entry may be one) leaves nothing that can be read.
+fn illusion_possible(b: &Battle) -> bool {
+    b.sides[1].team.iter().any(|m| {
+        !m.fainted
+            && m.base_ability.map_or(true, |a| a == abilities::ILLUSION)
+            && match m.species.or(m.preview) {
+                Some(sp) => sp.data().abilities.contains(&abilities::ILLUSION),
+                None => !m.seen,
+            }
+    })
+}
+
+fn quiet(b: &Battle) -> bool {
+    b.incomplete || illusion_possible(b)
+}
+
+/// Our Pokemon on the field: (present, holds an item, its ability known and not Neutralizing Gas).
+fn ours(b: &Battle) -> (bool, bool, bool) {
+    match b.active(Side::Own) {
+        Some(w) => {
+            let m = b.mon(w);
+            let item = matches!(m.item, ItemState::Held(i) if !i.is_none());
+            (true, item, m.ability.map_or(false, |a| a != abilities::NEUTRALIZINGGAS))
+        }
+        None => (false, false, true),
+    }
+}
+
+fn room_up(b: &Battle) -> bool {
+    b.field.rooms[R_MAGICROOM].is_some() || b.field.rooms[R_GRAVITY].is_some()
+}
+
+/// An opposing Pokemon entered (`Builder::enter`): a new stay, and its entry window. `after_faint`: it is a
+/// lead or replaces a fainted Pokemon.
+pub fn on_enter(b: &mut Battle, w: Who, forced: bool, passed: bool, after_faint: bool) {
+    if w.side != Side::Opp {
+        return;
+    }
+    b.facts.win = None;
+    b.facts.stay = Stay { slot: Some(w.slot), ..Stay::default() };
+    let m = b.mon(w);
+    let (foe, foe_item, no_gas) = ours(b);
+    let fainted = b.sides[1].team.iter().any(|x| x.fainted);
+    let own = &b.sides[0].active;
+    let own_down = own.slot.map_or(true, |s| own.out && b.sides[0].team[s as usize].fainted);
+    let off = forced || passed || m.mega || quiet(b);
+    b.facts.win = Some(Window {
+        slot: w.slot,
+        off,
+        batch: after_faint && own_down,
+        foe,
+        foe_item,
+        no_gas,
+        weather: b.field.weather.map(|t| t.cond),
+        terrain: b.field.terrain.map(|t| t.cond),
+        terrain_rows: false,
+        room: room_up(b),
+        item_unknown: m.item == ItemState::Unknown,
+        ability_open: m.base_ability.is_none() && m.ability.is_none() && !m.mega,
+        fainted,
+        seen: 0,
+    });
+}
+
+/// An opposing `move` row (`Builder::mv`): `called` by a move (Sleep Talk), or `by_ability` (Dancer, Magic
+/// Bounce).
+pub fn on_move(b: &mut Battle, w: Who, mv: MoveId, called: bool, by_ability: bool) {
+    if w.side != Side::Opp || b.facts.stay.slot != Some(w.slot) {
+        return;
+    }
+    let slot = w.slot as usize;
+    b.facts.stay.undo = b.facts.pend[slot];
+    if by_ability {
+        b.facts.stay.taint = true;
+        return;
+    }
+    if called || mv == moves::STRUGGLE {
+        return;
+    }
+    let gas = !ours(b).2;
+    if b.mon(w).item != ItemState::Unknown || b.field.rooms[R_MAGICROOM].is_some() || gas || quiet(b) {
+        b.facts.stay.taint = true;
+        return;
+    }
+    let s = &mut b.facts.stay;
+    match s.first {
+        None => s.first = Some(mv),
+        Some(f) if f != mv && !s.taint => b.facts.pend[slot] |= F_CHOICE_LOCK,
+        _ => {}
+    }
+}
+
+/// A `cant nopp` row undid the opposing move row before it.
+pub fn undo_move(b: &mut Battle, w: Who) {
+    if w.side == Side::Opp && b.facts.stay.slot == Some(w.slot) {
+        b.facts.pend[w.slot as usize] = b.facts.stay.undo;
+        b.facts.stay.taint = true;
+    }
+}
+
+fn is_opp(m: &crate::event::Mon) -> bool {
+    m.side == Side::Opp
+}
+
+/// After the Builder applied `e`.
+pub fn after_event(b: &mut Battle, e: &Event) {
+    if b.facts.stay.slot.is_some() {
+        let taint = match e {
+            Event::Mega { who, .. } | Event::MegaStone { who, .. } | Event::Transform { who, .. } => is_opp(who),
+            Event::Volatile { who, effect, .. } => is_opp(who) && matches!(effect.as_str(), "encore" | "gastroacid"),
+            Event::VolatileEnd { effect, .. } => effect == "illusion",
+            Event::Field { effect, what: StartEnd::Start } => effect == "magicroom",
+            _ => false,
+        };
+        if taint {
+            b.facts.stay.taint = true;
+        }
+        if matches!(e, Event::Withdraw { who, .. } | Event::Faint { who } if is_opp(who)) {
+            b.facts.stay = Stay::default();
+        }
+    }
+    if b.facts.win.is_some() {
+        window_event(b, e);
+    }
+    if matches!(e, Event::Turn { .. }) {
+        commit(b);
+    }
+}
+
+/// A `turn` request: the rows before it are read.
+pub fn at_turn_request(b: &mut Battle) {
+    commit(b);
+}
+
+fn bits_of(f: impl Fn(&Entry) -> bool) -> u32 {
+    ENTRY.iter().enumerate().filter(|(_, x)| f(x)).fold(0, |m, (i, _)| m | entry_bit(i))
+}
+
+fn window_event(b: &mut Battle, e: &Event) {
+    let Some(mut w) = b.facts.win else { return };
+    let mine = |m: &crate::event::Mon| is_opp(m) && b.sides[1].team[w.slot as usize].species.map_or(false, |sp| sp.id() == m.mon);
+    match e {
+        Event::Move { .. } | Event::Prepare { .. } | Event::Cant { .. } | Event::Turn { .. } | Event::End { .. } => {
+            close(b);
+            return;
+        }
+        // a second opposing entry or a withdrawal: the one read left before its next action
+        Event::Withdraw { who, .. } if is_opp(who) => w.off = true,
+        Event::Faint { who } if is_opp(who) => w.off = true,
+        Event::AbilityChange { who, .. } | Event::Transform { who, .. } | Event::Mega { who, .. } | Event::Form { who, .. } if is_opp(who) => w.off = true,
+        Event::VolatileEnd { effect, .. } if effect == "illusion" => w.off = true,
+        // ours entering in the same batch is on the field for the handlers; its ability counts either way
+        Event::Enter { who, .. } if !is_opp(who) => {
+            let (foe, item, gas_free) = ours(b);
+            if w.batch {
+                w.foe = foe;
+                w.foe_item = item;
+            }
+            w.no_gas &= gas_free;
+        }
+        Event::Enter { .. } => {}
+        // ours gone: the handlers may have run without it
+        Event::Faint { .. } | Event::Withdraw { .. } => {
+            w.foe = false;
+            w.batch = false;
+        }
+        Event::Ability { who, ability } if mine(who) => {
+            if let Some(a) = AbilityId::from_id(ability) {
+                w.seen |= bits_of(|x| x.shows == Shows::Ability(a));
+            }
+            w.batch = false;
+        }
+        Event::Weather { weather, what: StartEnd::Start } => {
+            let c = Cond::from_id(match weather.as_str() {
+                "rain" => "raindance",
+                "sun" => "sunnyday",
+                "snow" => "snowscape",
+                "sand" => "sandstorm",
+                x => x,
+            });
+            if let Some(c) = c {
+                w.seen |= bits_of(|x| x.needs == Needs::Weather(c));
+            }
+            w.batch = false;
+        }
+        Event::Field { effect, what } => {
+            if let Some(c) = Cond::from_id(effect) {
+                if c.data().kind & ckind::TERRAIN != 0 {
+                    w.terrain_rows = true;
+                    if *what == StartEnd::Start {
+                        w.seen |= bits_of(|x| x.needs == Needs::Terrain(c));
+                    }
+                } else if (c == conds::GRAVITY || c == conds::MAGICROOM) && *what == StartEnd::Start {
+                    w.room = true;
+                }
+            }
+            w.batch = false;
+        }
+        Event::Item { who, item, what, of } => {
+            if who.as_ref().map_or(false, |m| mine(m)) {
+                if let Some(i) = ItemId::from_id(item) {
+                    w.seen |= bits_of(|x| x.shows == Shows::Item(i));
+                }
+            }
+            if *what == ItemWhat::Found && of.as_ref().map_or(false, |m| mine(m)) {
+                w.seen |= bits_of(|x| x.shows == Shows::Ability(abilities::FRISK));
+            }
+            w.batch = false;
+        }
+        _ => w.batch = false,
+    }
+    b.facts.win = Some(w);
+}
+
+/// The entry window ends: the announcements that would have come and did not are pending facts.
+fn close(b: &mut Battle) {
+    let Some(w) = b.facts.win.take() else { return };
+    if w.off || quiet(b) {
+        return;
+    }
+    let mut bits = 0;
+    for (i, x) in ENTRY.iter().enumerate() {
+        let open = match x.shows {
+            Shows::Ability(_) => w.ability_open && w.no_gas,
+            Shows::Item(_) => w.item_unknown,
+        };
+        let need = match x.needs {
+            Needs::Always => true,
+            Needs::Foe => w.foe,
+            Needs::FoeItem => w.foe && w.foe_item,
+            Needs::Fainted => w.fainted,
+            Needs::Weather(c) => w.weather != Some(c),
+            Needs::Terrain(c) => w.terrain != Some(c),
+            Needs::NoRoom => !w.room,
+            Needs::Seed(c) => w.terrain == Some(c) && !w.terrain_rows && !w.room,
+        };
+        if open && need && w.seen & entry_bit(i) == 0 {
+            bits |= entry_bit(i);
+        }
+    }
+    b.facts.pend[w.slot as usize] |= bits;
+}
+
+/// A commit point: the window closes; pending facts are recorded when the log since the last commit point is
+/// clean, else dropped (and the stay followed gives no Choice fact).
+fn commit(b: &mut Battle) {
+    close(b);
+    let now = [b.gaps, b.unread, b.anomalies];
+    let f = &mut b.facts;
+    if now == f.mark && !b.incomplete {
+        for i in 0..6 {
+            f.mons[i] |= f.pend[i];
+        }
+    } else {
+        f.stay.taint = true;
+    }
+    f.pend = [0; 6];
+    f.mark = now;
+}
