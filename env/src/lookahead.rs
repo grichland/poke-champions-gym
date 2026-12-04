@@ -52,10 +52,13 @@
 //!   exists; `lead=a+b`: the first listed species among the three leads, the three unchanged. Both also
 //!   adjust max damage's picks when no opposing preview is shown (not with fewer than three of ours).
 //! - Scorer (`with_scorer`, contracts/SCORER.md, `scorer.rs`): a caller's scorer in place of the reward,
-//!   depth 1: per world its root and every (our action, their choice, draw) leaf in one call; each world's
-//!   root odds mapped onto its choices; an action's score in a world `blend` x its odds-weighted values +
+//!   depth 1: per world the earlier requests of ours it wants (re-observed with the world's builds), its
+//!   root and every (our action, their choice, draw) line, pending replacements played on to our next turn
+//!   request (ours: the best; theirs: the blend with equal odds), in one call; each world's root odds
+//!   mapped onto its choices; an action's score in a world `blend` x its odds-weighted values +
 //!   (1 - `blend`) x its worst; `share`, `discount`, `onehit`, `replies` and `width` unused, `samples` 1
-//!   unless given, a stated depth above 1 refused.
+//!   unless given, a stated depth above 1 refused. Our requests are stored per battle for the history
+//!   (`record`; only when the scorer wants one).
 //! - No State (a replace request before its rows with nobody left, ...): max damage decides.
 //! - Defaults: depth 2, width 3, five worlds (at least one per completion; `sets=` or `oracle=1` without
 //!   `worlds`: one world), `unseen` 0.
@@ -1267,6 +1270,11 @@ impl LookaheadPlayer {
             }
         }
         v.push((kind, *b));
+    }
+
+    /// Drops the stored requests of every battle.
+    pub fn forget(&mut self) {
+        self.requests.clear();
     }
 
     /// Our stored requests of the battle with key `key` (the scorer's history store).

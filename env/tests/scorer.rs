@@ -211,6 +211,7 @@ fn battles(games: u64, seed: u64) -> Vec<(battle::Battle, ReqKind)> {
 /// world only on 11..13 (nothing on a choice: all equal). Keeps every batch it is given.
 struct Script {
     seen: std::sync::Arc<std::sync::Mutex<Vec<env::scorer::Batch>>>,
+    history: usize,
 }
 
 fn script_value(p: &env::scorer::Position) -> f32 {
@@ -233,6 +234,12 @@ impl env::scorer::Scorer for Script {
     fn scale(&self) -> (f64, f64) {
         (-1.0, 1.0)
     }
+    fn history(&self) -> usize {
+        self.history
+    }
+    fn notes(&mut self) -> Option<String> {
+        Some("{\"script\": 1}".into())
+    }
     fn score(&mut self, batch: &env::scorer::Batch, values: &mut [f32], odds: &mut [f32]) -> Result<(), String> {
         for (i, p) in batch.positions.iter().enumerate() {
             values[i] = script_value(p);
@@ -251,7 +258,7 @@ fn a_scripted_scorer_gives_the_scores_by_hand() {
     use env::lookahead::{Config, LookaheadPlayer};
     let bs = battles(30, 7);
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@worlds=5").unwrap(), Box::new(Script { seen: seen.clone() })).unwrap();
+    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@worlds=5").unwrap(), Box::new(Script { seen: seen.clone(), history: 0 })).unwrap();
     let (mut decisions, mut uniform, mut dropped, mut ended, mut leaves, mut replace) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
     for (k, (b, kind)) in bs.iter().enumerate() {
         let Ok(an) = p.analyse(b, *kind, k as u64) else { continue };
@@ -335,12 +342,13 @@ fn a_scripted_scorer_gives_the_scores_by_hand() {
     }
     let sc = n.get("scorer").unwrap();
     assert!(sc.get("positions").is_some() && sc.get("value").is_some() && sc.get("blend").is_some());
+    assert_eq!(sc.get("notes").and_then(|x| x.get("script")).and_then(|x| x.as_f64()), Some(1.0), "the scorer's own notes");
 }
 
 #[test]
 fn a_scorer_searches_one_turn() {
     use env::lookahead::{Config, LookaheadPlayer};
-    let mk = |n: &str| LookaheadPlayer::with_scorer(Config::parse(n).unwrap(), Box::new(env::scorer::Material));
+    let mk = |n: &str| LookaheadPlayer::with_scorer(Config::parse(n).unwrap(), Box::new(env::scorer::Material::default()));
     let e = mk("lookahead@depth=2").err().unwrap();
     assert!(e.contains("depth=2") && e.contains("depth 1"), "{}", e);
     assert!(mk("lookahead@depth=3,worlds=2").is_err());
@@ -362,7 +370,7 @@ fn the_material_scorer_plays_games() {
     use players::Player;
     let cfg = EnvConfig { games: 1, seed: 61, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: true, keep_records: true, auto_locked: true, replace_before_rows: true, pickers: [Picker::Manual; 2] };
     let mut env = BatchEnv::new(Arc::new(common::pool()), cfg);
-    let mut ps: [Box<dyn Player>; 2] = [Box::new(LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(env::scorer::Material)).unwrap()), env::builtin::by_name("tower").unwrap()];
+    let mut ps: [Box<dyn Player>; 2] = [Box::new(LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(env::scorer::Material::default())).unwrap()), env::builtin::by_name("tower").unwrap()];
     let (mut lg, mut outside) = (Vec::new(), 0);
     while env.games_done < 30 {
         let p = env.pending(0);
@@ -391,4 +399,194 @@ fn the_material_scorer_plays_games() {
     assert_eq!(f["scorer_decisions"], f["search"] + f["search_replace"]);
     assert!(f["scorer_decisions"] > 150 && f["scorer_positions"] > 10 * f["scorer_decisions"], "{:?}", f);
     assert!(f["fallback"] * 50 <= f["decisions"], "{:?}", f);
+}
+
+/// The search's lines played on to our next turn request, replayed on real games with the real States and
+/// outcomes from each turn request of ours: through every step between (our replacements and theirs), the
+/// Battle and arrays at our next turn request equal the real ones, in both orders of the environment (a
+/// replace request before or after its turn's rows): played on to a turn request, the order does not matter.
+#[test]
+fn played_on_to_the_next_turn_request_in_both_orders() {
+    let pool = Arc::new(common::pool());
+    for rbr in [false, true] {
+        let (mut compared, mut through_replace, mut disguised) = (0usize, 0usize, 0usize);
+        let mut bad: Vec<String> = Vec::new();
+        for seed in 0..4u64 {
+            let cfg = EnvConfig { games: 1, seed: 9300 + seed, team_mode: TeamMode::AsGiven, max_steps: 400, checks: false, keep_records: false, auto_locked: true, replace_before_rows: rbr, pickers: [Picker::Random; 2] };
+            let mut env = BatchEnv::new(pool.clone(), cfg);
+            let mut rng = Seeded::new(seed + 50);
+            // from our last turn request: its Battle, the State, the emitter then, and the steps since
+            let mut chain: Option<(battle::Battle, State, emit::Emitter, Vec<(State, Seeded, [Option<Choice>; 2])>)> = None;
+            let mut legal = Vec::new();
+            while env.games_done < 40 {
+                let p = env.pending(0);
+                if p.kind == RequestKind::Preview {
+                    chain = None;
+                    env.act(&[0]).unwrap();
+                    continue;
+                }
+                let seat = p.seat as usize;
+                let s = env.slot(0).clone();
+                if seat == 0 && p.kind == RequestKind::Turn {
+                    if let Some((b0, st0, em, steps)) = chain.take().filter(|c| !c.3.is_empty()) {
+                        let (picks, team) = (s.picks[1].unwrap(), s.rosters[1]);
+                        let dis = em.disguise != Emitter::new(&st0).disguise;
+                        let mut v = root_views(&b0, ReqKind::Turn, &st0, &team, picks);
+                        v.seats.emitter = em;
+                        let mut rows = Vec::new();
+                        let mut st = st0;
+                        for (sx, r, ch) in &steps {
+                            assert!(st == *sx);
+                            let (s1, v1) = leaf_with(&v, &st, *ch, &mut r.clone(), &mut rows).unwrap();
+                            st = s1;
+                            v = v1;
+                        }
+                        assert!(st == s.game.state);
+                        compared += 1;
+                        through_replace += (steps.len() > 1) as usize;
+                        disguised += dis as usize;
+                        let ctx = format!("rbr {} seed {} ep {} turn {} steps {}", rbr, seed, s.episode, st.turn, steps.len());
+                        if v.battle(0) != env.battle(0, 0) {
+                            bad.push(format!("{}: Battle differs", ctx));
+                        }
+                        let mut want = ObsArrays::new(1);
+                        let sets = env::opp_sets::true_rows(env.battle(0, 0), &team, picks);
+                        observe_one(&mut want.batch(), 0, env.battle(0, 0), ReqKind::Turn, None, Some(&sets), Some(&s.opts[0]), None, true);
+                        let mut got = ObsArrays::new(1);
+                        observe(&v, &mut got, 0).unwrap();
+                        let d = same_obs(&got, &want);
+                        if !d.is_empty() || got.kind[0] != 1 {
+                            bad.push(format!("{}: arrays differ: {:?}", ctx, d));
+                        }
+                    }
+                    chain = Some((*env.battle(0, 0), s.game.state, s.seats.emitter, Vec::new()));
+                }
+                env.legal_actions(0, &mut legal);
+                let a = legal[rng.below(legal.len() as u32) as usize];
+                env.act(&[a]).unwrap();
+                let now = env.slot(0);
+                if now.episode != s.episode || now.steps > s.steps + 1 {
+                    chain = None;
+                    continue;
+                }
+                if now.steps == s.steps + 1 {
+                    let mut ch: [Option<Choice>; 2] = s.chosen;
+                    ch[seat] = choice_of(&s.state_opts[seat], a);
+                    if let Some(c) = chain.as_mut() {
+                        c.3.push((s.game.state, s.game.rng.clone(), ch));
+                    }
+                }
+            }
+        }
+        eprintln!("replace before rows {}: compared {} turn requests ({} through replacements), under a disguise {}, differences {}", rbr, compared, through_replace, disguised, bad.len());
+        for b in bad.iter().take(10) {
+            eprintln!("  {}", b);
+        }
+        assert!(compared > 2000 && through_replace > 300, "{} {}", compared, through_replace);
+        assert!(bad.is_empty(), "{} differences", bad.len());
+    }
+}
+
+/// With a history wanted, each world's positions are its earlier requests of ours in this battle (every
+/// request asked, single-action ones included, oldest first, at most the number wanted), the root, then
+/// leaves, all at a turn request of ours or where we have no choice (never at a replace request: pending
+/// replacements are played on). A history entry is the request re-observed with the world's current builds:
+/// for a world whose builds are unchanged (the notes' `three`), the last one equals the root it had then.
+#[test]
+fn history_and_lines_played_on() {
+    use env::batch::preview_action;
+    use env::lookahead::{Config, LookaheadPlayer};
+    use players::Player;
+    let want = 15usize;
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let cfg = EnvConfig { games: 1, seed: 67, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true, pickers: [Picker::Manual; 2] };
+    let mut env = BatchEnv::new(Arc::new(common::pool()), cfg);
+    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Script { seen: seen.clone(), history: want })).unwrap();
+    let mut tower = env::builtin::by_name("tower").unwrap();
+    let mut lg = Vec::new();
+    let (mut asked, mut searched, mut matched, mut after, mut leaves, mut hist_total) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
+    // per our request in this game: (world id, root rows) of the call, when searched
+    let mut prev: Option<(usize, Vec<(String, String, Vec<f32>, Vec<f32>)>)> = None;
+    let mut reask = false;
+    while env.games_done < 30 {
+        let p = env.pending(0);
+        let seat = p.seat as usize;
+        let mine = seat == (env.games_done as usize) % 2;
+        let b = *env.battle(0, seat);
+        let mut rng = players::Rng::new(env.decisions);
+        if p.kind == RequestKind::Preview {
+            let pk = if mine { la.teampreview(&b, &mut rng) } else { tower.teampreview(&b, &mut rng) };
+            if mine {
+                asked = 0;
+                prev = None;
+            }
+            env.act(&[preview_action(pk).unwrap()]).unwrap();
+            continue;
+        }
+        let rk = if p.kind == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
+        let a = if mine { la.choose_move(&b, rk, &mut rng) } else { tower.choose_move(&b, rk, &mut rng) };
+        // a request asked again after the game refused our choice is the same request
+        if mine && std::mem::replace(&mut reask, false) {
+            asked -= 1;
+        }
+        if mine {
+            let batch = seen.lock().unwrap().pop();
+            if let Some(batch) = batch {
+                searched += 1;
+                let notes = la.search_notes().unwrap();
+                let threes: Vec<String> = notes.get("worlds").and_then(|w| w.as_arr()).unwrap().iter().map(|w| w.get("three").unwrap().to_string()).collect();
+                let mut roots = Vec::new();
+                for w in 0..batch.worlds.len() {
+                    let ps: Vec<usize> = (0..batch.len()).filter(|&i| batch.positions[i].world == w as u16).collect();
+                    let nh = ps.iter().take_while(|&&i| batch.positions[i].history).count();
+                    assert_eq!(nh, asked.min(want), "history of world {}", w);
+                    hist_total += nh;
+                    let root = ps[nh];
+                    assert!(batch.positions[root].root && ps[..nh].iter().all(|&i| batch.positions[i].root_index as usize == root));
+                    assert_eq!(batch.obs.kind[root], if rk == ReqKind::Replace { 2 } else { 1 });
+                    for &i in &ps[nh + 1..] {
+                        let q = &batch.positions[i];
+                        assert!(!q.root && !q.history && q.root_index as usize == root);
+                        assert!(batch.obs.kind[i] == 1 || batch.obs.kind[i] == 3, "a leaf at a replace request");
+                        leaves += 1;
+                        after += (q.after > 0) as usize;
+                    }
+                    let rows = |i: usize| batch.obs.rows[i * 6 * 312..(i + 1) * 6 * 312].to_vec();
+                    let field = |i: usize| batch.obs.field[i * 86..(i + 1) * 86].to_vec();
+                    if let Some((at, prev_roots)) = &prev {
+                        if *at + 1 == asked && nh > 0 {
+                            if let Some((_, _, r, f)) = prev_roots.iter().find(|(id, three, _, _)| *id == batch.worlds[w] && *three == threes[w]) {
+                                assert!(*r == rows(ps[nh - 1]) && *f == field(ps[nh - 1]), "world {}: the last history entry is not the root it had", batch.worlds[w]);
+                                matched += 1;
+                            }
+                        }
+                    }
+                    roots.push((batch.worlds[w].clone(), threes[w].clone(), rows(root), field(root)));
+                }
+                prev = Some((asked, roots));
+            }
+            asked += 1;
+            assert_eq!(la.requests(b.key), asked, "every request of ours stored once: turn {} kind {:?} refused {:?} refusals {}", b.turn, rk, b.refused, env.counters.refusals);
+        }
+        env.legal_actions(0, &mut lg);
+        let r0 = env.counters.refusals;
+        env.act(&[if lg.contains(&(a as u16)) { a as u16 } else { lg[0] }]).unwrap();
+        reask = mine && env.counters.refusals > r0;
+    }
+    println!("a stored request: {} bytes (Battle)", std::mem::size_of::<battle::Battle>() + std::mem::size_of::<ReqKind>());
+    println!("searched {}, history positions {}, last entry equal to the earlier root {}, leaves {} (through replacements {})", searched, hist_total, matched, leaves, after);
+    assert!(searched > 150 && matched > 100 && after > 100);
+    // a repeat is stored once; a request asked again after a refusal replaces the one it repeats
+    let b = env.battle(0, 0);
+    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Script { seen: seen.clone(), history: 3 })).unwrap();
+    la.record(b, ReqKind::Turn);
+    la.record(b, ReqKind::Turn);
+    assert_eq!(la.requests(b.key), 1);
+    let mut again = *b;
+    again.refused[0] = true;
+    la.record(&again, ReqKind::Turn);
+    assert_eq!(la.requests(b.key), 1);
+    let mut no_history = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(env::scorer::Material::default())).unwrap();
+    no_history.record(b, ReqKind::Turn);
+    assert_eq!(no_history.requests(b.key), 0, "nothing kept without a history wanted");
 }

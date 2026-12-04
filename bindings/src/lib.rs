@@ -28,6 +28,7 @@ mod doubles;
 pub(crate) mod game;
 mod live;
 mod masks;
+mod scorer;
 mod tensors;
 mod view;
 
@@ -1026,6 +1027,7 @@ fn _cg(m: &Bound<'_, PyModule>) -> PyResult<()> {
     doubles::register(m)?;
     live::register(m)?;
     masks::register(m)?;
+    scorer::register(m)?;
     m.add("CGError", m.py().get_type::<CGError>())?;
     m.add("N_ACTIONS", N_ACTIONS)?;
     m.add("N_TURN_ACTIONS", N_TURN)?;

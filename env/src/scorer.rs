@@ -225,13 +225,19 @@ pub fn blended(row: &[f64], p: &[f64], blend: f64) -> Option<f64> {
 
 /// A reference scorer for tests and plumbing checks, not a player: material from the arrays (per side, each
 /// brought Pokémon's HP fraction, F3-1, plus one for each one standing, G1-4), ours less theirs over 6, so
-/// -1..1; uniform odds over the opponent's live actions (`opp_prior` above 0).
+/// -1..1; uniform odds over the opponent's live actions (`opp_prior` above 0). `history`: earlier requests
+/// asked for (not read).
 #[derive(Clone, Debug, Default)]
-pub struct Material;
+pub struct Material {
+    pub history: usize,
+}
 
 impl Scorer for Material {
     fn scale(&self) -> (f64, f64) {
         (-1.0, 1.0)
+    }
+    fn history(&self) -> usize {
+        self.history
     }
     fn score(&mut self, batch: &Batch, values: &mut [f32], odds: &mut [f32]) -> Result<(), String> {
         let hp = feature("F3-1").offset;

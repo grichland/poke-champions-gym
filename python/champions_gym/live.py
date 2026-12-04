@@ -67,7 +67,9 @@ class Session:
     resend)` at an accepted `battle_start` (`resend`: the battle held, sent again); `battle_end(result)`;
     `observe(battle, action, how)` for a request answered without asking (replayed, `played`, given picks,
     repeated after a resend), with the Battle as it was at that request; `status()` for the `status`
-    answer's `player_status`; `decision_notes()` for `notes.model` of the reply it was just asked for.
+    answer's `player_status`; `decision_notes()` for `notes.model` of the reply it was just asked for;
+    `search_notes()` for its `notes.search`. `player="lookahead@..."` with `player_args={"scorer":
+    "module:attr", "scorer_args": {...}}` is lookahead with that scorer (`champions_gym.scorer`).
     """
 
     def __init__(self, player: Any = "tower", seed: int = 0, log_dir: Optional[str] = None, player_args: Optional[Dict[str, Any]] = None,
@@ -170,6 +172,9 @@ class Session:
                 m = self._hook("decision_notes")
                 if m is not None:
                     notes["model"] = m
+                s = self._hook("search_notes")
+                if isinstance(s, dict):
+                    notes["search"] = s
         return out
 
     def _hook(self, name: str, *args: Any, **kw: Any) -> Any:
@@ -410,6 +415,8 @@ def load_player(spec: Any, player_args: Optional[Dict[str, Any]] = None) -> Any:
         return spec
     # a ':' after the '@' is part of an option (a builds file path), not module:attr
     if ":" not in spec.split("@", 1)[0]:
+        scorer = args.pop("scorer", None) if spec.split("@", 1)[0] == "lookahead" else None
+        scorer_args = args.pop("scorer_args", None) if scorer is not None else None
         if args and spec.split("@", 1)[0] == "lookahead" and set(args) <= {"builds", "brings"}:
             for key in ("builds", "brings"):
                 if key in args:
@@ -418,7 +425,11 @@ def load_player(spec: Any, player_args: Optional[Dict[str, Any]] = None) -> Any:
                         raise ValueError("lookahead %s file path %r: no commas" % (key, path))
                     spec = spec + ("," if "@" in spec else "@") + key + "=" + path
         if args:
-            raise TypeError("built-in player %r takes no player_args (lookahead takes {'builds': FILE, 'brings': FILE})" % spec)
+            raise TypeError("built-in player %r takes no player_args (lookahead takes {'builds': FILE, 'brings': FILE, 'scorer': 'module:attr', 'scorer_args': {...}})" % spec)
+        if scorer is not None:
+            from .scorer import ScorerPlayer
+
+            return ScorerPlayer(spec, scorer=scorer, scorer_args=scorer_args)
         if not _cg.live_has_player(spec):
             raise ValueError("no built-in player %r (built-in: %s; or give 'module:attr')" % (spec, ", ".join(builtin_names())))
         return spec

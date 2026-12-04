@@ -50,6 +50,8 @@ fn main() {
         p.use_pool(&pool.teams);
     }
     let mut rec: Vec<(Battle, ReqKind)> = Vec::new();
+    // every request of ours, in order, for the history
+    let mut all: Vec<(Battle, ReqKind, u64)> = Vec::new();
     let mut acts = Vec::new();
     let t0 = Instant::now();
     while env.games_done < games {
@@ -62,8 +64,11 @@ fn main() {
             RequestKind::Preview => preview_action(ps[who].teampreview(&b, &mut rng)).unwrap_or(0),
             k => {
                 let rk = if k == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
-                if who == 0 && legal(&b, rk).count() > 1 {
-                    rec.push((b, rk));
+                if who == 0 {
+                    all.push((b, rk, env.slot(0).episode));
+                    if legal(&b, rk).count() > 1 {
+                        rec.push((b, rk));
+                    }
                 }
                 ps[who].choose_move(&b, rk, &mut rng) as u16
             }
@@ -158,4 +163,31 @@ fn main() {
     println!("us per leaf: step with events and request {:.2} (plain engine step {:.2}); us per array set {:.2} (damage off {:.2}); us per root view {:.2}", us_leaf / n_leaf as f64, us_plain / n_leaf as f64, us_obs / n_obs as f64, us_obs_nodmg / (n_obs - n_root).max(1) as f64, us_root / n_root as f64);
     println!("{}", line("us per decision (root views, leaves, arrays)", &us_dec));
     println!("us per decision allocating the arrays {:.1}", us_alloc / us_dec.len().max(1) as f64);
+    // the search itself with a scorer (material), every request of ours stored for the history
+    for history in [0usize, 15] {
+        let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(env::scorer::Material { history })).unwrap();
+        p.use_pool(&pool.teams);
+        let (mut pos, mut hist, mut repl, mut ms, mut sc_ms) = (vec![], vec![], vec![], vec![], vec![]);
+        let mut capped = 0;
+        for (k, (b, kind, _)) in all.iter().enumerate() {
+            p.record(b, *kind);
+            if legal(b, *kind).count() < 2 {
+                continue;
+            }
+            let Ok(an) = p.analyse(b, *kind, mix(seed, k as u64)) else { continue };
+            let sd = an.scored.unwrap();
+            pos.push(sd.positions as f64);
+            hist.push(sd.history as f64);
+            repl.push(sd.replaced as f64);
+            ms.push(sd.obs_ms * 1000.0);
+            sc_ms.push(sd.scorer_ms * 1000.0);
+            capped += sd.capped;
+        }
+        println!("search with the material scorer, history {} ({} decisions, lines left out at the cap {}):", history, pos.len(), capped);
+        println!("{}", line("  positions", &pos));
+        println!("{}", line("  of them history", &hist));
+        println!("{}", line("  of them through replacements", &repl));
+        println!("{}", line("  us building the positions", &ms));
+        println!("{}", line("  us in the scorer (Rust material)", &sc_ms));
+    }
 }

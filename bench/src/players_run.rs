@@ -353,7 +353,7 @@ fn scored_player(name: &str) -> Result<env::lookahead::LookaheadPlayer, String> 
     if sets || oracle {
         return Err("--a-scorer: sets= and oracle= are not supported".into());
     }
-    env::lookahead::LookaheadPlayer::with_scorer(cfg, Box::new(env::scorer::Material))
+    env::lookahead::LookaheadPlayer::with_scorer(cfg, Box::new(env::scorer::Material::default()))
 }
 
 fn merge(a: &mut Counters, b: &Counters) {
