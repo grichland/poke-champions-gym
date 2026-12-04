@@ -7,7 +7,8 @@
 //! Usage: speed_repair --a tower --b max_damage --games 1000 --builds FILE [--teams FILE] [--seed 1]
 //!        [--threads 6] [--cap 300] [--worlds 5]
 //! Prints one JSON line: member-decisions with a fact, the share where the repair triggered, mean absolute
-//! error of the guessed raw Speed (per world) for each way, and the share of worlds within 0 and 5 points.
+//! error of the guessed raw Speed (per world) for each way, the share of worlds within 0 and 5 points, and
+//! the time `worlds` took per decision.
 
 use battle::json::Json;
 use battle::speed::raw_speed;
@@ -24,6 +25,8 @@ use std::time::Instant;
 
 #[derive(Default, Clone, Copy)]
 struct Way {
+    /// seconds in `worlds` for this way, over all decisions
+    secs: f64,
     worlds: u64,
     abs: f64,
     exact: u64,
@@ -92,7 +95,16 @@ fn main() {
                                     let truth = env.slot(0).rosters[1 - seat];
                                     let free = env::from_battle::items_may_move(&bt);
                                     let key = mix(bt.key, 0);
-                                    let ws: Vec<_> = ways.iter().map(|c| worlds(&bt, &table, n_worlds, None, key, &|i| base_guess(&bt, i, 2), &|_| false, *c)).collect();
+                                    let ws: Vec<_> = ways
+                                        .iter()
+                                        .enumerate()
+                                        .map(|(k, c)| {
+                                            let t = Instant::now();
+                                            let w = worlds(&bt, &table, n_worlds, None, key, &|i| base_guess(&bt, i, 2), &|_| false, *c);
+                                            out.ways[k].secs += t.elapsed().as_secs_f64();
+                                            w
+                                        })
+                                        .collect();
                                     for i in 0..6usize {
                                         let Some(last) = bt.speed.of(i).last().copied() else { continue };
                                         let m = &bt.sides[1].team[i];
@@ -150,6 +162,7 @@ fn main() {
         all.capped |= o.capped;
         for k in 0..3 {
             let (x, y) = (&mut all.ways[k], o.ways[k]);
+            x.secs += y.secs;
             x.worlds += y.worlds;
             x.abs += y.abs;
             x.exact += y.exact;
@@ -169,6 +182,7 @@ fn main() {
         let w = all.ways[k];
         let mut e = Json::obj();
         e.set("worlds", w.worlds as i64);
+        e.set("us_per_decision_in_worlds", r4(w.secs * 1e6 / all.decisions.max(1) as f64));
         e.set("mean_abs_error", r4(w.abs / w.worlds.max(1) as f64));
         e.set("exact", r4(w.exact as f64 / w.worlds.max(1) as f64));
         e.set("within_5", r4(w.near as f64 / w.worlds.max(1) as f64));
