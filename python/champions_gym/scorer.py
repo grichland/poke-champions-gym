@@ -2,8 +2,8 @@
 
     import champions_gym as cg
     from champions_gym.scorer import ScorerPlayer
-    p = ScorerPlayer("lookahead@worlds=5", scorer="mypkg.scorer:load", scorer_args={"checkpoint": "x.pt"})
-    cg.play_games(p, "tower", 200)                         # a Player like any other
+    p = ScorerPlayer("lookahead@worlds=5,rowsfirst=1", scorer="mypkg.scorer:load", scorer_args={"checkpoint": "x.pt"})
+    cg.play_games(p, "tower", 200)                         # a Player like any other (rows first: rowsfirst=1)
     Session(player="lookahead", player_args={"scorer": "mypkg.scorer:load", "scorer_args": {...}})
 
 The scorer protocol:

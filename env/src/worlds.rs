@@ -98,8 +98,8 @@ pub const EXCLUSIONS: [(Exclusion, &str); N_EXCLUSIONS] = [
 pub const N_EXCLUSIONS: usize = 11;
 
 /// The evidence checks in use (`lookahead` options `checks`, `choice_lock`, `entry`, `leftovers`,
-/// `life_orb`, `rocky_helmet`). `Default` is the
-/// kinds that deleted the true build zero times in the gate (bench `evidence_gate`).
+/// `life_orb`, `rocky_helmet`, `speed`, `speedfix`). `Default` is the kinds that deleted the true build
+/// zero times in the gate (bench `evidence_gate`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Checks {
     pub choice_lock: bool,

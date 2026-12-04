@@ -47,6 +47,9 @@ names it in `notes.screen_offer_barred` (sections 2 and 3). Nothing the controll
 Version 0.10 adds the `screen_messages` message (section 2): the battle messages read on screen before a
 replacement, applied to a provisional copy of the Battle that answers the replace request, never added to
 the event list, and dropped when the turn's log rows come (rules 9 and 18).
+Version 0.10, as CG 0.9.0.dev4 writes it, adds fields to `notes.search` (section 3, "Search notes"): the
+evidence kinds `leftovers`, `life_orb`, `rocky_helmet` and `speed` in `reasons`, their facts in `dropped`, and
+`repaired`. Only fields were added; nothing the controller sends changes.
 Changes bump the version; both sides record the version they speak.
 
 ## 1. Rules
@@ -306,7 +309,8 @@ State, or a repeated or replayed reply):
                          "nature": "jolly", "points": [2,32,0,0,0,32], "moves": ["earthquake", ...],
                          "given": false, "passed_over": 0,
                          "reasons": {"move": 0, "item": 0, "mega_stone": 0, "ability": 0, "choice_lock": 0,
-                                     "entry": 0, "item_clause": 0},
+                                     "entry": 0, "leftovers": 0, "life_orb": 0, "rocky_helmet": 0,
+                                     "speed": 0, "item_clause": 0},
                          "dropped": []}, ...],
               "theirs": [{"kind":"move","move":"flamethrower","mega":false}, {"kind":"switch","mon":"rotomwash"}, ...],
               "matrix": [[1.5, -4.0, ...], ...], "scores": [3.1, null, ...]}, ...]}}
@@ -319,13 +323,21 @@ the engine State's team (those entered first, the lead first), and of their buil
 item and null where the fixed rule applies, as are `ability`, `nature` and `points`; `given` is true when the
 build was not drawn (the caller supplied it, or no build in the table agrees with what it revealed);
 `passed_over` counts the builds the draw preferred that a reveal or an evidence check now excludes, by kind in
-`reasons`: `choice_lock` (it chose two different moves in one stay: no Choice item) and `entry` (it came in
-without the announcement that build's ability or item makes on entry, such as Intimidate, a weather or terrain
-setter, Pressure or Air Balloon) are evidence checks, recorded only while the battle has had no gap, `unread` row or anomaly: from the first one on,
-nothing for the rest of the battle, since an unread row may hide a Magic Room or Gravity (lookahead options
-`checks`, `choice_lock`, `entry`). Readers take `reasons` as an object whose keys may grow. `dropped` names the
-evidence facts set aside for that Pokémon because no build that agrees with its reveals passed them all
-(`choice_lock`, `entry:intimidate`, ...); usually empty. The id is
+`reasons` (`move`, `item`, `mega_stone`, `ability` are reveals, `item_clause` the item clause). The evidence
+checks: `choice_lock` (it chose two different moves in one stay: no Choice item), `entry` (it came in without
+the announcement that build's ability or item makes on entry, such as Intimidate, a weather or terrain setter,
+Pressure or Air Balloon), `leftovers` (it ended a turn on the field below full HP with no Leftovers row),
+`life_orb` (its damaging move took HP and no Life Orb row came; after a move with secondary effects a Sheer
+Force build passes), `rocky_helmet` (our contact move took HP from it and no Rocky Helmet row came) and `speed`
+(its place in a turn's order against our known speed, where every speed the build can have there is on the
+other side of ours). They are recorded only while the battle has had no gap, `unread` row or anomaly: from the
+first one on, nothing for the rest of the battle, since an unread row may hide a Magic Room or Gravity
+(lookahead options `checks`, `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `speed`). Readers
+take `reasons` as an object whose keys may grow. `dropped` names the evidence facts set aside for that Pokémon
+because no build that agrees with its reveals passed them all: `choice_lock`, `entry:intimidate` (one per
+announcement), `leftovers`, `life_orb`, `life_orb_sf` (the Life Orb fact after a move with secondary effects),
+`rocky_helmet`, and `speed` once when any of its turn-order facts was set aside (no build passes it and none
+can be repaired); usually empty. The id is
 `c<the three preview indices>-d<draw>-r<builds passed over in all three>`: a world keeps its id from one reply
 to the next until a reveal replaces one of its builds, so an id that changed between replies marks a world
 replaced. A build whose nature and Speed points `lookahead` repaired to fit the turn order seen (option

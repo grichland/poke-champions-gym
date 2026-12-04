@@ -181,12 +181,15 @@ on the choices), the choices are equally likely (`scorer::reply_odds`).
 
 **Ids.** A world's id is `c<three>-d<draw>-r<redraws>`, e.g. `c013-d0-r2`: the three preview indices of
 the opponent's team it holds (ascending), its draw number within that three, and the number of better-keyed
-builds now excluded, summed over its three. Worlds are a pure function of the Battle, the battle's key, the
-player's `seed`, the builds table and the bring rates: the same Battle gives the same worlds after a restart
+builds now excluded, summed over its three. When `speedfix` repaired a member's nature and Speed points to
+fit the turn order seen, the id ends in `-s` and four hex digits of the repairs (`c013-d0-r2-s3fa1`,
+`World::id`). Worlds are a pure function of the Battle, the battle's key, theplayer's `seed`, the builds table and the bring rates: the same Battle gives the same worlds after a restart
 (with the same table and rates).
 
 - **What stays**: from one decision to the next a world keeps its id and its drawn builds while nothing it
   holds is contradicted. `c013-d0` (the three and the draw) stays as long as that three is possible.
+- **A repair**: a new turn-order fact of ours can change, add or remove a repair without any reveal; the
+  `-s` suffix changes with it, so an id can change while no build was replaced.
 - **A redraw**: when a reveal (a move, item, ability, Mega Stone) excludes one of its builds, that member
   takes its next passing build and `r` grows; Item Clause can move another member's build at the same time,
   and in that rare case the sum `r` can stay equal: compare `notes.search.worlds[].three` to be exact.
@@ -217,8 +220,8 @@ history, the root, then the leaf.
 - **Where the store lives**: in the player (`LookaheadPlayer`, kept only when the scorer wants a history),
   one entry per battle and side: the key is `Battle::key` with a hash of our team as brought to preview, so
   one player on both seats of a game keeps the two apart (unless both seats brought the very same six: then
-  they share an entry, a known limit). An entry holds our Battle and request kind at each request, 2,705
-  bytes each; a battle of 30 requests of ours is about 81 KB.
+  they share an entry, a known limit). An entry holds our Battle and request kind at each request, 3,401
+  bytes each (with the evidence facts the Battle holds); a battle of 30 requests of ours is about 102 KB.
 - **When an entry is cut or dropped**: a request equal to a stored one (a resend, a replay, the same game
   played again with the same seed) cuts the entry back to that request, so what follows is stored again in
   order; a request of an earlier turn than the last stored one starts the entry afresh; a team preview drops
@@ -246,8 +249,8 @@ history, the root, then the leaf.
 
 ```python
 from champions_gym.scorer import ScorerPlayer
-p = ScorerPlayer("lookahead@worlds=5,blend=0.8", scorer="package.module:attr", scorer_args={...})
-cg.play_games(p, "tower", 300)
+p = ScorerPlayer("lookahead@worlds=5,blend=0.8,rowsfirst=1", scorer="package.module:attr", scorer_args={...})
+cg.play_games(p, "tower", 300)   # play_games' BatchEnv delivers the rows first: rowsfirst=1
 Session(player="lookahead", player_args={"scorer": "package.module:attr", "scorer_args": {...}})
 ```
 
@@ -399,7 +402,8 @@ Known gaps and open questions:
    provisional one needs both Battles in the player and is not built.
 3. `rowsfirst` must match the environment for the between positions to be exact (the player cannot tell
    the order from a turn request's Battle). A live Session and `players_run` use the live order (the
-   default); a Python `BatchEnv` defaults to `replace_before_rows=False`, which needs `rowsfirst=1`.
+   default); a Python `BatchEnv` defaults to `replace_before_rows=False`, which needs `rowsfirst=1`, and
+   `play_games` plays on such a `BatchEnv` (rows first), so it needs `rowsfirst=1` too.
 4. Between positions add about a fifth to the positions (40 per decision on 319 decisions of the history
    test, against 244 leaves); not timed separately.
 5. `unseen`: its default stays 0 with a scorer (the opponent switches in the search only to members that
