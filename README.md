@@ -95,7 +95,9 @@ numpy array; without it the same data comes back as typed `memoryview`s of the s
 LIVE 0.10 (`contracts/LIVE.md`). Critical hits: the `crit` event, the nameless row "A critical hit!" the log
 writes since game version 1.3.0; the Battle marks the move it follows in that side's turn record and changes
 nothing else (no estimate uses it yet); CG's engine writes the row where the phone does, after the hit's HP
-and effectiveness rows, so training records now hold it too. Observations and built-in players are unchanged.
+and effectiveness rows, so training records now hold it too. A stage set to its maximum: `boost` may carry
+`to` (a stage) in place of `by`, as the log writes Belly Drum ("cut its own HP and maximized its Attack!")
+and Anger Point; the engine writes both this way. Observations and built-in players are unchanged.
 
 ## Examples
 

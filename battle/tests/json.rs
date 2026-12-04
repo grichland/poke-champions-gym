@@ -28,6 +28,7 @@ const EVENTS: &[&str] = &[
     r#"{"k":"result","how":"mostly_ineffective"}"#,
     r#"{"k":"hits","n":3}"#,
     r#"{"k":"crit"}"#,
+    r#"{"k":"boost","side":"own","mon":"azumarill","stats":["atk"],"to":6}"#,
     r#"{"k":"hp","side":"own","mon":"gholdengo","dir":"lost","before":162,"after":100}"#,
     r#"{"k":"hp","side":"opp","mon":"garchomp","dir":"restored","before_pct":50,"after_pct":56.5}"#,
     r#"{"k":"cause","effect":"brn","side":"own","mon":"gholdengo"}"#,

@@ -585,6 +585,8 @@ impl Emitter {
                 if let Fx::Item(it) = by {
                     cx.held(p, it);
                 }
+                // Belly Drum and Anger Point set the stage: "maximized its Attack" (a +12, or -12 under Contrary)
+                let set = matches!(by, Fx::Move(m) if m == moves::BELLYDRUM) || matches!(by, Fx::Ability(a) if a.id() == "angerpoint");
                 let mut seen = [false; 7];
                 for k in 0..7 {
                     let d = by_stat[k];
@@ -597,7 +599,11 @@ impl Emitter {
                             seen[j] = true;
                         }
                     }
-                    cx.push(Event::Boost { who: cx.m(p), stats, by: d as i32 });
+                    if set {
+                        cx.push(Event::BoostTo { who: cx.m(p), stats, to: if d > 0 { 6 } else { -6 } });
+                    } else {
+                        cx.push(Event::Boost { who: cx.m(p), stats, by: d as i32 });
+                    }
                 }
             }
             Row::BoostLimit { p, stats, up, .. } => {

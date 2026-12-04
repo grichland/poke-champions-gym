@@ -470,6 +470,53 @@ fn phone_order_of_a_critical_hit() {
     assert_eq!(kinds, want);
 }
 
+/// Belly Drum as the phone writes it: the move, the HP it cost, "cut its own HP and maximized its Attack!"
+/// as a `boost` with `to` 6 (and -6 under Contrary); Anger Point the same after its Ability row; any other
+/// boost keeps `by`.
+#[test]
+fn belly_drum_sets_the_stage() {
+    use cg_engine::sim::log::{Fx, Row};
+    use cg_engine::sim::state::State;
+    let pool = common::pool();
+    let mut rng = Seeded::new(1);
+    let (_, teams) = pool.draw(&mut rng, TeamMode::AsGiven);
+    let mut rows = Vec::new();
+    let s = State::start_logged([&teams[0], &teams[1]], [[0, 1, 2], [0, 1, 2]], &mut rng, &mut rows).unwrap();
+    let names = emit::Names::of(&s);
+    let bd = MoveId::from_id("bellydrum").unwrap();
+    let ap = AbilityId::from_id("angerpoint").unwrap();
+    let st = |atk: i8| {
+        let mut b = [0i8; 7];
+        b[0] = atk;
+        b
+    };
+    let step = vec![
+        Row::Move { p: (0, 0), mv: bd, target: Some((0, 0)), called_by: Fx::None, priority: 0 },
+        Row::Hp { p: (0, 0), before: 100, after: 50, cause: Fx::Cost(bd), of: None },
+        Row::Boost { p: (0, 0), by_stat: st(4), by: Fx::Move(bd) },
+        Row::Move { p: (1, 0), mv: bd, target: Some((1, 0)), called_by: Fx::None, priority: 0 },
+        Row::Hp { p: (1, 0), before: 100, after: 50, cause: Fx::Cost(bd), of: None },
+        Row::Boost { p: (1, 0), by_stat: st(-6), by: Fx::Move(bd) },
+        Row::Ability { p: (0, 0), ab: ap, of: None },
+        Row::Boost { p: (0, 0), by_stat: st(2), by: Fx::Ability(ap) },
+        Row::Boost { p: (1, 0), by_stat: st(1), by: Fx::Move(MoveId::from_id("swordsdance").unwrap()) },
+    ];
+    let mut e = emit::Emitter::new(&s);
+    let ev = e.events(&step, &s, &s, &names, false);
+    let shown: Vec<String> = ev[0].iter().map(|x| x.to_json().to_string()).collect();
+    let boosts: Vec<String> = ev[0]
+        .iter()
+        .filter_map(|x| match x {
+            Event::BoostTo { who, stats, to } => Some(format!("{}:{}:to{}", who.side.id(), stats.join(","), to)),
+            Event::Boost { who, stats, by } => Some(format!("{}:{}:by{}", who.side.id(), stats.join(","), by)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(boosts, ["own:atk:to6", "opp:atk:to-6", "own:atk:to6", "opp:atk:by1"], "{:?}", shown);
+    assert_eq!(ev[0].iter().map(|x| x.kind()).collect::<Vec<_>>(), ["move", "hp", "boost", "move", "hp", "boost", "ability", "boost", "boost"], "{:?}", shown);
+    assert!(shown[2].contains(r#""to":6"#) && !shown[2].contains(r#""by""#), "{:?}", shown);
+}
+
 /// Critical hits in played games: the engine's rows give `crit` events, the Battle links each to the move
 /// it follows (no anomaly), and Battles rebuilt from the records are equal.
 #[test]

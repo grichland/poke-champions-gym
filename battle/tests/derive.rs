@@ -105,6 +105,43 @@ fn rule1_critical_hits_belong_to_the_last_move() {
     assert_eq!(t.anomalies(), ["nameless row with no move before it"]);
 }
 
+/// `boost` with `to` sets the stage (Belly Drum, Anger Point); with `by` it changes it, as before.
+#[test]
+fn boost_to_sets_the_stage_and_by_changes_it() {
+    let mut t = T::new("garchomp", "garchomp");
+    t.turn(1);
+    t.es(&[
+        &mv("own", "garchomp", "swordsdance"),
+        r#"{"k":"boost","side":"own","mon":"garchomp","stats":["atk"],"by":2}"#,
+        &mv("opp", "garchomp", "screech"),
+        r#"{"k":"boost","side":"own","mon":"garchomp","stats":["def"],"by":-2}"#,
+    ]);
+    assert_eq!(t.own_active().boosts[..2], [2, -2]);
+    t.e(r#"{"k":"boost","side":"own","mon":"garchomp","stats":["atk"],"to":6}"#);
+    assert_eq!(t.own_active().boosts[..2], [6, -2]);
+    t.e(r#"{"k":"boost","side":"own","mon":"garchomp","stats":["atk"],"by":-1}"#);
+    assert_eq!(t.own_active().boosts[0], 5);
+    // Contrary: set to the lowest; a stage out of range is clamped
+    t.e(r#"{"k":"boost","side":"opp","mon":"garchomp","stats":["atk","spa"],"to":-6}"#);
+    t.e(r#"{"k":"boost","side":"own","mon":"garchomp","stats":["spe"],"to":9}"#);
+    assert_eq!((t.opp_active().boosts[0], t.opp_active().boosts[2], t.own_active().boosts[4]), (-6, -6, 6));
+    t.assert_clean();
+    // the same Battle as the changes that reach the stage
+    let mut u = T::new("garchomp", "garchomp");
+    u.turn(1);
+    u.es(&[
+        &mv("own", "garchomp", "swordsdance"),
+        r#"{"k":"boost","side":"own","mon":"garchomp","stats":["atk"],"by":2}"#,
+        &mv("opp", "garchomp", "screech"),
+        r#"{"k":"boost","side":"own","mon":"garchomp","stats":["def"],"by":-2}"#,
+        r#"{"k":"boost","side":"own","mon":"garchomp","stats":["atk"],"by":4}"#,
+        r#"{"k":"boost","side":"own","mon":"garchomp","stats":["atk"],"by":-1}"#,
+        r#"{"k":"boost","side":"opp","mon":"garchomp","stats":["atk","spa"],"by":-6}"#,
+        r#"{"k":"boost","side":"own","mon":"garchomp","stats":["spe"],"by":6}"#,
+    ]);
+    assert!(t.bt() == u.bt());
+}
+
 #[test]
 fn rule1_confusion_self_hit_is_the_last_named() {
     // "X is confused!" then the nameless self-hit, after the other side's move

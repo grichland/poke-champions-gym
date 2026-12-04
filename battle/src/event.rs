@@ -125,6 +125,8 @@ pub enum Event {
     VolatileHit { effect: String, who: Option<Mon> },
     /// one row can name several stats
     Boost { who: Mon, stats: Vec<String>, by: i32 },
+    /// a `boost` row with `to`: the stages set, not changed (Belly Drum, Anger Point)
+    BoostTo { who: Mon, stats: Vec<String>, to: i32 },
     BoostLimit { who: Mon, stats: Vec<String>, dir: LimitDir },
     /// `who` is absent for Haze, which names no Pokémon. `stats` (extension): the stats a swap exchanged,
     /// when not all of them
@@ -343,7 +345,7 @@ impl Event {
             Event::Volatile { .. } => "volatile",
             Event::VolatileEnd { .. } => "volatile_end",
             Event::VolatileHit { .. } => "volatile_hit",
-            Event::Boost { .. } => "boost",
+            Event::Boost { .. } | Event::BoostTo { .. } => "boost",
             Event::BoostLimit { .. } => "boost_limit",
             Event::BoostReset { .. } => "boost_reset",
             Event::Blocked { .. } => "blocked",
@@ -382,6 +384,7 @@ impl Event {
             | Event::Volatile { who, .. }
             | Event::VolatileEnd { who, .. }
             | Event::Boost { who, .. }
+            | Event::BoostTo { who, .. }
             | Event::BoostLimit { who, .. }
             | Event::Ability { who, .. }
             | Event::AbilityChange { who, .. }
@@ -450,7 +453,11 @@ impl Event {
             },
             "volatile_end" => Event::VolatileEnd { who: mon(o)?, effect: s(o, "effect")? },
             "volatile_hit" => Event::VolatileHit { effect: s(o, "effect")?, who: omon(o)? },
-            "boost" => Event::Boost { who: mon(o)?, stats: strs(o, "stats")?, by: int(o, "by")? as i32 },
+            // `to` (0.10): the stage set; otherwise `by`, the change
+            "boost" => match oint(o, "to")? {
+                Some(to) => Event::BoostTo { who: mon(o)?, stats: strs(o, "stats")?, to: to.clamp(-6, 6) as i32 },
+                None => Event::Boost { who: mon(o)?, stats: strs(o, "stats")?, by: int(o, "by")? as i32 },
+            },
             "boost_limit" => Event::BoostLimit { who: mon(o)?, stats: strs(o, "stats")?, dir: en(o, "dir", LimitDir::from_id)? },
             "boost_reset" => Event::BoostReset {
                 who: omon(o)?,
@@ -598,6 +605,11 @@ impl Event {
                 o.set("stats", stats.iter().map(|x| Json::from(x.as_str())).collect::<Vec<_>>());
                 o.set("by", *by);
             }
+            Event::BoostTo { who, stats, to } => {
+                put_mon(&mut o, who);
+                o.set("stats", stats.iter().map(|x| Json::from(x.as_str())).collect::<Vec<_>>());
+                o.set("to", *to);
+            }
             Event::BoostLimit { who, stats, dir } => {
                 put_mon(&mut o, who);
                 o.set("stats", stats.iter().map(|x| Json::from(x.as_str())).collect::<Vec<_>>());
@@ -711,6 +723,7 @@ pub fn each_mon(e: &mut Event, mut f: impl FnMut(&mut Mon)) {
         | Event::Volatile { who, .. }
         | Event::VolatileEnd { who, .. }
         | Event::Boost { who, .. }
+        | Event::BoostTo { who, .. }
         | Event::BoostLimit { who, .. }
         | Event::Ability { who, .. }
         | Event::AbilityChange { who, .. }

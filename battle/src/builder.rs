@@ -610,6 +610,11 @@ impl Builder {
                     self.boost(who, st, *by);
                 }
             }
+            Event::BoostTo { who, stats, to } => {
+                for st in stats {
+                    self.boost_to(who, st, *to);
+                }
+            }
             Event::BoostLimit { who, stats, dir } => {
                 for st in stats {
                     self.boost_limit(who, st, *dir);
@@ -1862,6 +1867,18 @@ impl Builder {
         };
         if let Some(a) = self.active_mut(w) {
             a.boosts[i] = (a.boosts[i] as i32 + by).clamp(-6, 6) as i8;
+        }
+    }
+
+    /// A stage set, not changed (`boost` with `to`: Belly Drum, Anger Point).
+    fn boost_to(&mut self, m: &Mon, stat: &str, to: i32) {
+        let Some(w) = self.find_active(m) else { return };
+        let Some(i) = boost_index(stat) else {
+            self.anomaly(format!("unknown stat {}", stat));
+            return;
+        };
+        if let Some(a) = self.active_mut(w) {
+            a.boosts[i] = to.clamp(-6, 6) as i8;
         }
     }
 

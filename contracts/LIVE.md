@@ -36,6 +36,9 @@ controller sends changes; messages of 0.2 to 0.8 are still read.
 Version 0.10 adds the `crit` event: since game version 1.3.0 the log writes "A critical hit!" as its own
 nameless row after the hit (section 4; section 5 rules 1 and 17; section 6). CG's engine writes it where
 the phone does. Messages of 0.2 to 0.9 are still read unchanged.
+Version 0.10 adds `to` on `boost`, a stage set rather than changed: Belly Drum's "cut its own HP and
+maximized its Attack!" (and Anger Point's "maxed its Attack!") writes no stat row with a change (section 4,
+section 5 rule 12). CG's engine writes these rows this way; `boost` with `by` is read as before.
 Changes bump the version; both sides record the version they speak.
 
 ## 1. Rules
@@ -288,7 +291,7 @@ brackets means the row may name no Pokémon; section 5 says how the builder fill
 | `volatile` | `side`, `mon`, `effect`, [`detail`: a move id or a number] | a condition began or its shown count changed (Substitute, Encore, Taunt, Leech Seed, confusion, a trapping move, Disable, Smack Down, a Perish count with `detail` N, `endure` for "braced itself", `type_power_rose` with the type as `detail`: Flash Fire is `fire`) (X8) |
 | `volatile_end` | `side`, `mon`, `effect` | a condition ended (includes Illusion wearing off) |
 | `volatile_hit` | `effect`, [`side`, `mon`] | a condition acted (the Substitute took the hit, "hurt itself in its confusion", "endured the hit"). Effect ids: `substitute`, `confusion_self_hit`, `endured_hit`, `confusion` ("X is confused!" before it acts), `attract`. |
-| `boost` | `side`, `mon`, `stats` (a list; one row can name several), `by` (signed) | a stat stage changed. Accuracy and evasion included. |
+| `boost` | `side`, `mon`, `stats` (a list; one row can name several), `by` (signed) or `to` (a stage, -6..6; 0.10) | a stat stage changed by `by`, or set to `to`: "X cut its own HP and maximized its Attack!" (Belly Drum) and "X maxed its Attack!" (Anger Point, after its `ability` row) are `to: 6` (`-6` under Contrary). Accuracy and evasion included. |
 | `boost_limit` | `side`, `mon`, `stats` (a list), `dir` (`up`, `down`) | "X's STAT won't go any higher / lower!" |
 | `boost_reset` | [`side`, `mon`], `what` (`all`, `negative`, `positive`, `copy`, `swap`, `invert`), [`of`], [`stats`] | Haze (no Pokémon named: both sides), Clear Smog, White Herb (`negative`), Psych Up (`copy` with `of`), Heart Swap, Power Swap, Guard Swap (`swap` with `of`, and `stats` for Power Swap and Guard Swap), Topsy-Turvy (`invert`). `positive` is reserved: CG's engine never writes it. Speed Swap, Power Split and Guard Split change stats, not stages, and are `once` rows (X2). |
 | `blocked` | `effect` (what did the blocking), [`side`, `mon`], [`what`] | something was prevented: a stat drop, a status or priority move by terrain, Berries by Unnerve. `effect` is `unnerve` (with `what: berries`, no Pokémon), `stat_drop` (an ability stopped a stat drop and the row names no cause), or the id of the ability, item, terrain, side effect or condition that blocked; `what` is the id of the thing blocked when the row names it (X6). |
@@ -345,7 +348,8 @@ of them.
 11. **Silent effects of a known ability** (Regenerator, Natural Cure on switching out) are applied when
     the ability is known: ours always, the opponent's once shown.
 12. **Layers and stat kinds.** Spikes and Toxic Spikes layers are counted from repeated `start` rows.
-    `boost` covers accuracy and evasion as well as the five battle stats.
+    `boost` covers accuracy and evasion as well as the five battle stats. A `boost` with `to` sets the
+    stage whatever it was; one with `by` changes it, within -6..6.
 13. **Mega form.** When `mega` has no `form`, it is the Mega of the stone in the `mega_stone` event just
     above; for our own side it is also known from the set.
 14. **Illusion and Transform.** Rows under a disguise carry the shown name. When Illusion ends the active
