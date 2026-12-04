@@ -257,7 +257,6 @@ mod worlds_use {
     use battle::Battle;
     use cg_engine::sim::data::*;
     use cg_engine::sim::MonSpec;
-    use env::from_battle::OppGuess;
     use env::sets::BuildTable;
     use env::worlds::{worlds, Checks, Exclusion, World, EXCLUSIONS};
 
@@ -290,7 +289,7 @@ mod worlds_use {
     }
 
     fn run(b: &Battle, t: &BuildTable, checks: Checks) -> Vec<World> {
-        worlds(b, t, 5, None, 7, &|i| OppGuess { slot: i, ..OppGuess::default() }, &|_| false, checks)
+        worlds(b, t, 5, None, 7, 2, &|_| false, checks)
     }
 
     fn chomp(w: &World) -> &env::worlds::Member {

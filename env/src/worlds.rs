@@ -16,7 +16,12 @@
 //!   completion, j, preview index, the build's content); its race key is -ln(u) / count (the smallest wins,
 //!   so a build wins in proportion to its count). The world takes the best-keyed build that passes
 //!   `excluded` and Item Clause (no item another of theirs is known to hold or drawn before in this world,
-//!   in ascending preview index; ignored when it leaves nothing). A reveal that excludes the build moves the
+//!   in ascending preview index; ignored when it leaves nothing). When no build of the table agrees with the
+//!   reveals and `Checks::movefix` is on, the candidates are those that agree by function with the revealed
+//!   moves put in (`complete::match_moves`, keyed by the table build's content; `Member::movefix`, the id
+//!   gains `-m`), the table's builds counted as passed over first. A Pokemon with no candidate left gets the
+//!   fill's complete build (`complete::fill_build`, Item Clause in the same order); a build short of
+//!   something is topped up by it (`Member::topped`). A reveal that excludes the build moves the
 //!   world to the next best passing build and changes nothing else in it (unless Item Clause then frees or
 //!   takes an item another member's draw depends on).
 //! - A world's id: completion (its three preview indices, ascending), draw number and redraw count (the
@@ -38,6 +43,7 @@
 //! option in `lookahead::Config::check` (`battle::facts` header: the five steps); tests go in
 //! `battle/tests/facts.rs` and `env/tests/evidence.rs`, the gate is `bench`'s `evidence_gate`.
 
+use crate::complete::{fill_build, match_moves, problems, revealed_moves, BuildKind, Ctx};
 use crate::from_battle::{items_may_move, mega_form_ability, OppGuess};
 use crate::sets::{BuildTable, Cand};
 use crate::speedfix::{repair, repaired, speed_excluded, Repair};
@@ -111,11 +117,14 @@ pub struct Checks {
     pub speed: bool,
     /// the speed repair (`speedfix`), with `speed`
     pub speedfix: bool,
+    /// no build agrees with the revealed moves: the builds that agree by function (`complete::match_moves`,
+    /// option `movefix`); not an evidence check: `NONE` and `ALL` both keep it on, `checks=0` leaves it
+    pub movefix: bool,
 }
 
 impl Checks {
-    pub const NONE: Checks = Checks { choice_lock: false, entry: false, leftovers: false, life_orb: false, rocky_helmet: false, speed: false, speedfix: false };
-    pub const ALL: Checks = Checks { choice_lock: true, entry: true, leftovers: true, life_orb: true, rocky_helmet: true, speed: true, speedfix: true };
+    pub const NONE: Checks = Checks { choice_lock: false, entry: false, leftovers: false, life_orb: false, rocky_helmet: false, speed: false, speedfix: false, movefix: true };
+    pub const ALL: Checks = Checks { choice_lock: true, entry: true, leftovers: true, life_orb: true, rocky_helmet: true, speed: true, speedfix: true, movefix: true };
     /// The fact bits these checks read.
     pub fn mask(self) -> u32 {
         (if self.choice_lock { F_CHOICE_LOCK } else { 0 })
@@ -440,7 +449,7 @@ pub struct Member {
     /// it has entered
     pub shown: bool,
     pub guess: OppGuess,
-    /// the build was not drawn: the caller gave it, or no build of the table passes (the fixed rule)
+    /// the build was not drawn: the caller gave it, or no build of the table passes (the fill made it)
     pub given: bool,
     /// candidates with a better key that are excluded now
     pub passed_over: u32,
@@ -452,6 +461,12 @@ pub struct Member {
     pub repaired: Option<Repair>,
     /// speed facts dropped (none passes or can be repaired)
     pub speed_dropped: u8,
+    /// how the build was made (`complete::BuildKind`: given, exact, matched by function, generated)
+    pub build: BuildKind,
+    /// matched by function (`movefix`): the build's moves replaced by the revealed ones, (out, in)
+    pub movefix: Vec<(MoveId, MoveId)>,
+    /// a build short of something (moves, item, nature or points) completed by the fill (`complete`)
+    pub topped: bool,
 }
 
 /// One guess of the opponent's three.
@@ -473,17 +488,24 @@ impl World {
         self.members.iter().map(|m| m.passed_over).sum()
     }
     /// `c013-d0-r2`: the three, draw number and redraw count; `-s` and four hex digits of the repairs when
-    /// a build was repaired (`speedfix`).
+    /// a build was repaired (`speedfix`); `-m` and four hex digits of the moves swapped when a build was
+    /// matched by function (`movefix`).
     pub fn id(&self) -> String {
+        let mut id = format!("c{}-d{}-r{}", self.three, self.draw, self.redraws());
         let fixes: Vec<&Member> = self.members.iter().filter(|m| m.repaired.is_some()).collect();
-        if fixes.is_empty() {
-            return format!("c{}-d{}-r{}", self.three, self.draw, self.redraws());
+        if !fixes.is_empty() {
+            let h = fixes.iter().fold(0u64, |h, m| {
+                let r = m.repaired.unwrap();
+                r.points.iter().fold(mix(mix(h, m.slot as u64), r.nature as u64), |h, &p| mix(h, p as u64))
+            });
+            id.push_str(&format!("-s{:04x}", h & 0xffff));
         }
-        let h = fixes.iter().fold(0u64, |h, m| {
-            let r = m.repaired.unwrap();
-            r.points.iter().fold(mix(mix(h, m.slot as u64), r.nature as u64), |h, &p| mix(h, p as u64))
-        });
-        format!("c{}-d{}-r{}-s{:04x}", self.three, self.draw, self.redraws(), h & 0xffff)
+        let swaps: Vec<&Member> = self.members.iter().filter(|m| !m.movefix.is_empty()).collect();
+        if !swaps.is_empty() {
+            let h = swaps.iter().fold(0u64, |h, m| m.movefix.iter().fold(mix(h, m.slot as u64), |h, &(a, b)| mix(h, ((a.0 as u64) << 16) | b.0 as u64)));
+            id.push_str(&format!("-m{:04x}", h & 0xffff));
+        }
+        id
     }
     pub fn guesses(&self) -> Vec<OppGuess> {
         self.members.iter().map(|m| m.guess.clone()).collect()
@@ -512,24 +534,80 @@ fn race_key(h: u64, count: u32) -> f64 {
     -u.ln() / count.max(1) as f64
 }
 
-/// The worlds of Battle `b` (see the header). `base`: the fixed guess of a preview index (its revealed
-/// moves and placeholders); `given`: the caller gives its build (`players::view::opp_build`); `checks`: the
-/// evidence used.
+/// The items the opposing Pokemon other than preview index `slot` are known to hold (Item Clause).
+pub fn known_items(b: &Battle, slot: u8) -> Vec<ItemId> {
+    (0..6u8)
+        .filter(|&j| j != slot)
+        .filter_map(|j| match b.sides[1].team[j as usize].item {
+            ItemState::Held(i) | ItemState::Gone(Some(i)) if !i.is_none() => Some(i),
+            _ => None,
+        })
+        .collect()
+}
+
+/// One preview index's candidates: the table's (`exact`), or, when none agrees with the reveals and
+/// `movefix` is on, those that agree by function with the revealed moves put in (`matched`); per candidate
+/// the hash its race key uses (the table build's content, so a build keeps its key once matched) and its
+/// swaps; for matched candidates the table's builds passed over first, by kind.
+struct SlotCands<'a> {
+    cands: std::borrow::Cow<'a, [Cand]>,
+    hashes: Vec<u64>,
+    swaps: Vec<Vec<(MoveId, MoveId)>>,
+    matched: bool,
+    pre_passed: u32,
+    pre_reasons: [u32; N_EXCLUSIONS],
+}
+
+impl<'a> SlotCands<'a> {
+    fn new(m: &MonState, all: &'a [Cand], free: bool, movefix: bool) -> SlotCands<'a> {
+        let exact = SlotCands { cands: std::borrow::Cow::Borrowed(all), hashes: all.iter().map(|c| content_hash(&c.spec)).collect(), swaps: vec![Vec::new(); all.len()], matched: false, pre_passed: 0, pre_reasons: [0; N_EXCLUSIONS] };
+        if all.is_empty() || !movefix || all.iter().any(|c| excluded(m, 0, &c.spec, free).is_none()) {
+            return exact;
+        }
+        let rev = revealed_moves(m);
+        let (mut cands, mut hashes, mut swaps) = (Vec::new(), Vec::new(), Vec::new());
+        let mut pre_reasons = [0u32; N_EXCLUSIONS];
+        for c in all {
+            if let Some(e) = excluded(m, 0, &c.spec, free) {
+                pre_reasons[EXCLUSIONS.iter().position(|x| x.0 == e).unwrap()] += 1;
+            }
+            if let Some((s, sw)) = match_moves(&rev, &c.spec) {
+                if excluded(m, 0, &s, free).is_none() {
+                    cands.push(Cand { spec: s, count: c.count });
+                    hashes.push(content_hash(&c.spec));
+                    swaps.push(sw);
+                }
+            }
+        }
+        if cands.is_empty() {
+            return exact;
+        }
+        SlotCands { cands: std::borrow::Cow::Owned(cands), hashes, swaps, matched: true, pre_passed: all.len() as u32, pre_reasons }
+    }
+}
+
+/// The worlds of Battle `b` (see the header). `fill`: the `fill` option (placeholders) for builds the fill
+/// makes (`complete::fill_build`); `given`: the caller gives its build (`players::view::opp_build`), kept
+/// as `lookahead::base_guess` has it (completed when short of something); `checks`: the evidence used and
+/// `movefix`. Every member's build is complete (`complete::problems`; asserted in debug builds).
 #[allow(clippy::too_many_arguments)]
-pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, key: u64, base: &dyn Fn(u8) -> OppGuess, given: &dyn Fn(u8) -> bool, checks: Checks) -> Vec<World> {
+pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, key: u64, fill: u8, given: &dyn Fn(u8) -> bool, checks: Checks) -> Vec<World> {
     let opp = &b.sides[1];
     let free = items_may_move(b);
     let comps = completions(b, rates);
-    // candidates per preview index, best key first is drawn per world; none: the fixed rule
-    let cands: Vec<&[Cand]> = (0..6u8)
+    let prior = table.prior();
+    // candidates per preview index, best key first is drawn per world; none: the fill
+    let slots: Vec<SlotCands> = (0..6u8)
         .map(|i| {
             let m = &opp.team[i as usize];
-            match m.species.or(m.preview) {
+            let all: &[Cand] = match m.species.or(m.preview) {
                 Some(sp) if !given(i) => table.get(sp),
                 _ => &[],
-            }
+            };
+            SlotCands::new(m, all, free, checks.movefix)
         })
         .collect();
+    let cands: Vec<&[Cand]> = slots.iter().map(|s| &s.cands[..]).collect();
     // the facts used per preview index, and those dropped
     let facts: Vec<(u32, u32)> = (0..6usize).map(|i| usable_facts(&opp.team[i], b.facts.mons[i] & checks.mask(), cands[i], free)).collect();
     let speed: Vec<SpeedUse> = (0..6usize).map(|i| speed_use(b, i, cands[i], facts[i].0, checks, free)).collect();
@@ -543,16 +621,8 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
     let open: Vec<bool> = comps.iter().map(|c| c.slots.iter().any(|&i| drawable(i))).collect();
     let weights: Vec<f64> = comps.iter().map(|c| c.weight).collect();
     let per = allocate(&weights, &open, n.max(comps.len()));
-    // items the other opposing Pokemon are known to hold
-    let known = |slot: u8| -> Vec<ItemId> {
-        (0..6u8)
-            .filter(|&j| j != slot)
-            .filter_map(|j| match opp.team[j as usize].item {
-                ItemState::Held(i) | ItemState::Gone(Some(i)) if !i.is_none() => Some(i),
-                _ => None,
-            })
-            .collect()
-    };
+    // the speed facts the fill reads (all of them: it repairs or drops them itself)
+    let speed_facts: Vec<Vec<SpeedFact>> = (0..6usize).map(|i| if checks.speed && !free { b.speed.of(i).copied().collect() } else { Vec::new() }).collect();
     let mut out = Vec::with_capacity(per.iter().sum());
     for (ci, comp) in comps.iter().enumerate() {
         let mask = comp.mask();
@@ -566,12 +636,16 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                 let shown = comp.slots.iter().position(|&s| s == slot).map_or(false, |p| p < comp.entered);
                 let (used, dropped) = facts[slot as usize];
                 let su = &speed[slot as usize];
-                let mut mem = Member { slot, shown, guess: base(slot), given: true, passed_over: 0, reasons: [0; N_EXCLUSIONS], dropped, repaired: None, speed_dropped: su.dropped };
+                let sc = &slots[slot as usize];
+                let taken = known_items(b, slot);
+                let cx = Ctx { prior, fill, facts: used, speed: &speed_facts[slot as usize], speedfix: checks.speedfix, free };
+                let is_given = given(slot);
+                let mut mem = Member { slot, shown, guess: crate::lookahead::base_guess(b, slot, fill), given: true, passed_over: 0, reasons: [0; N_EXCLUSIONS], dropped, repaired: None, speed_dropped: su.dropped, build: if is_given { BuildKind::Given } else { BuildKind::Generated }, movefix: Vec::new(), topped: false };
                 let cs = cands[slot as usize];
+                let mut picked = false;
                 if !cs.is_empty() {
-                    let mut order: Vec<(f64, usize)> = cs.iter().enumerate().map(|(k, c)| (race_key(mix(mix(mix(key, mask), j as u64), mix(slot as u64, content_hash(&c.spec))), c.count), k)).collect();
+                    let mut order: Vec<(f64, usize)> = cs.iter().enumerate().map(|(k, c)| (race_key(mix(mix(mix(key, mask), j as u64), mix(slot as u64, sc.hashes[k])), c.count), k)).collect();
                     order.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)));
-                    let taken = known(slot);
                     // repairing: a candidate passing the other checks counts when it can be repaired
                     let speed_why = |k: usize| -> Option<Exclusion> {
                         match &su.repairs {
@@ -585,12 +659,13 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                     };
                     let pick = order.iter().position(|&(_, k)| why_k(k, true).is_none()).map(|p| (p, true)).or_else(|| order.iter().position(|&(_, k)| why_k(k, false).is_none()).map(|p| (p, false)));
                     let (upto, clause) = pick.unwrap_or((order.len(), false));
+                    mem.reasons = sc.pre_reasons;
                     for &(_, k) in &order[..upto] {
                         if let Some(e) = why_k(k, clause) {
                             mem.reasons[EXCLUSIONS.iter().position(|x| x.0 == e).unwrap()] += 1;
                         }
                     }
-                    mem.passed_over = upto as u32;
+                    mem.passed_over = sc.pre_passed + upto as u32;
                     if let Some((p, _)) = pick {
                         let k = order[p].1;
                         let fix = su.repairs.as_ref().and_then(|r| r[k]);
@@ -599,12 +674,30 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                             None => cs[k].spec,
                         };
                         mem.repaired = fix;
-                        if !s.item.is_none() {
-                            drawn.push(s.item);
-                        }
                         mem.given = false;
+                        mem.build = if sc.matched { BuildKind::Matched } else { BuildKind::Exact };
+                        mem.movefix = sc.swaps[k].clone();
                         mem.guess = OppGuess { slot, moves: s.moves[..s.nmoves as usize].to_vec(), item: Some(s.item), ability: Some(s.ability), nature: Some(s.nature), points: Some(s.evs), gender: None };
+                        picked = true;
                     }
+                }
+                let mut clause_taken = taken.clone();
+                clause_taken.extend(drawn.iter().copied());
+                if !picked && !is_given {
+                    // no build of the table: the fill makes one from what it revealed
+                    let f = fill_build(m, &OppGuess { slot, ..OppGuess::default() }, &clause_taken, &cx);
+                    mem.guess = f.guess;
+                    mem.repaired = f.repaired;
+                    mem.speed_dropped = mem.speed_dropped.max(f.speed_dropped);
+                } else if !problems(m, &mem.guess, free).is_empty() {
+                    // a drawn or given build short of something: completed, all it holds kept
+                    let f = fill_build(m, &mem.guess, &clause_taken, &cx);
+                    mem.guess = f.guess;
+                    mem.topped = true;
+                }
+                debug_assert!(problems(m, &mem.guess, free).is_empty(), "an incomplete build in a world: {:?} {:?}", mem.guess, problems(m, &mem.guess, free));
+                if let Some(it) = mem.guess.item.filter(|i| !i.is_none()) {
+                    drawn.push(it);
                 }
                 members.push(mem);
             }

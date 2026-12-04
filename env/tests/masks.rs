@@ -326,13 +326,17 @@ fn a_closed_move_is_not_searched() {
     assert!(n.contains(r#""closed":[{"action":0,"rule":"same_move"}]"#), "{}", n);
 }
 
-/// No State (a Ditto that has shown no move): the fallback answers, and its choice the masks close becomes
-/// its best open one.
+/// No State (our picks unknown to the Battle): the fallback answers, and its choice the masks close becomes
+/// its best open one. (Until 0.9.0.dev6 a Ditto that had shown no move gave no State; with complete builds it
+/// has Transform.)
 #[test]
 fn a_fallback_answer_stays_open() {
     let mut t = T::new(fill(vec![chomp(None)]), &["ditto", "gengar", "dragonite", "snorlax", "scizor", "lucario"]);
     uses(&mut t, "garchomp", "earthquake", 1, 3);
-    let b = *t.bt();
+    let mut b = *t.bt();
+    let mut p = LookaheadPlayer::new(Config::parse("lookahead@depth=1,worlds=1").unwrap());
+    assert!(p.analyse(&b, ReqKind::Turn, 1).is_ok(), "a State: Ditto's build is complete");
+    b.picks = Default::default();
     let mut p = LookaheadPlayer::new(Config::parse("lookahead@depth=1,worlds=1").unwrap());
     assert!(p.analyse(&b, ReqKind::Turn, 1).is_err(), "no State");
     assert_eq!(p.choose_move(&b, ReqKind::Turn, &mut Rng::new(1)), 0, "max damage: Earthquake");

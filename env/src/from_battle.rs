@@ -99,7 +99,7 @@ fn item_ok(sp: SpeciesId, item: ItemId) -> Result<(), String> {
 
 /// The abilities a set of `sp` may name: the species' own and its Mega forms' (Champions sets name the
 /// Mega's ability for a Mega Stone holder). `item`: only the Mega forms that item's stone gives (None: any).
-fn abilities_of(sp: SpeciesId, item: Option<ItemId>) -> Vec<AbilityId> {
+pub(crate) fn abilities_of(sp: SpeciesId, item: Option<ItemId>) -> Vec<AbilityId> {
     let mut v: Vec<AbilityId> = sp.data().abilities.iter().copied().filter(|a| a.0 != 0).collect();
     for i in 0..SPECIES.len() {
         let d = &SPECIES[i];

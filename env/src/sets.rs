@@ -140,6 +140,8 @@ pub struct Cand {
 #[derive(Clone, Debug, Default)]
 pub struct BuildTable {
     pub by: Vec<Vec<Cand>>,
+    /// what the fill of a complete build takes from the table (`complete::Prior`), made on first use
+    prior: OnceLock<crate::complete::Prior>,
 }
 
 /// Two sets are one build when species, item, ability, nature, points and the moves (in any order) agree.
@@ -220,6 +222,10 @@ impl BuildTable {
             }
         }
         Ok(t.sorted())
+    }
+    /// The table's moves, items, abilities and spreads by count, for the fill (`complete::fill_build`).
+    pub fn prior(&self) -> &crate::complete::Prior {
+        self.prior.get_or_init(|| crate::complete::Prior::of(self))
     }
     pub fn get(&self, sp: SpeciesId) -> &[Cand] {
         self.by.get(sp.0 as usize).map_or(&[], |v| &v[..])

@@ -15,7 +15,6 @@ use battle::speed::raw_speed;
 use battle::ReqKind;
 use env::batch::preview_action;
 use env::builtin::by_name;
-use env::lookahead::base_guess;
 use env::teams::{mix, TeamMode, TeamPool};
 use env::worlds::{speed_use, worlds, Checks};
 use env::{BatchEnv, EnvConfig, RequestKind, Rule};
@@ -100,7 +99,7 @@ fn main() {
                                         .enumerate()
                                         .map(|(k, c)| {
                                             let t = Instant::now();
-                                            let w = worlds(&bt, &table, n_worlds, None, key, &|i| base_guess(&bt, i, 2), &|_| false, *c);
+                                            let w = worlds(&bt, &table, n_worlds, None, key, 2, &|_| false, *c);
                                             out.ways[k].secs += t.elapsed().as_secs_f64();
                                             w
                                         })

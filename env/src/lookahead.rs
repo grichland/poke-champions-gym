@@ -1,11 +1,12 @@
 //! `lookahead`: a built-in Player that plays each of its legal actions against each action it thinks the
 //! opponent may take, on an engine State built from its own Battle (`from_battle`), samples the turn's
 //! outcomes with the engine's probabilities, scores each line by the rewards along it and keeps the action
-//! whose worst replies are best. With `worlds` 1 unknown opposing sets follow `from_battle`'s fixed rule
-//! (revealed moves, item and ability; Serious, no points) with one fixed fill for unrevealed moves
-//! (`placeholder_moves`, from public species data); with `worlds` 2 or more the search runs in several
-//! guesses of the opponent's three and their builds (`worlds`), drawn from a static build table
-//! (`sets::BuildTable`).
+//! whose worst replies are best. Every opposing Pokemon has a complete build in every world (`complete`: four
+//! moves, an item, an ability, a nature and points, none against its reveals): with `worlds` 1 the fill's
+//! (`complete::fill_build`: revealed moves, the table's usage of the species, `placeholder_moves` from public
+//! species data); with `worlds` 2 or more the search runs in several guesses of the opponent's three and their
+//! builds (`worlds`), drawn from a static build table (`sets::BuildTable`), matched by function (`movefix`)
+//! or made by the fill when none agrees.
 //!
 //! - Position: per side, for each Pokemon not fainted, its HP fraction plus a standing value
 //!   10 x (share + (1 - share) x sqrt(HP fraction)); ours minus theirs; a won game +100, a lost one -100.
@@ -39,10 +40,14 @@
 //!   shared by the completions' weights (from `brings`, a file of bring rates by species; equal without
 //!   one). In each world a build for each opposing Pokemon whose build is not given, from the builds that
 //!   agree with all it revealed (moves, item, ability, Mega), in proportion to count, no item another of
-//!   theirs holds or was drawn (when that leaves none, the item rule is dropped); species with no candidate
-//!   keep the fixed rule. The draws are a pure function of the Battle and its key (`Battle::key`, mixed
-//!   with `seed`): a world keeps its builds through a battle until a reveal excludes one. Action scores are
-//!   the worlds' weighted mean; deeper search takes the best actions by that one-turn mean. The table:
+//!   theirs holds or was drawn (when that leaves none, the item rule is dropped); when none agrees with the
+//!   revealed moves, those that agree by function (`movefix=0|1`, default 1, `complete::match_moves`);
+//!   species with no candidate get the fill's complete build (`complete::fill_build`). Every world's builds are
+//!   checked (`complete::problems`: counted as `builds_incomplete`, asserted in debug builds); how each was
+//!   made is counted (`builds_given`, `builds_exact`, `builds_matched`, `builds_generated`, `builds_topped`).
+//!   The draws are a pure function of the Battle and its key (`Battle::key`, mixed with `seed`): a world
+//!   keeps its builds through a battle until a reveal excludes one. Action scores are the worlds' weighted
+//!   mean; deeper search takes the best actions by that one-turn mean. The table:
 //!   `builds` (a file) else the pool in use (the shipped one in a live Session).
 //! - Evidence checks (with worlds): builds are also excluded by what the battle showed without a reveal
 //!   (`battle::facts`): `choice_lock` (two different moves in one stay: no Choice item) and `entry` (no
@@ -124,8 +129,8 @@ pub struct Config {
     pub replies: u8,
     /// mixed into every draw's seed
     pub seed: u64,
-    /// unrevealed opposing moves: 1 a STAB placeholder per type, 2 also one coverage placeholder (without
-    /// them a Pokemon that has shown no move has none, no State can be built and max damage decides)
+    /// the placeholders the fill (`complete::fill_build`) tries after the species' moves in the table: 1 a STAB
+    /// placeholder per type, 2 also one coverage placeholder; the fill completes four moves either way
     pub fill: u8,
     /// part of the standing value lost only at the faint, 0..=1 (1: flat)
     pub share: f64,
@@ -173,7 +178,7 @@ pub struct Config {
     pub budget_ms: u64,
     /// the option keys the name gave
     pub given: Vec<String>,
-    /// evidence checks used with worlds (`worlds::Checks`)
+    /// evidence checks used with worlds, and `movefix` (`worlds::Checks`)
     pub checks: crate::worlds::Checks,
 }
 
@@ -184,7 +189,7 @@ impl Default for Config {
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, speed 0|1, speedfix 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11 and budget_ms 0..3600000 (with a scorer); and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, speed 0|1, speedfix 0|1, movefix 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11 and budget_ms 0..3600000 (with a scorer); and sets, oracle";
 
 /// Deepest search with a scorer.
 pub const MAX_SCORER_DEPTH: u8 = 4;
@@ -199,8 +204,8 @@ impl Config {
     /// `fill`, `share`, `discount`, `onehit`, `worlds`, `builds` and `brings` (file paths without commas,
     /// read here), `megaonly`, `unseen`, `onemega`, `lead` (species ids joined by `+`); `checks` (every
     /// evidence check), then `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `speed` and
-    /// `speedfix` (each, whatever their order); with a scorer `blend`, `rowsfirst`, `rootkeep`,
-    /// `keeptheirs`, `mass`, `keepours` and `budget_ms`; the rule masks (`masks::KEYS`,
+    /// `speedfix` (each, whatever their order); `movefix` (not touched by `checks`); with a scorer `blend`,
+    /// `rowsfirst`, `rootkeep`, `keeptheirs`, `mass`, `keepours` and `budget_ms`; the rule masks (`masks::KEYS`,
     /// `masks::Rules::from_options`).
     pub fn check(name: &str) -> Result<Config, String> {
         let (head, opts) = match name.split_once('@') {
@@ -213,6 +218,7 @@ impl Config {
         let mut c = Config::default();
         let mut masks: Vec<(&str, &str)> = Vec::new();
         let (mut all, mut each): (Option<bool>, [Option<bool>; 7]) = (None, [None; 7]);
+        let mut movefix: Option<bool> = None;
         for kv in opts.split(',').filter(|s| !s.trim().is_empty()) {
             let (k, v) = kv.split_once('=').map(|(k, v)| (k.trim(), v.trim())).ok_or_else(|| format!("lookahead option {:?}: need key=value", kv))?;
             let bad = |want: &str| format!("lookahead option {}={}: need {}", k, v, want);
@@ -241,6 +247,7 @@ impl Config {
                 "rocky_helmet" => each[4] = Some(int(0, 1)? == 1),
                 "speed" => each[5] = Some(int(0, 1)? == 1),
                 "speedfix" => each[6] = Some(int(0, 1)? == 1),
+                "movefix" => movefix = Some(int(0, 1)? == 1),
                 "rowsfirst" => c.rowsfirst = int(0, 1)? == 1,
                 "rootkeep" => c.rootkeep = int(1, 11)? as u8,
                 "keeptheirs" => c.keeptheirs = int(1, 14)? as u8,
@@ -280,6 +287,7 @@ impl Config {
             rocky_helmet: each[4].or(all).unwrap_or(d.rocky_helmet),
             speed: each[5].or(all).unwrap_or(d.speed),
             speedfix: each[6].or(all).unwrap_or(d.speedfix),
+            movefix: movefix.unwrap_or(d.movefix),
         };
         for (name, given) in [("builds", c.builds.is_some()), ("brings", c.brings.is_some())] {
             if given && c.worlds < 2 {
@@ -553,18 +561,57 @@ pub fn opponent_worlds(b: &Battle, fill: u8, table: &BuildTable, n: usize, rates
 
 /// `opponent_worlds` with the evidence checks `checks`.
 pub fn opponent_worlds_with(b: &Battle, fill: u8, table: &BuildTable, n: usize, rates: Option<&Rates>, key: u64, checks: crate::worlds::Checks) -> Vec<World> {
-    crate::worlds::worlds(b, table, n, rates, key, &|i| base_guess(b, i, fill), &|i| players::view::opp_build(i as usize).is_some(), checks)
+    crate::worlds::worlds(b, table, n, rates, key, fill, &|i| players::view::opp_build(i as usize).is_some(), checks)
 }
 
-/// `opponent_three` as one world (`worlds` 1): every build the fixed guess.
-fn single_world(guesses: Vec<OppGuess>, shown: &[bool; TEAM]) -> World {
+/// `opponent_three` as one world (`worlds` 1): a build the caller gives (`players::view::opp_build`: the
+/// oracle, `sets=pool`) kept as the fixed guess has it (completed when short of something), every other one
+/// made by the fill from what it revealed (`complete::fill_build`, from `table`'s prior), in ascending
+/// preview index for Item Clause, with the evidence facts of `checks`.
+pub fn single_world(b: &Battle, fill: u8, table: &BuildTable, checks: crate::worlds::Checks) -> World {
+    let (guesses, shown) = opponent_three(b, fill);
+    let opp = &b.sides[1];
+    let free = crate::from_battle::items_may_move(b);
     let mut three: Vec<u8> = guesses.iter().map(|g| g.slot).collect();
     three.sort();
-    let members = guesses.into_iter().enumerate().map(|(k, g)| Member { slot: g.slot, shown: shown.get(k).copied().unwrap_or(false), guess: g, given: true, passed_over: 0, reasons: [0; crate::worlds::N_EXCLUSIONS], dropped: 0, repaired: None, speed_dropped: 0 }).collect();
+    let mut members: Vec<Member> = guesses.into_iter().enumerate().map(|(k, g)| Member { slot: g.slot, shown: shown.get(k).copied().unwrap_or(false), guess: g, given: true, passed_over: 0, reasons: [0; crate::worlds::N_EXCLUSIONS], dropped: 0, repaired: None, speed_dropped: 0, build: crate::complete::BuildKind::Given, movefix: Vec::new(), topped: false }).collect();
+    let mut drawn: Vec<ItemId> = Vec::new();
+    for &slot in &three {
+        let Some(mem) = members.iter_mut().find(|x| x.slot == slot) else { continue };
+        let m = &opp.team[slot as usize];
+        let speed: Vec<battle::speed::SpeedFact> = if checks.speed && !free { b.speed.of(slot as usize).copied().collect() } else { Vec::new() };
+        let cx = crate::complete::Ctx { prior: table.prior(), fill, facts: b.facts.mons[slot as usize] & checks.mask(), speed: &speed, speedfix: checks.speedfix, free };
+        let mut taken = crate::worlds::known_items(b, slot);
+        taken.extend(drawn.iter().copied());
+        if players::view::opp_build(slot as usize).is_none() {
+            let f = crate::complete::fill_build(m, &OppGuess { slot, ..OppGuess::default() }, &taken, &cx);
+            mem.guess = f.guess;
+            mem.repaired = f.repaired;
+            mem.speed_dropped = f.speed_dropped;
+            mem.build = crate::complete::BuildKind::Generated;
+        } else if !crate::complete::problems(m, &mem.guess, free).is_empty() {
+            mem.guess = crate::complete::fill_build(m, &mem.guess, &taken, &cx).guess;
+            mem.topped = true;
+        }
+        debug_assert!(crate::complete::problems(m, &mem.guess, free).is_empty(), "an incomplete build in the world: {:?}", mem.guess);
+        if let Some(it) = mem.guess.item.filter(|i| !i.is_none()) {
+            drawn.push(it);
+        }
+    }
     World { completion: 0, three: three.iter().map(|d| char::from(b'0' + d)).collect(), draw: 0, weight: 1.0, members }
 }
 
-pub const RULES: &[&str] = &["decisions", "single", "search", "search_replace", "depth2", "fallback", "preview", "worlds", "facts_dropped"];
+/// What keeps the builds of world `w` of Battle `b` from being complete (`complete::problems`), per member.
+pub fn world_problems(b: &Battle, w: &World) -> Vec<String> {
+    let free = crate::from_battle::items_may_move(b);
+    w.members.iter().flat_map(|m| crate::complete::problems(&b.sides[1].team[m.slot as usize], &m.guess, free)).collect()
+}
+
+/// Rule counts; then, per decision searched and opposing Pokemon in its worlds, how its build was made (the
+/// furthest from the table over its worlds: given, exact, matched by function, generated by the fill), how
+/// many of those were topped up, and world members whose build is incomplete (`complete::problems`; zero
+/// unless a bug).
+pub const RULES: &[&str] = &["decisions", "single", "search", "search_replace", "depth2", "fallback", "preview", "worlds", "facts_dropped", "builds_given", "builds_exact", "builds_matched", "builds_generated", "builds_topped", "builds_incomplete"];
 const R_DECISIONS: usize = 0;
 const R_SINGLE: usize = 1;
 const R_SEARCH: usize = 2;
@@ -574,6 +621,9 @@ const R_FALLBACK: usize = 5;
 const R_PREVIEW: usize = 6;
 const R_WORLDS: usize = 7;
 const R_DROPPED: usize = 8;
+const R_BUILDS: usize = 9;
+const R_TOPPED: usize = 13;
+const R_INCOMPLETE: usize = 14;
 
 /// The last decision's search, for `search_notes`.
 struct Last {
@@ -700,11 +750,9 @@ impl LookaheadPlayer {
     pub fn by_name(name: &str) -> Option<LookaheadPlayer> {
         Config::parse(name).map(LookaheadPlayer::new)
     }
+    /// The builds file's table, else the pool's, else the shipped pool's: drawn from with worlds, the fill's
+    /// prior with one world too.
     fn table(&mut self) -> Arc<BuildTable> {
-        static NONE: OnceLock<Arc<BuildTable>> = OnceLock::new();
-        if self.cfg.worlds < 2 {
-            return NONE.get_or_init(|| Arc::new(BuildTable::default())).clone();
-        }
         self.table.get_or_insert_with(crate::sets::default_builds).clone()
     }
 }
@@ -1297,9 +1345,35 @@ impl LookaheadPlayer {
 
     /// The worlds of a decision and the opponent's switch mask (one world only).
     fn worlds_of(&mut self, b: &Battle) -> (Vec<World>, Option<[bool; TEAM]>) {
+        let (worlds, shown) = self.worlds_inner(b);
+        // per opposing Pokemon, how its build was made (the furthest from the table over the worlds)
+        let mut kind: [Option<(crate::complete::BuildKind, bool)>; 6] = [None; 6];
+        for m in worlds.iter().flat_map(|w| w.members.iter()) {
+            let k = &mut kind[m.slot as usize % 6];
+            *k = Some(k.map_or((m.build, m.topped), |(b0, t0)| (b0.max(m.build), t0 || m.topped)));
+        }
+        for (k, topped) in kind.iter().flatten() {
+            self.fired.hit(R_BUILDS + *k as usize);
+            if *topped {
+                self.fired.hit(R_TOPPED);
+            }
+        }
+        for w in &worlds {
+            let p = world_problems(b, w);
+            debug_assert!(p.is_empty(), "an incomplete build in world {}: {:?}", w.id(), p);
+            for _ in 0..p.len() {
+                self.fired.hit(R_INCOMPLETE);
+            }
+        }
+        (worlds, shown)
+    }
+
+    fn worlds_inner(&mut self, b: &Battle) -> (Vec<World>, Option<[bool; TEAM]>) {
         if self.cfg.worlds < 2 {
-            let (g, shown) = opponent_three(b, self.cfg.fill);
-            return (vec![single_world(g, &shown)], Some(shown));
+            let table = self.table();
+            let w = single_world(b, self.cfg.fill, &table, self.cfg.checks);
+            let shown = opponent_three(b, self.cfg.fill).1;
+            return (vec![w], Some(shown));
         }
         let table = self.table();
         let key = mix(b.key, self.cfg.seed);
@@ -1960,6 +2034,18 @@ impl LookaheadPlayer {
                         x.set("points", g.points.map_or(Json::Null, |p| Json::from(p.iter().map(|&v| Json::from(v as i64)).collect::<Vec<_>>())));
                         x.set("moves", g.moves.iter().map(|mv| Json::from(mv.id())).collect::<Vec<_>>());
                         x.set("given", m.given);
+                        x.set("build", m.build.name());
+                        if !m.movefix.is_empty() {
+                            x.set("movefix", m.movefix.iter().map(|(o, i)| {
+                                let mut f = Json::obj();
+                                f.set("out", o.id());
+                                f.set("in", i.id());
+                                f
+                            }).collect::<Vec<_>>());
+                        }
+                        if m.topped {
+                            x.set("topped", true);
+                        }
                         x.set("passed_over", m.passed_over as i64);
                         let mut why = Json::obj();
                         for (k, (_, name)) in EXCLUSIONS.iter().enumerate() {
@@ -2203,7 +2289,7 @@ impl Player for LookaheadPlayer {
     }
     fn use_pool(&mut self, teams: &[[MonSpec; 6]]) {
         // the pool's table, unless a builds file was given
-        if self.cfg.worlds >= 2 && self.cfg.builds.is_none() && !teams.is_empty() {
+        if self.cfg.builds.is_none() && !teams.is_empty() {
             self.table = Some(crate::sets::builds_for(teams));
         }
     }

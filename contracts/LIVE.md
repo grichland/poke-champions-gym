@@ -50,6 +50,10 @@ the event list, and dropped when the turn's log rows come (rules 9 and 18).
 Version 0.10, as CG 0.9.0.dev4 writes it, adds fields to `notes.search` (section 3, "Search notes"): the
 evidence kinds `leftovers`, `life_orb`, `rocky_helmet` and `speed` in `reasons`, their facts in `dropped`, and
 `repaired`. Only fields were added; nothing the controller sends changes.
+Version 0.10, as CG 0.9.0.dev6 writes it, adds to each world member of `notes.search` `build` (how its build
+was made), `movefix` (the moves a function match swapped) and `topped`, and the world id's `-m` part (section 3,
+"Search notes"); every member's build is now complete, so `item`, `ability`, `nature` and `points` are null only
+for a build the caller supplied. Only fields were added; nothing the controller sends changes.
 Changes bump the version; both sides record the version they speak.
 
 ## 1. Rules
@@ -307,7 +311,7 @@ State, or a repeated or replayed reply):
   "worlds": [{"id": "c013-d0-r0", "weight": 0.1,
               "three": [{"mon": "garchomp", "shown": true, "item": "choicescarf", "ability": "roughskin",
                          "nature": "jolly", "points": [2,32,0,0,0,32], "moves": ["earthquake", ...],
-                         "given": false, "passed_over": 0,
+                         "given": false, "build": "exact", "passed_over": 0,
                          "reasons": {"move": 0, "item": 0, "mega_stone": 0, "ability": 0, "choice_lock": 0,
                                      "entry": 0, "leftovers": 0, "life_orb": 0, "rocky_helmet": 0,
                                      "speed": 0, "item_clause": 0},
@@ -319,9 +323,18 @@ State, or a repeated or replayed reply):
 `world_count` the number of worlds. `actions` are our legal actions searched, each with its order as CG
 writes it and its final score (the worlds' weighted mean; null when none, as for actions not searched to the
 full depth); `chosen` is the action sent. Each world is one guess of the opponent's three, in the order of
-the engine State's team (those entered first, the lead first), and of their builds: `item` is `""` for no
-item and null where the fixed rule applies, as are `ability`, `nature` and `points`; `given` is true when the
-build was not drawn (the caller supplied it, or no build in the table agrees with what it revealed);
+the engine State's team (those entered first, the lead first), and of their builds. Every build is complete
+(CG 0.9.0.dev6): four moves (fewer only when the species has fewer legal moves: Ditto), an item, an ability, a
+nature and stat points within the ruleset, none against what it revealed; `item`, `ability`, `nature` and
+`points` are null only where the caller supplied the build (`oracle=1`, `sets=`: the Battle's values are used).
+`given` is true when the build was not drawn (the caller supplied it, or the fill made it); `build` says how it
+was made: `given` (supplied by the caller), `exact` (a build of the table that agrees with every reveal),
+`matched` (no build agrees with the revealed moves, so one that agrees by function: a damaging move for a
+damaging move of its type, a non-damaging move for a non-damaging one; lookahead option `movefix`), or
+`generated` (the fill: no build agrees even by function, or the species has none); a matched build carries
+`movefix`, the moves swapped, each `{"out": "flamethrower", "in": "heatwave"}`; a build short of something (a
+builds file's set with three moves or no item) completed by the fill carries `"topped": true`. Readers take
+`build` as a string whose values may grow;
 `passed_over` counts the builds the draw preferred that a reveal or an evidence check now excludes, by kind in
 `reasons` (`move`, `item`, `mega_stone`, `ability` are reveals, `item_clause` the item clause). The evidence
 checks: `choice_lock` (it chose two different moves in one stay: no Choice item), `entry` (it came in without
@@ -343,7 +356,8 @@ to the next until a reveal replaces one of its builds, so an id that changed bet
 replaced. A build whose nature and Speed points `lookahead` repaired to fit the turn order seen (option
 `speedfix`) carries `repaired`: `nature_before`, `points_before`, `nature`, `points` and `donor` (the stat
 the points came from, or null); the world's id then ends in `-s` and four hex digits that change with the
-repair. `theirs` are the opponent's choices in that world (null where it does not choose), `matrix[i][j]`
+repair. A world with a matched build (`movefix`) has an id ending in `-m` and four hex digits that change with
+the swaps (after the `-s` part when both). `theirs` are the opponent's choices in that world (null where it does not choose), `matrix[i][j]`
 the one-turn score of our action `actions[i]` against `theirs[j]` (null where the step failed) and `scores`
 the world's final score per action. `closed` lists the actions a rule mask closed at this request, each
 `{"action": 2, "rule": "null_move"}` (an empty list with the rules off); closed actions are not in `actions`.

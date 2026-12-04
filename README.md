@@ -59,15 +59,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev5-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev6-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev5-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev6-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+tells builds apart (0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
 with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
 restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
@@ -85,6 +85,41 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
+
+### 0.9.0.dev6
+
+`lookahead` gives every opposing Pokémon a complete build in every world it searches, at every point of the
+game (`env/src/complete.rs`): four moves (fewer only when its species has fewer legal moves: Ditto), an item, an
+ability, a nature and stat points within the ruleset (at most 32 per stat, 66 in all), and nothing against what
+the battle revealed. Before, one move outside the table threw every build away: a Mega Charizard Y that showed
+Heat Wave (no build of the shipped pool has it) played with its three shown moves and no item, a Torkoal with
+Scorching Sands with two, and a species the table lacks (Rhyperior) had only placeholders, no item, Serious and
+no points. Now, when no build agrees with the revealed moves, the builds that agree by function are drawn
+(`movefix`, default 1): a damaging move stands for any damaging move of its type (Heat Wave for Flamethrower),
+a non-damaging move for any non-damaging one (Encore for Roost); each revealed move takes its own move of that
+function, the rest of the build stays (Solar Beam with Heat Wave in Flamethrower's place), the revealed item,
+ability and Mega still agree, and the evidence, speed and Item Clause steps run as for any build. When none
+agrees even so, or the species has no build, the fill makes one: the revealed moves, then the species' moves in
+the table by count, its placeholders, every species' moves in the table, every legal move (first a damaging
+move of a new type and of its attacking category); the Mega Stone or the item shown, else the species' items in
+the table, else Life Orb, Focus Sash, Sitrus Berry, Leftovers (support: Leftovers, Sitrus Berry, Rocky Helmet,
+Focus Sash), never a Mega Stone, Item Clause kept; the ability shown, else the species' most common; the
+species' most common nature and points among builds of the same category, else Adamant or Modest with 32 in the
+attack and in Speed (HP when its base Speed is below 70), support Impish, Bold, Careful or Calm with 32 HP and
+32 in its better defence; speed facts repaired as `speedfix` does. A builds file's set short of something
+(three moves, no item) is topped up the same way. Every world is checked (`complete::problems`): a debug build
+asserts, and the count `builds_incomplete` stays zero. `notes.search` gives each member `build` (`given`,
+`exact`, `matched`, `generated`), `movefix` (the moves swapped) and `topped`; a world with a matched build
+has an id ending in `-m` and four hex digits. Rule counts `builds_given`, `builds_exact`, `builds_matched` and
+`builds_generated` (per searched decision, each opposing Pokémon in its worlds once) and `builds_topped`.
+What changes: one world (`worlds=1`, `sets=`, `oracle=1` without `worlds`) now plays the fill's complete builds
+(from the pool's table) instead of placeholders with no item, so its play changes (an opposing Ditto that had not
+used Transform no longer leaves it without a State); with worlds, a world whose builds were already complete
+is unchanged bit for bit. Against tower over 1000 games the default's win rates are those of 0.9.0.dev5 within
+one point, the repairs firing at 0.03 (matched) and 0.26 (generated) Pokémon per decision when the table is not
+the opponents' pool, its time unchanged; one world wins 3.6 to 3.8 points more (`lookahead@depth=1,worlds=1`
+56.0 to 59.6%) and takes about a third more time (four opposing moves to search where placeholders gave two or
+three) (`bench/results/2026-12-04-complete-builds.md`).
 
 ### 0.9.0.dev5
 
@@ -421,8 +456,11 @@ from a team pool where an option asks for one (`sets=pool`, `lookahead@worlds=N`
 | `pilot_stall`, `pilot_pivot`, `pilot_sweeper`, `pilot_substitute`, `pilot_status`, `pilot_screens`, `pilot_trickroom` | a common core (free KOs, no Pokémon thrown away, no move that does nothing, Protect only with a reason, an endgame search) then a style playbook taken with probability `p_style`, then tower; team preview by style role |
 | `lookahead` | a search of `depth` turns (default 2, in at least 5 worlds: guesses of the opponent's three and their builds, one per possible three at least) on an engine State built from its Battle: every legal action (a move both plain and with Mega Evolution when both are legal) against every opposing action, outcomes sampled, each line scored by its rewards (Pokémon standing and their HP, the game's result); keeps the action whose worst replies are best, as the worlds' weighted mean (`worlds`, `brings`). Preview: the three with the best worst-case matchup |
 
-`lookahead` builds the State with `game_from_battle`'s fixed rule and fills unrevealed opposing moves with
-placeholders from public species data (a STAB move per type and one coverage move). A position is worth,
+`lookahead` builds the State from complete opposing builds (0.9.0.dev6): in every world each opposing Pokémon
+has four moves (fewer only when its species has fewer legal moves), an item, an ability, a nature and stat
+points, none against what it revealed: a build of the table, one matched by function (`movefix`), or one the
+fill makes from the table's usage of the species and public species data (its placeholders: a STAB move per
+type and one coverage move); see 0.9.0.dev6 above. A position is worth,
 per side, for each Pokémon not fainted, its HP fraction plus a standing value 10 x (share + (1 - share) x
 sqrt(HP fraction)), ours less theirs, and +100 or -100 once the game is won or lost; unshown opposing
 Pokémon stand at full HP. A turn's reward is the change of that value over the turn; a line scores the sum
@@ -440,14 +478,14 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `share` | 0..1 (0.25) | part of the standing value lost only at the faint (1: 10 per Pokémon standing, whatever its HP); with a scorer used only by the pruning's guard and fallback ranking (depth 3 and up) |
 | `discount` | above 0 to 1 (0.9) | factor per turn on gains; 1 scores the last position less the first |
 | `onehit` | 0, 1 (1) | the strongest next hit taken at the end of each line |
-| `worlds` | 1..64 (5) | 1: the fixed fill above, the unseen brought Pokémon the lowest unseen preview indices and no opposing switch to one it has not shown; N: the search runs in max(N, possible threes) worlds, at least one per possible three (those entered plus a choice of unseen preview members: 10 once only the lead is out, 4 after a second, 1 after the third), the rest shared by the threes' weights (`brings`); in each world a build for each opposing Pokémon whose build is unknown, from the builds that agree with what it revealed (moves, item, ability, Mega), in proportion to count, no item another of theirs holds or was drawn; species without one keep the fixed fill. The opponent switches only to those that have entered (`unseen`). Action scores are the worlds' weighted mean. A world keeps its builds through a battle (drawn from the battle's key, see below) until a reveal excludes one |
+| `worlds` | 1..64 (5) | 1: one world, every build the caller does not give made by the fill above, the unseen brought Pokémon the lowest unseen preview indices and no opposing switch to one it has not shown; N: the search runs in max(N, possible threes) worlds, at least one per possible three (those entered plus a choice of unseen preview members: 10 once only the lead is out, 4 after a second, 1 after the third), the rest shared by the threes' weights (`brings`); in each world a build for each opposing Pokémon whose build is unknown, from the builds that agree with what it revealed (moves, item, ability, Mega), in proportion to count, no item another of theirs holds or was drawn; when none agrees with the revealed moves, those that agree by function (`movefix`); a species with none gets the fill's complete build. The opponent switches only to those that have entered (`unseen`). Action scores are the worlds' weighted mean. A world keeps its builds through a battle (drawn from the battle's key, see below) until a reveal excludes one |
 | `brings` | a file path without commas (none) | bring rates weighting the possible threes: a JSON object of species id to a rate 0..1 (`{"garchomp": 0.8, "rotomwash": 0.35}`); a three weighs the product of rate for its unseen members and 1 - rate for the unseen ones left out, normalised; a species missing from the file has 0.5. Without it all threes weigh the same. Needs `worlds` 2 or more |
 | `builds` | a file path without commas (none) | the table `worlds` draws from: a JSON object of species names, each a list of sets in teams.json's format with an optional `count` (`{"Garchomp": [{"count": 12, "item": "Choice Scarf", "ability": "Rough Skin", "moves": [...], "nature": "Jolly", "evs": {...}}]}`), or a plain teams.json (each distinct set counted by how often it appears). Without it: the pool in use (`players_run --teams`, `BatchEnv`, `play_games(teams=)`), else the shipped pool (a live Session). Needs `worlds` 2 or more |
 | `unseen` | 0, 1 (0) | with `worlds` 2 or more: 0, the opponent in the search switches only to those that have entered (its forced replacement still offers the unseen ones when nothing else is left, as with one world); 1, to any member of its world. Why 0: with the built-in reward replies are judged by the worst ones, and an unseen full-HP switch-in in every world made the player 3 to 4 points weaker against three built-in opponents; `unseen=1` remains for callers whose scoring weighs replies by likelihood |
 | `onemega` | 0, 1 (0) | team preview: only threes with exactly one Mega Stone holder (our set's item is a Mega Stone of its species) are compared, when our team has one and such a three exists; with no opposing preview shown, max damage's picks are adjusted the same way |
 | `lead` | species ids joined by `+` (none) | team preview: the first listed species (as brought, so a Mega by its base species) that is among the three chosen leads; the three are unchanged. An unknown id is refused |
 | `seed` | any (0) | mixed into the draws |
-| `fill` | 1, 2 (2) | placeholders: 2 a STAB move per type and a coverage move, 1 without the coverage move |
+| `fill` | 1, 2 (2) | the placeholders the fill tries after the species' moves in the table: 2 a STAB move per type and a coverage move, 1 without the coverage move; either way the fill completes four moves |
 | `megaonly` | 0, 1 (0) | 0: with Mega Evolution offered, each move is searched both plain and with Mega Evolution (an exact tie goes to the Mega one); 1: at the first turn the Mega variants only (the rule before 0.9.0.dev2) |
 | `checks` | 0, 1 (1) | with worlds: builds are also excluded by what the battle showed without a reveal (`battle/src/facts.rs`), recorded only while the battle has had no gap, unread row or anomaly (from the first one on, nothing for the rest of the battle); 0 turns every evidence check off; a fact that would leave a Pokémon no build is dropped and named in `notes.search` (`dropped`) |
 | `choice_lock` | 0, 1 (1) | it chose two different moves in one stay: no Choice item (a Klutz build passes); overrides `checks` in any order |
@@ -457,6 +495,7 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `rocky_helmet` | 0, 1 (1) | our contact move hit it with no Rocky Helmet row: no Rocky Helmet (a Klutz build passes; silent when either fainted, with Long Reach or Magic Guard on ours, a hit into a Substitute); overrides `checks` |
 | `speed` | 0, 1 (1) | turn order against speed: it moved first while every speed the build can have there is below ours, or second while every one is above (`battle/src/speed.rs`); a tie never excludes; recorded only when both sides' first action is a plain move of the same priority, and never under Trick Room, Encore that turn, a Quick Claw or Quick Draw row, Transform, a possible Illusion, after Speed Swap, with an order-changing ability or item on our side, or after any gap, unread row or anomaly in the battle; overrides `checks` |
 | `speedfix` | 0, 1 (1) | with `speed`: when every build that passes the other tests fails the speed facts, the build drawn gets the nearest nature and Speed points that fit them (item, ability and moves kept; points taken from stats its moves do not use), marked `repaired` in `notes.search`; when nothing fits, the speed facts are dropped and named in `dropped`; overrides `checks` |
+| `movefix` | 0, 1 (1) | when no build of the table agrees with the revealed moves: 1, the builds that agree by function (a damaging move for a damaging move of its type, a non-damaging move for a non-damaging one; each revealed move in its own slot of that function, the rest kept; item, ability and Mega must agree), marked `build: "matched"` with the swaps in `movefix` in `notes.search`; 0, the fill's complete build instead (never an incomplete one). Not touched by `checks` |
 | `blend` | 0..1 (0.8) | with a scorer: the share of an action's score taken from its values weighted by the opponent's odds; the rest is its worst value |
 | `rootkeep` | 1..11 (3) | with a scorer at depth 3 and up: the root actions searched deeper, the best by their one-turn score; only they can be chosen (the others keep their one-turn score in `notes.search`) |
 | `keeptheirs` | 1..14 (3) | with a scorer at depth 3 and up: at most this many opposing choices kept at each position searched further, likeliest first by that position's odds ... |
@@ -482,7 +521,8 @@ build gets a fixed number from a hash of the battle's key (`Battle.key`, from th
 `battle_start`, so a live battle restarted from its messages keeps it; in training the tag carries the game's
 seed), the `seed` option, the three, the draw number, the Pokémon and the build, and a world takes the
 best-numbered build that passes the checks (an exponential race, so a build wins in proportion to its count).
-A world's id is `c<three preview indices>-d<draw>-r<builds passed over>`: it changes exactly when a reveal
+A world's id is `c<three preview indices>-d<draw>-r<builds passed over>` (then `-s` and four hex digits after a
+speed repair, `-m` and four after a function match): it changes exactly when a reveal
 replaces one of its builds. In a live Session each reply `lookahead` answers carries its search in
 `notes.search` (worlds with their builds and weights, the opponent's choices, the one-turn matrix, the scores;
 contracts/LIVE.md section 3). How the default resolves: plain `lookahead` is

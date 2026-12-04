@@ -126,8 +126,10 @@ use env::views::Views;
 use std::sync::{Arc, Mutex};
 
 /// The depth-1 digests the code of 0.9.0.dev4 (commit aa150c6) gives for `GOLDEN_CASES` (computed there with
-/// this file's `golden_digest`).
-const GOLDEN: &[(u64, usize)] = &[(0xef7c7623a21e4952, 207), (0x27928db83346f780, 108), (0x56eb986301539311, 109)];
+/// this file's `golden_digest`); the third (one world) is 0.9.0.dev6's: complete builds replaced the fixed
+/// fill of one world (an item, an ability, a nature and points, four moves; dev4's was 0x56eb986301539311).
+/// The two cases with worlds, whose builds were already complete, keep dev4's digests.
+const GOLDEN: &[(u64, usize)] = &[(0xef7c7623a21e4952, 207), (0x27928db83346f780, 108), (0x5172ee5b9bb7b83b, 109)];
 
 const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead", 30, 5), ("lookahead@worlds=2,samples=2", 15, 6), ("lookahead@worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
 

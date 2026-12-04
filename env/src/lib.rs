@@ -4,6 +4,7 @@
 
 pub mod batch;
 pub mod builtin;
+pub mod complete;
 pub mod doubles;
 pub mod enumerate;
 pub mod from_battle;

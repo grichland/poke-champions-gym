@@ -198,11 +198,11 @@ fn worlds_respect_reveals_and_items_and_repeat() {
     }
     println!("{} decisions with several worlds, {} builds drawn", multi, drawn);
     assert!(multi > 50 && drawn > 200);
-    // worlds=1: one world, the fixed fill
+    // worlds=1: one world, the fill (complete builds since 0.9.0.dev6: an item, nature and points too)
     for (i, (b, k)) in bs.iter().enumerate().take(40) {
         let Ok(an) = LookaheadPlayer::new(la1()).analyse(b, *k, i as u64) else { continue };
         assert_eq!((an.worlds, an.runs.len()), (1, 1));
-        assert!(an.runs[0].members.iter().all(|m| m.guess.item.is_none() && m.given), "worlds=1: the fixed fill");
+        assert!(an.runs[0].members.iter().all(|m| m.guess.item.is_some() && m.given && m.build == env::complete::BuildKind::Generated), "worlds=1: the fill");
     }
 }
 
@@ -213,6 +213,8 @@ fn worlds_play_and_repeat() {
     assert_eq!(a.actions, b.actions);
     assert_eq!(a.outside + a.anomalies + a.errors, 0);
     assert!(a.fired["worlds"] > 0, "{:?}", a.fired);
+    assert_eq!(a.fired["builds_incomplete"], 0, "{:?}", a.fired);
+    assert!(a.fired["builds_exact"] > 0, "{:?}", a.fired);
 }
 
 /// The one hit: at most our active's whole value; with 1 HP left every damaging hit faints it, so it is
@@ -339,6 +341,8 @@ fn legal_choices_with_checks_on() {
         assert!(r.kinds.iter().all(|&k| k > 0), "preview, turn and replace decisions all made: {:?}", r.kinds);
         assert!(r.fired["search"] > 0 && r.fired["search_replace"] > 0 && r.fired["preview"] > 0, "{:?}", r.fired);
         assert!(r.fired["fallback"] * 20 <= r.fired["decisions"], "{:?}", r.fired);
+        // one world: every build made by the fill, complete
+        assert!(r.fired["builds_generated"] > 0 && r.fired["builds_incomplete"] == 0, "{:?}", r.fired);
         // refusals come only from what no Battle can know (a hidden trap, a stale replace screen)
         assert!(r.refusals * 50 <= r.kinds[1] + r.kinds[2], "refusals {}", r.refusals);
     }
@@ -378,6 +382,7 @@ fn the_default_plays_and_repeats() {
     assert_eq!(a.winners, b.winners);
     assert_eq!(a.outside + a.anomalies + a.errors, 0);
     assert!(a.fired["depth2"] > 0 && a.fired["worlds"] > 0, "{:?}", a.fired);
+    assert_eq!(a.fired["builds_incomplete"], 0, "{:?}", a.fired);
 }
 
 /// Every turn and replace Battle of `games` games, with the request kind.
@@ -450,16 +455,24 @@ fn works_from_threads_in_any_order() {
 
 #[test]
 fn no_state_falls_back_to_a_legal_choice() {
-    // replace requests before their rows: some have nobody to send in and no State can be built
+    // Before 0.9.0.dev6 an opposing Ditto that had not used Transform had no move in the fixed guess (no
+    // placeholder: no damaging move), so one-world lookahead built no State and max damage decided. With
+    // complete builds every one of those has a State: no such decision is left in these games.
     let bs = battles(400, 61);
-    let mut no_state = 0;
+    let (mut no_state, mut filled) = (0, 0);
+    let table = env::sets::default_builds();
+    let mut sample: Option<(Battle, ReqKind, usize)> = None;
     for (i, (b, k)) in bs.iter().enumerate() {
-        let (g, _) = opponent_three(b, 2);
-        if state_from_battle(b, *k, 0, &g, &[None; 6], 1).is_ok() {
-            continue;
-        }
         let l = legal(b, *k);
         if l.count() < 2 {
+            continue;
+        }
+        sample = sample.or(Some((*b, *k, i)));
+        // the world one-world lookahead searches
+        let w = env::lookahead::single_world(b, 2, &table, env::worlds::Checks::default());
+        if state_from_battle(b, *k, 0, &w.guesses(), &[None; 6], 1).is_ok() {
+            let (g, _) = opponent_three(b, 2);
+            filled += state_from_battle(b, *k, 0, &g, &[None; 6], 1).is_err() as usize;
             continue;
         }
         no_state += 1;
@@ -468,8 +481,16 @@ fn no_state_falls_back_to_a_legal_choice() {
         assert!(l.mask[a], "fallback outside the legal set");
         assert_eq!(p.fired.get("fallback"), 1);
     }
-    println!("decisions with no State and a choice to make: {}", no_state);
-    assert!(no_state > 0, "no such decision found");
+    println!("decisions with no State and a choice to make: {}; with a State only from complete builds: {}", no_state, filled);
+    assert!(filled > 0, "the fixed guess's Battles without a State");
+    // no State (our picks not known): the fallback answers with a legal choice
+    let (mut b, k, i) = sample.expect("a decision with a choice");
+    b.picks = Default::default();
+    let l = legal(&b, k);
+    let mut p = LookaheadPlayer::new(la1());
+    let a = p.choose_move(&b, k, &mut Rng::new(i as u64));
+    assert!(l.mask[a], "fallback outside the legal set");
+    assert_eq!(p.fired.get("fallback"), 1);
     // a Battle with no battle_start: no State, still an answer
     let empty = Battle::default();
     let mut p = LookaheadPlayer::new(la1());
