@@ -261,6 +261,30 @@ pub fn engine_prior(b: &Battle, st: &State, seat: usize, sets: &[MonSpec; 6], pi
     out
 }
 
+/// Each of the opponent's `choices` at State `st` as the action a label records for it (`step_labels`), in
+/// the 14 space of `seat`'s decision on Battle `b` with their `sets` and `picks` (preview slots in the
+/// State's team order) as the truth: a move by its slot in the truth's move slots (+4 with Mega; a locked
+/// move or Struggle outside them 0), a switch 8 + its truth row - 3; no choice, or at our replace anything
+/// but their replacement at the same moment, 0.
+pub fn opp_entries(b: &Battle, st: &State, seat: usize, sets: &[MonSpec; 6], picks: [u8; 3], replace: bool, choices: &[Option<Choice>]) -> Vec<i8> {
+    let o = 1 - seat;
+    let t = obs::Truth::of(sets, picks);
+    let (opp_rows, opp_moves) = truth_slots(b, &t, &true_rows(b, sets, picks), true_active(st, o, picks));
+    let replacing = replace && obs::decision(b, ReqKind::Replace).opp_replacing_too;
+    let locked = st.single_locked_move(o);
+    choices
+        .iter()
+        .map(|c| match *c {
+            Some(Choice::Switch(p)) if !replace || replacing => switch_entry(&opp_rows, picks, p).unwrap_or(0),
+            Some(Choice::Move { index, mega }) if !replace => {
+                let mv = if index == STRUGGLE { locked.unwrap_or(moves::STRUGGLE) } else { st.single_mon(o).moves[index as usize].id };
+                move_entry(&opp_moves, mv, mega, index == STRUGGLE || locked.is_some())
+            }
+            _ => 0,
+        })
+        .collect()
+}
+
 fn base(a: &Asked) -> Label {
     let t = &a.truth;
     Label {
