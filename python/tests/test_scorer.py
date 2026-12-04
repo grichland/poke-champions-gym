@@ -14,6 +14,11 @@ from champions_gym.scorer import Material, ScorerPlayer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+try:
+    import numpy as np
+except ImportError:  # the tests run with or without numpy
+    np = None
+
 
 def script_value(our_action, their_action, world):
     return 0.1 * our_action - 0.02 * their_action + 0.001 * world
@@ -287,6 +292,119 @@ def test_status_and_who_answered():
     assert st["info"] == {"model_id": "flaky-1", "model_hash": "abc"} and st["history"] == 5 and st["scale"] == [-1.0, 1.0]
     assert st["blend"] == 0.7 and st["scorer_errors"] == len(fell) == st["fallback"] and st["scorer_calls"] == st["searched"]
     assert "flaky scorer failed" in st["last_error"]
+
+
+class Odd(Script):
+    """Answers in odd ways, by `mode`."""
+
+    def __init__(self, mode, history=0):
+        super().__init__(history)
+        self.mode = mode
+        self.calls = 0
+
+    def score(self, b):
+        self.calls += 1
+        v, o, _ = super().score(b)
+        if self.mode == "notes":
+            if np is None:
+                return v, o, {"a": 0.5, "b": [0, 1, 2], "c": float("nan"), "d": [2, float("inf")]}
+            return v, o, {"a": np.float32(0.5), "b": np.arange(3), "c": float("nan"), "d": [np.int64(2), float("inf")]}
+        if self.mode == "bad_notes":
+            return v, o, {"x": object()}
+        if self.mode == "transposed":
+            if np is None:
+                return v, [list(r) for r in zip(*o)]
+            return np.asarray(v, dtype=np.float32), np.asarray(o, dtype=np.float32).T
+        if self.mode == "interrupt" and self.calls == 2:
+            raise KeyboardInterrupt()
+        if self.mode == "fail":
+            raise ValueError("always")
+        return v, o
+
+
+def _first_notes(mode):
+    p = ScorerPlayer("lookahead@worlds=2", scorer=Odd(mode))
+    seen = []
+
+    class P(type(p)):
+        pass
+
+    orig = p.choose_move
+
+    def choose(battle):
+        a = orig(battle)
+        n = p.search_notes()
+        if n and n.get("answered_by") != "single":
+            seen.append(n)
+        return a
+
+    p.choose_move = choose
+    cg.play_games(p, "tower", 1, seed=3, batch=1)
+    return p, seen
+
+
+def test_scorer_notes_never_fail_a_decision():
+    """RV-3: numpy numbers and arrays become plain numbers, non-finite ones null; notes that cannot be
+    written are replaced by a short text and the decision keeps the scorer's answer."""
+    p, seen = _first_notes("notes")
+    n = seen[0]
+    assert n["answered_by"] == "scorer" and n["scorer"]["notes"] == {"a": 0.5, "b": [0, 1, 2], "c": None, "d": [2, None]}, n["scorer"]
+    p, seen = _first_notes("bad_notes")
+    assert seen[0]["answered_by"] == "scorer" and seen[0]["scorer"]["notes"].startswith("notes not serialisable")
+    assert not p.errors
+
+
+def test_odds_of_the_wrong_shape_are_refused():
+    """RV-7: odds [14, N] are not read as [N, 14]."""
+    p, seen = _first_notes("transposed")
+    assert all(n["answered_by"] == "fallback" and "shape" in n["reason"] for n in seen) and p.error_count == len(seen) > 0
+
+
+def test_an_interrupt_goes_through_and_failures_are_bounded():
+    """RV-8: KeyboardInterrupt inside score() reaches the caller. RV-9: the failures kept are the last 100,
+    with the count of all."""
+    p = ScorerPlayer("lookahead@worlds=2", scorer=Odd("interrupt"))
+    try:
+        cg.play_games(p, "tower", 2, seed=3, batch=1)
+    except KeyboardInterrupt:
+        pass
+    else:
+        raise AssertionError("KeyboardInterrupt swallowed")
+    p = ScorerPlayer("lookahead@worlds=1", scorer=Odd("fail"))
+    cg.play_games(p, "tower", 16, seed=4, batch=16)
+    assert len(p.errors) == 100 and p.error_count > 100 and p.counts()["fallback"] == p.error_count
+
+
+def test_counts_from_another_thread_during_a_decision():
+    """RV-4: counts and errors read from another thread while a decision runs wait for it, no error."""
+    import threading
+
+    got, threads = [], []
+
+    class Reader(Script):
+        def score(self, b):
+            t = threading.Thread(target=lambda: got.append((sorted(player.counts()), player.errors, player.status()["searched"])))
+            t.start()
+            threads.append(t)
+            return super().score(b)
+
+    player = ScorerPlayer("lookahead@worlds=1", scorer=Reader())
+    cg.play_games(player, "tower", 1, seed=5, batch=1)
+    for t in threads:
+        t.join(30)
+    assert threads and len(got) == len(threads)
+
+
+def test_preview_and_seed_in_a_session():
+    """RV-5: a team preview reply carries no search notes of the last battle. RV-6: the Session's seed
+    reaches the scorer player."""
+    s = Session("lookahead", seed=7, player_args={"scorer": "test_scorer:Script"})
+    assert s._player._core.seed == 7
+    replies = []
+    for seed in (31, 33):
+        replies += [s.handle(m) for m in selfplay(seed) if "type" in m]
+    picks = [r for r in replies if r and "picks" in r]
+    assert len(picks) == 2 and all("search" not in r.get("notes", {}) for r in picks), picks
 
 
 if __name__ == "__main__":
