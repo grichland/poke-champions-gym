@@ -48,7 +48,8 @@ At each of our turn and replace requests with more than one legal action:
 8. **An action's score in a world**: `blend` × Σ p(j) v(i, j) / Σ p(j) + (1 − `blend`) × min v(i, j), over
    the pairs not left out (p all 0 among them: equal weights). `blend` is an option, 0..1, default 0.8.
 9. **An action's final score**: the worlds' weighted mean of its scores (worlds where it has none left
-   out). The highest wins; ties to the lower action index; the rule guard as without a scorer.
+   out). The highest wins; an exact tie goes to the first in the order of our actions, which lists the Mega
+   variants first (as without a scorer); the rule guard as without a scorer.
 
 With a scorer, `share`, `discount`, `onehit`, `replies` and `width` have no effect. A **stated depth above
 1 is refused** ("lookahead with a scorer searches one turn: depth=2 is refused (depth 1 only)"); without a
@@ -213,10 +214,18 @@ history, the root, then the leaf.
   guess turns out wrong, and its training sequences hold one build from the first decision to the last. A
   scorer that held arrays could not refill them after a redraw; re-observing every earlier request with the
   world's current builds does exactly that, and needs no per-world state in the scorer.
-- **Where the store lives**: in the player (`LookaheadPlayer`, kept only when the scorer wants a history):
-  per battle key our Battle and request kind at each request, 2,705 bytes each; a battle of 30 requests of
-  ours is about 81 KB. At most 1,024 battles are kept (the least recently used dropped). The Python player
-  drops them all at `battle_end` and at a `battle_start` that is not a resend.
+- **Where the store lives**: in the player (`LookaheadPlayer`, kept only when the scorer wants a history),
+  one entry per battle and side: the key is `Battle::key` with a hash of our team as brought to preview, so
+  one player on both seats of a game keeps the two apart (unless both seats brought the very same six: then
+  they share an entry, a known limit). An entry holds our Battle and request kind at each request, 2,705
+  bytes each; a battle of 30 requests of ours is about 81 KB.
+- **When an entry is cut or dropped**: a request equal to a stored one (a resend, a replay, the same game
+  played again with the same seed) cuts the entry back to that request, so what follows is stored again in
+  order; a request of an earlier turn than the last stored one starts the entry afresh; a team preview drops
+  every entry of that battle's key (a new game: `play_games` and `players_run` need no call); the Python
+  player drops all entries at `battle_end` and at a `battle_start` that is not a resend. At most 1,024
+  entries are kept: past that, a new battle drops the least recently used entry, whose history is then empty
+  if that battle comes back.
 - **How requests reach it**: `choose_move` stores the request before anything else (single legal action
   included). A request answered without asking it (a live restart's replay with `played`, a resend) reaches
   it through the Session's `observe(battle, action, how)` hook with the Battle as it was at that request
@@ -230,7 +239,8 @@ history, the root, then the leaf.
   min(15, earlier requests) entries in every world of 319 decisions, and for a world whose builds did not
   change, its last entry equals the root it had then, 1,932 times).
 - **Not covered**: the store is per player object; two players do not share it. An Illusion disguise is not
-  known to the leaves (section 3).
+  known to the leaves (section 3). The same game played again by the same player gives the same batches
+  (`history_store_on_a_rerun_and_both_seats`), and so does a fresh player.
 
 ## 8. From Python
 
@@ -283,8 +293,17 @@ A reply answered without a search holds only these two fields, e.g. `"search": {
 ```
 
 `info` is the scorer's own as it gave it (null without one); `decisions` our requests answered, `searched`
-those searched, `scorer_errors` failed calls, `fallback` answers by max damage, `last_error` the latest
-failure. The counts run over the player's life.
+those searched, `scorer_errors` failed calls (a panic inside the search counts too; the scorer stays in
+place), `fallback` answers by max damage, `last_error` the latest failure. The counts run over the player's
+life. `ScorerPlayer.errors` keeps the last 100 failures, `error_count` counts them all.
+`KeyboardInterrupt` and `SystemExit` raised in `score` are not failures: they reach the caller.
+
+**What `score` returns** is checked by shape: values [N] and odds [N, 14] (a numpy array of another shape,
+odds as [14, N] say, is refused as a failure). The scorer's notes are made JSON-safe (numpy numbers and
+arrays to plain ones, numbers that are not finite to null); notes that still cannot be written become the
+text `"notes not serialisable: ..."` and the decision keeps the scorer's answer. A team preview reply carries
+no search notes; the Session's `seed` reaches the player (each request's source is `mix_seed(seed,
+battle.decision)`).
 
 **The search.** `notes.search` keeps all it has (LIVE.md section 3); `matrix` holds the pair values v(i, j)
 (null where left out) and `scores` the world's blended scores. Added with a scorer:
@@ -381,5 +400,6 @@ Known gaps and open questions:
    default); a Python `BatchEnv` defaults to `replace_before_rows=False`, which needs `rowsfirst=1`.
 4. Between positions add about a fifth to the positions (40 per decision on 319 decisions of the history
    test, against 244 leaves); not timed separately.
-5. `unseen` stays 0 with a scorer (the opponent switches in the search only to members that have entered).
+5. `unseen`: its default stays 0 with a scorer (the opponent switches in the search only to members that
+   have entered unless nothing else is left); `unseen=1` is honoured (sections 2 and 5).
 6. Leaves' odds are not used until a deeper search needs them.
