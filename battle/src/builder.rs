@@ -47,6 +47,9 @@ pub struct Builder {
     pub choice_unknown: bool,
     /// per side: the withdraw before the next `enter` came from a `withdraw` row
     pub withdraw_row: [bool; 2],
+    /// our (Pokémon, move slot) charged a PP for an opposing Pressure since the opposing Pokémon entered:
+    /// given back when it shows itself to be an Illusion user
+    pub pressure_paid: Vec<(Who, usize)>,
 }
 
 /// Older contract versions whose messages this builder reads unchanged.
@@ -887,6 +890,9 @@ impl Builder {
     fn enter(&mut self, m: &Mon, forced: bool) {
         let Some(w) = self.find(m, true) else { return };
         let side = w.side;
+        if side == Side::Opp {
+            self.pressure_paid.clear();
+        }
         let prev = self.battle.side(side).active;
         let withdrawn = self.battle.ctx.withdrawn[side.idx()];
         let turn = self.battle.turn;
@@ -1159,6 +1165,7 @@ impl Builder {
             if self.pressure_cost(w, id) {
                 if let Some(i) = self.slot_of(w, c, false) {
                     self.spend_pp(w, i, 1);
+                    self.note_pressure(w, i, true);
                 }
             }
             return;
@@ -1199,6 +1206,7 @@ impl Builder {
                 if let Some(i) = slot {
                     let n = 1 + self.pressure_cost(w, id) as u8;
                     self.spend_pp(w, i, n);
+                    self.note_pressure(w, i, n > 1);
                 }
             }
         }
@@ -1288,6 +1296,26 @@ impl Builder {
         }
     }
 
+    fn note_pressure(&mut self, w: Who, i: usize, paid: bool) {
+        if paid && w.side == Side::Own {
+            self.pressure_paid.push((w, i));
+        }
+    }
+
+    /// The opposing Pokémon on the field was an Illusion user: the Pressure we paid for since it entered was
+    /// the disguise's, not its.
+    fn refund_pressure(&mut self) {
+        for (w, i) in std::mem::take(&mut self.pressure_paid) {
+            let a = &mut self.battle.sides[0].active;
+            if a.slot == Some(w.slot) && a.transformed.is_some() {
+                a.t_pp_used[i] = a.t_pp_used[i].saturating_sub(1);
+            } else {
+                let mon = self.battle.mon_mut(w);
+                mon.pp_used[i] = mon.pp_used[i].saturating_sub(1);
+            }
+        }
+    }
+
     /// A use of `mv` by `w` costs one more PP: an opposing Pressure shown and a move it applies to (Curse by
     /// a Pokémon that is not a Ghost targets its user).
     fn pressure_cost(&self, w: Who, mv: MoveId) -> bool {
@@ -1330,6 +1358,7 @@ impl Builder {
                 if let Some(i) = self.slot_of(w, x, true) {
                     let n = 1 + self.pressure_cost(w, x) as u8;
                     self.spend_pp(w, i, n);
+                    self.note_pressure(w, i, n > 1);
                 }
                 counted = true;
                 let order = if self.battle.side(w.side).now.order == 0 { self.next_order() } else { self.battle.side(w.side).now.order };
@@ -1802,6 +1831,9 @@ impl Builder {
             // our own is named by its real name all along: the disguise is over
             if let Some(a) = self.active_mut(w).filter(|_| w.side == Side::Own) {
                 a.illusion = false;
+            }
+            if w.side == Side::Opp {
+                self.refund_pressure();
             }
             let s = self.battle.side_mut(w.side);
             if s.active.slot != Some(w.slot) {

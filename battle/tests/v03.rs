@@ -151,6 +151,30 @@ fn illusion_is_re_addressed() {
 }
 
 #[test]
+fn pressure_paid_against_an_illusion_is_given_back() {
+    // Corviknight showed Pressure; Zoroark-Hisui enters under its name: our move paid for a Pressure it does not have
+    let mut t = T { b: Builder::new(), rec: vec![] };
+    let pv = ["garchomp", "zoroarkhisui", "corviknight", "rotomwash", "dragonite", "ditto"];
+    let opp_preview = pv.iter().map(|s| Some(s.to_string())).collect();
+    t.input(Input::Msg(msg(Body::BattleStart { own_team: team(), opp_preview })));
+    t.input(Input::Picks(Picks { picks: vec![0, 1, 2] }));
+    t.e(r#"{"k":"enter","side":"own","mon":"gholdengo"}"#);
+    t.e(r#"{"k":"enter","side":"opp","mon":"corviknight"}"#);
+    t.e(r#"{"k":"ability","side":"opp","mon":"corviknight","ability":"pressure"}"#);
+    t.turn(1);
+    t.e(&mv("own", "gholdengo", "shadowball"));
+    assert_eq!(t.own(0).pp_used[1], 2);
+    t.turn(2);
+    t.es(&[r#"{"k":"withdraw","side":"opp","mon":"corviknight"}"#, r#"{"k":"enter","side":"opp","mon":"corviknight"}"#]);
+    t.e(&mv("own", "gholdengo", "shadowball"));
+    assert_eq!(t.own(0).pp_used[1], 4);
+    t.e(r#"{"k":"volatile_end","side":"opp","mon":"zoroarkhisui","effect":"illusion"}"#);
+    // the Corviknight's Pressure stays paid
+    assert_eq!(t.own(0).pp_used[1], 3);
+    t.assert_clean();
+}
+
+#[test]
 fn leads_after_the_first_turn_event_and_forfeit() {
     let mut t = T { b: Builder::new(), rec: vec![] };
     t.input(Input::Msg(msg(Body::BattleStart { own_team: team(), opp_preview: preview() })));
