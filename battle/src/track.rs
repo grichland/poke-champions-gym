@@ -1,5 +1,6 @@
 //! Running counters kept as events arrive, for the observation (PROJECT.md "Observation features",
-//! running counters). Read from the events only, the same in training and live.
+//! running counters) and `lookahead`'s rule masks (the runs). Read from the events only, the same in
+//! training and live.
 
 use crate::event::Event;
 use crate::state::*;
@@ -22,6 +23,12 @@ pub fn is_protect(mv: MoveId) -> bool {
     d.stalling_move && d.id != "endure"
 }
 
+/// A status move that heals or drains (the HEAL flag, a drain or a heal fraction): pure recovery.
+pub fn is_recovery(mv: MoveId) -> bool {
+    let d = mv.data();
+    d.category == Category::Status && (d.has_flag(flag::HEAL) || d.drain.0 > 0 || d.heal.0 > 0)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct SideTrack {
     /// completed turns counted, from turn 1
@@ -36,6 +43,14 @@ pub struct SideTrack {
     pub stall_streak: u8,
     /// consecutive completed turns in which this side switched by choice (not a pivot move or a drag)
     pub switch_run: u8,
+    /// the Pokemon (team index) whose move the runs below count, and that move
+    pub run_mon: Option<u8>,
+    pub run_move: Option<MoveId>,
+    /// completed turns in a row in which `run_mon` used `run_move`, a setup move (`is_setup`), a recovery
+    /// move (`is_recovery`); a switch by choice ends them, a turn this side did not act in leaves them
+    pub same_run: u8,
+    pub setup_run: u8,
+    pub heal_run: u8,
     /// turn this side made a Wish that did not fail; cleared when it heals
     pub wish_turn: Option<u16>,
     /// turn this side used Future Sight; cleared when it lands
@@ -110,6 +125,29 @@ pub fn after_event(b: &mut Battle, e: &Event, turn_before: u16) {
     }
 }
 
+/// The runs after a completed turn with record `r`: a move by a Pokemon extends or starts them, a switch by
+/// choice ends them, anything else (could not act, fainted first, no action) leaves them.
+fn runs(t: &mut SideTrack, r: &TurnRecord) {
+    match (r.act, r.mv, r.mon) {
+        (Act::Move | Act::Pivot, Some(mv), Some(m)) => {
+            let same = t.run_mon == Some(m);
+            let next = |run: u8, this: bool| if !this { 0 } else if same { run.saturating_add(1) } else { 1 };
+            t.same_run = if same && t.run_move == Some(mv) { t.same_run.saturating_add(1) } else { 1 };
+            t.setup_run = next(t.setup_run, is_setup(mv));
+            t.heal_run = next(t.heal_run, is_recovery(mv));
+            t.run_mon = Some(m);
+            t.run_move = Some(mv);
+        }
+        (Act::Switch, ..) => {
+            t.same_run = 0;
+            t.setup_run = 0;
+            t.heal_run = 0;
+            t.run_move = None;
+        }
+        _ => {}
+    }
+}
+
 /// A turn ended: `done` is its number and `sides[s].last` its record.
 fn rollover(b: &mut Battle, done: u16) {
     for s in 0..2 {
@@ -143,6 +181,9 @@ fn rollover(b: &mut Battle, done: u16) {
         let stalled = moving(&r) && r.mon == active && r.mv.map_or(false, |m| m.data().stalling_move) && !r.failed;
         t.stall_streak = if stalled { t.stall_streak.saturating_add(1) } else { 0 };
         t.switch_run = if done >= 1 && r.act == Act::Switch { t.switch_run.saturating_add(1) } else { 0 };
+        if done >= 1 {
+            runs(t, &r);
+        }
         if moving(&r) && !r.failed {
             match r.mv.map(|m| m.id()) {
                 Some("wish") => t.wish_turn = Some(done),

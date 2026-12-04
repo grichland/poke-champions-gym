@@ -45,7 +45,7 @@ from .doubles import (
 )
 from .doubles import DoublesLabels, DoublesObs, doubles_obs_spec, new_doubles_obs
 from .obs import DTYPES, FEATURES, NATURES, SHAPES, VOCAB, Feature, OppSets, Tensors, learnset_table, new_opp_sets, new_tensors, tensors
-from .player import BUILTIN_PLAYERS, Battle, BuiltinPlayer, Player, RandomPlayer, Request, builtin_player
+from .player import BUILTIN_PLAYERS, Battle, BuiltinPlayer, Player, RandomPlayer, Request, builtin_player, rule_mask
 from .runner import GameRecord, MatchResult, play_games
 
 __all__ = [
@@ -107,6 +107,7 @@ __all__ = [
     "new_tensors",
     "picks_ok",
     "play_games",
+    "rule_mask",
     "team_problems",
     "tensors",
 ]

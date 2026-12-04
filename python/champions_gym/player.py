@@ -97,3 +97,9 @@ class BuiltinPlayer(Player):
 
 def builtin_player(name: str, seed: int = 0) -> BuiltinPlayer:
     return BuiltinPlayer(name, seed)
+
+
+def rule_mask(battle: Any, kind: Optional[int] = None, options: str = "rules=1") -> tuple:
+    """`lookahead`'s rule masks at a request of `battle` (kind 1 turn, 2 replace; None: its own request) under
+    lookahead's rule options: (open actions, 11 entries 0/1; closed actions as (action, rule name))."""
+    return _cg.rule_mask(battle, kind, options)
