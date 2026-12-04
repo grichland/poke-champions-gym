@@ -46,8 +46,9 @@
 //!   `builds` (a file) else the pool in use (the shipped one in a live Session).
 //! - Evidence checks (with worlds): builds are also excluded by what the battle showed without a reveal
 //!   (`battle::facts`): `choice_lock` (two different moves in one stay: no Choice item) and `entry` (no
-//!   entry announcement: not that ability or item). `checks=0|1` switches all, `choice_lock=0|1` and
-//!   `entry=0|1` each; default on. A fact that would leave a Pokemon no candidate is dropped and named in
+//!   entry announcement: not that ability or item), and the item effects (`battle::facts_items`)
+//!   `leftovers` (no row where the engine writes one: not that item).
+//!   `checks=0|1` switches all, each by its name `=0|1`; default as `worlds::Checks`. A fact that would leave a Pokemon no candidate is dropped and named in
 //!   the notes (`dropped`) and counted (`facts_dropped`).
 //! - Search notes: `analyse` returns every world's guess, replies, one-turn matrix and scores; after a
 //!   decision `search_notes` gives them as JSON (a live reply's `notes.search`, contracts/LIVE.md).
@@ -142,7 +143,7 @@ impl Default for Config {
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1; and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1; and sets, oracle";
 
 impl Config {
     /// The options a built-in name stands for; None when it is not a lookahead name or an option is bad.
@@ -153,7 +154,8 @@ impl Config {
     /// `parse` with the reason a name is refused. Options: `depth`, `width`, `samples`, `replies`, `seed`,
     /// `fill`, `share`, `discount`, `onehit`, `worlds`, `builds` and `brings` (file paths without commas,
     /// read here), `megaonly`, `unseen`, `onemega`, `lead` (species ids joined by `+`); `checks` (every
-    /// evidence check), then `choice_lock` and `entry` (each, whatever their order); the rule masks
+    /// evidence check), then `choice_lock`, `entry` and `leftovers` (each, whatever
+    /// their order); the rule masks
     /// (`masks::KEYS`, `masks::Rules::from_options`).
     pub fn check(name: &str) -> Result<Config, String> {
         let (head, opts) = match name.split_once('@') {
@@ -165,7 +167,7 @@ impl Config {
         }
         let mut c = Config::default();
         let mut masks: Vec<(&str, &str)> = Vec::new();
-        let (mut all, mut each): (Option<bool>, [Option<bool>; 2]) = (None, [None; 2]);
+        let (mut all, mut each): (Option<bool>, [Option<bool>; 3]) = (None, [None; 3]);
         for kv in opts.split(',').filter(|s| !s.trim().is_empty()) {
             let (k, v) = kv.split_once('=').map(|(k, v)| (k.trim(), v.trim())).ok_or_else(|| format!("lookahead option {:?}: need key=value", kv))?;
             let bad = |want: &str| format!("lookahead option {}={}: need {}", k, v, want);
@@ -188,6 +190,7 @@ impl Config {
                 "checks" => all = Some(int(0, 1)? == 1),
                 "choice_lock" => each[0] = Some(int(0, 1)? == 1),
                 "entry" => each[1] = Some(int(0, 1)? == 1),
+                "leftovers" => each[2] = Some(int(0, 1)? == 1),
                 "lead" => {
                     let ids: Option<Vec<SpeciesId>> = v.split('+').map(|x| SpeciesId::from_id(x.trim())).collect();
                     c.lead = ids.filter(|l| !l.is_empty()).ok_or_else(|| bad("species ids joined by +"))?;
@@ -212,7 +215,11 @@ impl Config {
         }
         c.rules = crate::masks::Rules::from_options(&masks)?;
         let d = crate::worlds::Checks::default();
-        c.checks = crate::worlds::Checks { choice_lock: each[0].or(all).unwrap_or(d.choice_lock), entry: each[1].or(all).unwrap_or(d.entry) };
+        c.checks = crate::worlds::Checks {
+            choice_lock: each[0].or(all).unwrap_or(d.choice_lock),
+            entry: each[1].or(all).unwrap_or(d.entry),
+            leftovers: each[2].or(all).unwrap_or(d.leftovers),
+        };
         for (name, given) in [("builds", c.builds.is_some()), ("brings", c.brings.is_some())] {
             if given && c.worlds < 2 {
                 return Err(format!("lookahead option {}: needs worlds=2 or more (worlds=1 is the single fixed fill)", name));
@@ -492,7 +499,7 @@ pub fn opponent_worlds_with(b: &Battle, fill: u8, table: &BuildTable, n: usize, 
 fn single_world(guesses: Vec<OppGuess>, shown: &[bool; TEAM]) -> World {
     let mut three: Vec<u8> = guesses.iter().map(|g| g.slot).collect();
     three.sort();
-    let members = guesses.into_iter().enumerate().map(|(k, g)| Member { slot: g.slot, shown: shown.get(k).copied().unwrap_or(false), guess: g, given: true, passed_over: 0, reasons: [0; 7], dropped: 0 }).collect();
+    let members = guesses.into_iter().enumerate().map(|(k, g)| Member { slot: g.slot, shown: shown.get(k).copied().unwrap_or(false), guess: g, given: true, passed_over: 0, reasons: [0; crate::worlds::N_EXCLUSIONS], dropped: 0 }).collect();
     World { completion: 0, three: three.iter().map(|d| char::from(b'0' + d)).collect(), draw: 0, weight: 1.0, members }
 }
 

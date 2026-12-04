@@ -1,0 +1,150 @@
+//! Item-effect facts (`battle::facts_items`): recorded where the engine writes the row and it did not come,
+//! and nothing recorded in each silence case.
+
+mod common;
+use battle::facts_items::*;
+use battle::*;
+use common::*;
+
+// opposing preview indices (common::preview)
+const CHOMP: usize = 0;
+const CORV: usize = 2;
+const ROTOM: usize = 3;
+
+fn facts(t: &T, slot: usize) -> u32 {
+    t.bt().facts.mons[slot] & MASK
+}
+
+fn item(side: &str, mon: &str, it: &str) -> String {
+    format!(r#"{{"k":"item","side":"{}","mon":"{}","item":"{}","what":"activated"}}"#, side, mon, it)
+}
+
+fn enter(side: &str, mon: &str) -> String {
+    format!(r#"{{"k":"enter","side":"{}","mon":"{}"}}"#, side, mon)
+}
+
+fn withdraw(side: &str, mon: &str) -> String {
+    format!(r#"{{"k":"withdraw","side":"{}","mon":"{}"}}"#, side, mon)
+}
+
+fn faint(side: &str, mon: &str) -> String {
+    format!(r#"{{"k":"faint","side":"{}","mon":"{}"}}"#, side, mon)
+}
+
+/// Gholdengo against Corviknight, turn 1: our hit takes it to `after`, it uses Roost (no hit window).
+fn hit_corviknight(after: i32) -> T {
+    let mut t = T::new("gholdengo", "corviknight");
+    t.turn(1);
+    t.es(&[&mv("own", "gholdengo", "makeitrain"), &hp_opp("corviknight", 100, after), &mv("opp", "corviknight", "substitute")]);
+    t
+}
+
+// ---------------------------------------------------------------------------------------------- Leftovers
+
+#[test]
+fn leftovers_silence_below_full_is_recorded() {
+    let mut t = hit_corviknight(60);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV), F_LEFTOVERS);
+    t.assert_clean();
+}
+
+#[test]
+fn leftovers_row_is_a_reveal_not_a_fact() {
+    let mut t = hit_corviknight(60);
+    t.es(&[&item("opp", "corviknight", "leftovers"), &hp_opp("corviknight", 60, 66)]);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV), 0);
+    assert_eq!(t.opp(CORV as u8).item, ItemState::Held(cg_engine::sim::data::items::LEFTOVERS));
+}
+
+#[test]
+fn leftovers_full_hp_records_nothing() {
+    let mut t = T::new("gholdengo", "corviknight");
+    t.turn(1);
+    t.es(&[&mv("own", "gholdengo", "nastyplot"), &mv("opp", "corviknight", "roost")]);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV), 0);
+}
+
+#[test]
+fn leftovers_healed_to_full_before_the_end_records_nothing() {
+    let mut t = hit_corviknight(60);
+    t.es(&[&hp_opp("corviknight", 60, 100)]);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV), 0);
+}
+
+#[test]
+fn leftovers_full_at_the_last_action_then_hurt_in_the_residual_records_nothing() {
+    // full when its own move came, then a residual loss (Leftovers runs before it): no fact
+    let mut t = T::new("gholdengo", "corviknight");
+    t.turn(1);
+    t.es(&[&mv("own", "gholdengo", "nastyplot"), &mv("opp", "corviknight", "roost"), r#"{"k":"cause","effect":"sandstorm","side":"opp","mon":"corviknight"}"#, &hp_opp("corviknight", 100, 94)]);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV), 0);
+}
+
+#[test]
+fn leftovers_fainted_or_left_records_nothing() {
+    let mut t = hit_corviknight(60);
+    t.es(&[&mv("own", "gholdengo", "shadowball"), &hp_opp("corviknight", 60, 0), &faint("opp", "corviknight"), &enter("opp", "garchomp")]);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV), 0);
+    assert_eq!(facts(&t, CHOMP), 0, "entered after the residual step");
+    let mut t = T::new("gholdengo", "corviknight");
+    t.turn(1);
+    t.es(&[&mv("own", "gholdengo", "makeitrain"), &hp_opp("corviknight", 100, 60), &mv("opp", "corviknight", "uturn"), &hp_own("gholdengo", 162, 150), &withdraw("opp", "corviknight"), &enter("opp", "rotomwash")]);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV) & F_LEFTOVERS, 0);
+    assert_eq!(facts(&t, ROTOM), 0, "no action row after its entry");
+}
+
+#[test]
+fn leftovers_after_a_return_needs_an_hp_row() {
+    // Rotom hurt, then out before the end of the turn; back in, its HP may have changed silently
+    // (Regenerator) until an HP row shows it
+    let mut t = T::new("gholdengo", "rotomwash");
+    t.turn(1);
+    t.es(&[&mv("own", "gholdengo", "makeitrain"), &hp_opp("rotomwash", 100, 50), &mv("opp", "rotomwash", "uturn"), &withdraw("opp", "rotomwash"), &enter("opp", "corviknight")]);
+    t.turn(2);
+    assert_eq!(facts(&t, ROTOM), 0);
+    t.es(&[&withdraw("opp", "corviknight"), &enter("opp", "rotomwash"), &mv("own", "gholdengo", "nastyplot")]);
+    t.turn(3);
+    assert_eq!(facts(&t, ROTOM), 0, "HP unknown since it returned");
+    t.es(&[&mv("own", "gholdengo", "shadowball"), &hp_opp("rotomwash", 50, 30)]);
+    t.turn(4);
+    assert_eq!(facts(&t, ROTOM), F_LEFTOVERS);
+}
+
+#[test]
+fn leftovers_under_magic_room_or_heal_block_records_nothing() {
+    let mut t = hit_corviknight(60);
+    t.e(r#"{"k":"field","effect":"magicroom","what":"start"}"#);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV), 0);
+    // the room ends in the residual step, after Leftovers would have run
+    t.es(&[&mv("own", "gholdengo", "nastyplot"), r#"{"k":"field","effect":"magicroom","what":"end"}"#]);
+    t.turn(3);
+    assert_eq!(facts(&t, CORV), 0);
+    let mut t = hit_corviknight(60);
+    t.e(&vol("opp", "corviknight", "healblock"));
+    t.turn(2);
+    assert_eq!(facts(&t, CORV), 0);
+}
+
+#[test]
+fn leftovers_in_a_turn_with_a_gap_records_nothing() {
+    let mut t = hit_corviknight(60);
+    t.e(r#"{"k":"gap","what":"rows"}"#);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV), 0);
+}
+
+#[test]
+fn item_facts_have_names() {
+    for (i, n) in NAMES.iter().enumerate() {
+        assert_eq!(facts::fact_name(BIT0 + i), *n);
+    }
+    assert_eq!(facts::N_FACTS, BIT0 + NAMES.len());
+}
