@@ -298,3 +298,80 @@ fn resend_into_the_same_session() {
     s.handle_text(&leads("gholdengo"));
     assert_eq!(order(&reply(s.handle_text(&request(1, ReqKind::Turn, None, false)))), Order::Move { mv: "recover".into(), mega: false });
 }
+
+/// A session with `lead` (team index) leading against Garchomp, the rows of turn 1, then turn 2's request
+/// with the screen's four moves (and `extra`) in `screen_offer`: (notes before the answer, the reply).
+fn offer_after(lead: u8, rows: &[&str], extra: &[&str]) -> (Session, Json) {
+    let mut s = Session::new();
+    s.handle_text(&start());
+    s.handle_text(&m(Body::PreviewRequest { deadline_ms: None }));
+    let picks: Vec<i64> = [lead, (lead + 1) % 6, (lead + 2) % 6].iter().map(|&x| x as i64).collect();
+    s.answer_picks(&picks, "t");
+    let own = team()[lead as usize].species.clone();
+    let enter = format!(r#"{{"k":"enter","side":"own","mon":"{}"}}"#, own);
+    s.handle_text(&events(&[r#"{"k":"turn","n":1}"#, r#"{"k":"enter","side":"opp","mon":"garchomp"}"#, &enter]));
+    s.handle_text(&request(1, ReqKind::Turn, None, false));
+    s.answer(0, "t");
+    let mut rows: Vec<&str> = rows.to_vec();
+    rows.push(r#"{"k":"turn","n":2}"#);
+    s.handle_text(&events(&rows));
+    let mut moves: Vec<Json> = team()[lead as usize].moves.iter().map(|x| Json::from(x.as_str())).collect();
+    moves.extend(extra.iter().map(|x| Json::from(*x)));
+    let mut so = Json::obj();
+    so.set("moves", moves);
+    let r = m(Body::DecisionRequest { seq: 2, kind: ReqKind::Turn, deadline_ms: None, refused: None, retry: false, screen_offer: Some(so) });
+    assert_eq!(s.handle_text(&r), Step::Ask(Open { seq: 2, kind: AskKind::Turn }));
+    let l = s.legal().unwrap();
+    let first = (0..N_ACTIONS).find(|&x| l.mask[x]).unwrap();
+    let a = s.answer(first as i64, "t");
+    (s, a)
+}
+
+fn barred(a: &Json) -> Vec<(String, String)> {
+    let n = a.get("notes").unwrap();
+    n.get("screen_offer_barred")
+        .and_then(|x| x.as_arr())
+        .map(|v| v.iter().map(|x| (x.get("move").unwrap().as_str().unwrap().to_string(), x.get("by").unwrap().as_str().unwrap().to_string())).collect())
+        .unwrap_or_default()
+}
+
+/// D: the game's move list does not grey out a move barred by Disable, Encore, Taunt, Torment, Imprison or a
+/// Choice lock; the screen_offer listing it is expected there and is no anomaly. Any other disagreement is.
+#[test]
+fn screen_offer_under_the_six_restrictions_is_expected() {
+    let cind = |m: &str| mv("own", "cinderace", m);
+    let pairs = |v: &[(&str, &str)]| v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>();
+    let cases: Vec<(u8, Vec<String>, Vec<(String, String)>)> = vec![
+        (5, vec![cind("pyroball"), r#"{"k":"volatile","side":"own","mon":"cinderace","effect":"torment"}"#.into()], pairs(&[("pyroball", "torment")])),
+        (5, vec![cind("pyroball"), r#"{"k":"volatile","side":"own","mon":"cinderace","effect":"disable","detail":"protect"}"#.into()], pairs(&[("protect", "disable")])),
+        (
+            5,
+            vec![cind("pyroball"), r#"{"k":"volatile","side":"own","mon":"cinderace","effect":"encore","detail":"pyroball"}"#.into()],
+            pairs(&[("uturn", "encore"), ("sleeptalk", "encore"), ("protect", "encore")]),
+        ),
+        (5, vec![r#"{"k":"volatile","side":"own","mon":"cinderace","effect":"taunt"}"#.into()], pairs(&[("sleeptalk", "taunt"), ("protect", "taunt")])),
+        (
+            5,
+            vec![mv("opp", "garchomp", "protect"), r#"{"k":"volatile","side":"opp","mon":"garchomp","effect":"imprison"}"#.into()],
+            pairs(&[("protect", "imprison")]),
+        ),
+        (0, vec![mv("own", "gholdengo", "shadowball")], pairs(&[("makeitrain", "choice"), ("nastyplot", "choice"), ("recover", "choice")])),
+    ];
+    for (lead, rows, want) in cases {
+        let rows: Vec<&str> = rows.iter().map(|x| x.as_str()).collect();
+        let (s, a) = offer_after(lead, &rows, &[]);
+        assert!(s.notes.is_empty(), "{:?}: {:?}", rows, s.notes);
+        assert!(s.builder.anomalies.is_empty(), "{:?}: {:?}", rows, s.builder.anomalies);
+        assert_eq!(barred(&a), want, "{:?}", rows);
+        // another disagreement in the same offer is still counted
+        let (s, a) = offer_after(lead, &rows, &["earthquake"]);
+        assert_eq!(s.notes.iter().map(|n| n.what.as_str()).collect::<Vec<_>>(), ["screen_offer move earthquake not in the legal set"]);
+        assert_eq!(barred(&a), want);
+    }
+    // with no restriction, nothing is barred and nothing noted
+    let (s, a) = offer_after(5, &[&mv("own", "cinderace", "pyroball")], &[]);
+    assert!(s.notes.is_empty() && barred(&a).is_empty());
+    // a move barred by something the list does show (no PP) is still counted
+    let (s, _) = offer_after(5, &[&mv("own", "cinderace", "pyroball"), r#"{"k":"pp","side":"own","mon":"cinderace","move":"protect","lost":20}"#], &[]);
+    assert_eq!(s.notes.len(), 1, "{:?}", s.notes);
+}

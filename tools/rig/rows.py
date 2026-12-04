@@ -31,7 +31,7 @@ def strip_prefix(s):
 # the protect family's lines all name Protect
 PROTECTS = {"protect", "kingsshield", "spikyshield", "banefulbunker", "burningbulwark", "silktrap", "obstruct"}
 # Showdown lines the phone game does not write
-SKIPPED_KINDS = {"-crit", "-hint", "-anim", "upkeep", "t:", "", "-message", "-center", "-combine", "-waiting",
+SKIPPED_KINDS = {"-hint", "-anim", "upkeep", "t:", "", "-message", "-center", "-combine", "-waiting",
                  "-swapsideconditions",
                  "-zpower", "split", "gametype", "player", "teamsize", "gen", "tier", "rule", "start", "teampreview",
                  "poke", "clearpoke", "-notarget", "j", "raw", "debug"}
@@ -265,6 +265,8 @@ def sd_items(lines, names, skipped):
             items.append(("blocked", w, toid(strip_prefix(eff))))
         elif k == "-hitcount":
             items.append(("hits", w, a[1]))
+        elif k == "-crit":
+            items.append(("crit", w, ""))
         elif k == "-prepare":
             mid = toid(a[1])
             items.append(("once", w, mid) if mid == "chillyreception" else ("prepare", w, mid))
@@ -368,6 +370,8 @@ def en_items(rows, extra):
             items.append(("result", "" if r["how"] == "ohko" else w, r["how"]))
         elif k == "hits":
             items.append(("hits", w, str(r["n"])))
+        elif k == "crit":
+            items.append(("crit", w, ""))
         elif k == "hp":
             items.append(("hp", w, str(r["after"])))
             s = fx_src(r.get("cause", ""))

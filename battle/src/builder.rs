@@ -50,7 +50,7 @@ pub struct Builder {
 }
 
 /// Older contract versions whose messages this builder reads unchanged.
-const ACCEPTED_VERSIONS: [&str; 7] = ["0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8"];
+const ACCEPTED_VERSIONS: [&str; 8] = ["0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9"];
 
 const K_OTHER: u8 = 0;
 const K_HP: u8 = 1;
@@ -229,6 +229,12 @@ impl Builder {
         self.battle.ctx.replace_answer = slot.filter(|_| !revival);
     }
 
+    /// An anomaly about input the Battle did not take (a provisional screen message): listed, the Battle
+    /// unchanged.
+    pub fn report(&mut self, what: impl Into<String>) {
+        self.anomalies.push(Anomaly { at: self.n_events, what: what.into() });
+    }
+
     fn anomaly(&mut self, what: impl Into<String>) {
         self.battle.anomalies = self.battle.anomalies.saturating_add(1);
         self.anomalies.push(Anomaly { at: self.n_events, what: what.into() });
@@ -306,6 +312,8 @@ impl Builder {
                 }
             }
             Body::BattleEnd { result } => self.end(result),
+            // provisional: the live Session applies them to a copy (section 2); the Battle takes only log rows
+            Body::ScreenMessages { .. } => {}
         }
     }
 
@@ -597,6 +605,7 @@ impl Builder {
                 let n = (*n).min(255) as u8;
                 self.on_last_move(None, move |r| r.hits = n);
             }
+            Event::Crit => self.on_last_move(None, |r| r.crit = true),
             Event::Hp { who, dir, hp } => self.hp(who, *dir, *hp, prev),
             Event::Cause { effect, who, of } => self.cause(effect, who.as_ref(), of.as_ref(), prev),
             Event::Faint { who } => self.faint(who),
@@ -608,6 +617,11 @@ impl Builder {
             Event::Boost { who, stats, by } => {
                 for st in stats {
                     self.boost(who, st, *by);
+                }
+            }
+            Event::BoostTo { who, stats, to } => {
+                for st in stats {
+                    self.boost_to(who, st, *to);
                 }
             }
             Event::BoostLimit { who, stats, dir } => {
@@ -1862,6 +1876,18 @@ impl Builder {
         };
         if let Some(a) = self.active_mut(w) {
             a.boosts[i] = (a.boosts[i] as i32 + by).clamp(-6, 6) as i8;
+        }
+    }
+
+    /// A stage set, not changed (`boost` with `to`: Belly Drum, Anger Point).
+    fn boost_to(&mut self, m: &Mon, stat: &str, to: i32) {
+        let Some(w) = self.find_active(m) else { return };
+        let Some(i) = boost_index(stat) else {
+            self.anomaly(format!("unknown stat {}", stat));
+            return;
+        };
+        if let Some(a) = self.active_mut(w) {
+            a.boosts[i] = to.clamp(-6, 6) as i8;
         }
     }
 

@@ -136,6 +136,71 @@ fn own_moves(b: &Battle, w: Who) -> [Option<MoveId>; 4] {
     }
 }
 
+fn disabled(a: &Active, mv: MoveId) -> bool {
+    has_vol(a, "disable").map_or(false, |v| v.detail == VolDetail::Move(mv))
+}
+
+/// Under Encore, a move other than the encored one (while the Pokémon still has that one).
+fn encored_off(b: &Battle, w: Who, a: &Active, mv: MoveId) -> bool {
+    match has_vol(a, "encore").map(|v| v.detail) {
+        Some(VolDetail::Move(e)) => e != mv && own_moves(b, w).contains(&Some(e)),
+        _ => false,
+    }
+}
+
+fn taunted(a: &Active, mv: MoveId) -> bool {
+    has_vol(a, "taunt").is_some() && mv.data().category == Category::Status
+}
+
+fn tormented(a: &Active, mv: MoveId) -> bool {
+    has_vol(a, "torment").is_some() && a.last_move == Some(mv) && mv != moves::STRUGGLE
+}
+
+/// Sealed by the opposing active Pokémon's Imprison: a move it has (any move, when we transformed into it).
+fn imprisoned(b: &Battle, a: &Active, mv: MoveId) -> bool {
+    let Some(f) = b.active(Side::Opp) else { return false };
+    let oa = &b.side(Side::Opp).active;
+    let theirs = if oa.transformed.is_some() { oa.t_moves } else { b.mon(f).moves };
+    // transformed into the imprisoner, every move we have is one of its
+    let copied = a.transformed.is_some() && oa.transformed.is_none() && a.transformed == b.mon(f).form.or(b.mon(f).species);
+    has_vol(oa, "imprison").is_some() && (theirs.contains(&Some(mv)) || copied)
+}
+
+/// Locked by a Choice item or Gorilla Tactics into another move it still has.
+fn choice_locked(b: &Battle, w: Who, a: &Active, mv: MoveId) -> bool {
+    let Some(lock) = a.choice_lock else { return false };
+    let mon = b.mon(w);
+    let choice = matches!(mon.item, ItemState::Held(i) if i.data().is_choice) && !ignores_item(b, w);
+    let gorilla = mon.ability.map(|x| x.id()) == Some("gorillatactics");
+    (choice || gorilla) && lock != mv && own_moves(b, w).contains(&Some(lock))
+}
+
+/// The restriction the game's move list does not show (the move is listed like any other), if one bars our
+/// active Pokémon's move `mv`: `disable`, `encore`, `taunt`, `torment`, `imprison` or `choice`, whatever
+/// else also bars it.
+pub fn unshown_restriction(b: &Battle, mv: MoveId) -> Option<&'static str> {
+    let w = b.active(Side::Own)?;
+    if !own_moves(b, w).contains(&Some(mv)) {
+        return None;
+    }
+    let a = &b.side(Side::Own).active;
+    if disabled(a, mv) {
+        Some("disable")
+    } else if encored_off(b, w, a, mv) {
+        Some("encore")
+    } else if taunted(a, mv) {
+        Some("taunt")
+    } else if tormented(a, mv) {
+        Some("torment")
+    } else if imprisoned(b, a, mv) {
+        Some("imprison")
+    } else if choice_locked(b, w, a, mv) {
+        Some("choice")
+    } else {
+        None
+    }
+}
+
 /// Why a move slot cannot be chosen, if it cannot (`None`: usable).
 pub fn move_blocked(b: &Battle, slot: usize) -> Option<&'static str> {
     let w = b.active(Side::Own)?;
@@ -149,25 +214,19 @@ pub fn move_blocked(b: &Battle, slot: usize) -> Option<&'static str> {
     if b.refused[slot] {
         return Some("refused");
     }
-    if let Some(v) = has_vol(a, "disable") {
-        if v.detail == VolDetail::Move(mv) {
-            return Some("Disable");
-        }
+    if disabled(a, mv) {
+        return Some("Disable");
     }
-    if let Some(v) = has_vol(a, "encore") {
-        if let VolDetail::Move(e) = v.detail {
-            if e != mv && own_moves(b, w).contains(&Some(e)) {
-                return Some("Encore");
-            }
-        }
+    if encored_off(b, w, a, mv) {
+        return Some("Encore");
     }
-    if has_vol(a, "taunt").is_some() && d.category == Category::Status {
+    if taunted(a, mv) {
         return Some("Taunt");
     }
     if matches!(mon.item, ItemState::Held(i) if i.id() == "assaultvest") && !ignores_item(b, w) && vest_blocks(mv) {
         return Some("Assault Vest");
     }
-    if has_vol(a, "torment").is_some() && a.last_move == Some(mv) && mv != moves::STRUGGLE {
+    if tormented(a, mv) {
         return Some("Torment");
     }
     if has_vol(a, "healblock").is_some() && d.has_flag(flag::HEAL) {
@@ -179,21 +238,11 @@ pub fn move_blocked(b: &Battle, slot: usize) -> Option<&'static str> {
     if b.field.rooms[R_GRAVITY].is_some() && d.has_flag(flag::GRAVITY) {
         return Some("Gravity");
     }
-    if let Some(f) = b.active(Side::Opp) {
-        let oa = &b.side(Side::Opp).active;
-        let theirs = if oa.transformed.is_some() { oa.t_moves } else { b.mon(f).moves };
-        // transformed into the imprisoner, every move we have is one of its
-        let copied = a.transformed.is_some() && oa.transformed.is_none() && a.transformed == b.mon(f).form.or(b.mon(f).species);
-        if has_vol(oa, "imprison").is_some() && (theirs.contains(&Some(mv)) || copied) {
-            return Some("Imprison");
-        }
+    if imprisoned(b, a, mv) {
+        return Some("Imprison");
     }
-    if let Some(lock) = a.choice_lock {
-        let choice = matches!(mon.item, ItemState::Held(i) if i.data().is_choice) && !ignores_item(b, w);
-        let gorilla = mon.ability.map(|x| x.id()) == Some("gorillatactics");
-        if (choice || gorilla) && lock != mv && own_moves(b, w).contains(&Some(lock)) {
-            return Some("Choice lock");
-        }
+    if choice_locked(b, w, a, mv) {
+        return Some("Choice lock");
     }
     if d.has_flag(flag::CANTUSETWICE) && a.last_move == Some(mv) {
         return Some("used last turn");

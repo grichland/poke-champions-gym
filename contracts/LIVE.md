@@ -1,6 +1,6 @@
 # CG live contract
 
-Version 0.9, draft, 19 Nov 2026. Owned by CG. What a phone controller sends CG during a live battle and what
+Version 0.10, draft, 3 Dec 2026. Owned by CG. What a phone controller sends CG during a live battle and what
 CG sends back. It is also the definition of what a Battle may contain: in training, CG's engine emits the
 same events from its State, limited to this list, so a training Battle and a live Battle are built from the
 same input by the same code.
@@ -35,6 +35,18 @@ fields on CG's side: `notes.model` in replies and `player_status` in the `status
 controller sends changes; messages of 0.2 to 0.8 are still read.
 Version 0.10 adds `notes.search` to replies answered by the built-in `lookahead`: what its search saw
 (section 3, "Search notes"). Nothing the controller sends changes.
+Version 0.10 adds the `crit` event: since game version 1.3.0 the log writes "A critical hit!" as its own
+nameless row after the hit (section 4; section 5 rules 1 and 17; section 6). CG's engine writes it where
+the phone does. Messages of 0.2 to 0.9 are still read unchanged.
+Version 0.10 adds `to` on `boost`, a stage set rather than changed: Belly Drum's "cut its own HP and
+maximized its Attack!" (and Anger Point's "maxed its Attack!") writes no stat row with a change (section 4,
+section 5 rule 12). CG's engine writes these rows this way; `boost` with `by` is read as before.
+Version 0.10 makes a `screen_offer` move barred by Disable, Encore, Taunt, Torment, Imprison or a Choice
+lock expected: the game's move list shows such a move like any other, so it is no anomaly, and the reply
+names it in `notes.screen_offer_barred` (sections 2 and 3). Nothing the controller sends changes.
+Version 0.10 adds the `screen_messages` message (section 2): the battle messages read on screen before a
+replacement, applied to a provisional copy of the Battle that answers the replace request, never added to
+the event list, and dropped when the turn's log rows come (rules 9 and 18).
 Changes bump the version; both sides record the version they speak.
 
 ## 1. Rules
@@ -62,7 +74,8 @@ Changes bump the version; both sides record the version they speak.
 9. Events are sent in the order the game showed them, and each battle's events form one growing list. CG can
    rebuild a Battle from the full list of messages at any time (the events with the requests and fallbacks
    in their places, and what we played: rules 10, 18, 31, 32), so a restart needs nothing but the list
-   again, sent as section 2 says under "Restart".
+   again, sent as section 2 says under "Restart". Battle messages read on screen are not log rows: they go
+   in a `screen_messages` message (0.10), never in the event list.
 10. CG decides what is legal, from the Battle. The controller never filters choices. When the game refuses a
     choice, the controller reports the refusal (section 3) and CG asks its Player again.
 
@@ -107,6 +120,34 @@ text for a refusal: the controller knows it because the action screen came back 
 answers a repeated request (the same `seq`, a `retry`, or the replay after a restart) with the order it gave
 before, without asking its Player again.
 
+**`screen_messages`** (0.10): optional.
+```
+{"v":"0.10", "battle": TAG, "type":"screen_messages", "turn": 1,
+ "events": [ {"k":"move","side":"own","mon":"azumarill","move":"playrough"},
+             {"k":"move","side":"opp","mon":"golisopod","move":"gunkshot"},
+             {"k":"result","how":"super"},
+             {"k":"faint","side":"own","mon":"azumarill"} ]}
+```
+The battle messages the game showed in turn N before a replacement screen, read while the log could not be
+(it is not offered on that screen). Sent before the `replace` request of turn N they precede, with every
+message read so far in turn N, each converted as its log row would be; there are no HP rows (the game shows
+none as messages). A later `screen_messages` of turn N replaces the earlier one. They are provisional:
+- CG applies the events to a copy of the Battle and answers requests from that copy while the message
+  stands (the legal set, the Player's Battle, `notes.screen_messages`: the number of events the copy took).
+  The events are not added to the battle's event list and the Battle itself does not take them.
+- Requests, answers, fallbacks and `refused` events that come while it stands apply to the Battle as they
+  always do, and to the copy.
+- The copy is dropped at the first `events` message with a log row (any event but `refused`): the turn's
+  rows, which come after the answer in their own order as before (rule 18), or the `turn` event N+1; also
+  at a `turn` request, `battle_end` or `battle_start`. The rows then apply to the Battle as without the
+  message, so the Battle is the one built without it.
+- An event the copy cannot take is left out and reported as an anomaly (`builder`), and the Battle is not
+  changed: one the builder would report (a Pokémon that is not on the field, an unknown id), a `faint` of a
+  Pokémon not on the field, or a `turn`, `end`, `refused` or `gap` event. A `faint` of a Pokémon at full HP
+  by the Battle is not a conflict: the HP rows before it are never shown. A `screen_messages` for another
+  turn than the Battle's, or after the battle ended, is ignored and reported.
+- After a restart they are sent again in their places in the message list, and give the same result.
+
 **`battle_end`**: `{..., "type":"battle_end", "result":"win"|"loss"|"tie"|"forfeit"|"unknown"}`. Read from
 the result or forfeit screen, not from the log. `forfeit` means the opponent forfeited: the screen names no
 side and the controller never forfeits (CT-9). Before it, the controller sends an `events` message with
@@ -140,7 +181,11 @@ It is answered as section 3 says.
 
 Optional, never required: `screen_offer` inside a `decision_request`, listing the move rows and switch
 targets the screen showed when the controller happened to read them. CG uses it only to log a disagreement
-with its own legal set, with one exception (X7): while our Pokémon is transformed, `screen_offer` may be
+with its own legal set. The game's move list does not grey out a move barred by Disable, Encore, Taunt,
+Torment, Imprison or a Choice lock (or Gorilla Tactics), so a listed move of ours outside the legal set for
+one of these is expected (0.10): it is not an anomaly, and the reply's `notes.screen_offer_barred` lists it
+(`[{"move": id, "by": "disable"|"encore"|"taunt"|"torment"|"imprison"|"choice"}]`). Every other
+disagreement is an anomaly (`session`). One exception (X7): while our Pokémon is transformed, `screen_offer` may be
 `{"moves":[ids in screen order], "ability": id}`, and the Battle takes its copied moves and ability from
 it, because the log names neither.
 
@@ -172,8 +217,8 @@ thread's call is under way raises an ordinary `RuntimeError` ("Already mutably b
 A move is named by id, a switch target by species id. CG always writes `mega`; where CG reads an order
 (`refused`, `fallback`, `played`) `mega` may be left out and means false (S8-3). The controller maps these to a screen row or a party
 entry. `notes` (free JSON for the run record and the dashboard) may accompany an order; CG's carry `action`
-(0..10), `legal` (the legal actions), `player`, `kind`, `turn`, and `repeated`, `replayed`, `replaced` or
-`last_resort` when they apply. When the Battle allows nothing, CG still sends an order, marked
+(0..10), `legal` (the legal actions), `player`, `kind`, `turn`, and `repeated`, `replayed`, `replaced`,
+`last_resort`, `screen_offer_barred` or `screen_messages` (0.10, section 2) when they apply. When the Battle allows nothing, CG still sends an order, marked
 `"last_resort": true`. Picks given in `battle_start` are answered `{"picks":[...],"notes":{"given":true}}`.
 Every picks or order reply (a replayed reply without an order too) carries in `notes` the running counts
 `anomalies` and `corrections` (0.8, S10-5): the lengths of the lists the `status` answer gives.
@@ -184,7 +229,7 @@ Every picks or order reply (a replayed reply without an order too) carries in `n
             "open_request": {"seq": 7, "kind": "turn"},
             "anomalies": [{"source": "builder", "at": 120, "what": "..."}],
             "corrections": [{"at": 88, "what": "..."}],
-            "player": "tower", "player_status": null, "contract": "0.9", "version": "0.4.0"}}
+            "player": "tower", "player_status": null, "contract": "0.10", "version": "0.4.0"}}
 ```
 `battle` is the battle the Session holds (null before any `battle_start`); `held` is false when the query
 named another battle. `open_request` is null when none is open; its `kind` is `preview`, `turn` or
@@ -306,6 +351,7 @@ brackets means the row may name no Pokémon; section 5 says how the builder fill
 | `fail` | [`side`, `mon`], [`reason`] | "But it failed!" `reason` only when the row itself says why: `hpfull` ("X's HP is full!"), or the id of the move, ability, item, status or condition named (X1). |
 | `result` | `how` (`super`, `extreme`, `resisted`, `mostly_ineffective`, `immune`, `ohko`), [`side`, `mon`] | effectiveness rows. Only the immune row names a Pokémon. |
 | `hits` | `n` | "The Pokémon was hit N times!" |
+| `crit` | (none) | "A critical hit!" (game version 1.3.0 and later): a nameless row after the hit's HP row and its effectiveness row, before a secondary effect's row (0.10). A multi-hit move may write one per critical hit; any number is read. |
 | `hp` | `side`, `mon`, `dir` (`lost`, `restored`), own: `before`, `after` (numbers); opp: `before_pct`, `after_pct` | `HP Lost:` and `HP Restored:` rows. No max HP, no cause. |
 | `cause` | `effect` (the mechanic when the wording names one alone: `sandstorm`, `brn`, `psn`, `stealthrock`, `spikes`, `recoil`, `leechseed`, `curse`, `wish`, `healingwish` (Lunar Dance too), `saltcure`, `futuresight`, `pain_split`, a trapping move's id; otherwise the wording: `energy_drained`, `hp_restored`, `crashed`, `was_hurt`, `lost_some_hp`), [`side`, `mon`], [`of`: side and mon] | a row that says why HP changed: weather, a hazard, poison, burn, recoil, a crash, Leech Seed, "had its energy drained", "had its HP restored", "was hurt!", Pain Split |
 | `pp` | `side`, `mon`, `move`, `lost` (number) | "X lost N PP from MOVE!" (Spite, Eerie Spell) |
@@ -315,7 +361,7 @@ brackets means the row may name no Pokémon; section 5 says how the builder fill
 | `volatile` | `side`, `mon`, `effect`, [`detail`: a move id or a number] | a condition began or its shown count changed (Substitute, Encore, Taunt, Leech Seed, confusion, a trapping move, Disable, Smack Down, a Perish count with `detail` N, `endure` for "braced itself", `type_power_rose` with the type as `detail`: Flash Fire is `fire`) (X8) |
 | `volatile_end` | `side`, `mon`, `effect` | a condition ended (includes Illusion wearing off) |
 | `volatile_hit` | `effect`, [`side`, `mon`] | a condition acted (the Substitute took the hit, "hurt itself in its confusion", "endured the hit"). Effect ids: `substitute`, `confusion_self_hit`, `endured_hit`, `confusion` ("X is confused!" before it acts), `attract`. |
-| `boost` | `side`, `mon`, `stats` (a list; one row can name several), `by` (signed) | a stat stage changed. Accuracy and evasion included. |
+| `boost` | `side`, `mon`, `stats` (a list; one row can name several), `by` (signed) or `to` (a stage, -6..6; 0.10) | a stat stage changed by `by`, or set to `to`: "X cut its own HP and maximized its Attack!" (Belly Drum) and "X maxed its Attack!" (Anger Point, after its `ability` row) are `to: 6` (`-6` under Contrary). Accuracy and evasion included. |
 | `boost_limit` | `side`, `mon`, `stats` (a list), `dir` (`up`, `down`) | "X's STAT won't go any higher / lower!" |
 | `boost_reset` | [`side`, `mon`], `what` (`all`, `negative`, `positive`, `copy`, `swap`, `invert`), [`of`], [`stats`] | Haze (no Pokémon named: both sides), Clear Smog, White Herb (`negative`), Psych Up (`copy` with `of`), Heart Swap, Power Swap, Guard Swap (`swap` with `of`, and `stats` for Power Swap and Guard Swap), Topsy-Turvy (`invert`). `positive` is reserved: CG's engine never writes it. Speed Swap, Power Split and Guard Split change stats, not stages, and are `once` rows (X2). |
 | `blocked` | `effect` (what did the blocking), [`side`, `mon`], [`what`] | something was prevented: a stat drop, a status or priority move by terrain, Berries by Unnerve. `effect` is `unnerve` (with `what: berries`, no Pokémon), `stat_drop` (an ability stopped a stat drop and the row names no cause), or the id of the ability, item, terrain, side effect or condition that blocked; `what` is the id of the thing blocked when the row names it (X6). |
@@ -339,7 +385,7 @@ brackets means the row may name no Pokémon; section 5 says how the builder fill
 These are done by CG from the event list, by the same code in training and live. The controller does none
 of them.
 
-1. **Nameless rows.** `fail`, `hits`, `result`, a nameless `once`, `blocked` or `cant`: the row belongs to the
+1. **Nameless rows.** `fail`, `hits`, `result`, `crit`, a nameless `once`, `blocked` or `cant`: the row belongs to the
    most recent `move` event above it (its user, and the Pokémon it was used on). A nameless `cant` `nopp`
    right after that `move` row undoes it as a use (no lock, Choice lock or last move) and leaves the move
    with no PP. A nameless
@@ -372,7 +418,8 @@ of them.
 11. **Silent effects of a known ability** (Regenerator, Natural Cure on switching out) are applied when
     the ability is known: ours always, the opponent's once shown.
 12. **Layers and stat kinds.** Spikes and Toxic Spikes layers are counted from repeated `start` rows.
-    `boost` covers accuracy and evasion as well as the five battle stats.
+    `boost` covers accuracy and evasion as well as the five battle stats. A `boost` with `to` sets the
+    stage whatever it was; one with `by` changes it, within -6..6.
 13. **Mega form.** When `mega` has no `form`, it is the Mega of the stone in the `mega_stone` event just
     above; for our own side it is also known from the set.
 14. **Illusion and Transform.** Rows under a disguise carry the shown name. When Illusion ends the active
@@ -381,7 +428,11 @@ of them.
     takes an unseen preview entry, and the Battle records a preview misread (CF-12).
 16. **No withdraw row.** Baton Pass, Shed Tail, Emergency Exit and Wimp Out write none: the `enter` that
     follows is the switch (CF-2).
-17. **Critical hits.** Not derived. The log has no row for them and CG does not guess them from damage.
+17. **Critical hits** (0.10). A `crit` row marks the move it belongs to (rule 1) as a critical hit in that
+    side's record of the turn; several rows for one move mark it once. Nothing else the Battle holds
+    changes because of it yet (the HP the move took, the largest hit, the estimates). A critical hit
+    without a `crit` row (a battle logged before game version 1.3.0, or a row not read) is not guessed
+    from damage.
 18. **End of turn before a replacement.** A `decision_request` of kind `replace` that follows our faint or
     end-of-turn rows means the turn's end has passed: effects that expire at the end of a turn (Endure,
     a Yawn count, Throat Chop, a trap whose user left) are expired before the request is answered. A
@@ -391,8 +442,9 @@ of them.
     never a replacement; when our order that turn was a switch, the Pokémon it named is the one being
     replaced, though no row shows it yet), and the rows that follow are applied as they come: the faint, the expiries at
     the next `turn` event, the replacement's `enter`. The Battle at the next request is the same as with the
-    request after the rows; only the Player's view at the replacement lacks that turn's rows. Our answer to
-    a replacement does not change what we chose for the turn. A second `replace` request before any row
+    request after the rows; only the Player's view at the replacement lacks that turn's rows, apart from
+    what a `screen_messages` (0.10, section 2) gave its provisional copy. Our answer to a replacement does not change
+    what we chose for the turn. A second `replace` request before any row
     (not a `retry`, not refused) replaces the Pokémon our last answer sent in; the one it replaced is offered,
     since it may have pivoted out, and the game refuses it if it fainted (LVA-2). In a turn we chose Revival
     Blessing the request may be the revival's choice or a replacement before we moved: fainted and healthy
@@ -464,7 +516,7 @@ of them.
 
 ## 6. What never appears
 
-Because the game's log does not show it, no event carries: a critical hit; the damage roll; a Choice Scarf or any unrevealed
+Because the game's log does not show it, no event carries: the damage roll; a Choice Scarf or any unrevealed
 item or ability; the opponent's stats, nature, points or unused moves; PP left or spent by using a move; max HP; how many turns of sleep,
 confusion, a trap, a lock, a weather or a screen remain; who attacked on a miss; who set a weather; the
 cause of an HP change inside the HP row; the order two simultaneous effects were resolved in beyond the
@@ -474,7 +526,7 @@ CG's engine, when it produces events for training, obeys the same list.
 
 ## 7. Still to settle (before version 1.0)
 
-1. (Settled: critical hits are not in the Battle. See sections 5 and 6.)
+1. (Settled in 0.10: critical hits are the `crit` row of game version 1.3.0. See sections 4 and 5.)
 2. Rows never seen in the recordings, whose wording is still unknown: Electric and Misty Terrain, Gravity,
    Magic Room, hazard removal, our own side's screens, Tailwind and Safeguard on our side, items passed by
    Trick or Thief, a freeze, Forewarn. Each needs a recorded example before version 1.0.

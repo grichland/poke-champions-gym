@@ -3,7 +3,7 @@
 
 use crate::json::Json;
 
-pub const CONTRACT_VERSION: &str = "0.9";
+pub const CONTRACT_VERSION: &str = "0.10";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Side {
@@ -112,6 +112,8 @@ pub enum Event {
     Fail { who: Option<Mon>, reason: Option<String> },
     Result { how: Eff, who: Option<Mon> },
     Hits { n: u32 },
+    /// "A critical hit!": one per hit that was critical, after the hit's rows
+    Crit,
     Hp { who: Mon, dir: HpDir, hp: Hp },
     Cause { effect: String, who: Option<Mon>, of: Option<Mon> },
     Faint { who: Mon },
@@ -123,6 +125,8 @@ pub enum Event {
     VolatileHit { effect: String, who: Option<Mon> },
     /// one row can name several stats
     Boost { who: Mon, stats: Vec<String>, by: i32 },
+    /// a `boost` row with `to`: the stages set, not changed (Belly Drum, Anger Point)
+    BoostTo { who: Mon, stats: Vec<String>, to: i32 },
     BoostLimit { who: Mon, stats: Vec<String>, dir: LimitDir },
     /// `who` is absent for Haze, which names no Pokémon. `stats` (extension): the stats a swap exchanged,
     /// when not all of them
@@ -194,6 +198,8 @@ pub enum Body {
         screen_offer: Option<Json>,
     },
     BattleEnd { result: String },
+    /// battle messages read on screen in turn `turn` before a replacement (0.10): provisional, not log rows
+    ScreenMessages { turn: u32, events: Vec<Event> },
 }
 
 /// A message from the controller to CG.
@@ -332,6 +338,7 @@ impl Event {
             Event::Fail { .. } => "fail",
             Event::Result { .. } => "result",
             Event::Hits { .. } => "hits",
+            Event::Crit => "crit",
             Event::Hp { .. } => "hp",
             Event::Cause { .. } => "cause",
             Event::Faint { .. } => "faint",
@@ -340,7 +347,7 @@ impl Event {
             Event::Volatile { .. } => "volatile",
             Event::VolatileEnd { .. } => "volatile_end",
             Event::VolatileHit { .. } => "volatile_hit",
-            Event::Boost { .. } => "boost",
+            Event::Boost { .. } | Event::BoostTo { .. } => "boost",
             Event::BoostLimit { .. } => "boost_limit",
             Event::BoostReset { .. } => "boost_reset",
             Event::Blocked { .. } => "blocked",
@@ -379,6 +386,7 @@ impl Event {
             | Event::Volatile { who, .. }
             | Event::VolatileEnd { who, .. }
             | Event::Boost { who, .. }
+            | Event::BoostTo { who, .. }
             | Event::BoostLimit { who, .. }
             | Event::Ability { who, .. }
             | Event::AbilityChange { who, .. }
@@ -423,6 +431,7 @@ impl Event {
             "fail" => Event::Fail { who: omon(o)?, reason: os(o, "reason")? },
             "result" => Event::Result { how: en(o, "how", Eff::from_id)?, who: omon(o)? },
             "hits" => Event::Hits { n: int(o, "n")? as u32 },
+            "crit" => Event::Crit,
             "hp" => {
                 let who = mon(o)?;
                 let hp = match who.side {
@@ -446,7 +455,11 @@ impl Event {
             },
             "volatile_end" => Event::VolatileEnd { who: mon(o)?, effect: s(o, "effect")? },
             "volatile_hit" => Event::VolatileHit { effect: s(o, "effect")?, who: omon(o)? },
-            "boost" => Event::Boost { who: mon(o)?, stats: strs(o, "stats")?, by: int(o, "by")? as i32 },
+            // `to` (0.10): the stage set; otherwise `by`, the change
+            "boost" => match oint(o, "to")? {
+                Some(to) => Event::BoostTo { who: mon(o)?, stats: strs(o, "stats")?, to: to.clamp(-6, 6) as i32 },
+                None => Event::Boost { who: mon(o)?, stats: strs(o, "stats")?, by: int(o, "by")? as i32 },
+            },
             "boost_limit" => Event::BoostLimit { who: mon(o)?, stats: strs(o, "stats")?, dir: en(o, "dir", LimitDir::from_id)? },
             "boost_reset" => Event::BoostReset {
                 who: omon(o)?,
@@ -542,6 +555,7 @@ impl Event {
                 put_omon(&mut o, who);
             }
             Event::Hits { n } => o.set("n", *n as i64),
+            Event::Crit => {}
             Event::Hp { who, dir, hp } => {
                 put_mon(&mut o, who);
                 o.set("dir", dir.id());
@@ -592,6 +606,11 @@ impl Event {
                 put_mon(&mut o, who);
                 o.set("stats", stats.iter().map(|x| Json::from(x.as_str())).collect::<Vec<_>>());
                 o.set("by", *by);
+            }
+            Event::BoostTo { who, stats, to } => {
+                put_mon(&mut o, who);
+                o.set("stats", stats.iter().map(|x| Json::from(x.as_str())).collect::<Vec<_>>());
+                o.set("to", *to);
             }
             Event::BoostLimit { who, stats, dir } => {
                 put_mon(&mut o, who);
@@ -706,6 +725,7 @@ pub fn each_mon(e: &mut Event, mut f: impl FnMut(&mut Mon)) {
         | Event::Volatile { who, .. }
         | Event::VolatileEnd { who, .. }
         | Event::Boost { who, .. }
+        | Event::BoostTo { who, .. }
         | Event::BoostLimit { who, .. }
         | Event::Ability { who, .. }
         | Event::AbilityChange { who, .. }
@@ -729,7 +749,7 @@ pub fn each_mon(e: &mut Event, mut f: impl FnMut(&mut Mon)) {
                 f(m)
             }
         }
-        Event::Turn { .. } | Event::Refused { .. } | Event::End { .. } | Event::Hits { .. } | Event::Weather { .. } | Event::Field { .. } | Event::SideCond { .. } | Event::Unread { .. } | Event::Gap { .. } => {}
+        Event::Turn { .. } | Event::Refused { .. } | Event::End { .. } | Event::Hits { .. } | Event::Crit | Event::Weather { .. } | Event::Field { .. } | Event::SideCond { .. } | Event::Unread { .. } | Event::Gap { .. } => {}
     }
 }
 
@@ -834,6 +854,10 @@ impl Message {
                 screen_offer: opt(o, "screen_offer").cloned(),
             },
             "battle_end" => Body::BattleEnd { result: s(o, "result")? },
+            "screen_messages" => Body::ScreenMessages {
+                turn: int(o, "turn")?.clamp(0, u32::MAX as i64) as u32,
+                events: field(o, "events")?.as_arr().ok_or("'events' is not an array")?.iter().map(Event::from_json).collect::<R<Vec<_>>>()?,
+            },
             t => return Err(format!("unknown message type: {}", t)),
         };
         Ok(Message { v: s(o, "v")?, battle: s(o, "battle")?, body })
@@ -891,6 +915,11 @@ impl Message {
             Body::BattleEnd { result } => {
                 o.set("type", "battle_end");
                 o.set("result", result.as_str());
+            }
+            Body::ScreenMessages { turn, events } => {
+                o.set("type", "screen_messages");
+                o.set("turn", *turn as i64);
+                o.set("events", events.iter().map(Event::to_json).collect::<Vec<_>>());
             }
         }
         o

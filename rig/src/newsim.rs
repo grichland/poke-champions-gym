@@ -438,7 +438,7 @@ pub fn row_json(r: &Row) -> Json {
             o.set("cause", fx_str(cause));
             opt_who(&mut o, "of", of);
         }
-        Row::Faint { p } | Row::Revive { p } => o.set("p", who_json(p)),
+        Row::Faint { p } | Row::Revive { p } | Row::Crit { p } => o.set("p", who_json(p)),
         Row::Swap { p, pos, by } => {
             o.set("p", who_json(p));
             o.set("pos", pos as i64);

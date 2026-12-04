@@ -27,6 +27,8 @@ const EVENTS: &[&str] = &[
     r#"{"k":"result","how":"immune","side":"opp","mon":"gengar"}"#,
     r#"{"k":"result","how":"mostly_ineffective"}"#,
     r#"{"k":"hits","n":3}"#,
+    r#"{"k":"crit"}"#,
+    r#"{"k":"boost","side":"own","mon":"azumarill","stats":["atk"],"to":6}"#,
     r#"{"k":"hp","side":"own","mon":"gholdengo","dir":"lost","before":162,"after":100}"#,
     r#"{"k":"hp","side":"opp","mon":"garchomp","dir":"restored","before_pct":50,"after_pct":56.5}"#,
     r#"{"k":"cause","effect":"brn","side":"own","mon":"gholdengo"}"#,
@@ -81,8 +83,8 @@ fn every_event_kind_round_trips() {
         assert_eq!(e.to_json(), j, "{}", text);
         assert_eq!(Event::from_json(&Json::parse(&e.to_json().to_string()).unwrap()).unwrap(), e);
     }
-    // all 40 kinds of LIVE.md section 4
-    assert_eq!(kinds.len(), 40, "{:?}", kinds);
+    // all 41 kinds of LIVE.md section 4
+    assert_eq!(kinds.len(), 41, "{:?}", kinds);
 }
 
 #[test]

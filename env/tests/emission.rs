@@ -409,3 +409,154 @@ fn future_sight_use_and_landing() {
     ];
     assert_eq!(once, want);
 }
+
+/// A critical hit's row as the phone writes it: after the hit's HP row and its effectiveness row, before a
+/// secondary effect's row; one per critical hit of a multi-hit move, after that hit's HP row, with the one
+/// effectiveness row of the move last; after Focus Sash's hit and before the Sash's rows.
+#[test]
+fn phone_order_of_a_critical_hit() {
+    use cg_engine::sim::log::{Fx, How, ItemWhat, Row};
+    use cg_engine::sim::state::State;
+    let pool = common::pool();
+    let mut rng = Seeded::new(1);
+    let (_, teams) = pool.draw(&mut rng, TeamMode::AsGiven);
+    let mut rows = Vec::new();
+    let s = State::start_logged([&teams[0], &teams[1]], [[0, 1, 2], [0, 1, 2]], &mut rng, &mut rows).unwrap();
+    let names = emit::Names::of(&s);
+    let fc = MoveId::from_id("flamecharge").unwrap();
+    let ss = MoveId::from_id("scaleshot").unwrap();
+    let sash = ItemId::from_id("focussash").unwrap();
+    let mut by_stat = [0i8; 7];
+    by_stat[4] = 1;
+    let step = vec![
+        // super effective, critical, then the user's Speed
+        Row::Move { p: (1, 0), mv: fc, target: Some((0, 0)), called_by: Fx::None, priority: 0 },
+        Row::Result { how: How::Super, p: Some((0, 0)) },
+        Row::Crit { p: (0, 0) },
+        Row::Hp { p: (0, 0), before: 100, after: 60, cause: Fx::Move(fc), of: Some((1, 0)) },
+        Row::Boost { p: (1, 0), by_stat, by: Fx::Move(fc) },
+        // three hits, the first and the last critical, each resisted
+        Row::Move { p: (0, 0), mv: ss, target: Some((1, 0)), called_by: Fx::None, priority: 0 },
+        Row::Result { how: How::Resisted, p: Some((1, 0)) },
+        Row::Crit { p: (1, 0) },
+        Row::Hp { p: (1, 0), before: 100, after: 90, cause: Fx::Move(ss), of: Some((0, 0)) },
+        Row::Result { how: How::Resisted, p: Some((1, 0)) },
+        Row::Hp { p: (1, 0), before: 90, after: 85, cause: Fx::Move(ss), of: Some((0, 0)) },
+        Row::Result { how: How::Resisted, p: Some((1, 0)) },
+        Row::Crit { p: (1, 0) },
+        Row::Hp { p: (1, 0), before: 85, after: 75, cause: Fx::Move(ss), of: Some((0, 0)) },
+        Row::Hits { n: 3, p: (1, 0) },
+        // neutral and critical into Focus Sash
+        Row::Move { p: (1, 0), mv: fc, target: Some((0, 0)), called_by: Fx::None, priority: 0 },
+        Row::Crit { p: (0, 0) },
+        Row::Item { p: (0, 0), item: sash, what: ItemWhat::Used, of: None, by: Fx::None },
+        Row::Hp { p: (0, 0), before: 60, after: 1, cause: Fx::Move(fc), of: Some((1, 0)) },
+    ];
+    let mut e = emit::Emitter::new(&s);
+    let ev = e.events(&step, &s, &s, &names, false);
+    let kinds: Vec<String> = ev[0]
+        .iter()
+        .map(|x| match x {
+            Event::Item { item, what, .. } => format!("item:{}:{}", item, what.id()),
+            Event::Result { how, .. } => format!("result:{}", how.id()),
+            x => x.kind().to_string(),
+        })
+        .collect();
+    let want = [
+        "move", "hp", "result:super", "crit", "boost", //
+        "move", "hp", "crit", "hp", "hp", "result:resisted", "crit", "hits", //
+        "move", "hp", "crit", "item:focussash:activated", "item:focussash:used",
+    ];
+    assert_eq!(kinds, want);
+}
+
+/// Belly Drum as the phone writes it: the move, the HP it cost, "cut its own HP and maximized its Attack!"
+/// as a `boost` with `to` 6 (and -6 under Contrary); Anger Point the same after its Ability row; any other
+/// boost keeps `by`.
+#[test]
+fn belly_drum_sets_the_stage() {
+    use cg_engine::sim::log::{Fx, Row};
+    use cg_engine::sim::state::State;
+    let pool = common::pool();
+    let mut rng = Seeded::new(1);
+    let (_, teams) = pool.draw(&mut rng, TeamMode::AsGiven);
+    let mut rows = Vec::new();
+    let s = State::start_logged([&teams[0], &teams[1]], [[0, 1, 2], [0, 1, 2]], &mut rng, &mut rows).unwrap();
+    let names = emit::Names::of(&s);
+    let bd = MoveId::from_id("bellydrum").unwrap();
+    let ap = AbilityId::from_id("angerpoint").unwrap();
+    let st = |atk: i8| {
+        let mut b = [0i8; 7];
+        b[0] = atk;
+        b
+    };
+    let step = vec![
+        Row::Move { p: (0, 0), mv: bd, target: Some((0, 0)), called_by: Fx::None, priority: 0 },
+        Row::Hp { p: (0, 0), before: 100, after: 50, cause: Fx::Cost(bd), of: None },
+        Row::Boost { p: (0, 0), by_stat: st(4), by: Fx::Move(bd) },
+        Row::Move { p: (1, 0), mv: bd, target: Some((1, 0)), called_by: Fx::None, priority: 0 },
+        Row::Hp { p: (1, 0), before: 100, after: 50, cause: Fx::Cost(bd), of: None },
+        Row::Boost { p: (1, 0), by_stat: st(-6), by: Fx::Move(bd) },
+        Row::Ability { p: (0, 0), ab: ap, of: None },
+        Row::Boost { p: (0, 0), by_stat: st(2), by: Fx::Ability(ap) },
+        Row::Boost { p: (1, 0), by_stat: st(1), by: Fx::Move(MoveId::from_id("swordsdance").unwrap()) },
+    ];
+    let mut e = emit::Emitter::new(&s);
+    let ev = e.events(&step, &s, &s, &names, false);
+    let shown: Vec<String> = ev[0].iter().map(|x| x.to_json().to_string()).collect();
+    let boosts: Vec<String> = ev[0]
+        .iter()
+        .filter_map(|x| match x {
+            Event::BoostTo { who, stats, to } => Some(format!("{}:{}:to{}", who.side.id(), stats.join(","), to)),
+            Event::Boost { who, stats, by } => Some(format!("{}:{}:by{}", who.side.id(), stats.join(","), by)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(boosts, ["own:atk:to6", "opp:atk:to-6", "own:atk:to6", "opp:atk:by1"], "{:?}", shown);
+    assert_eq!(ev[0].iter().map(|x| x.kind()).collect::<Vec<_>>(), ["move", "hp", "boost", "move", "hp", "boost", "ability", "boost", "boost"], "{:?}", shown);
+    assert!(shown[2].contains(r#""to":6"#) && !shown[2].contains(r#""by""#), "{:?}", shown);
+}
+
+/// Critical hits in played games: the engine's rows give `crit` events, the Battle links each to the move
+/// it follows (no anomaly), and Battles rebuilt from the records are equal.
+#[test]
+fn critical_hits_in_played_games() {
+    let pool = Arc::new(common::pool());
+    let cfg = EnvConfig { games: 1, seed: 11, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: true, keep_records: true, auto_locked: true, replace_before_rows: true, pickers: [env::Picker::Manual; 2] };
+    let mut env = BatchEnv::new(pool, cfg);
+    let mut ps = [by_name("tower").unwrap(), by_name("max_damage").unwrap()];
+    let mut rng = [Rng::new(11), Rng::new(12)];
+    let mut legal = Vec::new();
+    let (mut crits, mut flagged, mut done) = (0usize, 0usize, 0u64);
+    while env.games_done < 120 {
+        let p = env.pending(0);
+        let seat = p.seat as usize;
+        let bt = *env.battle(0, seat);
+        if p.kind == RequestKind::Turn {
+            flagged += bt.sides.iter().filter(|s| s.last.crit).count();
+        }
+        let act = match p.kind {
+            RequestKind::Preview => env::batch::preview_action(ps[seat].teampreview(&bt, &mut rng[seat])).unwrap(),
+            k => ps[seat].choose_move(&bt, if k == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn }, &mut rng[seat]) as u16,
+        };
+        env.legal_actions(0, &mut legal);
+        let act = if legal.contains(&act) { act } else { legal[0] };
+        env.act(&[act]).unwrap();
+        if env.games_done > done {
+            done = env.games_done;
+            for rec in env.slot(0).last_records.iter().flatten() {
+                for i in rec {
+                    if let battle::Input::Msg(battle::Message { body: battle::Body::Events { events, .. }, .. }) = i {
+                        crits += events.iter().filter(|e| matches!(e, Event::Crit)).count();
+                    }
+                }
+            }
+        }
+    }
+    let c = env.counters;
+    assert!(crits > 20, "crit events {}", crits);
+    assert!(flagged > 0, "no turn record holds a critical hit");
+    assert_eq!(c.anomalies.unexplained(), 0, "{:?}", c.anomalies.examples);
+    assert_eq!(c.rebuild_equal, c.rebuilt, "rebuilt Battles differ");
+    assert_eq!(c.agree.unexplained(), 0, "disagreements {:?}", c.agree.examples);
+}

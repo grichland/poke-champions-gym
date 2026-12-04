@@ -157,6 +157,7 @@ fn show(r: &Row) -> String {
             How::Ohko => "ohko",
         }),
         Row::Hits { n, p } => format!("hits {} {}", w(p), n),
+        Row::Crit { p } => format!("crit {}", w(p)),
         Row::Hp { p, before, after, cause, of } => format!("hp {} {}>{} {} of {}", w(p), before, after, fx(cause), ow(of)),
         Row::Faint { p } => format!("faint {}", w(p)),
         Row::Status { p, st, by, rest, .. } => format!("status {} {} {}{}", w(p), st.id(), fx(by), if rest { " rest" } else { "" }),

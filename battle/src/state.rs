@@ -223,6 +223,8 @@ pub struct TurnRecord {
     pub order: u8,
     pub eff: Option<Eff>,
     pub hits: u8,
+    /// a critical hit row came for the move (not used by anything that reads the Battle yet)
+    pub crit: bool,
     pub failed: bool,
     pub missed: bool,
     pub protected: bool,

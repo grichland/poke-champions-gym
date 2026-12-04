@@ -6,13 +6,17 @@
 //! The Player is outside: `handle` returns `Step::Ask` when one must choose, and `answer` /
 //! `answer_picks` turn its choice into the reply. Nothing here panics or fails on input.
 //!
+//! A `screen_messages` (0.10) makes a provisional copy of the Battle that answers requests until the
+//! turn's log rows come; the Battle itself takes only log rows.
+//!
 //! Known answers are never asked for: picks given in `battle_start.picks`, and a replayed request's
 //! `played` order (S8-1, S8-2).
 
 use crate::builder::{Builder, Input};
 use crate::event::*;
 use crate::json::Json;
-use crate::legal::{legal, order_for, Legal};
+use crate::legal::{legal, order_for, unshown_restriction, Legal};
+use cg_engine::sim::data::MoveId;
 use crate::state::*;
 use std::collections::HashMap;
 
@@ -98,6 +102,21 @@ pub struct Session {
     pub ended: bool,
     /// the request the last message answered without asking the Player, if any
     pub answered: Option<Answered>,
+    /// a `screen_messages` standing (section 2, 0.10): requests are answered from its copy of the Battle
+    pub screen: Option<Screen>,
+    /// `screen_offer` moves of the open request outside the legal set because of a restriction the game's
+    /// move list does not show (move, restriction): expected, not anomalies; in the reply's notes
+    pub offer_barred: Vec<(String, &'static str)>,
+}
+
+/// The copy of the Battle a `screen_messages` made: the Battle with the messages it could take, then every
+/// request, answer and fallback since. Dropped at the first log row after it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Screen {
+    pub turn: u32,
+    /// events taken (the others were anomalies)
+    pub taken: usize,
+    pub builder: Builder,
 }
 
 /// A request sent again after a restart (`replay`), with the answer the game took when known (`played`).
@@ -116,6 +135,13 @@ fn error(msg: &str, what: impl Into<String>) -> Step {
     Step::Reply(o)
 }
 
+/// The Pokémon is on the field in the Battle.
+fn on_field(b: &Battle, m: &Mon) -> bool {
+    let Some(sp) = cg_engine::sim::data::SpeciesId::from_id(&m.mon) else { return false };
+    let side = b.side(m.side);
+    b.active(m.side).map_or(false, |w| side.team[w.slot as usize].species == Some(sp) || side.team[w.slot as usize].form == Some(sp))
+}
+
 /// The legal actions (0..10) of a mask.
 pub fn actions(l: &Legal) -> Vec<usize> {
     (0..N_ACTIONS).filter(|&a| l.mask[a]).collect()
@@ -130,14 +156,80 @@ impl Session {
         self.notes.push(Note { at: self.messages, what: what.into() });
     }
 
+    /// The Battle requests are answered from: the provisional copy while a `screen_messages` stands.
     pub fn battle(&self) -> &Battle {
-        &self.builder.battle
+        &self.current().battle
+    }
+
+    /// The Builder requests are answered from (`builder`, or the provisional copy of `screen`).
+    pub fn current(&self) -> &Builder {
+        self.screen.as_ref().map_or(&self.builder, |s| &s.builder)
+    }
+
+    /// One input to the Battle, and to the provisional copy while it stands. A log row (any event but
+    /// `refused`), a `turn` request, `battle_end` or `battle_start` drops the copy first.
+    fn apply(&mut self, i: &Input) {
+        if let Input::Msg(m) = i {
+            let drop = match &m.body {
+                Body::Events { events, .. } => events.iter().any(|e| !matches!(e, Event::Refused { .. })),
+                Body::DecisionRequest { kind, .. } => *kind == ReqKind::Turn,
+                Body::BattleEnd { .. } | Body::BattleStart { .. } => true,
+                _ => false,
+            };
+            if drop {
+                self.screen = None;
+            }
+        }
+        self.builder.apply(i);
+        if let Some(s) = self.screen.as_mut() {
+            s.builder.apply(i);
+        }
+    }
+
+    /// `screen_messages` (0.10): a copy of the Battle with the events it can take, answering requests until
+    /// a log row comes. An event the copy cannot take is left out and reported; the Battle is not changed.
+    fn screen_messages(&mut self, msg: &Message, turn: u32, events: &[Event]) -> Step {
+        // the version check only: the Battle does not take them
+        self.builder.apply(&Input::Msg(msg.clone()));
+        let now = self.builder.battle.turn as u32;
+        if self.ended || turn != now || self.builder.battle.turn == START_TURN {
+            let why = if self.ended { "the battle ended".to_string() } else { format!("the Battle is at turn {}", now) };
+            self.builder.report(format!("screen_messages for turn {}: {}; ignored", turn, why));
+            return Step::None;
+        }
+        let mut copy = self.builder.clone();
+        let mut taken = 0;
+        for (i, e) in events.iter().enumerate() {
+            let why = match e {
+                Event::Turn { .. } | Event::End { .. } | Event::Refused { .. } | Event::Gap { .. } => Some(format!("{} is not a battle message", e.kind())),
+                // the screen shows the faint of a Pokémon on the field only
+                Event::Faint { who } if !on_field(&copy.battle, who) => Some(format!("{} {} is not on the field", who.side.id(), who.mon)),
+                _ => None,
+            };
+            let why = why.or_else(|| {
+                let mut t = copy.clone();
+                let n = t.anomalies.len();
+                t.apply_event(e);
+                if t.anomalies.len() > n {
+                    Some(t.anomalies[n..].iter().map(|a| a.what.as_str()).collect::<Vec<_>>().join("; "))
+                } else {
+                    copy = t;
+                    None
+                }
+            });
+            match why {
+                Some(w) => self.builder.report(format!("screen_messages turn {} event {} {}: {}; left out", turn, i, e.to_json().to_string(), w)),
+                None => taken += 1,
+            }
+        }
+        self.screen = Some(Screen { turn, taken, builder: copy });
+        Step::None
     }
 
     /// The legal set of the open turn or replace request (empty at preview or with none open).
     pub fn legal(&self) -> Option<Legal> {
         match self.open {
-            Some(o) if o.kind != AskKind::Preview => Some(legal(&self.builder.battle, o.kind.req())),
+            Some(o) if o.kind != AskKind::Preview => Some(legal(&self.current().battle, o.kind.req())),
             _ => None,
         }
     }
@@ -192,11 +284,11 @@ impl Session {
                 if events.iter().any(|e| matches!(e, Event::End { .. })) {
                     self.ended = true;
                 }
-                self.builder.apply(&Input::Msg(msg.clone()));
+                self.apply(&Input::Msg(msg.clone()));
                 Step::None
             }
             Body::BattleEnd { .. } => {
-                self.builder.apply(&Input::Msg(msg.clone()));
+                self.apply(&Input::Msg(msg.clone()));
                 self.ended = true;
                 self.open = None;
                 Step::None
@@ -214,6 +306,7 @@ impl Session {
                 let r = Replay { replay, played };
                 self.request(&msg, *seq, *kind, refused.is_some(), *retry, screen_offer.as_ref(), r)
             }
+            Body::ScreenMessages { turn, events } => self.screen_messages(&msg, *turn, events),
             Body::BattleStart { .. } => Step::None,
         }
     }
@@ -248,15 +341,16 @@ impl Session {
         }
         self.tag = tag;
         self.builder = Builder::new();
+        self.screen = None;
         self.open = None;
         self.high_seq = None;
         self.ended = false;
-        self.builder.apply(&Input::Msg(msg));
+        self.apply(&Input::Msg(msg));
         self.given = None;
         if let Some(p) = given {
-            let n = self.builder.battle.n_own;
+            let n = self.current().battle.n_own;
             if p.len() == 3 && p.iter().all(|&x| x < n) && p[0] != p[1] && p[0] != p[2] && p[1] != p[2] {
-                self.builder.apply(&Input::Picks(Picks { picks: p.clone() }));
+                self.apply(&Input::Picks(Picks { picks: p.clone() }));
                 self.given = Some(p);
             } else {
                 self.note(format!("battle_start picks {:?}: not three team indices; ignored", p));
@@ -273,7 +367,7 @@ impl Session {
     }
 
     fn preview(&mut self, msg: &Message, j: &Json) -> Step {
-        self.builder.apply(&Input::Msg(msg.clone()));
+        self.apply(&Input::Msg(msg.clone()));
         self.open = None;
         let (replay, played) = Session::replay_of(j);
         let played = match played.as_ref().map(|p| Picks::field(p, "picks")) {
@@ -291,10 +385,10 @@ impl Session {
             notes.set("given", true);
             Some(p)
         } else if let Some(p) = played {
-            self.builder.apply(&Input::Picks(Picks { picks: p.clone() }));
+            self.apply(&Input::Picks(Picks { picks: p.clone() }));
             Some(p)
         } else if let Some(p) = self.picks.clone() {
-            self.builder.apply(&Input::Picks(Picks { picks: p.clone() }));
+            self.apply(&Input::Picks(Picks { picks: p.clone() }));
             Some(p)
         } else {
             None
@@ -303,7 +397,7 @@ impl Session {
             notes.set("replayed", true);
         }
         // the preview Battle as it was asked: before any picks
-        let mut at = self.builder.battle;
+        let mut at = self.current().battle;
         at.picks = [None; 3];
         let how = if self.given.is_some() { "given" } else if played_known { "played" } else if known.is_some() { "repeated" } else { "unknown" };
         if known.is_some() || replay {
@@ -361,7 +455,7 @@ impl Session {
         }
         let v = j.get("v").and_then(|x| x.as_str()).unwrap_or(CONTRACT_VERSION).to_string();
         let m = Message { v, battle: self.tag.clone().unwrap_or_default(), body: Body::Events { events: good, fallback } };
-        self.builder.apply(&Input::Msg(m));
+        self.apply(&Input::Msg(m));
         let mut o = Json::obj();
         o.set("error", if bad.is_empty() { e.to_string() } else { format!("{} event(s) could not be read; the others were applied", bad.len()) });
         o.set("type", "events");
@@ -398,8 +492,9 @@ impl Session {
         }
         let same = self.open.map_or(false, |o| o.seq == seq);
         self.high_seq = Some(seq);
+        self.offer_barred.clear();
         let ask = if kind == ReqKind::Replace { AskKind::Replace } else { AskKind::Turn };
-        self.builder.apply(&Input::Msg(msg.clone()));
+        self.apply(&Input::Msg(msg.clone()));
         self.open = Some(Open { seq, kind: ask });
         if let Some(so) = offer {
             self.check_offer(so);
@@ -419,10 +514,10 @@ impl Session {
                 (None, None) => None,
             };
             if let Some((o, player, repeated)) = known {
-                let l = legal(&self.builder.battle, kind);
-                let at = (0..N_ACTIONS).find(|&a| order_for(&self.builder.battle, &l, a).as_ref() == Some(&o));
+                let l = legal(&self.current().battle, kind);
+                let at = (0..N_ACTIONS).find(|&a| order_for(&self.current().battle, &l, a).as_ref() == Some(&o));
                 let how = if repeated { "repeated" } else { "played" };
-                self.answered = Some(Answered { battle: self.builder.battle, seq, kind: ask, action: at, picks: None, how });
+                self.answered = Some(Answered { battle: self.current().battle, seq, kind: ask, action: at, picks: None, how });
                 if at.is_none() {
                     self.note(format!("seq {}: replayed {:?} is outside the legal set", seq, o));
                 }
@@ -435,10 +530,10 @@ impl Session {
                 return Step::Reply(reply);
             }
             // the answer is unknown: like a fallback without an order (rule 31)
-            self.answered = Some(Answered { battle: self.builder.battle, seq, kind: ask, action: None, picks: None, how: "unknown" });
+            self.answered = Some(Answered { battle: self.current().battle, seq, kind: ask, action: None, picks: None, how: "unknown" });
             let f = Fallback { seq: Some(seq), order: None, reason: Some("replayed".into()), picks: None };
             let m = Message { v: CONTRACT_VERSION.into(), battle: msg.battle.clone(), body: Body::Events { events: vec![], fallback: Some(vec![f]) } };
-            self.builder.apply(&Input::Msg(m));
+            self.apply(&Input::Msg(m));
             self.last_order = None;
             self.open = None;
             let mut o = Json::obj();
@@ -450,10 +545,10 @@ impl Session {
             // the same request again (a repeated send, a retry, or the replay after a restart)
             let again = self.answers.get(&seq).cloned().or_else(|| if retry || same { self.last_order.clone() } else { None });
             if let Some((o, player)) = again {
-                let l = legal(&self.builder.battle, kind);
-                let at = (0..N_ACTIONS).find(|&a| order_for(&self.builder.battle, &l, a).as_ref() == Some(&o));
+                let l = legal(&self.current().battle, kind);
+                let at = (0..N_ACTIONS).find(|&a| order_for(&self.current().battle, &l, a).as_ref() == Some(&o));
                 if at.is_some() {
-                    self.answered = Some(Answered { battle: self.builder.battle, seq, kind: ask, action: at, picks: None, how: "repeated" });
+                    self.answered = Some(Answered { battle: self.current().battle, seq, kind: ask, action: at, picks: None, how: "repeated" });
                     return Step::Reply(self.send(seq, o, at, &l, &player, vec![("repeated", Json::from(true))]));
                 }
                 self.note(format!("seq {}: the earlier order {:?} is outside the legal set: asked again", seq, o));
@@ -465,18 +560,25 @@ impl Session {
     /// Logs where the screen's own list disagrees with the legal set (it is never used to choose).
     fn check_offer(&mut self, so: &Json) {
         let Some(o) = self.open else { return };
-        let b = &self.builder.battle;
+        let b = &self.current().battle;
         let l = legal(b, o.kind.req());
         let legal_moves: Vec<String> = (0..4).filter_map(|a| order_for(b, &l, a)).filter_map(|x| if let Order::Move { mv, .. } = x { Some(mv) } else { None }).collect();
         let legal_mons: Vec<String> = (8..N_ACTIONS).filter_map(|a| order_for(b, &l, a)).filter_map(|x| if let Order::Switch { mon } = x { Some(mon) } else { None }).collect();
         let mut out = vec![];
+        let mut barred = vec![];
         if let Some(ms) = so.get("moves").and_then(|x| x.as_arr()) {
             for m in ms.iter().filter_map(|x| x.as_str()) {
                 if !legal_moves.iter().any(|x| x == m) {
-                    out.push(format!("screen_offer move {} not in the legal set", m));
+                    // Disable, Encore, Taunt, Torment, Imprison and a Choice lock are not shown on the move list
+                    let why = if o.kind == AskKind::Turn { MoveId::from_id(m).and_then(|mv| unshown_restriction(b, mv)) } else { None };
+                    match why {
+                        Some(r) => barred.push((m.to_string(), r)),
+                        None => out.push(format!("screen_offer move {} not in the legal set", m)),
+                    }
                 }
             }
         }
+        self.offer_barred = barred;
         for k in ["switches", "mons"] {
             if let Some(ms) = so.get(k).and_then(|x| x.as_arr()) {
                 for m in ms.iter().filter_map(|x| x.as_str()) {
@@ -492,7 +594,7 @@ impl Session {
     }
 
     fn send(&mut self, seq: i64, order: Order, action: Option<usize>, l: &Legal, player: &str, extra: Vec<(&str, Json)>) -> Json {
-        self.builder.apply(&Input::Order(order.clone()));
+        self.apply(&Input::Order(order.clone()));
         self.answers.insert(seq, (order.clone(), player.to_string()));
         self.last_order = Some((order.clone(), player.to_string()));
         let mut notes = Json::obj();
@@ -503,7 +605,23 @@ impl Session {
         notes.set("legal", actions(l).into_iter().map(|a| Json::from(a as i64)).collect::<Vec<_>>());
         notes.set("player", player);
         notes.set("kind", self.open.map_or("turn", |o| o.kind.req().id()));
-        notes.set("turn", self.builder.battle.turn as i64);
+        notes.set("turn", self.current().battle.turn as i64);
+        if let Some(s) = &self.screen {
+            notes.set("screen_messages", s.taken as i64);
+        }
+        if !self.offer_barred.is_empty() {
+            let b: Vec<Json> = self
+                .offer_barred
+                .iter()
+                .map(|(m, r)| {
+                    let mut x = Json::obj();
+                    x.set("move", m.as_str());
+                    x.set("by", *r);
+                    x
+                })
+                .collect();
+            notes.set("screen_offer_barred", b);
+        }
         for (k, v) in extra {
             notes.set(k, v);
         }
@@ -519,7 +637,7 @@ impl Session {
             o.set("error", "no open decision request");
             return o;
         };
-        let b = &self.builder.battle;
+        let b = &self.current().battle;
         let l = legal(b, open.kind.req());
         let ok = action >= 0 && (action as usize) < N_ACTIONS && l.mask[action as usize];
         let a = if ok {
@@ -531,7 +649,7 @@ impl Session {
             }
             first
         };
-        match a.and_then(|a| order_for(&self.builder.battle, &l, a).map(|o| (a, o))) {
+        match a.and_then(|a| order_for(&self.current().battle, &l, a).map(|o| (a, o))) {
             Some((a, o)) => {
                 let extra = if ok { vec![] } else { vec![("replaced", Json::from(format!("{} chose {}", player, action)))] };
                 self.send(open.seq, o, Some(a), &l, player, extra)
@@ -547,7 +665,7 @@ impl Session {
     /// An order when the Battle allows nothing: a switch to a picked Pokémon not known to have fainted,
     /// else the active Pokémon's first move, else Struggle.
     fn last_resort(&self, kind: AskKind) -> (Order, String) {
-        let b = &self.builder.battle;
+        let b = &self.current().battle;
         let own = b.side(Side::Own);
         let active = own.active.slot.filter(|_| !own.active.out);
         let mon = |p: u8| own.team[p as usize].species.map(|s| Order::Switch { mon: s.id().to_string() });
@@ -576,14 +694,14 @@ impl Session {
         if self.open.map(|o| o.kind) != Some(AskKind::Preview) {
             self.note("picks with no open preview request");
         }
-        let n = self.builder.battle.n_own.max(1) as i64;
+        let n = self.current().battle.n_own.max(1) as i64;
         let mut p: Vec<u8> = picks.iter().filter(|&&x| (0..n).contains(&x)).map(|&x| x as u8).collect();
         let distinct = p.len() == 3 && p[0] != p[1] && p[0] != p[2] && p[1] != p[2];
         if !distinct || picks.len() != 3 {
             self.note(format!("{} gave picks {:?}: replaced by the first three", player, picks));
             p = (0..n.min(3) as u8).collect();
         }
-        self.builder.apply(&Input::Picks(Picks { picks: p.clone() }));
+        self.apply(&Input::Picks(Picks { picks: p.clone() }));
         self.picks = Some(p.clone());
         self.open = None;
         Picks { picks: p }.to_json()
