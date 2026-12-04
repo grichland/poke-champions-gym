@@ -1,9 +1,11 @@
 //! `lookahead`: a built-in Player that plays each of its legal actions against each action it thinks the
 //! opponent may take, on an engine State built from its own Battle (`from_battle`), samples the turn's
 //! outcomes with the engine's probabilities, scores each line by the rewards along it and keeps the action
-//! whose worst replies are best. Unknown opposing sets follow `from_battle`'s fixed rule (revealed moves,
-//! item and ability; Serious, no points) with one fixed fill for unrevealed moves (`placeholder_moves`, from
-//! public species data), or with `worlds` above 1 are drawn from a static build table (`sets::BuildTable`).
+//! whose worst replies are best. With `worlds` 1 unknown opposing sets follow `from_battle`'s fixed rule
+//! (revealed moves, item and ability; Serious, no points) with one fixed fill for unrevealed moves
+//! (`placeholder_moves`, from public species data); with `worlds` 2 or more the search runs in several
+//! guesses of the opponent's three and their builds (`worlds`), drawn from a static build table
+//! (`sets::BuildTable`).
 //!
 //! - Position: per side, for each Pokemon not fainted, its HP fraction plus a standing value
 //!   10 x (share + (1 - share) x sqrt(HP fraction)); ours minus theirs; a won game +100, a lost one -100.
@@ -12,8 +14,13 @@
 //!   turn t (1 for the first) times discount^(t-1), a loss in full; then, unless the game is over, less the
 //!   one hit (`onehit`): the value our active would lose to the opposing active's strongest attack next turn
 //!   (`players::estimate` on the line's last State, times its accuracy).
-//! - Opponent: every choice its State offers (moves, Mega, switches), except switches to Pokemon it has
-//!   not shown. Unseen brought Pokemon are the lowest unseen preview indices.
+//! - Opponent: every choice its State offers (moves, Mega, switches). With one world, no switch to a
+//!   Pokemon it has not shown, and its unseen brought Pokemon are the lowest unseen preview indices; with
+//!   worlds, each world holds one possible three and the opponent switches only to those that have
+//!   entered, unless nothing else is left (`unseen=1`: to any of the three). Why the default: with the
+//!   built-in reward replies are judged by the worst ones, and an unseen full-HP switch-in in every world
+//!   made the player 3 to 4 points weaker against three built-in opponents; `unseen=1` remains for callers
+//!   whose scoring weighs replies by likelihood.
 //! - Ours: every legal action, a move and its Mega variant both when both are legal (the Mega one listed
 //!   first, so it wins an exact tie); `megaonly`: at the first turn the Mega variants only, as before.
 //! - Score of an action: the mean over its `replies` worst opponent actions of the mean over `samples`
@@ -24,22 +31,36 @@
 //!   pair, which narrows the same way below; a line ends where we do not choose a turn (a faint).
 //! - Replace: each replacement is scored by a search of `depth` - 1 turns (at least 1, one draw per pair)
 //!   from where it leads; the replacement and the next turn both count as turn 1.
-//! - Worlds (`worlds` N above 1): N draws of a build for each opposing Pokemon whose build is not given,
-//!   from the builds that agree with all it revealed (moves, item, ability, Mega), weighted by count, no
-//!   item another of theirs holds or was drawn (when that leaves none, the item rule is dropped); species
-//!   with no candidate keep the fixed rule. Action scores are averaged over the worlds; deeper search takes
-//!   the best actions by the averaged one-turn score. The table: `builds` (a file) else the pool in use (the
-//!   shipped one in a live Session).
+//! - Worlds (`worlds` N above 1, `worlds.rs`): at least one world per possible completion of their three
+//!   (the Pokemon that have entered plus unseen preview members), max(N, completions) in all, the rest
+//!   shared by the completions' weights (from `brings`, a file of bring rates by species; equal without
+//!   one). In each world a build for each opposing Pokemon whose build is not given, from the builds that
+//!   agree with all it revealed (moves, item, ability, Mega), in proportion to count, no item another of
+//!   theirs holds or was drawn (when that leaves none, the item rule is dropped); species with no candidate
+//!   keep the fixed rule. The draws are a pure function of the Battle and its key (`Battle::key`, mixed
+//!   with `seed`): a world keeps its builds through a battle until a reveal excludes one. Action scores are
+//!   the worlds' weighted mean; deeper search takes the best actions by that one-turn mean. The table:
+//!   `builds` (a file) else the pool in use (the shipped one in a live Session).
+//! - Search notes: `analyse` returns every world's guess, replies, one-turn matrix and scores; after a
+//!   decision `search_notes` gives them as JSON (a live reply's `notes.search`, contracts/LIVE.md).
 //! - Team preview: the three with the best worst-case matchup (`players::matchup`) over the six shown,
-//!   the one with the best worst case leading.
+//!   the one with the best worst case leading. `onemega=1`: only threes with exactly one Mega Stone holder
+//!   (our set's item is a Mega Stone of its species) are compared, when our team has one and such a three
+//!   exists; `lead=a+b`: the first listed species among the three leads, the three unchanged. Both also
+//!   adjust max damage's picks when no opposing preview is shown (not with fewer than three of ours).
 //! - No State (a replace request before its rows with nobody left, ...): max damage decides.
-//! - Defaults: depth 2, width 3, five worlds (`sets=` or `oracle=1` without `worlds`: one world).
+//! - Defaults: depth 2, width 3, five worlds (at least one per completion; `sets=` or `oracle=1` without
+//!   `worlds`: one world), `unseen` 0.
 
 use crate::batch::{battle_options, choice_of, each_turn_action};
 use crate::from_battle::{state_from_battle, OppGuess};
 use crate::sets::BuildTable;
 use crate::teams::mix;
-use battle::{legal, Battle, ItemState, MonState, ReqKind, Side, Who};
+use crate::worlds::{Member, Rates, World, EXCLUSIONS};
+use battle::json::Json;
+use battle::{legal, Battle, MonState, ReqKind, Side, Who};
+use std::cell::Cell;
+use std::time::Instant;
 use cg_engine::sim::data::*;
 use cg_engine::sim::outcome::Seeded;
 use cg_engine::sim::state::{Mon, State, Winner, SINGLES_TEAM as TEAM};
@@ -55,7 +76,7 @@ use std::sync::{Arc, OnceLock};
 /// Deepest search `depth` allows (width 3 at depth 5 already takes about a second per decision).
 pub const MAX_DEPTH: u8 = 6;
 /// Most worlds `worlds` allows.
-pub const MAX_WORLDS: u8 = 16;
+pub const MAX_WORLDS: u8 = 64;
 /// A Pokemon's standing value at full HP, and a won or lost game.
 pub const STAND: f64 = 10.0;
 pub const WIN: f64 = 100.0;
@@ -84,22 +105,32 @@ pub struct Config {
     pub discount: f64,
     /// a line's end takes the opposing active's strongest hit on ours
     pub onehit: bool,
-    /// guessed builds averaged, 1..=MAX_WORLDS (1: the single fill; default 5)
+    /// worlds searched, 1..=MAX_WORLDS (1: the single fill; default 5; at least one per possible three)
     pub worlds: u8,
     /// a builds file (`sets::BuildTable::from_json`) for `worlds`
     pub builds: Option<String>,
+    /// a bring rates file (`worlds::Rates::from_json`) weighting the possible threes
+    pub brings: Option<String>,
     /// at the first turn, with Mega Evolution offered, only the Mega variants of the moves (the former rule)
     pub megaonly: bool,
+    /// with worlds, the opponent in the search may switch to any member of its world (default 0: only to
+    /// those that have entered, unless nothing else is left)
+    pub unseen: bool,
+    /// team preview: the three bring exactly one Mega Stone holder when our team has one and such a three
+    /// exists
+    pub onemega: bool,
+    /// team preview: the first of these species among the three chosen leads (the three are unchanged)
+    pub lead: Vec<SpeciesId>,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, megaonly: false }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new() }
     }
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..16, builds=FILE (with worlds 2 or more), megaonly 0|1; and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...]; and sets, oracle";
 
 impl Config {
     /// The options a built-in name stands for; None when it is not a lookahead name or an option is bad.
@@ -108,7 +139,8 @@ impl Config {
     }
 
     /// `parse` with the reason a name is refused. Options: `depth`, `width`, `samples`, `replies`, `seed`,
-    /// `fill`, `share`, `discount`, `onehit`, `worlds`, `builds` (a file path without commas, read here).
+    /// `fill`, `share`, `discount`, `onehit`, `worlds`, `builds` and `brings` (file paths without commas,
+    /// read here), `megaonly`, `unseen`, `onemega`, `lead` (species ids joined by `+`).
     pub fn check(name: &str) -> Result<Config, String> {
         let (head, opts) = match name.split_once('@') {
             Some((h, o)) => (h, o),
@@ -135,6 +167,12 @@ impl Config {
                 "onehit" => c.onehit = int(0, 1)? == 1,
                 "worlds" => c.worlds = int(1, MAX_WORLDS as u64)? as u8,
                 "megaonly" => c.megaonly = int(0, 1)? == 1,
+                "unseen" => c.unseen = int(0, 1)? == 1,
+                "onemega" => c.onemega = int(0, 1)? == 1,
+                "lead" => {
+                    let ids: Option<Vec<SpeciesId>> = v.split('+').map(|x| SpeciesId::from_id(x.trim())).collect();
+                    c.lead = ids.filter(|l| !l.is_empty()).ok_or_else(|| bad("species ids joined by +"))?;
+                }
                 "builds" => {
                     if v.is_empty() {
                         return Err(bad("a file path"));
@@ -142,11 +180,20 @@ impl Config {
                     crate::sets::builds_file(v).map_err(|e| format!("lookahead option builds: {}", e))?;
                     c.builds = Some(v.to_string());
                 }
+                "brings" => {
+                    if v.is_empty() {
+                        return Err(bad("a file path"));
+                    }
+                    crate::worlds::rates_file(v).map_err(|e| format!("lookahead option brings: {}", e))?;
+                    c.brings = Some(v.to_string());
+                }
                 _ => return Err(format!("lookahead has no option {:?} ({})", k, OPTIONS)),
             }
         }
-        if c.builds.is_some() && c.worlds < 2 {
-            return Err("lookahead option builds: needs worlds=2 or more (worlds=1 is the single fixed fill)".into());
+        for (name, given) in [("builds", c.builds.is_some()), ("brings", c.brings.is_some())] {
+            if given && c.worlds < 2 {
+                return Err(format!("lookahead option {}: needs worlds=2 or more (worlds=1 is the single fixed fill)", name));
+            }
         }
         Ok(c)
     }
@@ -379,114 +426,46 @@ pub fn opponent_three(b: &Battle, fill: u8) -> (Vec<OppGuess>, [bool; TEAM]) {
             slots.push(i);
         }
     }
-    let guesses = slots
-        .iter()
-        .take(TEAM)
-        .map(|&i| {
-            let m = &opp.team[i as usize];
-            let revealed: Vec<MoveId> = m.moves.iter().flatten().copied().filter(|x| *x != moves::STRUGGLE).collect();
-            let moves = match (fill, m.species.or(m.preview)) {
-                (1..=2, Some(sp)) => placeholder_moves(sp, &revealed, fill == 2),
-                _ => revealed,
-            };
-            let (nature, points) = match players::view::opp_build(i as usize) {
-                Some((n, p)) => (Some(n), Some(p)),
-                None => (None, None),
-            };
-            OppGuess { slot: i, moves, nature, points, ..OppGuess::default() }
-        })
-        .collect();
+    let guesses = slots.iter().take(TEAM).map(|&i| base_guess(b, i, fill)).collect();
     (guesses, shown)
 }
 
-/// Whether build `c` agrees with all an opposing Pokemon revealed: every move it used, the item shown or
-/// lost (unless items may have changed hands, `free`), its Mega Stone when it Mega Evolved, and the ability
-/// shown (not a Mega form's own).
-pub fn agrees(m: &MonState, c: &MonSpec, free: bool) -> bool {
-    let mv = &c.moves[..(c.nmoves as usize).min(4)];
-    if m.moves.iter().flatten().any(|x| *x != moves::STRUGGLE && !mv.contains(x)) {
-        return false;
-    }
-    if let Some(stone) = m.form.filter(|f| f.data().is_mega).and_then(|f| f.data().mega_stone) {
-        if c.item != stone {
-            return false;
-        }
-    }
-    let shown_item = match m.item {
-        ItemState::Held(i) | ItemState::Gone(Some(i)) => Some(i),
-        _ => None,
+/// The fixed guess for opposing preview index `i`: its revealed moves filled by `fill` (`placeholder_moves`),
+/// the nature and points the caller gives (`players::view::opp_build`), nothing else.
+pub fn base_guess(b: &Battle, i: u8, fill: u8) -> OppGuess {
+    let m = &b.sides[1].team[i as usize];
+    let revealed: Vec<MoveId> = m.moves.iter().flatten().copied().filter(|x| *x != moves::STRUGGLE).collect();
+    let moves = match (fill, m.species.or(m.preview)) {
+        (1..=2, Some(sp)) => placeholder_moves(sp, &revealed, fill == 2),
+        _ => revealed,
     };
-    if !free && shown_item.map_or(false, |i| i != c.item) {
-        return false;
-    }
-    let shown_ab = m.base_ability.or(m.ability).filter(|a| !crate::from_battle::mega_form_ability(m, *a));
-    shown_ab.map_or(true, |a| a == c.ability)
+    let (nature, points) = match players::view::opp_build(i as usize) {
+        Some((n, p)) => (Some(n), Some(p)),
+        None => (None, None),
+    };
+    OppGuess { slot: i, moves, nature, points, ..OppGuess::default() }
 }
 
-/// The opponent's three for each world (see the header), from `opponent_three`'s guesses: a Pokemon whose
-/// build the caller gives (`players::view::opp_build`: the oracle, `sets=pool`) keeps its guess. One world
-/// when `n` is 1 or no Pokemon has a candidate.
-pub fn opponent_worlds(b: &Battle, fill: u8, table: &BuildTable, n: usize, seed: u64) -> (Vec<Vec<OppGuess>>, [bool; TEAM]) {
-    let (base, shown) = opponent_three(b, fill);
-    let opp = &b.sides[1];
-    let free = crate::from_battle::items_may_move(b);
-    // per guess: the agreeing candidates, or none (the guess stays)
-    let cands: Vec<Vec<&crate::sets::Cand>> = base
-        .iter()
-        .map(|g| {
-            let m = &opp.team[g.slot as usize];
-            match m.species.or(m.preview) {
-                Some(sp) if players::view::opp_build(g.slot as usize).is_none() => table.get(sp).iter().filter(|c| agrees(m, &c.spec, free)).collect(),
-                _ => Vec::new(),
-            }
-        })
-        .collect();
-    if n <= 1 || cands.iter().all(|c| c.is_empty()) {
-        return (vec![base], shown);
-    }
-    // items the other opposing Pokemon are known to hold
-    let known = |slot: u8| -> Vec<ItemId> {
-        (0..6u8)
-            .filter(|&j| j != slot)
-            .filter_map(|j| match opp.team[j as usize].item {
-                ItemState::Held(i) | ItemState::Gone(Some(i)) if !i.is_none() => Some(i),
-                _ => None,
-            })
-            .collect()
-    };
-    let mut worlds = Vec::with_capacity(n);
-    for w in 0..n {
-        let mut rng = Seeded::new(mix(seed, 0x3000 + w as u64));
-        let mut drawn: Vec<ItemId> = Vec::new();
-        let mut world = Vec::with_capacity(base.len());
-        for (g, cs) in base.iter().zip(&cands) {
-            if cs.is_empty() {
-                world.push(g.clone());
-                continue;
-            }
-            let taken = known(g.slot);
-            let free_item = |c: &&&crate::sets::Cand| c.spec.item.is_none() || !(taken.contains(&c.spec.item) || drawn.contains(&c.spec.item));
-            let ok: Vec<&crate::sets::Cand> = cs.iter().filter(free_item).copied().collect();
-            let pool = if ok.is_empty() { cs.clone() } else { ok };
-            let total: u64 = pool.iter().map(|c| c.count as u64).sum();
-            let mut r = rng.next_u64() % total.max(1);
-            let mut pick = pool[pool.len() - 1];
-            for c in &pool {
-                if r < c.count as u64 {
-                    pick = *c;
-                    break;
-                }
-                r -= c.count as u64;
-            }
-            let s = pick.spec;
-            if !s.item.is_none() {
-                drawn.push(s.item);
-            }
-            world.push(OppGuess { slot: g.slot, moves: s.moves[..s.nmoves as usize].to_vec(), item: Some(s.item), ability: Some(s.ability), nature: Some(s.nature), points: Some(s.evs), gender: None });
-        }
-        worlds.push(world);
-    }
-    (worlds, shown)
+/// Whether build `c` agrees with all an opposing Pokemon revealed (`worlds::excluded` finds nothing): every
+/// move it used, the item shown or lost (unless items may have changed hands, `free`), its Mega Stone when
+/// it Mega Evolved, and the ability shown (not a Mega form's own).
+pub fn agrees(m: &MonState, c: &MonSpec, free: bool) -> bool {
+    crate::worlds::excluded(m, c, free).is_none()
+}
+
+/// The worlds of `b` (`worlds::worlds`, see the header) with `fill`'s fixed guesses: a Pokemon whose build
+/// the caller gives (`players::view::opp_build`: the oracle, `sets=pool`) keeps its fixed guess. `key`:
+/// the Battle's key mixed with the player's seed.
+pub fn opponent_worlds(b: &Battle, fill: u8, table: &BuildTable, n: usize, rates: Option<&Rates>, key: u64) -> Vec<World> {
+    crate::worlds::worlds(b, table, n, rates, key, &|i| base_guess(b, i, fill), &|i| players::view::opp_build(i as usize).is_some())
+}
+
+/// `opponent_three` as one world (`worlds` 1): every build the fixed guess.
+fn single_world(guesses: Vec<OppGuess>, shown: &[bool; TEAM]) -> World {
+    let mut three: Vec<u8> = guesses.iter().map(|g| g.slot).collect();
+    three.sort();
+    let members = guesses.into_iter().enumerate().map(|(k, g)| Member { slot: g.slot, shown: shown.get(k).copied().unwrap_or(false), guess: g, given: true, passed_over: 0, reasons: [0; 5] }).collect();
+    World { completion: 0, three: three.iter().map(|d| char::from(b'0' + d)).collect(), draw: 0, weight: 1.0, members }
 }
 
 pub const RULES: &[&str] = &["decisions", "single", "search", "search_replace", "depth2", "fallback", "preview", "worlds"];
@@ -499,21 +478,34 @@ const R_FALLBACK: usize = 5;
 const R_PREVIEW: usize = 6;
 const R_WORLDS: usize = 7;
 
-/// The `lookahead` Player. Keeps nothing between decisions but its rule counts and its build table (one
-/// may serve many games).
+/// The last decision's search, for `search_notes`.
+struct Last {
+    an: Analysis,
+    b: Battle,
+    kind: ReqKind,
+    ms: f64,
+    chosen: usize,
+}
+
+/// The `lookahead` Player. Keeps nothing between decisions but its rule counts, its tables and the last
+/// decision's search for its notes (one may serve many games).
 pub struct LookaheadPlayer {
     pub cfg: Config,
     fallback: MaxDamagePlayer,
     est: Estimator,
     /// the builds file's table, else the pool's (set by `use_pool`), else the shipped pool's
     table: Option<Arc<BuildTable>>,
+    /// the brings file's rates
+    rates: Option<Arc<Rates>>,
+    last: Option<Box<Last>>,
     pub fired: Fired,
 }
 
 impl LookaheadPlayer {
     pub fn new(cfg: Config) -> LookaheadPlayer {
         let table = cfg.builds.as_deref().and_then(|p| crate::sets::builds_file(p).ok());
-        LookaheadPlayer { cfg, fallback: MaxDamagePlayer::default(), est: Estimator::default(), table, fired: Fired::new(RULES) }
+        let rates = cfg.brings.as_deref().and_then(|p| crate::worlds::rates_file(p).ok());
+        LookaheadPlayer { cfg, fallback: MaxDamagePlayer::default(), est: Estimator::default(), table, rates, last: None, fired: Fired::new(RULES) }
     }
     pub fn by_name(name: &str) -> Option<LookaheadPlayer> {
         Config::parse(name).map(LookaheadPlayer::new)
@@ -582,11 +574,15 @@ fn best_of(scores: &[Option<f64>]) -> Option<usize> {
 struct Search<'a> {
     cfg: &'a Config,
     us: usize,
-    shown: [bool; TEAM],
+    /// the opponent may switch only to these (one world); None: to any of its three
+    shown: Option<[bool; TEAM]>,
+    /// engine steps taken
+    steps: Cell<u64>,
 }
 
 impl Search<'_> {
     fn step(&self, st: &State, ours: Option<Choice>, theirs: Option<Choice>, seed: u64) -> Option<State> {
+        self.steps.set(self.steps.get() + 1);
         let mut s = *st;
         let mut ch = [None, None];
         ch[self.us] = ours;
@@ -669,7 +665,7 @@ impl Search<'_> {
             return self.leaf(st);
         }
         let ours = side_choices(st, self.us, None);
-        let theirs = side_choices(st, 1 - self.us, Some(&self.shown));
+        let theirs = side_choices(st, 1 - self.us, self.shown.as_ref());
         let m = self.matrix(st, &ours, &theirs, 1, seed, t, &mut |s, _| self.leaf(s));
         let first: Vec<Option<f64>> = m.iter().map(|r| worst_mean(r, self.cfg.replies as usize)).collect();
         let best = |v: &[Option<f64>]| v.iter().flatten().copied().fold(None, |b: Option<f64>, x| Some(b.map_or(x, |b| b.max(x))));
@@ -683,6 +679,30 @@ impl Search<'_> {
     }
 }
 
+/// Side `side`'s choice at `st` as LIVE writes an order: a move by id with `mega`, a switch by species.
+fn their_order(st: &State, side: usize, c: Option<Choice>) -> Json {
+    let mut o = Json::obj();
+    match c {
+        None => return Json::Null,
+        Some(Choice::Move { index, mega }) => {
+            let sd = &st.sides[side];
+            let mv = if index == cg_engine::sim::battle::STRUGGLE || !sd.single_occupied() {
+                moves::STRUGGLE
+            } else {
+                sd.single_mon().moves.get(index as usize).map_or(moves::STRUGGLE, |m| m.id)
+            };
+            o.set("kind", "move");
+            o.set("move", mv.id());
+            o.set("mega", mega);
+        }
+        Some(Choice::Switch(s)) => {
+            o.set("kind", "switch");
+            o.set("mon", st.sides[side].mons.get(s as usize).map_or(Json::Null, |m| Json::from(m.set_species.id())));
+        }
+    }
+    o
+}
+
 /// The indices of the `k` best scores (ties to the lower index).
 fn top(scores: &[Option<f64>], k: usize) -> Vec<usize> {
     let mut order: Vec<usize> = (0..scores.len()).filter(|&i| scores[i].is_some()).collect();
@@ -691,19 +711,42 @@ fn top(scores: &[Option<f64>], k: usize) -> Vec<usize> {
     order
 }
 
-/// Per action, the mean of the worlds' scores that exist.
-fn mean_scores(per_world: &[Vec<Option<f64>>], n: usize) -> Vec<Option<f64>> {
+/// Per action, the weighted mean of the worlds' scores that exist (the weights of those renormalised).
+fn mean_scores(per_world: &[Vec<Option<f64>>], weights: &[f64], n: usize) -> Vec<Option<f64>> {
     (0..n)
         .map(|i| {
-            let v: Vec<f64> = per_world.iter().filter_map(|w| w[i]).collect();
-            (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64)
+            let (mut sum, mut w) = (0.0, 0.0);
+            for (s, x) in per_world.iter().zip(weights) {
+                if let Some(v) = s[i] {
+                    sum += v * x;
+                    w += x;
+                }
+            }
+            (w > 0.0).then(|| sum / w)
         })
         .collect()
 }
 
+/// One world of a search: its guess and what the search saw in it.
+#[derive(Clone, Debug)]
+pub struct WorldRun {
+    /// `worlds::World::id`
+    pub id: String,
+    pub weight: f64,
+    /// the opponent's three in the State's team order, with their guessed builds
+    pub members: Vec<Member>,
+    /// the opponent's choices in this world
+    pub theirs: Vec<Option<Choice>>,
+    /// one-turn line scores, our action by their choice (NaN: the step failed)
+    pub matrix: Vec<Vec<f64>>,
+    /// this world's final score per action
+    pub scores: Vec<Option<f64>>,
+    pub state: State,
+}
+
 /// What `LookaheadPlayer::analyse` saw: our actions, the opponent's choices and the one-turn matrix of line
-/// scores (NaN: the step failed) and State in the first world, each action's final score (the mean over
-/// the worlds) and the number of worlds.
+/// scores (NaN: the step failed) and State in the first world, each action's final score (the worlds'
+/// weighted mean) and the number of worlds; every world in `runs`, the depth and the engine steps taken.
 #[derive(Clone, Debug)]
 pub struct Analysis {
     pub actions: Vec<usize>,
@@ -712,26 +755,46 @@ pub struct Analysis {
     pub scores: Vec<Option<f64>>,
     pub state: State,
     pub worlds: usize,
+    pub runs: Vec<WorldRun>,
+    pub depth: u8,
+    pub steps: u64,
 }
 
 
 impl LookaheadPlayer {
-    /// The search's choice, or None when no State can be built or every step failed.
+    /// The search's choice, or None when no State can be built or every step failed. The search is kept
+    /// for `search_notes`.
     fn search(&mut self, b: &Battle, kind: ReqKind, seed: u64) -> Option<usize> {
         let a = self.analyse(b, kind, seed).ok()?;
-        best_of(&a.scores).map(|i| a.actions[i])
+        let pick = best_of(&a.scores).map(|i| a.actions[i]);
+        self.last = Some(Box::new(Last { an: a, b: *b, kind, ms: 0.0, chosen: pick.unwrap_or(0) }));
+        pick
     }
 
-    /// The search in full: our actions, the opponent's choices, the one-turn matrix and the final scores.
-    pub fn analyse(&mut self, b: &Battle, kind: ReqKind, seed: u64) -> Result<Analysis, String> {
+    /// The worlds of a decision and the opponent's switch mask (one world only).
+    fn worlds_of(&mut self, b: &Battle) -> (Vec<World>, Option<[bool; TEAM]>) {
+        if self.cfg.worlds < 2 {
+            let (g, shown) = opponent_three(b, self.cfg.fill);
+            return (vec![single_world(g, &shown)], Some(shown));
+        }
         let table = self.table();
-        let (worlds, shown) = opponent_worlds(b, self.cfg.fill, &table, self.cfg.worlds as usize, seed);
+        let key = mix(b.key, self.cfg.seed);
+        let worlds = opponent_worlds(b, self.cfg.fill, &table, self.cfg.worlds as usize, self.rates.as_deref(), key);
+        // those entered come first in every world: one switch mask serves all
+        let shown = (!self.cfg.unseen).then(|| std::array::from_fn(|k| worlds.first().and_then(|w| w.members.get(k)).map_or(false, |m| m.shown)));
+        (worlds, shown)
+    }
+
+    /// The search in full: our actions, the opponent's choices, the one-turn matrix and the final scores,
+    /// per world and over the worlds.
+    pub fn analyse(&mut self, b: &Battle, kind: ReqKind, seed: u64) -> Result<Analysis, String> {
+        let (worlds, shown) = self.worlds_of(b);
         // a world whose State cannot be built is left out; none: the first one's error
-        let mut states: Vec<(State, u64)> = Vec::with_capacity(worlds.len());
+        let mut states: Vec<(State, u64, usize)> = Vec::with_capacity(worlds.len());
         let mut err = None;
-        for (w, g) in worlds.iter().enumerate() {
-            match state_from_battle(b, kind, 0, g, &[None; 6], seed) {
-                Ok((st, _)) => states.push((st, if w == 0 { seed } else { mix(seed, 0x5000 + w as u64) })),
+        for (w, wd) in worlds.iter().enumerate() {
+            match state_from_battle(b, kind, 0, &wd.guesses(), &[None; 6], seed) {
+                Ok((st, _)) => states.push((st, if w == 0 { seed } else { mix(seed, 0x5000 + w as u64) }, w)),
                 Err(e) => err = err.or(Some(e)),
             }
         }
@@ -770,15 +833,16 @@ impl LookaheadPlayer {
             return Err("no legal action maps to a choice".into());
         }
         let cfg = self.cfg.clone();
-        let sr = Search { cfg: &cfg, us, shown };
+        let sr = Search { cfg: &cfg, us, shown, steps: Cell::new(0) };
         let n = cfg.samples as usize;
         let replies = cfg.replies as usize;
         let replace = kind == ReqKind::Replace;
         self.fired.hit(if replace { R_REPLACE } else { R_SEARCH });
+        let weights: Vec<f64> = states.iter().map(|(_, _, w)| worlds[*w].weight).collect();
         // per world: the opponent's choices and the one-turn matrix
         let mut runs: Vec<(Vec<Option<Choice>>, Vec<Vec<f64>>)> = Vec::with_capacity(states.len());
-        for (st, ws) in &states {
-            let theirs = side_choices(st, 1 - us, Some(&shown));
+        for (st, ws, _) in &states {
+            let theirs = side_choices(st, 1 - us, sr.shown.as_ref());
             let m = if replace {
                 let d = cfg.depth.saturating_sub(1).max(1);
                 sr.matrix(st, &ours, &theirs, n, *ws, 1, &mut |s, _| sr.value(s, 1, d, mix(*ws, 7)))
@@ -787,17 +851,94 @@ impl LookaheadPlayer {
             };
             runs.push((theirs, m));
         }
-        let first: Vec<Vec<Option<f64>>> = runs.iter().map(|(_, m)| m.iter().map(|r| worst_mean(r, replies)).collect()).collect();
-        let mut scores = mean_scores(&first, ours.len());
+        let mut per_world: Vec<Vec<Option<f64>>> = runs.iter().map(|(_, m)| m.iter().map(|r| worst_mean(r, replies)).collect()).collect();
+        let mut scores = mean_scores(&per_world, &weights, ours.len());
         if cfg.depth >= 2 && !replace && ours.len() > 1 {
             self.fired.hit(R_DEEP);
             // the best few by the one-turn score, each against its worst few replies, searched deeper
             let order = top(&scores, cfg.width as usize);
-            let deep: Vec<Vec<Option<f64>>> = states.iter().zip(&runs).map(|((st, ws), (theirs, m))| sr.deeper(st, &ours, theirs, m, &order, n, *ws, 1, cfg.depth)).collect();
-            scores = mean_scores(&deep, ours.len());
+            per_world = states.iter().zip(&runs).map(|((st, ws, _), (theirs, m))| sr.deeper(st, &ours, theirs, m, &order, n, *ws, 1, cfg.depth)).collect();
+            scores = mean_scores(&per_world, &weights, ours.len());
         }
-        let (theirs, matrix) = runs.swap_remove(0);
-        Ok(Analysis { actions: acts, theirs, matrix, scores, state: states[0].0, worlds: states.len() })
+        let runs: Vec<WorldRun> = states
+            .iter()
+            .zip(runs)
+            .zip(per_world)
+            .map(|(((st, _, w), (theirs, matrix)), scores)| {
+                let wd = &worlds[*w];
+                WorldRun { id: wd.id(), weight: wd.weight, members: wd.members.clone(), theirs, matrix, scores, state: *st }
+            })
+            .collect();
+        let (theirs, matrix, state) = (runs[0].theirs.clone(), runs[0].matrix.clone(), runs[0].state);
+        Ok(Analysis { actions: acts, theirs, matrix, scores, state, worlds: runs.len(), runs, depth: cfg.depth, steps: sr.steps.get() })
+    }
+
+    /// The last decision's search as JSON (`notes.search` of a live reply, contracts/LIVE.md section 3).
+    fn notes_json(&self) -> Option<Json> {
+        let last = self.last.as_ref()?;
+        let an = &last.an;
+        let l = legal(&last.b, last.kind);
+        let score = |s: Option<f64>| s.filter(|x| x.is_finite()).map_or(Json::Null, Json::from);
+        let mut o = Json::obj();
+        o.set("ms", (last.ms * 100.0).round() / 100.0);
+        o.set("steps", an.steps as f64);
+        o.set("depth", an.depth as i64);
+        o.set("world_count", an.worlds as i64);
+        let acts: Vec<Json> = an
+            .actions
+            .iter()
+            .zip(&an.scores)
+            .map(|(&a, &s)| {
+                let mut x = Json::obj();
+                x.set("action", a as i64);
+                x.set("order", battle::order_for(&last.b, &l, a).map_or(Json::Null, |o| o.to_json()));
+                x.set("score", score(s));
+                x
+            })
+            .collect();
+        o.set("actions", acts);
+        o.set("chosen", last.chosen as i64);
+        let opp = &last.b.sides[1];
+        let worlds: Vec<Json> = an
+            .runs
+            .iter()
+            .map(|r| {
+                let mut w = Json::obj();
+                w.set("id", r.id.as_str());
+                w.set("weight", r.weight);
+                let three: Vec<Json> = r
+                    .members
+                    .iter()
+                    .map(|m| {
+                        let g = &m.guess;
+                        let mon = &opp.team[m.slot as usize];
+                        let mut x = Json::obj();
+                        x.set("mon", mon.species.or(mon.preview).map_or(Json::Null, |s| Json::from(s.id())));
+                        x.set("shown", m.shown);
+                        x.set("item", g.item.map_or(Json::Null, |i| Json::from(if i.is_none() { "" } else { i.id() })));
+                        x.set("ability", g.ability.map_or(Json::Null, |a| Json::from(a.id())));
+                        x.set("nature", g.nature.and_then(|n| NATURES.get(n as usize)).map_or(Json::Null, |n| Json::from(n.id)));
+                        x.set("points", g.points.map_or(Json::Null, |p| Json::from(p.iter().map(|&v| Json::from(v as i64)).collect::<Vec<_>>())));
+                        x.set("moves", g.moves.iter().map(|mv| Json::from(mv.id())).collect::<Vec<_>>());
+                        x.set("given", m.given);
+                        x.set("passed_over", m.passed_over as i64);
+                        let mut why = Json::obj();
+                        for (k, (_, name)) in EXCLUSIONS.iter().enumerate() {
+                            why.set(name, m.reasons[k] as i64);
+                        }
+                        x.set("reasons", why);
+                        x
+                    })
+                    .collect();
+                w.set("three", three);
+                w.set("theirs", r.theirs.iter().map(|c| their_order(&r.state, 1, *c)).collect::<Vec<_>>());
+                w.set("matrix", r.matrix.iter().map(|row| Json::from(row.iter().map(|&v| score(Some(v))).collect::<Vec<_>>())).collect::<Vec<_>>());
+                w.set("scores", r.scores.iter().map(|&s| score(s)).collect::<Vec<_>>());
+                w
+            })
+            .collect();
+        o.set("worlds", worlds);
+        Some(o)
     }
 
     /// Team preview: the three whose best answer to each of the six shown is best in the worst case
@@ -805,8 +946,20 @@ impl LookaheadPlayer {
     fn preview(&mut self, b: &Battle) -> [u8; 3] {
         let n = (b.n_own as usize).clamp(1, 6);
         let opp: Vec<u8> = (0..6u8).filter(|&j| b.sides[1].team[j as usize].preview.or(b.sides[1].team[j as usize].species).is_some()).collect();
-        if n < 3 || opp.is_empty() {
+        if n < 3 {
             return players::max_damage::preview_picks(b);
+        }
+        let stones: Vec<bool> = (0..n).map(|i| holds_stone(b, i)).collect();
+        let holders = stones.iter().filter(|x| **x).count();
+        // a three with exactly one holder needs one holder and two others
+        let one_mega = self.cfg.onemega && holders >= 1 && n - holders >= 2;
+        if opp.is_empty() {
+            let mut set = players::max_damage::preview_picks(b);
+            if one_mega {
+                one_stone(&mut set, &stones);
+            }
+            lead_first(b, &mut set, &self.cfg.lead);
+            return set;
         }
         self.est.reset(b);
         let p = HeuristicParams::default();
@@ -821,6 +974,9 @@ impl LookaheadPlayer {
             for y in x + 1..n {
                 for z in y + 1..n {
                     let set = [x, y, z];
+                    if one_mega && set.iter().filter(|&&i| stones[i]).count() != 1 {
+                        continue;
+                    }
                     let ans: Vec<f32> = opp.iter().map(|&j| set.iter().map(|&i| mu[i][j as usize]).fold(f32::NEG_INFINITY, f32::max)).collect();
                     let worst = ans.iter().copied().fold(f32::INFINITY, f32::min);
                     let mean = ans.iter().sum::<f32>() / ans.len() as f32;
@@ -843,7 +999,38 @@ impl LookaheadPlayer {
             }
         }
         set.swap(0, li);
+        lead_first(b, &mut set, &self.cfg.lead);
         set
+    }
+}
+
+/// Our team member `i` holds a Mega Stone of its own species.
+fn holds_stone(b: &Battle, i: usize) -> bool {
+    let s = &b.sets[i];
+    s.item.map_or(false, |it| it.data().mega_stone.iter().any(|(from, _)| *from == s.species))
+}
+
+/// Picks made with exactly one Mega Stone holder: a missing one replaces the last pick, extra ones (after
+/// the first) give way to the lowest-index members without a stone not picked.
+fn one_stone(set: &mut [u8; 3], stones: &[bool]) {
+    let held: Vec<usize> = (0..3).filter(|&k| stones[set[k] as usize]).collect();
+    let free = |set: &[u8; 3], want: bool| (0..stones.len()).find(|&i| stones[i] == want && !set.contains(&(i as u8))).map(|i| i as u8);
+    if held.is_empty() {
+        if let Some(i) = free(set, true) {
+            set[2] = i;
+        }
+    }
+    for &k in held.iter().skip(1) {
+        if let Some(i) = free(set, false) {
+            set[k] = i;
+        }
+    }
+}
+
+/// The first of `lead` (species as brought) among the three leads.
+fn lead_first(b: &Battle, set: &mut [u8; 3], lead: &[SpeciesId]) {
+    if let Some(k) = lead.iter().find_map(|sp| set.iter().position(|&i| b.sets[i as usize].species == *sp)) {
+        set.swap(0, k);
     }
 }
 
@@ -857,6 +1044,7 @@ impl Player for LookaheadPlayer {
     }
     fn choose_move(&mut self, b: &Battle, kind: ReqKind, rng: &mut Rng) -> usize {
         self.fired.hit(R_DECISIONS);
+        self.last = None;
         let l = legal(b, kind);
         if l.count() == 0 {
             return 0;
@@ -866,17 +1054,26 @@ impl Player for LookaheadPlayer {
             return a;
         }
         let seed = mix(rng.next_u64(), self.cfg.seed);
+        let t0 = Instant::now();
         let found = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.search(b, kind, seed))).ok().flatten();
-        match found {
+        let a = match found {
             Some(a) if l.mask[a] => a,
             _ => {
                 self.fired.hit(R_FALLBACK);
                 self.fallback.choose_move(b, kind, rng)
             }
+        };
+        if let Some(last) = self.last.as_mut() {
+            last.ms = t0.elapsed().as_secs_f64() * 1000.0;
+            last.chosen = a;
         }
+        a
     }
     fn fired(&self) -> Vec<(&'static str, u64)> {
         self.fired.list()
+    }
+    fn search_notes(&mut self) -> Option<Json> {
+        self.notes_json()
     }
     fn use_pool(&mut self, teams: &[[MonSpec; 6]]) {
         // the pool's table, unless a builds file was given
@@ -889,6 +1086,7 @@ impl Player for LookaheadPlayer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use battle::ItemState;
 
     /// equal at the examples' one decimal (two for share 1)
     fn close(a: f64, b: f64) -> bool {

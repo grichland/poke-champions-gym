@@ -145,6 +145,60 @@ def test_live_session_builds_file():
     _raises(ValueError, Session, player="lookahead@worlds=3", player_args={"builds": os.path.join(d, "missing.json")})
 
 
+def _search_replies(player, **kw):
+    s = Session(player=player, seed=SEED + 2, **kw)
+    out = []
+    for line in open(os.path.join(DATA, "live-phone-battle.jsonl"), encoding="utf-8"):
+        r = s.handle(json.loads(line))
+        if r and "order" in r:
+            json.dumps(r, allow_nan=False)  # valid JSON: no NaN or infinity
+            out.append(r)
+    return out
+
+
+def test_live_search_notes():
+    """A reply lookahead answers carries its search in notes.search (worlds, our actions, the matrix);
+    other players' replies do not."""
+    replies = _search_replies("lookahead")
+    searched = [r for r in replies if "search" in r["notes"]]
+    assert searched, replies
+    for r in searched:
+        n = r["notes"]["search"]
+        assert n["chosen"] == r["notes"]["action"]
+        assert n["depth"] == 2 and n["steps"] > 0 and n["ms"] >= 0
+        assert n["world_count"] == len(n["worlds"]) >= 1
+        legal = {a for a in r["notes"]["legal"]}
+        assert {a["action"] for a in n["actions"]} == legal
+        chosen = [a for a in n["actions"] if a["action"] == n["chosen"]]
+        assert chosen and chosen[0]["order"] == r["order"]
+        assert abs(sum(w["weight"] for w in n["worlds"]) - 1.0) < 1e-6
+        for w in n["worlds"]:
+            assert w["id"].startswith("c") and "-d" in w["id"] and "-r" in w["id"], w["id"]
+            assert len(w["three"]) == 3 and len(w["matrix"]) == len(n["actions"]) == len(w["scores"])
+            assert all(len(row) == len(w["theirs"]) for row in w["matrix"])
+            for m in w["three"]:
+                assert set(m) >= {"mon", "shown", "item", "ability", "nature", "points", "moves", "given", "passed_over", "reasons"}
+                assert set(m["reasons"]) == {"move", "item", "mega_stone", "ability", "item_clause"}
+            for t in w["theirs"]:
+                assert t is None or t["kind"] in ("move", "switch")
+    assert all("search" not in r["notes"] for r in _search_replies("tower"))
+    # one world: the same shape
+    one = [r for r in _search_replies("lookahead@depth=1,worlds=1") if "search" in r["notes"]]
+    assert one and all(r["notes"]["search"]["world_count"] == 1 for r in one)
+
+
+def test_live_brings_file():
+    """A brings file reaches a live Session as an option or as player_args."""
+    import tempfile
+    d = tempfile.mkdtemp()
+    path = os.path.join(d, "brings.json").replace("\\", "/")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"garchomp": 0.9, "charizard": 0.2}, f)
+    for s in (Session(player="lookahead@depth=1,brings=" + path, seed=SEED), Session(player="lookahead@depth=1", player_args={"brings": path}, seed=SEED)):
+        assert s.player_name == "lookahead@depth=1,brings=" + path, s.player_name
+    _raises(ValueError, Session, player="lookahead", player_args={"brings": os.path.join(d, "missing.json")})
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     failed = 0

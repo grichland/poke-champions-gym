@@ -63,6 +63,11 @@ pub trait Player: Send {
     fn choose_move_truth(&mut self, b: &Battle, _truth: &OppTruth, kind: ReqKind, rng: &mut Rng) -> usize {
         self.choose_move(b, kind, rng)
     }
+    /// What the search behind the last `choose_move` saw, for a live reply's `notes.search`. Default:
+    /// nothing (players without a search).
+    fn search_notes(&mut self) -> Option<battle::json::Json> {
+        None
+    }
 }
 
 /// The opponent's six sets as brought to preview (by preview slot) and which three it brought: the game's

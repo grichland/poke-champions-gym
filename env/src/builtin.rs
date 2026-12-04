@@ -47,8 +47,10 @@ pub fn lookahead_config(name: &str) -> Result<(crate::lookahead::Config, bool, b
     let mut c = crate::lookahead::Config::check(&base)?;
     let worlds_given = base.split_once('@').map_or(false, |(_, o)| o.split(',').any(|kv| kv.split_once('=').map_or(false, |(k, _)| k.trim() == "worlds")));
     if (sets.is_some() || oracle == Some(true)) && !worlds_given {
-        if c.builds.is_some() {
-            return Err("lookahead option builds: needs worlds=2 or more (sets= and oracle=1 select one world unless worlds is given)".into());
+        for (name, given) in [("builds", c.builds.is_some()), ("brings", c.brings.is_some())] {
+            if given {
+                return Err(format!("lookahead option {}: needs worlds=2 or more (sets= and oracle=1 select one world unless worlds is given)", name));
+            }
         }
         c.worlds = 1;
     }

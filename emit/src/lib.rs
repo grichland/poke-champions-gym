@@ -45,8 +45,9 @@ impl Seats {
         Seats { tag, keep, ..Seats::default() }
     }
 
-    /// Empty for a new game `g-e{episode}`, keeping what it had allocated.
-    pub fn reset(&mut self, g: usize, episode: u64, keep: bool) {
+    /// Empty for a new game tagged `g{g}-e{episode}-s{seed}` (the game's seed in hex, so the Battle's key
+    /// follows it), keeping what it had allocated.
+    pub fn reset(&mut self, g: usize, episode: u64, seed: u64, keep: bool) {
         use std::fmt::Write;
         self.builders = Default::default();
         for r in self.records.iter_mut() {
@@ -54,7 +55,7 @@ impl Seats {
         }
         self.keep = keep;
         self.tag.clear();
-        let _ = write!(self.tag, "g{}-e{}", g, episode);
+        let _ = write!(self.tag, "g{}-e{}-s{:016x}", g, episode, seed);
         self.seq = 0;
         self.emitter = Emitter::default();
         for l in self.last.iter_mut() {

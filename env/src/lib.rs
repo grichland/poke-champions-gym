@@ -19,6 +19,7 @@ pub mod sets;
 pub mod style;
 pub mod teams;
 pub mod views;
+pub mod worlds;
 
 pub use batch::{BatchEnv, BattleRule, Counters, Rule, EnvConfig, Picker, GameResult, LegalRule, Pending, RequestKind, SlotSave, StateRule};
 pub use enumerate::{enumerate_start, enumerate_step, enumerate_with, sample_step, EnumOptions, Enumeration, Outcome, Replay, Sampler};

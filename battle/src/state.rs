@@ -361,6 +361,14 @@ pub struct Battle {
     pub ctx: Ctx,
     /// running counters for the observation
     pub track: crate::track::Track,
+    /// a number for this battle from the tag of its `battle_start` (`tag_key`): the same in a Battle rebuilt
+    /// from the same messages; players draw guesses that stay put through a battle from it
+    pub key: u64,
+}
+
+/// The key of a battle tag (`Battle::key`): FNV-1a over its bytes.
+pub fn tag_key(tag: &str) -> u64 {
+    tag.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
 }
 
 impl Battle {

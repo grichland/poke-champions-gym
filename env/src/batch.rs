@@ -1542,7 +1542,7 @@ impl<R: LegalRule> Ctx<'_, R> {
         s.decision += 1;
         s.took = [Took::Nothing; SIDES];
         s.at_turn = [None; SIDES];
-        s.seats.reset(g, s.episode, self.cfg.keep_records);
+        s.seats.reset(g, s.episode, s.episode_seed, self.cfg.keep_records);
         s.seats.replace_before_rows = self.cfg.replace_before_rows;
         // every fourth game is replayed with hidden information changed (checks on, records kept)
         s.log = (self.cfg.checks && self.cfg.keep_records && s.episode % 4 == 0).then(|| Vec::with_capacity(256));

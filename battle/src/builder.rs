@@ -239,7 +239,7 @@ impl Builder {
             self.anomaly(format!("contract version {}", m.v));
         }
         match &m.body {
-            Body::BattleStart { own_team, opp_preview } => self.start(own_team, opp_preview),
+            Body::BattleStart { own_team, opp_preview } => self.start(own_team, opp_preview, &m.battle),
             Body::PreviewRequest { .. } => {}
             Body::Events { events, fallback } => {
                 for f in fallback.iter().flatten() {
@@ -397,12 +397,13 @@ impl Builder {
         }
     }
 
-    fn start(&mut self, team: &[SetMsg], preview: &[Option<String>]) {
+    fn start(&mut self, team: &[SetMsg], preview: &[Option<String>], tag: &str) {
         if self.battle.started {
             self.anomaly("second battle_start");
             return;
         }
         self.battle.started = true;
+        self.battle.key = tag_key(tag);
         if team.len() > 6 || preview.len() > 6 {
             self.anomaly("team or preview longer than six");
         }

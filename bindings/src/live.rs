@@ -130,12 +130,27 @@ impl PyLiveCore {
         let b = self.s.builder.battle;
         let p = self.players.get_mut().unwrap_or_else(|e| e.into_inner()).get_mut(name).expect("player");
         let choice = catch_unwind(AssertUnwindSafe(|| match kind {
-            AskKind::Preview => p.teampreview(&b, &mut rng).iter().map(|&x| x as i64).collect::<Vec<_>>(),
-            k => vec![p.choose_move(&b, k.req(), &mut rng) as i64],
+            AskKind::Preview => (p.teampreview(&b, &mut rng).iter().map(|&x| x as i64).collect::<Vec<_>>(), None),
+            k => {
+                let a = p.choose_move(&b, k.req(), &mut rng) as i64;
+                (vec![a], p.search_notes())
+            }
         }));
         Ok(match (choice, kind) {
-            (Ok(c), AskKind::Preview) => self.answer_picks(c, name),
-            (Ok(c), _) => self.answer(c[0], name),
+            (Ok((c, _)), AskKind::Preview) => self.answer_picks(c, name),
+            (Ok((c, search)), _) => {
+                // the search behind the choice, as `notes.search` (LIVE.md section 3)
+                let p = name.to_string();
+                self.guard(|s| {
+                    let mut j = s.answer(c[0], &p);
+                    if let (Some(v), battle::json::Json::Obj(m)) = (search, &mut j) {
+                        if let Some(battle::json::Json::Obj(n)) = m.get_mut("notes") {
+                            n.insert("search".to_string(), v);
+                        }
+                    }
+                    j.to_string()
+                })
+            }
             (Err(e), k) => {
                 self.panics.push(format!("{}: {}", name, panic_text(e)));
                 if k == AskKind::Preview {

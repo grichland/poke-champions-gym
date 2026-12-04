@@ -439,6 +439,9 @@ impl players::Player for Derived {
     fn choose_move_truth(&mut self, b: &Battle, truth: &OppTruth, kind: battle::ReqKind, rng: &mut players::Rng) -> usize {
         self.choose(b, Some(truth), kind, rng)
     }
+    fn search_notes(&mut self) -> Option<battle::json::Json> {
+        self.inner.search_notes()
+    }
 }
 
 /// Splits `sets=` and `oracle=` off a built-in name's options: (the name without them, pool sets, oracle);
