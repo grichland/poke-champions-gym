@@ -36,7 +36,7 @@ use crate::from_battle::{items_may_move, mega_form_ability, OppGuess};
 use crate::sets::{BuildTable, Cand};
 use crate::teams::mix;
 use battle::facts::{Shows, ENTRY, ENTRY_MASK, F_CHOICE_LOCK, N_FACTS};
-use battle::facts_items::F_LEFTOVERS;
+use battle::facts_items::{F_LEFTOVERS, F_LIFE_ORB, F_LIFE_ORB_SF};
 use battle::{Battle, ItemState, MonState};
 use cg_engine::sim::data::*;
 use cg_engine::sim::MonSpec;
@@ -60,6 +60,8 @@ pub enum Exclusion {
     Entry,
     /// below full HP at the end of a turn without a Leftovers row, and the build holds Leftovers
     Leftovers,
+    /// its damaging move hit without a Life Orb row, and the build holds Life Orb
+    LifeOrb,
     /// another of theirs holds the item, or a build drawn before in the world does (evidence kinds go
     /// before this one)
     ItemClause,
@@ -74,31 +76,33 @@ pub const EXCLUSIONS: [(Exclusion, &str); N_EXCLUSIONS] = [
     (Exclusion::ChoiceLock, "choice_lock"),
     (Exclusion::Entry, "entry"),
     (Exclusion::Leftovers, "leftovers"),
+    (Exclusion::LifeOrb, "life_orb"),
     (Exclusion::ItemClause, "item_clause"),
 ];
 
 /// The number of `Exclusion` kinds.
-pub const N_EXCLUSIONS: usize = 8;
+pub const N_EXCLUSIONS: usize = 9;
 
-/// The evidence checks in use (`lookahead` options `checks`, `choice_lock`, `entry`, `leftovers`).
-/// `Default` is the
+/// The evidence checks in use (`lookahead` options `checks`, `choice_lock`, `entry`, `leftovers`,
+/// `life_orb`). `Default` is the
 /// kinds that deleted the true build zero times in the gate (bench `evidence_gate`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Checks {
     pub choice_lock: bool,
     pub entry: bool,
     pub leftovers: bool,
+    pub life_orb: bool,
 }
 
 impl Checks {
-    pub const NONE: Checks = Checks { choice_lock: false, entry: false, leftovers: false };
-    pub const ALL: Checks = Checks { choice_lock: true, entry: true, leftovers: true };
+    pub const NONE: Checks = Checks { choice_lock: false, entry: false, leftovers: false, life_orb: false };
+    pub const ALL: Checks = Checks { choice_lock: true, entry: true, leftovers: true, life_orb: true };
     /// The fact bits these checks read.
     pub fn mask(self) -> u32 {
         (if self.choice_lock { F_CHOICE_LOCK } else { 0 })
             | (if self.entry { ENTRY_MASK } else { 0 })
             | (if self.leftovers { F_LEFTOVERS } else { 0 })
-
+            | (if self.life_orb { F_LIFE_ORB | F_LIFE_ORB_SF } else { 0 })
     }
 }
 
@@ -129,11 +133,14 @@ pub fn fact_excludes(bit: usize, c: &MonSpec, free: bool) -> bool {
 
 /// The item-effect facts (`battle::facts_items`), None for another bit: the build holds the item, without
 /// Klutz (Magic Room, Embargo-like effects and ability changes are left out when recording), unless items
-/// may have changed hands (`free`).
+/// may have changed hands (`free`); Life Orb also passes with Magic Guard, and after a move with secondary
+/// effects with Sheer Force (engine `moves.rs` `suppressing_secondaries`).
 fn item_fact_excludes(fact: u32, c: &MonSpec, free: bool) -> Option<bool> {
     let held = |i: ItemId| !free && c.item == i && c.ability != abilities::KLUTZ;
     Some(match fact {
         F_LEFTOVERS => held(items::LEFTOVERS),
+        F_LIFE_ORB => held(items::LIFEORB) && c.ability != abilities::MAGICGUARD,
+        F_LIFE_ORB_SF => held(items::LIFEORB) && c.ability != abilities::MAGICGUARD && c.ability != abilities::SHEERFORCE,
         _ => return None,
     })
 }
@@ -148,6 +155,7 @@ pub fn evidence(facts: u32, c: &MonSpec, free: bool) -> Option<Exclusion> {
             return Some(match 1u32 << bit {
                 F_CHOICE_LOCK => Exclusion::ChoiceLock,
                 F_LEFTOVERS => Exclusion::Leftovers,
+                F_LIFE_ORB | F_LIFE_ORB_SF => Exclusion::LifeOrb,
                 _ => Exclusion::Entry,
             });
         }

@@ -7,11 +7,16 @@
 //!   from: a Pokemon whose HP since its last entry is unknown (a silent Regenerator heal), that fainted,
 //!   left or entered in the turn after that point, under Heal Block or Magic Room, with Klutz shown, an
 //!   ability change or Transform in its stay.
+//! - `F_LIFE_ORB` / `F_LIFE_ORB_SF`: its damaging move (not a status move, a called move, Struggle or a
+//!   future move) took HP from ours with its first row, and no `Held Item: Life Orb` row came before the
+//!   next action row (`AfterMoveSecondarySelf`, engine `moves.rs` and `items.rs`). `_SF` when the move has
+//!   secondary effects (Sheer Force removes them and the recoil). Not from: a user that fainted, a Red
+//!   Card row, Magic Room, an ability change or Transform in its stay.
 //!
 //! Every fact is pending until the framework's commit point, like the others, and none is recorded while
 //! the opposing item is shown or while an Illusion is possible (`facts::quiet`).
 
-use crate::event::{Event, Mon, Side};
+use crate::event::{Event, Mon, Side, StartEnd};
 use crate::facts::{quiet, ENTRY};
 use crate::state::*;
 use cg_engine::sim::data::*;
@@ -20,10 +25,14 @@ use cg_engine::sim::data::*;
 pub const BIT0: usize = 1 + ENTRY.len();
 /// No Leftovers recovery at the end of a turn below full HP.
 pub const F_LEFTOVERS: u32 = 1 << BIT0;
+/// No Life Orb recoil after a damaging move without secondary effects.
+pub const F_LIFE_ORB: u32 = 1 << (BIT0 + 1);
+/// No Life Orb recoil after a damaging move with secondary effects (Sheer Force explains it).
+pub const F_LIFE_ORB_SF: u32 = 1 << (BIT0 + 2);
 /// Item fact names, in bit order.
-pub const NAMES: [&str; 1] = ["leftovers"];
+pub const NAMES: [&str; 3] = ["leftovers", "life_orb", "life_orb_sf"];
 /// Every item fact bit.
-pub const MASK: u32 = F_LEFTOVERS;
+pub const MASK: u32 = F_LEFTOVERS | F_LIFE_ORB | F_LIFE_ORB_SF;
 
 /// The end-of-turn watch of the opposing Pokemon on the field.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -36,9 +45,25 @@ pub struct Res {
     pub off: bool,
 }
 
+/// A move being read: from its `move` row to the next action row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    pub user: Who,
+    pub target: Who,
+    pub mv: MoveId,
+    /// only rows of the hit itself since the move row
+    pub clean: bool,
+    /// its first row took HP from the target
+    pub landed: bool,
+    /// the item's row came
+    pub shown: bool,
+    pub off: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct ItemFacts {
     pub res: Option<Res>,
+    pub hit: Option<Hit>,
     /// per opposing preview index: its HP is known since its last entry
     pub hp_known: [bool; 6],
 }
@@ -94,8 +119,76 @@ fn end_turn(b: &mut Battle) {
     }
 }
 
+/// The move window closes: its fact.
+fn close(b: &mut Battle) {
+    let Some(h) = b.facts.items.hit.take() else { return };
+    if !h.landed || h.shown || h.off {
+        return;
+    }
+    let (opp, bit) = (h.user, if h.mv.data().secondaries.is_empty() || h.mv == moves::ELECTROSHOT { F_LIFE_ORB } else { F_LIFE_ORB_SF });
+    if blocked(b, opp) {
+        return;
+    }
+    pend(b, opp.slot, bit);
+}
+
+/// A `move` row: the window it opens, if any.
+fn open(b: &Battle, who: &Mon, mv: &str, called: bool) -> Option<Hit> {
+    let user = who_of(b, who)?;
+    if called || b.active(user.side) != Some(user) {
+        return None;
+    }
+    let mv = MoveId::from_id(mv)?;
+    let target = b.active(user.side.other())?;
+    if mv == moves::STRUGGLE {
+        return None;
+    }
+    let d = mv.data();
+    let ok = user.side == Side::Opp && d.category != Category::Status && d.target != Target::Self_ && d.flags & flag::FUTUREMOVE == 0 && !blocked(b, user);
+    ok.then_some(Hit { user, target, mv, clean: true, landed: false, shown: false, off: false })
+}
+
 /// After the Builder applied `e` (before the framework's commit at a `turn` event).
 pub fn after_event(b: &mut Battle, e: &Event) {
+    // the move window
+    if let Some(mut h) = b.facts.items.hit {
+        match e {
+            Event::Move { .. } | Event::Prepare { .. } | Event::Cant { .. } | Event::Turn { .. } | Event::End { .. } | Event::Enter { .. } | Event::Withdraw { .. } => {
+                close(b);
+            }
+            _ => {
+                match e {
+                    Event::Crit | Event::Result { .. } | Event::Hits { .. } => {}
+                    Event::Hp { who, dir: crate::event::HpDir::Lost, .. } if h.clean && who_of(b, who) == Some(h.target) => {
+                        h.landed = true;
+                        h.clean = false;
+                    }
+                    _ => h.clean = false,
+                }
+                match e {
+                    Event::Item { who, item, .. } => {
+                        let it = ItemId::from_id(item);
+                        let named = who.as_ref().and_then(|m| who_of(b, m));
+                        if named == Some(h.user) && it == Some(items::LIFEORB) {
+                            h.shown = true;
+                        }
+                        if it == Some(items::REDCARD) {
+                            h.off = true;
+                        }
+                    }
+                    Event::Faint { who } => {
+                        if who_of(b, who) == Some(h.user) {
+                            h.off = true;
+                        }
+                    }
+                    Event::AbilityChange { .. } | Event::Transform { .. } => h.off = true,
+                    Event::Field { effect, what: StartEnd::Start } if effect == "magicroom" => h.off = true,
+                    _ => {}
+                }
+                b.facts.items.hit = Some(h);
+            }
+        }
+    }
     // the end-of-turn watch
     match e {
         Event::Turn { .. } => {
@@ -136,5 +229,9 @@ pub fn after_event(b: &mut Battle, e: &Event) {
         if let Some(w) = who_of(b, who).filter(|w| w.side == Side::Opp) {
             b.facts.items.hp_known[w.slot as usize] = true;
         }
+    }
+    // a new move window
+    if let Event::Move { who, mv, called_by, .. } = e {
+        b.facts.items.hit = open(b, who, mv, called_by.is_some());
     }
 }

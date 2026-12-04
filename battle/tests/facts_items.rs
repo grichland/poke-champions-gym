@@ -96,7 +96,8 @@ fn leftovers_fainted_or_left_records_nothing() {
     t.turn(1);
     t.es(&[&mv("own", "gholdengo", "makeitrain"), &hp_opp("corviknight", 100, 60), &mv("opp", "corviknight", "uturn"), &hp_own("gholdengo", 162, 150), &withdraw("opp", "corviknight"), &enter("opp", "rotomwash")]);
     t.turn(2);
-    assert_eq!(facts(&t, CORV) & F_LEFTOVERS, 0);
+    // its U-turn hit and no Life Orb row came before it left
+    assert_eq!(facts(&t, CORV), F_LIFE_ORB);
     assert_eq!(facts(&t, ROTOM), 0, "no action row after its entry");
 }
 
@@ -139,6 +140,60 @@ fn leftovers_in_a_turn_with_a_gap_records_nothing() {
     t.e(r#"{"k":"gap","what":"rows"}"#);
     t.turn(2);
     assert_eq!(facts(&t, CORV), 0);
+}
+
+// ---------------------------------------------------------------------------------------------- Life Orb
+
+#[test]
+fn life_orb_silence_after_a_hit_is_recorded() {
+    let mut t = T::new("gholdengo", "garchomp");
+    t.turn(1);
+    t.es(&[&mv("opp", "garchomp", "earthquake"), &hp_own("gholdengo", 162, 60), r#"{"k":"result","how":"super"}"#, &mv("own", "gholdengo", "nastyplot")]);
+    t.turn(2);
+    assert_eq!(facts(&t, CHOMP), F_LIFE_ORB);
+    // a move with a secondary effect: the Sheer Force fact
+    t.es(&[&mv("opp", "garchomp", "crunch"), &hp_own("gholdengo", 60, 20), &mv("own", "gholdengo", "nastyplot")]);
+    t.turn(3);
+    assert_eq!(facts(&t, CHOMP), F_LIFE_ORB | F_LIFE_ORB_SF);
+    t.assert_clean();
+}
+
+#[test]
+fn life_orb_row_is_a_reveal_not_a_fact() {
+    let mut t = T::new("gholdengo", "garchomp");
+    t.turn(1);
+    t.es(&[&mv("opp", "garchomp", "earthquake"), &hp_own("gholdengo", 162, 60), &item("opp", "garchomp", "lifeorb"), &hp_opp("garchomp", 100, 90), r#"{"k":"cause","effect":"lost_some_hp","side":"opp","mon":"garchomp"}"#]);
+    t.turn(2);
+    assert_eq!(facts(&t, CHOMP), 0);
+    assert_eq!(t.opp(CHOMP as u8).item, ItemState::Held(cg_engine::sim::data::items::LIFEORB));
+}
+
+#[test]
+fn life_orb_silence_cases_record_nothing() {
+    let cases: [&[&str]; 6] = [
+        // missed, protected, a status move, a called move
+        &[&mv("opp", "garchomp", "earthquake"), r#"{"k":"miss","side":"opp","mon":"garchomp"}"#],
+        &[&mv("own", "gholdengo", "protect"), &mv("opp", "garchomp", "earthquake"), r#"{"k":"protect","side":"own","mon":"gholdengo"}"#],
+        &[&mv("opp", "garchomp", "swordsdance")],
+        &[&mv("opp", "garchomp", "sleeptalk"), r#"{"k":"move","side":"opp","mon":"garchomp","move":"earthquake","called_by":"sleeptalk"}"#, &hp_own("gholdengo", 162, 60)],
+        // into our Substitute: no HP row of ours
+        &[&mv("opp", "garchomp", "earthquake"), r#"{"k":"volatile_hit","effect":"substitute","side":"own","mon":"gholdengo"}"#],
+        // the user fainted (Rocky Helmet of ours took the rest)
+        &[&mv("opp", "garchomp", "earthquake"), &hp_own("gholdengo", 162, 60), &faint("opp", "garchomp")],
+    ];
+    for (i, rows) in cases.iter().enumerate() {
+        let mut t = T::new("gholdengo", "garchomp");
+        t.turn(1);
+        t.es(rows);
+        t.turn(2);
+        assert_eq!(facts(&t, CHOMP) & (F_LIFE_ORB | F_LIFE_ORB_SF), 0, "case {}", i);
+    }
+    // a Red Card dragged it out
+    let mut t = T::new("gholdengo", "garchomp");
+    t.turn(1);
+    t.es(&[&mv("opp", "garchomp", "earthquake"), &hp_own("gholdengo", 162, 60), r#"{"k":"item","side":"own","mon":"gholdengo","item":"redcard","what":"used"}"#]);
+    t.turn(2);
+    assert_eq!(facts(&t, CHOMP) & (F_LIFE_ORB | F_LIFE_ORB_SF), 0);
 }
 
 #[test]

@@ -47,7 +47,7 @@
 //! - Evidence checks (with worlds): builds are also excluded by what the battle showed without a reveal
 //!   (`battle::facts`): `choice_lock` (two different moves in one stay: no Choice item) and `entry` (no
 //!   entry announcement: not that ability or item), and the item effects (`battle::facts_items`)
-//!   `leftovers` (no row where the engine writes one: not that item).
+//!   `leftovers` and `life_orb` (no row where the engine writes one: not that item).
 //!   `checks=0|1` switches all, each by its name `=0|1`; default as `worlds::Checks`. A fact that would leave a Pokemon no candidate is dropped and named in
 //!   the notes (`dropped`) and counted (`facts_dropped`).
 //! - Search notes: `analyse` returns every world's guess, replies, one-turn matrix and scores; after a
@@ -143,7 +143,7 @@ impl Default for Config {
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1; and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1; and sets, oracle";
 
 impl Config {
     /// The options a built-in name stands for; None when it is not a lookahead name or an option is bad.
@@ -154,7 +154,7 @@ impl Config {
     /// `parse` with the reason a name is refused. Options: `depth`, `width`, `samples`, `replies`, `seed`,
     /// `fill`, `share`, `discount`, `onehit`, `worlds`, `builds` and `brings` (file paths without commas,
     /// read here), `megaonly`, `unseen`, `onemega`, `lead` (species ids joined by `+`); `checks` (every
-    /// evidence check), then `choice_lock`, `entry` and `leftovers` (each, whatever
+    /// evidence check), then `choice_lock`, `entry`, `leftovers` and `life_orb` (each, whatever
     /// their order); the rule masks
     /// (`masks::KEYS`, `masks::Rules::from_options`).
     pub fn check(name: &str) -> Result<Config, String> {
@@ -167,7 +167,7 @@ impl Config {
         }
         let mut c = Config::default();
         let mut masks: Vec<(&str, &str)> = Vec::new();
-        let (mut all, mut each): (Option<bool>, [Option<bool>; 3]) = (None, [None; 3]);
+        let (mut all, mut each): (Option<bool>, [Option<bool>; 4]) = (None, [None; 4]);
         for kv in opts.split(',').filter(|s| !s.trim().is_empty()) {
             let (k, v) = kv.split_once('=').map(|(k, v)| (k.trim(), v.trim())).ok_or_else(|| format!("lookahead option {:?}: need key=value", kv))?;
             let bad = |want: &str| format!("lookahead option {}={}: need {}", k, v, want);
@@ -191,6 +191,7 @@ impl Config {
                 "choice_lock" => each[0] = Some(int(0, 1)? == 1),
                 "entry" => each[1] = Some(int(0, 1)? == 1),
                 "leftovers" => each[2] = Some(int(0, 1)? == 1),
+                "life_orb" => each[3] = Some(int(0, 1)? == 1),
                 "lead" => {
                     let ids: Option<Vec<SpeciesId>> = v.split('+').map(|x| SpeciesId::from_id(x.trim())).collect();
                     c.lead = ids.filter(|l| !l.is_empty()).ok_or_else(|| bad("species ids joined by +"))?;
@@ -219,6 +220,7 @@ impl Config {
             choice_lock: each[0].or(all).unwrap_or(d.choice_lock),
             entry: each[1].or(all).unwrap_or(d.entry),
             leftovers: each[2].or(all).unwrap_or(d.leftovers),
+            life_orb: each[3].or(all).unwrap_or(d.life_orb),
         };
         for (name, given) in [("builds", c.builds.is_some()), ("brings", c.brings.is_some())] {
             if given && c.worlds < 2 {

@@ -27,25 +27,41 @@ fn leftovers_fact_excludes_leftovers_only() {
 }
 
 #[test]
+fn life_orb_facts_and_the_abilities_that_explain_them() {
+    let (plain, sf) = (bit(F_LIFE_ORB), bit(F_LIFE_ORB_SF));
+    let lo = |ab| build("garchomp", items::LIFEORB, ab);
+    assert!(fact_excludes(plain, &lo(abilities::ROUGHSKIN), false));
+    assert!(fact_excludes(sf, &lo(abilities::ROUGHSKIN), false));
+    // Sheer Force removes the recoil only on a move with secondary effects
+    assert!(fact_excludes(plain, &lo(abilities::SHEERFORCE), false));
+    assert!(!fact_excludes(sf, &lo(abilities::SHEERFORCE), false));
+    for ab in [abilities::MAGICGUARD, abilities::KLUTZ] {
+        assert!(!fact_excludes(plain, &lo(ab), false) && !fact_excludes(sf, &lo(ab), false));
+    }
+    assert!(!fact_excludes(plain, &build("garchomp", items::CHOICEBAND, abilities::ROUGHSKIN), false));
+    assert!(!fact_excludes(plain, &lo(abilities::ROUGHSKIN), true));
+}
+
+#[test]
 fn item_facts_have_their_own_exclusion_kinds_before_item_clause() {
     let m = MonState::default();
     let c = build("corviknight", items::LEFTOVERS, abilities::PRESSURE);
     assert_eq!(excluded(&m, F_LEFTOVERS, &c, false), Some(Exclusion::Leftovers));
-    assert_eq!(evidence(F_LEFTOVERS, &c, false), Some(Exclusion::Leftovers));
+    assert_eq!(evidence(F_LIFE_ORB_SF, &build("garchomp", items::LIFEORB, abilities::ROUGHSKIN), false), Some(Exclusion::LifeOrb));
     assert_eq!(excluded(&m, MASK, &build("corviknight", items::SITRUSBERRY, abilities::PRESSURE), false), None);
     let names: Vec<&str> = EXCLUSIONS.iter().map(|x| x.1).collect();
     let at = |n: &str| names.iter().position(|x| *x == n).unwrap();
-    assert!(at("leftovers") < at("item_clause"));
+    assert!(at("leftovers") < at("item_clause") && at("life_orb") < at("item_clause"));
 }
 
 #[test]
 fn switches_mask_their_facts() {
     let c = Config::parse("lookahead@leftovers=0").unwrap().checks;
     assert_eq!(c.mask() & F_LEFTOVERS, 0);
-    assert_eq!(c.mask() & !MASK, Checks::default().mask() & !MASK);
-    let c = Config::parse("lookahead@checks=0,leftovers=1").unwrap().checks;
-    assert_eq!(c.mask() & MASK, F_LEFTOVERS);
+    assert_eq!(c.mask() & (F_LIFE_ORB | F_LIFE_ORB_SF), (F_LIFE_ORB | F_LIFE_ORB_SF) & Checks::default().mask());
+    let c = Config::parse("lookahead@checks=0,life_orb=1").unwrap().checks;
+    assert_eq!(c.mask() & MASK, F_LIFE_ORB | F_LIFE_ORB_SF);
     assert_eq!(Config::parse("lookahead@checks=0").unwrap().checks.mask(), 0);
     assert_eq!(Checks::ALL.mask() & MASK, MASK);
-    assert!(Config::parse("lookahead@leftovers=2").is_none());
+    assert!(Config::parse("lookahead@life_orb=2").is_none());
 }
