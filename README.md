@@ -158,7 +158,9 @@ plus, per action kept, its worst reply by the built-in reward one step ahead (a 
 a punishing reply harmless); below the root our best `keepours` (2) actions are kept by our own odds, which
 a scorer may now return (`ours`, optional: a Python scorer returns a dict with `"ours"`; one that does not
 keeps working and the built-in one-turn worst case ranks our actions). `budget_ms` (default 7000, for live
-play on the phone; 0 no limit) stops searching deeper once spent: pass a much smaller one in training and
+play on the phone; 0 no limit) stops searching deeper when the next turn is predicted not to fit (the
+scorer's time per position and per call measured on its earlier calls; at depth 2 the second turn is first
+pruned as at depth 3 before it is dropped; `notes.search.budget` says what was cut): pass a much smaller one in training and
 simulation (50 to 200), and note that with a budget the search depends on the machine's speed; `budget_ms=0`
 keeps it deterministic for a seed. The batch gains `call` and `offset`, the positions `level` and `parent`,
 and `notes.search.scorer` the depth reached, the calls, the positions per level and the pruning counts. Cost
@@ -526,7 +528,7 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `keeptheirs` | 1..14 (3) | with a scorer at depth 3 and up: at most this many opposing choices kept at each position searched further, likeliest first by that position's odds ... |
 | `mass` | above 0 to 1 (0.9) | ... until their odds reach this share; plus, per action of ours kept, its worst reply by the built-in reward one step ahead (the guard, which uses `share`) |
 | `keepours` | 1..11 (2) | with a scorer at depth 3 and up: our actions kept at each position below the root, the best by the scorer's odds of our actions (`ours`); without them, by the built-in one-turn worst case |
-| `budget_ms` | 0..3600000 (7000) | with a scorer: past this many ms in a decision no further turn is searched (a level not finished in time is dropped); 7000 is for live play: pass 50 to 200 in training and simulation; 0 no limit, the only setting that makes a deeper search repeatable for a seed (with a budget the depth reached depends on the machine) |
+| `budget_ms` | 0..3600000 (7000) | with a scorer: a decision's time limit, kept by predicting the scorer's time from its earlier calls (per position and per call) with a margin (a tenth, at least 100 ms, at most half): a turn predicted not to fit is not searched (depth 2 first prunes its second turn as depth 3 does), the first call is always made, and `notes.search.budget` says what was cut (SCORER.md 0.5.1 section 2.1 step 7); 7000 is for live play: pass 50 to 200 in training and simulation; 0 no limit, the only setting that makes a deeper search repeatable for a seed (with a budget the depth reached depends on the machine) |
 | `previewscorer` | 0, 1 (1) | with a scorer: 1, team preview by the scorer (every three and lead of ours against every three and lead of theirs at our first turn request, one call, the `blend` rule; SCORER.md section 2.2); 0, the matchup preview, as without a scorer |
 | `previewms` | 0..3600000 (5000) | with a scorer at team preview: past this many ms building the positions, no further world is added (the heaviest are built first) and the scorer is asked about those built; 0 no limit (the only setting that makes the preview repeatable whatever the machine's speed). Live, keep it below the controller's preview deadline less the scorer's time on 3,600 positions |
 | `rowsfirst` | 0, 1 (0) | with a scorer: the order in which the environment shows a replace request, for the replace requests inside a searched line: 0 before its turn's rows (the live order, `BatchEnv(replace_before_rows=True)`, `players_run`), 1 after them (`BatchEnv`'s default `replace_before_rows=False`, so also `play_games`) |

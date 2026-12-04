@@ -6,10 +6,13 @@
 //! in play) and reports per decision: positions per call (level), calls, positions of ours searched further
 //! per level, engine steps, ms building the positions (the steps, their events, the arrays), ms in the
 //! scorer, total ms, and the pruning counts. `--budget` sets `budget_ms` (0: no limit); `--name` adds options
-//! (e.g. `worlds=1`). One JSON line per (depth, decision) to `--out`.
+//! (e.g. `worlds=1`). `--pos_ms` and `--call_ms` make the scorer that much slower per position and per call
+//! (busy, as a network on a CPU is), to see the time budget kept (with its cuts: level 2 pruned, a level
+//! dropped). One JSON line per (depth, decision) to `--out`.
 //!
 //! Usage: scorer_depth --games 60 --decisions 300 --depths 1,2,3 [--budget 0] [--seed 1] [--history 0]
-//!        [--teams python/champions_gym/data/teams.json] [--opts worlds=5] [--out FILE.jsonl]
+//!        [--teams python/champions_gym/data/teams.json] [--opts worlds=5] [--pos_ms 0] [--call_ms 0]
+//!        [--out FILE.jsonl]
 
 use battle::json::Json;
 use battle::{legal, Battle, ReqKind};
@@ -37,6 +40,31 @@ fn line(name: &str, v: &[f64]) -> String {
     format!("{:<36} mean {:>10.1}  median {:>10.1}  p90 {:>10.1}  p99 {:>10.1}  max {:>10.1}", name, mean, pct(v, 0.5), pct(v, 0.9), pct(v, 0.99), pct(v, 1.0))
 }
 
+/// Material, then busy for `call_ms` plus `pos_ms` per position.
+struct Delayed {
+    m: env::scorer::Material,
+    pos_ms: f64,
+    call_ms: f64,
+}
+
+impl env::scorer::Scorer for Delayed {
+    fn scale(&self) -> (f64, f64) {
+        self.m.scale()
+    }
+    fn history(&self) -> usize {
+        self.m.history()
+    }
+    fn score(&mut self, b: &env::scorer::Batch, values: &mut [f32], odds: &mut [f32]) -> Result<(), String> {
+        let t = Instant::now();
+        self.m.score(b, values, odds)?;
+        let ms = self.call_ms + self.pos_ms * b.len() as f64;
+        while t.elapsed().as_secs_f64() * 1000.0 < ms {
+            std::hint::spin_loop();
+        }
+        Ok(())
+    }
+}
+
 fn main() {
     let v: Vec<String> = std::env::args().collect();
     let get = |k: &str| v.iter().position(|a| a == k).and_then(|i| v.get(i + 1)).cloned();
@@ -45,6 +73,8 @@ fn main() {
     let seed: u64 = get("--seed").and_then(|x| x.parse().ok()).unwrap_or(1);
     let budget: u64 = get("--budget").and_then(|x| x.parse().ok()).unwrap_or(0);
     let history: usize = get("--history").and_then(|x| x.parse().ok()).unwrap_or(0);
+    let pos_ms: f64 = get("--pos_ms").and_then(|x| x.parse().ok()).unwrap_or(0.0);
+    let call_ms: f64 = get("--call_ms").and_then(|x| x.parse().ok()).unwrap_or(0.0);
     let depths: Vec<u8> = get("--depths").unwrap_or_else(|| "1,2,3,4".into()).split(',').filter_map(|x| x.trim().parse().ok()).collect();
     let teams = get("--teams").unwrap_or_else(|| "python/champions_gym/data/teams.json".into());
     let opts = get("--opts").map(|o| format!(",{}", o)).unwrap_or_default();
@@ -84,11 +114,13 @@ fn main() {
     println!("{} games of lookahead vs tower (seed {}, {}): {} requests, {} searched, recorded in {:.1} s", games, seed, teams, all.len(), searched, t0.elapsed().as_secs_f64());
     for &d in &depths {
         let name = format!("lookahead@depth={},budget_ms={}{}", d, budget, opts);
-        let mut p = LookaheadPlayer::with_scorer(Config::parse(&name).expect("name"), Box::new(env::scorer::Material { history })).expect("player");
+        let mut p = LookaheadPlayer::with_scorer(Config::parse(&name).expect("name"), Box::new(Delayed { m: env::scorer::Material { history }, pos_ms, call_ms })).expect("player");
         p.use_pool(&pool.teams);
         let mut per_level: Vec<Vec<f64>> = vec![Vec::new(); d as usize];
         let mut exp_level: Vec<Vec<f64>> = vec![Vec::new(); d as usize];
         let (mut pos, mut calls, mut reached, mut steps, mut obs_ms, mut sc_ms, mut total, mut guard, mut missing, mut stopped) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![], 0usize, 0usize);
+        let mut cuts: std::collections::BTreeMap<String, usize> = Default::default();
+        let mut by_reached = [0usize; 5];
         let mut n = 0usize;
         let tw = Instant::now();
         for (k, (b, kind)) in all.iter().enumerate() {
@@ -118,6 +150,8 @@ fn main() {
             guard.push(sd.guard_added as f64);
             missing += sd.ours_missing;
             stopped += sd.budget_stopped as usize;
+            *cuts.entry(sd.budget.cut.clone().unwrap_or_else(|| "none".into())).or_default() += 1;
+            by_reached[(sd.reached as usize).min(4)] += 1;
             if let Some(f) = out.as_mut() {
                 let ints = |v: &[usize]| Json::from(v.iter().map(|&x| Json::from(x as i64)).collect::<Vec<_>>());
                 let mut o = Json::obj();
@@ -139,10 +173,13 @@ fn main() {
                 o.set("ours_missing", sd.ours_missing as i64);
                 o.set("pruned_root", sd.pruned_root as i64);
                 o.set("budget_stopped", sd.budget_stopped);
+                o.set("cut", sd.budget.cut.as_deref().map_or(Json::Null, Json::from));
+                o.set("predicted_ms", sd.budget.predicted_ms.map_or(Json::Null, Json::from));
                 writeln!(f, "{}", o.to_string()).unwrap();
             }
         }
         println!("== depth {} ({}), {} decisions in {:.1} s; budget stopped {}, positions with our odds missing {}", d, name, n, tw.elapsed().as_secs_f64(), stopped, missing);
+        println!("  cuts {:?}; decisions by depth reached 1..4: {:?}", cuts, &by_reached[1..]);
         for l in 0..d as usize {
             println!("{}", line(&format!("  positions in call {}", l + 1), &per_level[l]));
         }

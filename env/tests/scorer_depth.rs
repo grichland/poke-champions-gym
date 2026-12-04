@@ -646,24 +646,20 @@ fn missing_our_odds_fall_back() {
     }
 }
 
-/// The time budget: past it after a call, no further turn is searched; the depth reached is noted.
+/// The time budget: a level predicted not to fit is not searched; the depth reached and the cut are noted
+/// (the prediction itself: `scorer_budget.rs`).
 #[test]
 fn the_budget_stops_at_a_level() {
     assert_eq!(Config::default().budget_ms, 7000, "the default is for live play");
     let bs = golden_battles(1, 23);
     let (b, kind) = bs.iter().find(|x| x.2 && x.1 == ReqKind::Turn).map(|x| (x.0, x.1)).unwrap();
-    // each call takes 60 ms: a budget of 30 stops after the first
+    // each call takes 60 ms: a budget of 30 stops after the first, which is always made
     let (s, seen) = rec(None, false, 60);
     let mut p = mk("lookahead@depth=4,worlds=1,budget_ms=30", s);
     let an = p.analyse(&b, kind, 1).unwrap();
     let sd = an.scored.as_ref().unwrap();
     assert!(sd.budget_stopped && sd.reached == 1 && sd.calls == 1 && an.depth == 1 && seen.lock().unwrap().len() == 1);
-    // a budget of 100: stops after the second call (120 ms and more by then)
-    let (s, seen) = rec(None, false, 60);
-    let mut p = mk("lookahead@depth=4,worlds=1,budget_ms=100", s);
-    let an = p.analyse(&b, kind, 1).unwrap();
-    let sd = an.scored.as_ref().unwrap();
-    assert!(sd.budget_stopped && sd.reached == 2 && sd.calls == 2 && seen.lock().unwrap().len() == 2, "{:?}", (sd.reached, sd.calls));
+    assert_eq!(sd.budget.cut.as_deref(), Some("dropped_level_2"));
     let f: std::collections::BTreeMap<_, _> = players::Player::fired(&p).into_iter().collect();
     assert_eq!(f["scorer_budget"], 1);
     // the notes say so
@@ -672,9 +668,10 @@ fn the_budget_stops_at_a_level() {
     let n = p.search_notes().unwrap();
     let sc = n.get("scorer").unwrap();
     assert_eq!(sc.get("depth").and_then(|x| x.as_f64()), Some(4.0));
-    assert_eq!(sc.get("depth_reached").and_then(|x| x.as_f64()), Some(2.0));
-    assert_eq!(n.get("depth").and_then(|x| x.as_f64()), Some(2.0));
+    assert_eq!(sc.get("depth_reached").and_then(|x| x.as_f64()), Some(1.0));
+    assert_eq!(n.get("depth").and_then(|x| x.as_f64()), Some(1.0));
     assert_eq!(sc.get("budget_stopped").map(|x| x.to_string()), Some("true".into()));
+    assert_eq!(n.get("budget").and_then(|x| x.get("cut")).and_then(|x| x.as_str().map(String::from)).as_deref(), Some("dropped_level_2"));
     // no limit: all four turns
     let (s, _) = rec(None, false, 0);
     let mut p = mk("lookahead@depth=4,worlds=1,budget_ms=0", s);

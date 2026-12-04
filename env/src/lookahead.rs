@@ -685,6 +685,8 @@ pub struct LookaheadPlayer {
     tick: u64,
     /// with a scorer: the last team preview's notes (`notes.search` of its reply), until the next decision
     preview_notes: Option<Json>,
+    /// with a scorer: its calls and levels as measured, kept across decisions (the time budget's prediction)
+    pub timing: ScorerTiming,
 }
 
 /// With a scorer: decisions searched, calls, positions asked, leaves at a finished game, microseconds
@@ -721,7 +723,7 @@ impl LookaheadPlayer {
     pub fn new(cfg: Config) -> LookaheadPlayer {
         let table = cfg.builds.as_deref().and_then(|p| crate::sets::builds_file(p).ok());
         let rates = cfg.brings.as_deref().and_then(|p| crate::worlds::rates_file(p).ok());
-        LookaheadPlayer { cfg, fallback: MaxDamagePlayer::default(), est: Estimator::default(), table, rates, last: None, fired: Fired::new(RULES), mask_fired: Fired::new(crate::masks::FIRED), scorer: None, scorer_counts: Fired::new(SCORER_COUNTS), requests: Default::default(), tick: 0, answered: None, preview_notes: None }
+        LookaheadPlayer { cfg, fallback: MaxDamagePlayer::default(), est: Estimator::default(), table, rates, last: None, fired: Fired::new(RULES), mask_fired: Fired::new(crate::masks::FIRED), scorer: None, scorer_counts: Fired::new(SCORER_COUNTS), requests: Default::default(), tick: 0, answered: None, preview_notes: None, timing: ScorerTiming::default() }
     }
 
     /// The player with a caller's scorer in place of the built-in reward (contracts/SCORER.md): depth 1
@@ -750,6 +752,7 @@ impl LookaheadPlayer {
             self.cfg.samples = 1;
         }
         self.scorer = Some(scorer);
+        self.timing = ScorerTiming::default();
         Ok(())
     }
 
@@ -1240,6 +1243,93 @@ impl PlayOn {
     }
 }
 
+/// The calls and levels kept by `ScorerTiming` (the latest).
+const TIMING_KEEP: usize = 16;
+
+/// With a scorer: its last `TIMING_KEEP` calls (positions, ms in the scorer) and levels built (positions,
+/// ms building them), kept across decisions so that a decision's first call can be predicted too
+/// (contracts/SCORER.md section 2.1 step 7).
+#[derive(Clone, Debug, Default)]
+pub struct ScorerTiming {
+    calls: std::collections::VecDeque<(usize, f64)>,
+    builds: std::collections::VecDeque<(usize, f64)>,
+}
+
+impl ScorerTiming {
+    fn push(q: &mut std::collections::VecDeque<(usize, f64)>, positions: usize, ms: f64) {
+        if positions > 0 && ms.is_finite() && ms >= 0.0 {
+            q.push_back((positions, ms));
+            if q.len() > TIMING_KEEP {
+                q.pop_front();
+            }
+        }
+    }
+
+    /// A call of the scorer as measured.
+    pub fn call(&mut self, positions: usize, ms: f64) {
+        Self::push(&mut self.calls, positions, ms);
+    }
+
+    /// A level built (its positions' steps, events and arrays) as measured.
+    pub fn build(&mut self, positions: usize, ms: f64) {
+        Self::push(&mut self.builds, positions, ms);
+    }
+
+    /// The scorer's (ms per call, ms per position), None before its first call: the least-squares line
+    /// through the calls kept, its per-call part held between 0 and the quickest call's ms (0 when every
+    /// call had the same size), the per-position part what is left of the calls' ms over their positions.
+    pub fn rates(&self) -> Option<(f64, f64)> {
+        let n = self.calls.len() as f64;
+        if self.calls.is_empty() {
+            return None;
+        }
+        let (sp, st) = self.calls.iter().fold((0.0, 0.0), |(a, b), &(p, t)| (a + p as f64, b + t));
+        let (mp, mt) = (sp / n, st / n);
+        let var: f64 = self.calls.iter().map(|&(p, _)| (p as f64 - mp).powi(2)).sum();
+        let cov: f64 = self.calls.iter().map(|&(p, t)| (p as f64 - mp) * (t - mt)).sum();
+        let fit = if var > 0.0 { mt - cov / var * mp } else { 0.0 };
+        let least = self.calls.iter().map(|x| x.1).fold(f64::INFINITY, f64::min);
+        let per_call = if fit.is_finite() { fit.clamp(0.0, least) } else { 0.0 };
+        Some((per_call, (st - per_call * n) / sp))
+    }
+
+    /// ms building a position (the latest levels' ms over their positions); 0 before any.
+    pub fn build_rate(&self) -> f64 {
+        let (p, t) = self.builds.iter().fold((0usize, 0.0), |(a, b), &(p, t)| (a + p, b + t));
+        if p == 0 { 0.0 } else { t / p as f64 }
+    }
+
+    /// The scorer's predicted ms for a call of `positions`, None before its first call.
+    pub fn predict(&self, positions: f64) -> Option<f64> {
+        self.rates().map(|(c, r)| c + r * positions)
+    }
+}
+
+/// The time budget's safety margin: a tenth of the budget, at least 100 ms, but at most half the budget
+/// (so that budgets under 200 ms, for training, can still search deeper).
+pub fn budget_margin(budget_ms: u64) -> f64 {
+    let b = budget_ms as f64;
+    (b / 10.0).max(100f64.min(b / 2.0))
+}
+
+/// What the time budget did in a decision (`notes.search.budget`).
+#[derive(Clone, Debug, Default)]
+pub struct BudgetNote {
+    /// the budget (`budget_ms`; 0: no limit)
+    pub ms: u64,
+    /// the decision's ms as predicted before its last call (elapsed then plus the call's predicted ms;
+    /// None when the scorer had not been called before)
+    pub predicted_ms: Option<f64>,
+    /// how the budget changed the search: "pruned_level_2" (depth 2 searched level 2 with the depth-3
+    /// pruning) or "dropped_level_N" (level N not searched: the depth reached is N - 1); None: unchanged
+    pub cut: Option<String>,
+    /// the scorer's ms per position and per call as predicted after the decision
+    pub scorer_ms_per_position: Option<f64>,
+    pub scorer_ms_per_call: Option<f64>,
+    /// the first call (always made) was predicted not to fit in the budget
+    pub first_over: bool,
+}
+
 /// What a scorer's search adds to its `Analysis`.
 #[derive(Clone, Debug)]
 pub struct Scored {
@@ -1280,9 +1370,12 @@ pub struct Scored {
     pub pruned_ours: usize,
     /// positions where our odds were missing and the built-in one-turn worst case ranked our actions
     pub ours_missing: usize,
-    /// the time budget stopped the search
+    /// the time budget stopped the search (a level dropped)
     pub budget_stopped: bool,
-    /// per root action: searched to the depth reached (only these can be chosen); all true at depth 1 and 2
+    /// what the time budget did
+    pub budget: BudgetNote,
+    /// per root action: searched to the depth reached (only these can be chosen); all true at depth 1, and
+    /// at depth 2 unless the budget pruned level 2
     pub kept: Vec<bool>,
 }
 
@@ -1481,6 +1574,7 @@ impl LookaheadPlayer {
     /// The search in full: our actions, the opponent's choices, the one-turn matrix and the final scores,
     /// per world and over the worlds.
     pub fn analyse(&mut self, b: &Battle, kind: ReqKind, seed: u64) -> Result<Analysis, String> {
+        let started = Instant::now();
         let (worlds, shown) = self.worlds_of(b);
         // a world whose State cannot be built is left out; none: the first one's error
         let mut states: Vec<(State, u64, usize)> = Vec::with_capacity(worlds.len());
@@ -1531,7 +1625,7 @@ impl LookaheadPlayer {
         }
         if let Some(mut sc) = self.scorer.take() {
             // the scorer is put back whatever happens inside, a panic included
-            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.scored(b, kind, &worlds, &states, acts, &ours, shown, closed, sc.as_mut())));
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.scored(b, kind, &worlds, &states, acts, &ours, shown, closed, sc.as_mut(), started)));
             self.scorer = Some(sc);
             return match r {
                 Ok(r) => r,
@@ -1612,7 +1706,7 @@ impl LookaheadPlayer {
     /// worst-reply guard, `keepours`), one call per turn, and the values backed up (contracts/SCORER.md
     /// section 2).
     #[allow(clippy::too_many_arguments)]
-    fn scored(&mut self, b: &Battle, kind: ReqKind, worlds: &[World], states: &[(State, u64, usize)], acts: Vec<usize>, ours: &[Option<Choice>], shown: Option<[bool; TEAM]>, closed: Vec<(usize, crate::masks::Rule)>, sc: &mut dyn Scorer) -> Result<Analysis, String> {
+    fn scored(&mut self, b: &Battle, kind: ReqKind, worlds: &[World], states: &[(State, u64, usize)], acts: Vec<usize>, ours: &[Option<Choice>], shown: Option<[bool; TEAM]>, closed: Vec<(usize, crate::masks::Rule)>, sc: &mut dyn Scorer, started: Instant) -> Result<Analysis, String> {
         use crate::scorer::{blended, leaf, observe_request, reply_odds, world_team, Batch, Position, N_OPP};
         let us = 0;
         let n = self.cfg.samples as usize;
@@ -1677,7 +1771,21 @@ impl LookaheadPlayer {
         let mut pos_world: Vec<u16> = pos.iter().map(|p| p.world).collect();
         let batch = Batch { battle_key: b.key, turn: b.turn, worlds: states.iter().map(|(_, _, wi)| worlds[*wi].id()).collect(), positions: pos, obs, call: 1, offset: 0, preview: false };
         let mut obs_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        // the time budget (contracts/SCORER.md section 2.1 step 7): the decision's clock, the margin kept, the
+        // scorer's and the building's times as measured (`ScorerTiming`); with budget 0 nothing is predicted
+        let budget = self.cfg.budget_ms;
+        let elapsed = move || started.elapsed().as_secs_f64() * 1000.0;
+        let margin = budget_margin(budget);
+        let fits = |need_ms: f64| budget == 0 || elapsed() + need_ms + margin <= budget as f64;
+        let mut bnote = BudgetNote { ms: budget, ..Default::default() };
+        self.timing.build(m, obs_ms);
+        // the first call is always made
+        if let Some(p) = self.timing.predict(m as f64) {
+            bnote.predicted_ms = Some(elapsed() + p);
+            bnote.first_over = !fits(p);
+        }
         let (values, mut odds, mut ours_odds, gave, mut scorer_notes, mut scorer_ms) = self.ask(sc, &batch)?;
+        self.timing.call(m, scorer_ms);
         drop(batch);
         let c = &mut self.scorer_counts.n;
         c[S_POSITIONS] += m as u64;
@@ -1704,152 +1812,232 @@ impl LookaheadPlayer {
         let mut root_keep: Vec<Vec<Option<Vec<usize>>>> = vec![vec![None; ours.len()]; wds.len()];
         let (mut level_positions, mut level_expanded) = (vec![m], Vec::new());
         let (mut replies_kept, mut guard_added, mut pruned_theirs, mut pruned_root, mut pruned_ours, mut ours_missing, mut budget_stopped) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize, false);
+        let mut cut: Option<String> = None;
         if depth >= 2 {
-            let (mass, keeptheirs, keepours, share) = (self.cfg.mass, self.cfg.keeptheirs as usize, self.cfg.keepours as usize, self.cfg.share);
-            if prune {
-                let order = top(&mean_scores(&first, &weights, ours.len()), self.cfg.rootkeep as usize);
-                kept_root = (0..ours.len()).map(|i| order.contains(&i)).collect();
-                pruned_root = ours.len() - order.len();
+            let (mass, keeptheirs, keepours, share, rootkeep) = (self.cfg.mass, self.cfg.keeptheirs as usize, self.cfg.keepours as usize, self.cfg.share, self.cfg.rootkeep as usize);
+            // the root searched deeper, pruned (`pr`) or not: its kept actions, per world and kept action its
+            // kept replies, the leaves they lead to, and the counts
+            struct RootCut {
+                kept_root: Vec<bool>,
+                root_keep: Vec<Vec<Option<Vec<usize>>>>,
+                frontier: Vec<usize>,
+                replies_kept: usize,
+                guard_added: usize,
+                pruned_theirs: usize,
+                pruned_root: usize,
             }
-            // the root's kept replies (per kept action) and the leaves they lead to
-            let mut frontier: Vec<usize> = Vec::new();
-            for (w, wd) in wds.iter().enumerate() {
-                let nb = wd.theirs.len();
-                let common: Vec<usize> = if prune { keep_replies(&p_root[w], mass, keeptheirs) } else { (0..nb).collect() };
-                for i in (0..ours.len()).filter(|&i| kept_root[i]) {
-                    let mut js = common.clone();
-                    if prune {
-                        let (st, ws, _) = &states[w];
-                        if let Some(g) = worst_of(&one_step(st, ours[i], &wd.theirs, *ws, share, &mut steps)) {
-                            if !js.contains(&g) {
-                                js.push(g);
-                                js.sort();
-                                guard_added += 1;
+            let cut_root = |pr: bool, steps: &mut u64| -> RootCut {
+                let mut rc = RootCut { kept_root: vec![true; ours.len()], root_keep: vec![vec![None; ours.len()]; wds.len()], frontier: Vec::new(), replies_kept: 0, guard_added: 0, pruned_theirs: 0, pruned_root: 0 };
+                if pr {
+                    let order = top(&mean_scores(&first, &weights, ours.len()), rootkeep);
+                    rc.kept_root = (0..ours.len()).map(|i| order.contains(&i)).collect();
+                    rc.pruned_root = ours.len() - order.len();
+                }
+                for (w, wd) in wds.iter().enumerate() {
+                    let nb = wd.theirs.len();
+                    let common: Vec<usize> = if pr { keep_replies(&p_root[w], mass, keeptheirs) } else { (0..nb).collect() };
+                    for i in (0..ours.len()).filter(|&i| rc.kept_root[i]) {
+                        let mut js = common.clone();
+                        if pr {
+                            let (st, ws, _) = &states[w];
+                            if let Some(g) = worst_of(&one_step(st, ours[i], &wd.theirs, *ws, share, steps)) {
+                                if !js.contains(&g) {
+                                    js.push(g);
+                                    js.sort();
+                                    rc.guard_added += 1;
+                                }
                             }
                         }
+                        rc.replies_kept += js.len();
+                        rc.pruned_theirs += nb - js.len();
+                        for &j in &js {
+                            wd.at[(i * nb + j) * n..(i * nb + j + 1) * n].iter().for_each(|x| x.leaves(&mut rc.frontier));
+                        }
+                        rc.root_keep[w][i] = Some(js);
                     }
-                    replies_kept += js.len();
-                    pruned_theirs += nb - js.len();
-                    for &j in &js {
-                        wd.at[(i * nb + j) * n..(i * nb + j + 1) * n].iter().for_each(|x| x.leaves(&mut frontier));
-                    }
-                    root_keep[w][i] = Some(js);
                 }
-            }
+                rc
+            };
+            let rc = cut_root(prune, &mut steps);
+            let mut frontier = rc.frontier;
+            (kept_root, root_keep) = (rc.kept_root, rc.root_keep);
+            (replies_kept, guard_added, pruned_theirs, pruned_root) = (rc.replies_kept, rc.guard_added, rc.pruned_theirs, rc.pruned_root);
             level_expanded.push(wds.len());
             let mut kept_g: Vec<Option<Box<Kept>>> = kept;
             kept_g.resize_with(m, || None);
             let mut gave_g: Vec<bool> = vec![gave; m];
             let mut exps: Vec<Exp> = Vec::new();
-            let budget = self.cfg.budget_ms;
-            let over = || budget > 0 && t0.elapsed().as_secs_f64() * 1000.0 > budget as f64;
-            while reached < depth {
-                if over() {
-                    budget_stopped = true;
-                    break;
+            // a level's size before it is built: the frontier positions that can be expanded times the
+            // children per expanded position, which is the roots' children in the first call (all of our
+            // actions, all of their choices, the draws, the between positions); pruned, that scaled by the
+            // share of our actions (`keepours`) and of their choices (`keeptheirs` + the guard's 1) kept at a
+            // root, or once a pruned level was built, its children per position it expanded
+            let roots_children = (m - n_hist - wds.len()) as f64 / wds.len() as f64;
+            let (a_ours, a_theirs) = (ours.len() as f64, wds.iter().map(|wd| wd.theirs.len()).sum::<usize>() as f64 / wds.len() as f64);
+            let pruned_share = (keepours as f64).min(a_ours) / a_ours * ((keeptheirs + 1) as f64).min(a_theirs) / a_theirs.max(1.0);
+            let mut per_expanded: Option<f64> = None;
+            let size = |frontier: &[usize], kept_g: &[Option<Box<Kept>>], pr: bool, per_expanded: Option<f64>| -> f64 {
+                let k = frontier.iter().filter(|&&g| kept_g[g].is_some()).count() as f64;
+                k * match (pr, per_expanded) {
+                    (true, Some(x)) => x,
+                    (true, None) => roots_children * pruned_share,
+                    (false, _) => roots_children,
                 }
+            };
+            'levels: while reached < depth {
                 if frontier.is_empty() {
                     break;
                 }
-                let tb = Instant::now();
                 let level = reached + 1;
+                let mut lprune = prune;
+                // the level's predicted ms: building its positions and the scorer's call
+                let (per_call, per_pos) = self.timing.rates().unwrap_or((0.0, 0.0));
+                let build_rate = self.timing.build_rate();
+                let level_ms = |positions: f64| positions * (build_rate + per_pos) + per_call;
+                // degrading before dropping: depth 2's level 2 searched with the depth-3 pruning
+                let degrade = |frontier: &mut Vec<usize>, kept_root: &mut Vec<bool>, root_keep: &mut Vec<Vec<Option<Vec<usize>>>>, steps: &mut u64, kept_g: &[Option<Box<Kept>>]| -> Option<(usize, usize, usize, usize)> {
+                    let rc = cut_root(true, steps);
+                    if !fits(level_ms(size(&rc.frontier, kept_g, true, None))) {
+                        return None;
+                    }
+                    *frontier = rc.frontier;
+                    (*kept_root, *root_keep) = (rc.kept_root, rc.root_keep);
+                    Some((rc.replies_kept, rc.guard_added, rc.pruned_theirs, rc.pruned_root))
+                };
+                if !fits(level_ms(size(&frontier, &kept_g, lprune, per_expanded))) {
+                    match (level == 2 && !lprune).then(|| degrade(&mut frontier, &mut kept_root, &mut root_keep, &mut steps, &kept_g)).flatten() {
+                        Some(counts) => {
+                            (replies_kept, guard_added, pruned_theirs, pruned_root) = counts;
+                            lprune = true;
+                            cut = Some("pruned_level_2".into());
+                        }
+                        None => {
+                            cut = Some(format!("dropped_level_{}", level));
+                            budget_stopped = true;
+                            break 'levels;
+                        }
+                    }
+                }
+                let tb = Instant::now();
                 let offset = vals.len();
-                let mut pl = PlayOn { obs: crate::observe::ObsArrays::new(frontier.len() * 4), pos: Vec::new(), rows: Vec::with_capacity(64), scale, ended: 0, replaced: 0, capped: 0, steps: 0, between: 0, offset, keep: level < depth, kept: Vec::new() };
-                let mut expanded = 0usize;
                 let start = exps.len();
                 let before = (replies_kept, guard_added, pruned_theirs, pruned_ours, ours_missing);
-                let mut dropped = false;
-                for &g in &frontier {
-                    // the budget ran out while this level was built: the level is dropped, not asked
-                    if over() {
-                        dropped = true;
-                        break;
-                    }
-                    let Some(kp) = kept_g[g].take() else { continue };
-                    let Kept { st, v, seed } = *kp;
-                    let w = pos_world[g] as usize;
-                    let wd = &wds[w];
-                    let (acts_n, ours_n) = our_actions(&st, &v);
-                    let theirs = side_choices(&st, 1 - us, shown.as_ref());
-                    let entries = crate::labels::opp_entries(v.battle(us), &st, us, &wd.team, wd.picks, false, &theirs);
-                    let p = reply_odds(&odds[g * N_OPP..(g + 1) * N_OPP], &entries);
-                    let nseed = mix(seed, 0xd00);
-                    let nb = theirs.len();
-                    // one step of each of our actions against each reply, by the built-in position (when needed)
-                    let mut one: Vec<Option<Vec<f64>>> = vec![None; ours_n.len()];
-                    let keep_i: Vec<usize> = if !prune || ours_n.len() <= 1 {
-                        (0..ours_n.len()).collect()
-                    } else {
-                        let q = &ours_odds[g * N_OPP..(g + 1) * N_OPP];
-                        let mine: Vec<f64> = acts_n.iter().map(|&a| usize::try_from(a).ok().and_then(|a| q.get(a)).map(|&x| x as f64).filter(|x| x.is_finite() && *x > 0.0).unwrap_or(0.0)).collect();
-                        let key = if gave_g[g] && mine.iter().any(|&x| x > 0.0) {
-                            mine
+                // built, or the building stopped when the positions built would no longer fit (then: pruned at
+                // depth 2's level 2 when that fits, else the level dropped, not asked)
+                let (pl, expanded) = loop {
+                    let mut pl = PlayOn { obs: crate::observe::ObsArrays::new(frontier.len() * 4), pos: Vec::new(), rows: Vec::with_capacity(64), scale, ended: 0, replaced: 0, capped: 0, steps: 0, between: 0, offset, keep: level < depth, kept: Vec::new() };
+                    let mut expanded = 0usize;
+                    let mut stopped = false;
+                    // the positions expanded, put back if the building stops
+                    let mut taken: Vec<(usize, Box<Kept>)> = Vec::new();
+                    for &g in &frontier {
+                        if budget > 0 && !fits(per_call + per_pos * pl.pos.len() as f64) {
+                            stopped = true;
+                            break;
+                        }
+                        let Some(kp) = kept_g[g].take() else { continue };
+                        let Kept { st, v, seed } = &*kp;
+                        let w = pos_world[g] as usize;
+                        let wd = &wds[w];
+                        let (acts_n, ours_n) = our_actions(st, v);
+                        let theirs = side_choices(st, 1 - us, shown.as_ref());
+                        let entries = crate::labels::opp_entries(v.battle(us), st, us, &wd.team, wd.picks, false, &theirs);
+                        let p = reply_odds(&odds[g * N_OPP..(g + 1) * N_OPP], &entries);
+                        let nseed = mix(*seed, 0xd00);
+                        let nb = theirs.len();
+                        // one step of each of our actions against each reply, by the built-in position (when needed)
+                        let mut one: Vec<Option<Vec<f64>>> = vec![None; ours_n.len()];
+                        let keep_i: Vec<usize> = if !lprune || ours_n.len() <= 1 {
+                            (0..ours_n.len()).collect()
                         } else {
-                            ours_missing += 1;
-                            (0..ours_n.len())
-                                .map(|i| {
-                                    let r = one_step(&st, ours_n[i], &theirs, nseed, share, &mut steps);
-                                    let worst = r.iter().copied().filter(|x| !x.is_nan()).fold(f64::INFINITY, f64::min);
-                                    one[i] = Some(r);
-                                    if worst.is_finite() { worst } else { f64::NAN }
-                                })
-                                .collect()
-                        };
-                        keep_best(&key, keepours)
-                    };
-                    pruned_ours += ours_n.len() - keep_i.len();
-                    let common: Vec<usize> = if prune { keep_replies(&p, mass, keeptheirs) } else { (0..nb).collect() };
-                    let mut rows = Vec::with_capacity(keep_i.len());
-                    for &i in &keep_i {
-                        let mut js = common.clone();
-                        if prune {
-                            let r = match one[i].take() {
-                                Some(r) => r,
-                                None => one_step(&st, ours_n[i], &theirs, nseed, share, &mut steps),
+                            let q = &ours_odds[g * N_OPP..(g + 1) * N_OPP];
+                            let mine: Vec<f64> = acts_n.iter().map(|&a| usize::try_from(a).ok().and_then(|a| q.get(a)).map(|&x| x as f64).filter(|x| x.is_finite() && *x > 0.0).unwrap_or(0.0)).collect();
+                            let key = if gave_g[g] && mine.iter().any(|&x| x > 0.0) {
+                                mine
+                            } else {
+                                ours_missing += 1;
+                                (0..ours_n.len())
+                                    .map(|i| {
+                                        let r = one_step(st, ours_n[i], &theirs, nseed, share, &mut steps);
+                                        let worst = r.iter().copied().filter(|x| !x.is_nan()).fold(f64::INFINITY, f64::min);
+                                        one[i] = Some(r);
+                                        if worst.is_finite() { worst } else { f64::NAN }
+                                    })
+                                    .collect()
                             };
-                            if let Some(gj) = worst_of(&r) {
-                                if !js.contains(&gj) {
-                                    js.push(gj);
-                                    js.sort();
-                                    guard_added += 1;
+                            keep_best(&key, keepours)
+                        };
+                        pruned_ours += ours_n.len() - keep_i.len();
+                        let common: Vec<usize> = if lprune { keep_replies(&p, mass, keeptheirs) } else { (0..nb).collect() };
+                        let mut rows = Vec::with_capacity(keep_i.len());
+                        for &i in &keep_i {
+                            let mut js = common.clone();
+                            if lprune {
+                                let r = match one[i].take() {
+                                    Some(r) => r,
+                                    None => one_step(st, ours_n[i], &theirs, nseed, share, &mut steps),
+                                };
+                                if let Some(gj) = worst_of(&r) {
+                                    if !js.contains(&gj) {
+                                        js.push(gj);
+                                        js.sort();
+                                        guard_added += 1;
+                                    }
                                 }
                             }
-                        }
-                        replies_kept += js.len();
-                        pruned_theirs += nb - js.len();
-                        let mut cols = Vec::with_capacity(js.len());
-                        for &j in &js {
-                            let mut draws = Vec::with_capacity(n);
-                            for k in 0..n {
-                                let s0 = mix(nseed, (j * 64 + k) as u64);
-                                let mut ch = [None, None];
-                                ch[us] = ours_n[i];
-                                ch[1 - us] = theirs[j];
-                                pl.steps += 1;
-                                let base = Position { world: w as u16, root: false, root_index: wd.root as u32, ours: i as i16, theirs: j as i16, our_action: acts_n[i], their_action: entries[j], history: false, after: 0, between: false, prev: -1, level, parent: g as i32 };
-                                draws.push(match leaf(&v, &st, ch, s0, &mut pl.rows) {
-                                    Err(_) => Node::Fixed(f64::NAN),
-                                    Ok((s1, v1)) => pl.play_on(v1, s1, 0, s0, base)?,
-                                });
+                            replies_kept += js.len();
+                            pruned_theirs += nb - js.len();
+                            let mut cols = Vec::with_capacity(js.len());
+                            for &j in &js {
+                                let mut draws = Vec::with_capacity(n);
+                                for k in 0..n {
+                                    let s0 = mix(nseed, (j * 64 + k) as u64);
+                                    let mut ch = [None, None];
+                                    ch[us] = ours_n[i];
+                                    ch[1 - us] = theirs[j];
+                                    pl.steps += 1;
+                                    let base = Position { world: w as u16, root: false, root_index: wd.root as u32, ours: i as i16, theirs: j as i16, our_action: acts_n[i], their_action: entries[j], history: false, after: 0, between: false, prev: -1, level, parent: g as i32 };
+                                    draws.push(match leaf(v, st, ch, s0, &mut pl.rows) {
+                                        Err(_) => Node::Fixed(f64::NAN),
+                                        Ok((s1, v1)) => pl.play_on(v1, s1, 0, s0, base)?,
+                                    });
+                                }
+                                cols.push((j, draws));
                             }
-                            cols.push((j, draws));
+                            rows.push((i, cols));
                         }
-                        rows.push((i, cols));
+                        exps.push(Exp { g, p, rows });
+                        expanded += 1;
+                        taken.push((g, kp));
                     }
-                    exps.push(Exp { g, p, rows });
-                    expanded += 1;
-                }
-                if dropped {
+                    if !stopped {
+                        break (pl, expanded);
+                    }
+                    for (g, kp) in taken {
+                        kept_g[g] = Some(kp);
+                    }
                     exps.truncate(start);
                     (replies_kept, guard_added, pruned_theirs, pruned_ours, ours_missing) = before;
                     steps += pl.steps;
+                    if level == 2 && !lprune {
+                        if let Some(counts) = degrade(&mut frontier, &mut kept_root, &mut root_keep, &mut steps, &kept_g) {
+                            (replies_kept, guard_added, pruned_theirs, pruned_root) = counts;
+                            lprune = true;
+                            cut = Some("pruned_level_2".into());
+                            continue;
+                        }
+                    }
+                    cut = Some(format!("dropped_level_{}", level));
                     budget_stopped = true;
-                    break;
-                }
+                    break 'levels;
+                };
                 let PlayOn { obs: mut obs2, pos, ended: e2, replaced: r2, capped: c2, steps: s2, between: b2, kept: k2, .. } = pl;
                 let m2 = pos.len();
                 crate::scorer::truncate(&mut obs2, m2);
                 level_expanded.push(expanded);
+                if expanded > 0 {
+                    per_expanded = Some(m2 as f64 / expanded as f64);
+                }
                 if m2 == 0 {
                     // every line ended the game or was left out: nothing to ask
                     ended += e2;
@@ -1862,7 +2050,10 @@ impl LookaheadPlayer {
                 pos_world.extend(pos.iter().map(|p| p.world));
                 let batch = Batch { battle_key: b.key, turn: b.turn, worlds: states.iter().map(|(_, _, wi)| worlds[*wi].id()).collect(), positions: pos, obs: obs2, call: level, offset: offset as u32, preview: false };
                 let build_ms = tb.elapsed().as_secs_f64() * 1000.0;
+                self.timing.build(m2, build_ms);
+                bnote.predicted_ms = Some(elapsed() + per_call + per_pos * m2 as f64);
                 let (v2, o2, q2, gave2, notes2, ms2) = self.ask(sc, &batch)?;
+                self.timing.call(m2, ms2);
                 drop(batch);
                 let c = &mut self.scorer_counts.n;
                 c[S_POSITIONS] += m2 as u64;
@@ -1921,11 +2112,16 @@ impl LookaheadPlayer {
                 root_keep = vec![vec![None; ours.len()]; wds.len()];
             }
         }
+        if let Some((c, r)) = self.timing.rates() {
+            bnote.scorer_ms_per_call = Some(c);
+            bnote.scorer_ms_per_position = Some(r);
+        }
+        bnote.cut = cut;
         let c = &mut self.scorer_counts.n;
         c[S_LEVELS] += reached as u64;
         c[S_GUARD] += guard_added as u64;
         c[S_OURS_MISSING] += ours_missing as u64;
-        c[S_BUDGET] += budget_stopped as u64;
+        c[S_BUDGET] += bnote.cut.is_some() as u64;
         let mut runs: Vec<WorldRun> = Vec::with_capacity(wds.len());
         for (w, ((st, _, wi), wd)) in states.iter().zip(wds).enumerate() {
             let p = p_root[w].clone();
@@ -1982,6 +2178,7 @@ impl LookaheadPlayer {
             pruned_ours,
             ours_missing,
             budget_stopped,
+            budget: bnote,
             kept: kept_root,
         };
         let (theirs, matrix, state) = (runs[0].theirs.clone(), runs[0].matrix.clone(), runs[0].state);
@@ -2161,6 +2358,17 @@ impl LookaheadPlayer {
             x.set("budget_stopped", sd.budget_stopped);
             x.set("kept", sd.kept.iter().map(|&k| Json::from(k)).collect::<Vec<_>>());
             o.set("scorer", x);
+            // what the time budget did (contracts/SCORER.md section 2.1 step 7)
+            let bn = &sd.budget;
+            let r2 = |x: Option<f64>| x.filter(|v| v.is_finite()).map_or(Json::Null, |v| Json::from((v * 100.0).round() / 100.0));
+            let mut y = Json::obj();
+            y.set("ms", bn.ms as f64);
+            y.set("predicted_ms", r2(bn.predicted_ms));
+            y.set("cut", bn.cut.as_deref().map_or(Json::Null, Json::from));
+            y.set("scorer_ms_per_position", bn.scorer_ms_per_position.filter(|v| v.is_finite()).map_or(Json::Null, |v| Json::from((v * 1e4).round() / 1e4)));
+            y.set("scorer_ms_per_call", r2(bn.scorer_ms_per_call));
+            y.set("first_over", bn.first_over);
+            o.set("budget", y);
         }
         Some(o)
     }
