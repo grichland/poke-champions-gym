@@ -79,6 +79,8 @@ struct Out {
     /// true builds a reveal excluded, and those with no Illusion user on their team
     reveal_deleted: u64,
     reveal_no_illusion: u64,
+    /// by kind: move, item, mega_stone, ability
+    reveal_by: [u64; 4],
     reveal_examples: Vec<String>,
     errors: Vec<String>,
     dumps: Vec<(String, String)>,
@@ -142,8 +144,9 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
                         let tr = &truth[i];
                         let facts = b.facts.mons[i];
                         let ctx = || format!("thread {} assign {} episode {} seat {} turn {} {} (true item {}, ability {})", t, assign, ep, seat, b.turn, tr.species.id(), tr.item.id(), tr.ability.id());
-                        if excluded(m, 0, tr, free).is_some() && m.species.is_some() {
+                        if let (Some(e), true) = (excluded(m, 0, tr, free), m.species.is_some()) {
                             out.reveal_deleted += 1;
+                            out.reveal_by[env::worlds::EXCLUSIONS.iter().position(|x| x.0 == e).unwrap().min(3)] += 1;
                             let illusion = truth.iter().any(|x| x.ability == cg_engine::sim::data::abilities::ILLUSION);
                             out.reveal_no_illusion += !illusion as u64;
                             if out.reveal_examples.len() < 5 && !illusion {
@@ -256,6 +259,9 @@ fn main() {
         all.all_share_w += o.all_share_w;
         all.reveal_deleted += o.reveal_deleted;
         all.reveal_no_illusion += o.reveal_no_illusion;
+        for k in 0..4 {
+            all.reveal_by[k] += o.reveal_by[k];
+        }
         all.reveal_examples.extend(o.reveal_examples);
         all.errors.extend(o.errors);
         all.dumps.extend(o.dumps);
@@ -283,6 +289,11 @@ fn main() {
     o.set("share_all_weighted", r4(all.all_share_w / all.members.max(1) as f64));
     o.set("reveal_deleted", all.reveal_deleted as i64);
     o.set("reveal_deleted_no_illusion", all.reveal_no_illusion as i64);
+    let mut rb = Json::obj();
+    for (k, name) in ["move", "item", "mega_stone", "ability"].iter().enumerate() {
+        rb.set(name, all.reveal_by[k] as i64);
+    }
+    o.set("reveal_deleted_by_kind", rb);
     o.set("reveal_examples", Json::Arr(all.reveal_examples.iter().take(5).map(|s| Json::from(s.as_str())).collect()));
     let mut ks = Json::obj();
     for (k, x) in all.kinds.iter().enumerate() {
