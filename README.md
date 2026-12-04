@@ -97,7 +97,10 @@ writes since game version 1.3.0; the Battle marks the move it follows in that si
 nothing else (no estimate uses it yet); CG's engine writes the row where the phone does, after the hit's HP
 and effectiveness rows, so training records now hold it too. A stage set to its maximum: `boost` may carry
 `to` (a stage) in place of `by`, as the log writes Belly Drum ("cut its own HP and maximized its Attack!")
-and Anger Point; the engine writes both this way. Observations and built-in players are unchanged.
+and Anger Point; the engine writes both this way. A `screen_offer` move barred by Disable, Encore, Taunt,
+Torment, Imprison or a Choice lock (the game's move list shows it like any other) is no longer an anomaly: the
+reply lists it in `notes.screen_offer_barred`; any other disagreement is reported as before. Observations and
+built-in players are unchanged.
 
 ## Examples
 

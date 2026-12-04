@@ -39,6 +39,9 @@ the phone does. Messages of 0.2 to 0.9 are still read unchanged.
 Version 0.10 adds `to` on `boost`, a stage set rather than changed: Belly Drum's "cut its own HP and
 maximized its Attack!" (and Anger Point's "maxed its Attack!") writes no stat row with a change (section 4,
 section 5 rule 12). CG's engine writes these rows this way; `boost` with `by` is read as before.
+Version 0.10 makes a `screen_offer` move barred by Disable, Encore, Taunt, Torment, Imprison or a Choice
+lock expected: the game's move list shows such a move like any other, so it is no anomaly, and the reply
+names it in `notes.screen_offer_barred` (sections 2 and 3). Nothing the controller sends changes.
 Changes bump the version; both sides record the version they speak.
 
 ## 1. Rules
@@ -144,7 +147,11 @@ It is answered as section 3 says.
 
 Optional, never required: `screen_offer` inside a `decision_request`, listing the move rows and switch
 targets the screen showed when the controller happened to read them. CG uses it only to log a disagreement
-with its own legal set, with one exception (X7): while our Pokémon is transformed, `screen_offer` may be
+with its own legal set. The game's move list does not grey out a move barred by Disable, Encore, Taunt,
+Torment, Imprison or a Choice lock (or Gorilla Tactics), so a listed move of ours outside the legal set for
+one of these is expected (0.10): it is not an anomaly, and the reply's `notes.screen_offer_barred` lists it
+(`[{"move": id, "by": "disable"|"encore"|"taunt"|"torment"|"imprison"|"choice"}]`). Every other
+disagreement is an anomaly (`session`). One exception (X7): while our Pokémon is transformed, `screen_offer` may be
 `{"moves":[ids in screen order], "ability": id}`, and the Battle takes its copied moves and ability from
 it, because the log names neither.
 
@@ -176,8 +183,8 @@ thread's call is under way raises an ordinary `RuntimeError` ("Already mutably b
 A move is named by id, a switch target by species id. CG always writes `mega`; where CG reads an order
 (`refused`, `fallback`, `played`) `mega` may be left out and means false (S8-3). The controller maps these to a screen row or a party
 entry. `notes` (free JSON for the run record and the dashboard) may accompany an order; CG's carry `action`
-(0..10), `legal` (the legal actions), `player`, `kind`, `turn`, and `repeated`, `replayed`, `replaced` or
-`last_resort` when they apply. When the Battle allows nothing, CG still sends an order, marked
+(0..10), `legal` (the legal actions), `player`, `kind`, `turn`, and `repeated`, `replayed`, `replaced`,
+`last_resort` or `screen_offer_barred` (0.10, section 2) when they apply. When the Battle allows nothing, CG still sends an order, marked
 `"last_resort": true`. Picks given in `battle_start` are answered `{"picks":[...],"notes":{"given":true}}`.
 Every picks or order reply (a replayed reply without an order too) carries in `notes` the running counts
 `anomalies` and `corrections` (0.8, S10-5): the lengths of the lists the `status` answer gives.

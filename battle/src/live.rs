@@ -12,7 +12,8 @@
 use crate::builder::{Builder, Input};
 use crate::event::*;
 use crate::json::Json;
-use crate::legal::{legal, order_for, Legal};
+use crate::legal::{legal, order_for, unshown_restriction, Legal};
+use cg_engine::sim::data::MoveId;
 use crate::state::*;
 use std::collections::HashMap;
 
@@ -98,6 +99,9 @@ pub struct Session {
     pub ended: bool,
     /// the request the last message answered without asking the Player, if any
     pub answered: Option<Answered>,
+    /// `screen_offer` moves of the open request outside the legal set because of a restriction the game's
+    /// move list does not show (move, restriction): expected, not anomalies; in the reply's notes
+    pub offer_barred: Vec<(String, &'static str)>,
 }
 
 /// A request sent again after a restart (`replay`), with the answer the game took when known (`played`).
@@ -398,6 +402,7 @@ impl Session {
         }
         let same = self.open.map_or(false, |o| o.seq == seq);
         self.high_seq = Some(seq);
+        self.offer_barred.clear();
         let ask = if kind == ReqKind::Replace { AskKind::Replace } else { AskKind::Turn };
         self.builder.apply(&Input::Msg(msg.clone()));
         self.open = Some(Open { seq, kind: ask });
@@ -470,13 +475,20 @@ impl Session {
         let legal_moves: Vec<String> = (0..4).filter_map(|a| order_for(b, &l, a)).filter_map(|x| if let Order::Move { mv, .. } = x { Some(mv) } else { None }).collect();
         let legal_mons: Vec<String> = (8..N_ACTIONS).filter_map(|a| order_for(b, &l, a)).filter_map(|x| if let Order::Switch { mon } = x { Some(mon) } else { None }).collect();
         let mut out = vec![];
+        let mut barred = vec![];
         if let Some(ms) = so.get("moves").and_then(|x| x.as_arr()) {
             for m in ms.iter().filter_map(|x| x.as_str()) {
                 if !legal_moves.iter().any(|x| x == m) {
-                    out.push(format!("screen_offer move {} not in the legal set", m));
+                    // Disable, Encore, Taunt, Torment, Imprison and a Choice lock are not shown on the move list
+                    let why = if o.kind == AskKind::Turn { MoveId::from_id(m).and_then(|mv| unshown_restriction(b, mv)) } else { None };
+                    match why {
+                        Some(r) => barred.push((m.to_string(), r)),
+                        None => out.push(format!("screen_offer move {} not in the legal set", m)),
+                    }
                 }
             }
         }
+        self.offer_barred = barred;
         for k in ["switches", "mons"] {
             if let Some(ms) = so.get(k).and_then(|x| x.as_arr()) {
                 for m in ms.iter().filter_map(|x| x.as_str()) {
@@ -504,6 +516,19 @@ impl Session {
         notes.set("player", player);
         notes.set("kind", self.open.map_or("turn", |o| o.kind.req().id()));
         notes.set("turn", self.builder.battle.turn as i64);
+        if !self.offer_barred.is_empty() {
+            let b: Vec<Json> = self
+                .offer_barred
+                .iter()
+                .map(|(m, r)| {
+                    let mut x = Json::obj();
+                    x.set("move", m.as_str());
+                    x.set("by", *r);
+                    x
+                })
+                .collect();
+            notes.set("screen_offer_barred", b);
+        }
         for (k, v) in extra {
             notes.set(k, v);
         }
