@@ -366,6 +366,18 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `seed` | any (0) | mixed into the draws |
 | `fill` | 1, 2 (2) | placeholders: 2 a STAB move per type and a coverage move, 1 without the coverage move |
 | `megaonly` | 0, 1 (0) | 0: with Mega Evolution offered, each move is searched both plain and with Mega Evolution (an exact tie goes to the Mega one); 1: at the first turn the Mega variants only (the rule before 0.9.0.dev2) |
+| `rules` | 0, 1 (0) | 1: every rule mask below, the limits at 3 and `mirrors=primarina`; a single rule's option overrides it, in any order (`lookahead@rules=1,maxsame=4`) |
+| `maxsame` | 0..255 (0) | the same move of the same Pokémon used this many turns in a row is closed while another move is open (0: no limit) |
+| `maxswitches` | 0..255 (0) | after this many switches by choice in a row, switching is closed while a move is open |
+| `maxboosts` | 0..255 (0) | after this many setup moves by the same Pokémon in a row, its setup moves are closed |
+| `maxheals` | 0..255 (0) | after this many recovery moves (a status move that heals or drains) by the same Pokémon in a row, they are closed |
+| `nonull` | 0, 1 (0) | closes damaging moves that do nothing to their active: no damage by the estimate (type chart, shown ability, known item), a Ground move into a Levitate that is shown or the form's only ability, an Air Balloon or Magnet Rise, a priority move into Psychic Terrain on a grounded foe |
+| `noboostko` | 0, 1 (0) | closes setup, other than moves raising only Defense, Sp. Def or evasion, while their active's best shown move (fixed roll x accuracy x hits) takes our current HP |
+| `nofailstatus` | 0, 1 (0) | closes status moves that cannot land: type and ability immunities (shown or the form's only ability), a Pokémon already statused, Safeguard, Misty or Electric Terrain, a Substitute, Leech Seed or Yawn already on it, Good as Gold, Prankster into Dark |
+| `noredundant` | 0, 1 (0) | closes hazards at their maximum on their side, a weather move whose weather (or a strong weather) is up, a terrain move whose terrain is up |
+| `nodoubleprotect` | 0, 1 (0) | closes Protect, Detect, King's Shield, Spiky Shield and Baneful Bunker when the same Pokémon used one last turn |
+| `nowasted` | 0, 1 (0) | closes recovery at full HP, setup whose every raised stat is at +6, Belly Drum at half HP or less, Substitute behind a Substitute or at a quarter HP or less |
+| `mirrors` | species joined by `+` (none) | when our active and theirs show the same listed form, our status moves are closed; an unknown species is refused |
 
 The table is static (no belief updated from play). The draws are stable instead of remembered: each candidate
 build gets a fixed number from a hash of the battle's key (`Battle.key`, from the `battle` tag of
@@ -388,6 +400,25 @@ depth 2, 10 ms at depth 3, 0.3 s at depth 5 (one world). With worlds, at least o
 while only their lead is out): the default takes about 23 ms, `worlds=10` 31 ms and `worlds=20` 61 ms at
 depth 2 (`bench/results/2026-12-03-lookahead-worlds.md`). Results against tower and max damage:
 `bench/results/2026-12-02-lookahead-tables.txt` (before worlds per three) and `2026-12-03-lookahead-worlds.md`.
+
+Rule masks (`rules=1` and the single rules above, `env/src/masks.rs`; all off by default): at a turn request
+the actions they close are not searched and cannot be chosen; when the search fails and the fallback (max
+damage) answers with a closed action, max damage's best open action is played. Only the root is masked: our
+later turns and the opponent's choices inside the search are not. Only turn requests are masked; a rule closes
+its actions only while another action stays open (`maxsame`: another move); a move and its Mega copy close
+together. The rules read the player's own Battle and keep nothing: the runs (`maxsame`, `maxboosts`,
+`maxheals`) are counters in the Battle's `track`, kept by the builder from the turns' records (a move by a
+Pokémon counts, a switch by choice ends them, a turn our side did not act in and a replacement after a faint
+leave them), and `maxswitches` reads `track.switch_run`, so they are the same in training, live and after a
+restart. Each rule counts the decisions it closed something at in the player's rule counts (`mask_same_move`,
+`mask_null_move`, ...), and `notes.search` lists the closed actions (`closed`: `{action, rule}`).
+`cg.rule_mask(battle, kind=None, options="rules=1")` gives the open actions and the closed ones for any
+Battle. Where these rules differ from the same rules read from observation features: the runs count what
+the game shows a Pokémon did, not the choices made (a turn it could not act in, by paralysis, flinch or sleep,
+leaves a run; the later turns of a locked or charging move count), and a Pokémon is its team index, so Mega
+Evolution does not start a new run; Protect twice reads the last turn's record, so a Protect chosen but not
+used does not count; their best hit and the damage of our moves are `players::estimate` on the Battle's view
+of the two actives (their shown moves only), and the mirror rule compares the forms the Battle shows.
 
 The style pilots (`env/src/style/`: the core in `mod.rs`, the shared reads in `look.rs`, one playbook per
 file) take options after `@`: `pilot_stall@p_style=1.0,endgame=0,samples=2,seed=7,sets=fixed,oracle=1`

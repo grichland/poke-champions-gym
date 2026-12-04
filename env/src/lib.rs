@@ -11,6 +11,7 @@ pub mod game;
 pub mod hidden;
 pub mod labels;
 pub mod lookahead;
+pub mod masks;
 pub mod observe;
 pub mod opp_sets;
 pub mod pool;

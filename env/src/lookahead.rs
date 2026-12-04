@@ -19,6 +19,9 @@
 //!   worlds, each world holds one possible three and the opponent may switch to any of them.
 //! - Ours: every legal action, a move and its Mega variant both when both are legal (the Mega one listed
 //!   first, so it wins an exact tie); `megaonly`: at the first turn the Mega variants only, as before.
+//! - Rule masks (`rules=1` or single rules, `masks.rs`; off by default): at a turn request the actions they
+//!   close are not searched and cannot be chosen (a fallback answer they close becomes max damage's best
+//!   open action). Only the root is masked: our later turns and the opponent's choices in the search are not.
 //! - Score of an action: the mean over its `replies` worst opponent actions of the mean over `samples`
 //!   draws of the line's score (1 reply: maximin). Ties go to the lower action index. Draws share seeds
 //!   across our actions (common random numbers).
@@ -106,11 +109,13 @@ pub struct Config {
     pub brings: Option<String>,
     /// at the first turn, with Mega Evolution offered, only the Mega variants of the moves (the former rule)
     pub megaonly: bool,
+    /// rule masks on our actions at the root (`masks.rs`; all off by default)
+    pub rules: crate::masks::Rules,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, rules: crate::masks::Rules::default() }
     }
 }
 
@@ -125,7 +130,7 @@ impl Config {
 
     /// `parse` with the reason a name is refused. Options: `depth`, `width`, `samples`, `replies`, `seed`,
     /// `fill`, `share`, `discount`, `onehit`, `worlds`, `builds` and `brings` (file paths without commas,
-    /// read here), `megaonly`.
+    /// read here), `megaonly`; the rule masks (`masks::KEYS`, `masks::Rules::from_options`).
     pub fn check(name: &str) -> Result<Config, String> {
         let (head, opts) = match name.split_once('@') {
             Some((h, o)) => (h, o),
@@ -135,6 +140,7 @@ impl Config {
             return Err(format!("{:?} is not a lookahead name", name));
         }
         let mut c = Config::default();
+        let mut masks: Vec<(&str, &str)> = Vec::new();
         for kv in opts.split(',').filter(|s| !s.trim().is_empty()) {
             let (k, v) = kv.split_once('=').map(|(k, v)| (k.trim(), v.trim())).ok_or_else(|| format!("lookahead option {:?}: need key=value", kv))?;
             let bad = |want: &str| format!("lookahead option {}={}: need {}", k, v, want);
@@ -166,9 +172,11 @@ impl Config {
                     crate::worlds::rates_file(v).map_err(|e| format!("lookahead option brings: {}", e))?;
                     c.brings = Some(v.to_string());
                 }
-                _ => return Err(format!("lookahead has no option {:?} ({})", k, OPTIONS)),
+                k if crate::masks::KEYS.contains(&k) => masks.push((k, v)),
+                _ => return Err(format!("lookahead has no option {:?} ({}; {})", k, OPTIONS, crate::masks::OPTIONS)),
             }
         }
+        c.rules = crate::masks::Rules::from_options(&masks)?;
         for (name, given) in [("builds", c.builds.is_some()), ("brings", c.brings.is_some())] {
             if given && c.worlds < 2 {
                 return Err(format!("lookahead option {}: needs worlds=2 or more (worlds=1 is the single fixed fill)", name));
@@ -478,13 +486,42 @@ pub struct LookaheadPlayer {
     rates: Option<Arc<Rates>>,
     last: Option<Box<Last>>,
     pub fired: Fired,
+    /// decisions each rule mask closed something at (`masks::FIRED`)
+    pub mask_fired: Fired,
 }
 
 impl LookaheadPlayer {
     pub fn new(cfg: Config) -> LookaheadPlayer {
         let table = cfg.builds.as_deref().and_then(|p| crate::sets::builds_file(p).ok());
         let rates = cfg.brings.as_deref().and_then(|p| crate::worlds::rates_file(p).ok());
-        LookaheadPlayer { cfg, fallback: MaxDamagePlayer::default(), est: Estimator::default(), table, rates, last: None, fired: Fired::new(RULES) }
+        LookaheadPlayer { cfg, fallback: MaxDamagePlayer::default(), est: Estimator::default(), table, rates, last: None, fired: Fired::new(RULES), mask_fired: Fired::new(crate::masks::FIRED) }
+    }
+
+    /// After a decision's answer `a`: each rule that closed something counted once, and an answer the rule
+    /// masks close (the fallback's) replaced by the fallback's best open action.
+    fn rule_guard(&mut self, b: &Battle, kind: ReqKind, l: &battle::Legal, a: usize) -> usize {
+        if self.cfg.rules.is_off() {
+            return a;
+        }
+        let closed = match self.last.as_ref() {
+            Some(last) => last.an.closed.clone(),
+            None => crate::masks::closed(&self.cfg.rules, b, kind),
+        };
+        let mut seen = [false; crate::masks::NAMES.len()];
+        for (_, r) in &closed {
+            if !std::mem::replace(&mut seen[*r as usize], true) {
+                self.mask_fired.hit(*r as usize);
+            }
+        }
+        if !closed.iter().any(|x| x.0 == a) {
+            return a;
+        }
+        let mut open = *l;
+        for (x, _) in &closed {
+            open.mask[*x] = false;
+        }
+        self.est.reset(b);
+        players::max_damage::choose(b, &open, &self.fallback.opts, &mut self.est)
     }
     pub fn by_name(name: &str) -> Option<LookaheadPlayer> {
         Config::parse(name).map(LookaheadPlayer::new)
@@ -737,6 +774,8 @@ pub struct Analysis {
     pub runs: Vec<WorldRun>,
     pub depth: u8,
     pub steps: u64,
+    /// our actions the rule masks closed (not searched), with the rule
+    pub closed: Vec<(usize, crate::masks::Rule)>,
 }
 
 
@@ -781,7 +820,11 @@ impl LookaheadPlayer {
             self.fired.hit(R_WORLDS);
         }
         let us = 0;
-        let l = legal(b, kind);
+        let mut l = legal(b, kind);
+        let closed = crate::masks::closed(&self.cfg.rules, b, kind);
+        for (a, _) in &closed {
+            l.mask[*a] = false;
+        }
         let bo = battle_options(b, if kind == ReqKind::Replace { Kind::Replace } else { Kind::Turn });
         let mut acts: Vec<usize> = Vec::with_capacity(11);
         let mut ours: Vec<Option<Choice>> = Vec::with_capacity(11);
@@ -846,7 +889,7 @@ impl LookaheadPlayer {
             })
             .collect();
         let (theirs, matrix, state) = (runs[0].theirs.clone(), runs[0].matrix.clone(), runs[0].state);
-        Ok(Analysis { actions: acts, theirs, matrix, scores, state, worlds: runs.len(), runs, depth: cfg.depth, steps: sr.steps.get() })
+        Ok(Analysis { actions: acts, theirs, matrix, scores, state, worlds: runs.len(), runs, depth: cfg.depth, steps: sr.steps.get(), closed })
     }
 
     /// The last decision's search as JSON (`notes.search` of a live reply, contracts/LIVE.md section 3).
@@ -874,6 +917,17 @@ impl LookaheadPlayer {
             .collect();
         o.set("actions", acts);
         o.set("chosen", last.chosen as i64);
+        let closed: Vec<Json> = an
+            .closed
+            .iter()
+            .map(|&(a, r)| {
+                let mut x = Json::obj();
+                x.set("action", a as i64);
+                x.set("rule", r.name());
+                x
+            })
+            .collect();
+        o.set("closed", closed);
         let opp = &last.b.sides[1];
         let worlds: Vec<Json> = an
             .runs
@@ -993,6 +1047,7 @@ impl Player for LookaheadPlayer {
                 self.fallback.choose_move(b, kind, rng)
             }
         };
+        let a = self.rule_guard(b, kind, &l, a);
         if let Some(last) = self.last.as_mut() {
             last.ms = t0.elapsed().as_secs_f64() * 1000.0;
             last.chosen = a;
@@ -1000,7 +1055,7 @@ impl Player for LookaheadPlayer {
         a
     }
     fn fired(&self) -> Vec<(&'static str, u64)> {
-        self.fired.list()
+        self.fired.list().into_iter().chain(self.mask_fired.list()).collect()
     }
     fn search_notes(&mut self) -> Option<Json> {
         self.notes_json()
