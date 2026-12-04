@@ -551,6 +551,21 @@ fn last_resort_waits_for_the_other_moves() {
 }
 
 #[test]
+fn no_choice_lock_from_a_move_under_magic_room() {
+    let mut t = T::new("gholdengo", "garchomp");
+    t.turn(1);
+    t.es(&[r#"{"k":"field","effect":"magicroom","what":"start"}"#, &mv("own", "gholdengo", "shadowball")]);
+    t.e(r#"{"k":"field","effect":"magicroom","what":"end"}"#);
+    t.turn(2);
+    // the Scarf did nothing at the use: no lock once it acts again
+    assert_eq!(moves_mask(&t.legal()), [true; 4]);
+    t.e(&mv("own", "gholdengo", "makeitrain"));
+    t.turn(3);
+    assert_eq!(moves_mask(&t.legal()), [true, false, false, false]);
+    t.assert_clean();
+}
+
+#[test]
 fn klutz_under_gastro_acid_keeps_the_choice_lock() {
     let mut team = team();
     team[0] = set("gholdengo", Some("choicescarf"), "klutz", ["makeitrain", "shadowball", "nastyplot", "recover"], 162);

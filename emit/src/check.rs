@@ -130,7 +130,11 @@ pub fn agree(b: &Battle, s: &State, seat: usize, disguise: Option<(u8, u8)>, ctx
             let left = b.pp_left(w);
             for k in 0..m.nmoves as usize {
                 if left[k] != Some(m.moves[k].pp) {
-                    t.add("own_pp", || format!("{} {} {} state {} battle {:?}", ctx, m.set_species.id(), m.moves[k].id.id(), m.moves[k].pp, left[k]));
+                    // a Pressure shown, paid against an Illusion user under its name that never showed itself
+                    let ill = left[k].map_or(false, |l| l < m.moves[k].pp)
+                        && opp.mons.iter().any(|x| x.base_ability == abilities::ILLUSION)
+                        && b.sides[1].team.iter().any(|x| x.ability == Some(abilities::PRESSURE));
+                    t.add(if ill { "explained:illusion_pressure" } else { "own_pp" }, || format!("{} {} {} state {} battle {:?}", ctx, m.set_species.id(), m.moves[k].id.id(), m.moves[k].pp, left[k]));
                 }
             }
         }

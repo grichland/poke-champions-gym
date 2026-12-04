@@ -49,6 +49,9 @@ pub struct Builder {
     pub withdraw_row: [bool; 2],
     /// the provisional copy of a `screen_messages` (live.rs): it records no evidence facts
     pub provisional: bool,
+    /// our (Pokémon, move slot) charged a PP for an opposing Pressure since the opposing Pokémon entered:
+    /// given back when it shows itself to be an Illusion user
+    pub pressure_paid: Vec<(Who, usize)>,
 }
 
 /// Older contract versions whose messages this builder reads unchanged.
@@ -895,6 +898,9 @@ impl Builder {
     fn enter(&mut self, m: &Mon, forced: bool) {
         let Some(w) = self.find(m, true) else { return };
         let side = w.side;
+        if side == Side::Opp {
+            self.pressure_paid.clear();
+        }
         let prev = self.battle.side(side).active;
         let withdrawn = self.battle.ctx.withdrawn[side.idx()];
         let turn = self.battle.turn;
@@ -1176,6 +1182,7 @@ impl Builder {
             if self.pressure_cost(w, id) {
                 if let Some(i) = self.slot_of(w, c, false) {
                     self.spend_pp(w, i, 1);
+                    self.note_pressure(w, i, true);
                 }
             }
             return;
@@ -1201,18 +1208,22 @@ impl Builder {
             _ => (false, false),
         };
         let charging_now = matches!(a.lock, Lock::Charging { turn: t, .. } if t == turn);
+        // the release of a charge move another move called last turn (Copycat, Metronome): not one of its moves
+        let last = self.battle.side(side).last;
+        let called_release = continuing && !charging_now && matches!(a.lock, Lock::Charging { mv: Some(cm), .. } if cm == id) && last.mon == Some(w.slot) && last.called == Some(id);
         // a lock going on while the Pokémon is confused may have ended without its fatigue row (it is
         // confused already): the PP counted for it may be one short
         if continuing && matches!(a.lock, Lock::Locked { .. }) && a.vols.iter().flatten().any(|v| v.cond == conds::CONFUSION) {
             self.battle.mon_mut(w).pp_uncertain = true;
         }
-        if !struggle {
+        if !struggle && !called_release {
             let slot = self.slot_of(w, id, true);
             let pay = !continuing || (matches!(a.lock, Lock::Charging { .. }) && !charge_counted);
             if pay {
                 if let Some(i) = slot {
                     let n = 1 + self.pressure_cost(w, id) as u8;
                     self.spend_pp(w, i, n);
+                    self.note_pressure(w, i, n > 1);
                 }
             }
         }
@@ -1248,9 +1259,12 @@ impl Builder {
         if a.choice_lock.map_or(false, |l| !cur.contains(&Some(l))) {
             a.choice_lock = None;
         }
+        // an item that does nothing now (Magic Room, Klutz) sets no lock, also after it acts again
+        let item_off = crate::legal::ignores_item(b, w);
+        let a = &mut b.sides[side.idx()].active;
         if !struggle && a.choice_lock.is_none() {
             let mon = &b.sides[side.idx()].team[w.slot as usize];
-            let choice_item = matches!(mon.item, ItemState::Held(it) if it.data().is_choice);
+            let choice_item = matches!(mon.item, ItemState::Held(it) if it.data().is_choice) && !item_off;
             let gorilla = mon.ability.map(|x| x.id()) == Some("gorillatactics");
             if choice_item || gorilla {
                 b.sides[side.idx()].active.choice_lock = Some(id);
@@ -1299,6 +1313,26 @@ impl Builder {
         }
     }
 
+    fn note_pressure(&mut self, w: Who, i: usize, paid: bool) {
+        if paid && w.side == Side::Own {
+            self.pressure_paid.push((w, i));
+        }
+    }
+
+    /// The opposing Pokémon on the field was an Illusion user: the Pressure we paid for since it entered was
+    /// the disguise's, not its.
+    fn refund_pressure(&mut self) {
+        for (w, i) in std::mem::take(&mut self.pressure_paid) {
+            let a = &mut self.battle.sides[0].active;
+            if a.slot == Some(w.slot) && a.transformed.is_some() {
+                a.t_pp_used[i] = a.t_pp_used[i].saturating_sub(1);
+            } else {
+                let mon = self.battle.mon_mut(w);
+                mon.pp_used[i] = mon.pp_used[i].saturating_sub(1);
+            }
+        }
+    }
+
     /// A use of `mv` by `w` costs one more PP: an opposing Pressure shown and a move it applies to (Curse by
     /// a Pokémon that is not a Ghost targets its user).
     fn pressure_cost(&self, w: Who, mv: MoveId) -> bool {
@@ -1341,6 +1375,7 @@ impl Builder {
                 if let Some(i) = self.slot_of(w, x, true) {
                     let n = 1 + self.pressure_cost(w, x) as u8;
                     self.spend_pp(w, i, n);
+                    self.note_pressure(w, i, n > 1);
                 }
                 counted = true;
                 let order = if self.battle.side(w.side).now.order == 0 { self.next_order() } else { self.battle.side(w.side).now.order };
@@ -1816,6 +1851,9 @@ impl Builder {
             // our own is named by its real name all along: the disguise is over
             if let Some(a) = self.active_mut(w).filter(|_| w.side == Side::Own) {
                 a.illusion = false;
+            }
+            if w.side == Side::Opp {
+                self.refund_pressure();
             }
             let s = self.battle.side_mut(w.side);
             if s.active.slot != Some(w.slot) {
