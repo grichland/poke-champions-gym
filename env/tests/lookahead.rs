@@ -66,8 +66,10 @@ fn names_and_options() {
         ("lookahead@discount=0", "discount=0: need a number above 0, at most 1"),
         ("lookahead@discount=1.1", "discount=1.1"),
         ("lookahead@onehit=2", "onehit=2: need a whole number 0..1"),
-        ("lookahead@worlds=0", "worlds=0: need a whole number 1..16"),
-        ("lookahead@worlds=17", "worlds=17"),
+        ("lookahead@worlds=0", "worlds=0: need a whole number 1..64"),
+        ("lookahead@worlds=65", "worlds=65"),
+        ("lookahead@brings=no-such-file.json", "brings"),
+        ("lookahead@worlds=1,brings=no-such-file.json", "brings"),
         ("lookahead@builds=no-such-file.json,worlds=3", "builds"),
         ("lookahead@what=1", "no option \"what\""),
         ("lookahead@worlds=3,sets=pool", "leave out sets=pool"),
@@ -137,10 +139,9 @@ fn worlds_respect_reveals_and_items_and_repeat() {
     let (mut drawn, mut multi) = (0, 0);
     for (i, (b, _)) in bs.iter().enumerate() {
         let seed = i as u64 * 31 + 5;
-        let (w, shown) = opponent_worlds(b, 2, &table, 5, seed);
-        let (again, shown2) = opponent_worlds(b, 2, &table, 5, seed);
-        assert_eq!(shown, shown2);
-        assert_eq!(format!("{:?}", w), format!("{:?}", again), "the same seed draws the same worlds");
+        let w = opponent_worlds(b, 2, &table, 5, None, seed);
+        let again = opponent_worlds(b, 2, &table, 5, None, seed);
+        assert_eq!(format!("{:?}", w), format!("{:?}", again), "the same key draws the same worlds");
         if w.len() < 2 {
             continue;
         }
@@ -148,9 +149,12 @@ fn worlds_respect_reveals_and_items_and_repeat() {
         let opp = &b.sides[1];
         let free = env::from_battle::items_may_move(b);
         for world in &w {
-            assert_eq!(world.len(), 3);
+            assert_eq!(world.members.len(), 3);
             let mut earlier: Vec<cg_engine::sim::data::ItemId> = Vec::new();
-            for g in world {
+            // drawn in ascending preview index
+            let mut by_index: Vec<_> = world.guesses();
+            by_index.sort_by_key(|g| g.slot);
+            for g in &by_index {
                 let m = &opp.team[g.slot as usize];
                 let Some(item) = g.item else { continue };
                 drawn += 1;
@@ -180,15 +184,15 @@ fn worlds_respect_reveals_and_items_and_repeat() {
                 }
             }
         }
-        // another seed draws other worlds somewhere
-        let _ = opponent_worlds(b, 2, &table, 5, seed + 1);
     }
     println!("{} decisions with several worlds, {} builds drawn", multi, drawn);
     assert!(multi > 50 && drawn > 200);
-    // one world without a table entry or with worlds=1
-    let (w, _) = opponent_worlds(&bs[5].0, 2, &table, 1, 3);
-    assert_eq!(w.len(), 1);
-    assert!(w[0].iter().all(|g| g.item.is_none()), "worlds=1: the fixed fill");
+    // worlds=1: one world, the fixed fill
+    for (i, (b, k)) in bs.iter().enumerate().take(40) {
+        let Ok(an) = LookaheadPlayer::new(la1()).analyse(b, *k, i as u64) else { continue };
+        assert_eq!((an.worlds, an.runs.len()), (1, 1));
+        assert!(an.runs[0].members.iter().all(|m| m.guess.item.is_none() && m.given), "worlds=1: the fixed fill");
+    }
 }
 
 #[test]
@@ -687,4 +691,325 @@ fn candidates_hold_both_versions() {
     assert!(with_mega > 20, "{}", with_mega);
     assert!(Config::parse("lookahead@megaonly=2").is_none());
     assert!(env::builtin::unknown_name("lookahead@megaonly=x").contains("megaonly=x: need a whole number 0..1"));
+}
+
+// ---- worlds: possible threes, weights, stable draws (`env::worlds`)
+
+use env::worlds::{completions, entered, Rates};
+
+/// Seat 0's turn and replace Battles of `games` games (tower against max_damage), each with seat 0's record
+/// up to it.
+fn battles_kept(games: u64, seed: u64) -> Vec<(Battle, ReqKind, Vec<battle::Input>)> {
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: true, auto_locked: true, replace_before_rows: true, pickers: [env::Picker::Manual; 2] };
+    let mut env = BatchEnv::new(Arc::new(common::pool()), cfg);
+    let mut ps = [by_name("tower").unwrap(), by_name("max_damage").unwrap()];
+    let mut out = vec![];
+    let mut rng = Rng::new(seed);
+    let mut lg = Vec::new();
+    while env.games_done < games {
+        let p = env.pending(0);
+        let seat = p.seat as usize;
+        let b = *env.battle(0, seat);
+        let act = match p.kind {
+            RequestKind::Preview => preview_action(ps[seat].teampreview(&b, &mut rng)).unwrap(),
+            k => {
+                let rk = if k == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
+                if seat == 0 {
+                    out.push((b, rk, env.slot(0).seats.records[0].clone()));
+                }
+                ps[seat].choose_move(&b, rk, &mut rng) as u16
+            }
+        };
+        env.legal_actions(0, &mut lg);
+        env.act(&[if lg.contains(&act) { act } else { lg[0] }]).unwrap();
+    }
+    out
+}
+
+fn six_shown(b: &Battle) -> bool {
+    b.sides[1].team.iter().all(|m| m.preview.or(m.species).is_some())
+}
+
+/// 10, 4 and 1 possible threes after one, two and three have entered; at least one world each; the
+/// weights sum to 1.
+#[test]
+fn a_world_per_possible_three() {
+    let table = env::sets::default_builds();
+    let bs = battles(30, 101);
+    let mut by_entered = [0usize; 4];
+    for (i, (b, _)) in bs.iter().enumerate() {
+        if !six_shown(b) {
+            continue;
+        }
+        let e = entered(b).len();
+        assert!((1..=3).contains(&e), "{}", e);
+        let cs = completions(b, None);
+        assert_eq!(cs.len(), [0, 10, 4, 1][e], "after {} entered", e);
+        for c in &cs {
+            assert_eq!(c.slots.len(), 3);
+            assert_eq!(&c.slots[..e], &entered(b)[..], "those entered first, the lead first");
+            assert!(c.slots[e..].windows(2).all(|w| w[0] < w[1]), "unseen ones ascending");
+            assert!((c.weight - 1.0 / cs.len() as f64).abs() < 1e-12, "all equal without rates");
+        }
+        let w = opponent_worlds(b, 2, &table, 5, None, i as u64);
+        assert!(w.len() >= cs.len() && w.len() <= 5.max(cs.len()), "{} worlds for {} threes", w.len(), cs.len());
+        for c in 0..cs.len() {
+            assert!(w.iter().any(|x| x.completion == c), "a world for three {}", c);
+        }
+        assert!((w.iter().map(|x| x.weight).sum::<f64>() - 1.0).abs() < 1e-9);
+        // `worlds` is a total: 20 worlds for 10 threes, 2 each
+        let w20 = opponent_worlds(b, 2, &table, 20, None, i as u64);
+        if w20.iter().any(|x| x.members.iter().any(|m| !m.given)) {
+            assert_eq!(w20.len(), 20.max(cs.len()));
+        }
+        by_entered[e] += 1;
+    }
+    println!("decisions by Pokemon entered: {:?}", by_entered);
+    assert!(by_entered[1] >= 5 && by_entered[2] >= 5 && by_entered[3] >= 5, "{:?}", by_entered);
+}
+
+/// With a brings file a three weighs the product of rate (brought) and 1 - rate (left out) over the unseen
+/// members, normalised; a species not in the file has 0.5. A heavier three gets at least as many worlds.
+#[test]
+fn bring_rates_weight_the_threes() {
+    let table = env::sets::default_builds();
+    let bs = battles(10, 103);
+    let (b, _) = bs.iter().find(|(b, _)| six_shown(b) && entered(b).len() == 1).expect("a first-turn Battle");
+    let opp = &b.sides[1];
+    let unseen: Vec<u8> = (0..6u8).filter(|i| !entered(b).contains(i)).collect();
+    let sp = |i: u8| opp.team[i as usize].species.or(opp.team[i as usize].preview).unwrap();
+    // rates for three of the five unseen; the other two have 0.5
+    let given = [(unseen[0], 0.9), (unseen[2], 0.15), (unseen[4], 0.7)];
+    let text = format!("{{{}}}", given.iter().map(|(i, r)| format!("\"{}\": {}", sp(*i).id(), r)).collect::<Vec<_>>().join(", "));
+    let r = Rates::from_json(&text).unwrap();
+    let rate = |i: u8| given.iter().find(|(j, _)| *j == i).map_or(0.5, |x| x.1);
+    let cs = completions(b, Some(&r));
+    assert_eq!(cs.len(), 10);
+    let raw: Vec<f64> = cs.iter().map(|c| unseen.iter().map(|&i| if c.slots.contains(&i) { rate(i) } else { 1.0 - rate(i) }).product()).collect();
+    let total: f64 = raw.iter().sum();
+    for (c, x) in cs.iter().zip(&raw) {
+        assert!((c.weight - x / total).abs() < 1e-12, "{:?}: {} want {}", c.slots, c.weight, x / total);
+    }
+    assert!((cs.iter().map(|c| c.weight).sum::<f64>() - 1.0).abs() < 1e-12);
+    // 30 worlds shared by weight; a world weighs its three's weight over that three's worlds
+    let w = opponent_worlds(b, 2, &table, 30, Some(&r), 5);
+    assert_eq!(w.len(), 30);
+    let count = |c: usize| w.iter().filter(|x| x.completion == c).count();
+    for x in &w {
+        assert!((x.weight - cs[x.completion].weight / count(x.completion) as f64).abs() < 1e-12);
+    }
+    for a in 0..cs.len() {
+        for c in 0..cs.len() {
+            if cs[a].weight > cs[c].weight {
+                assert!(count(a) >= count(c), "three {} weighs more but has fewer worlds", a);
+            }
+        }
+    }
+    // a bad file is refused; the option needs worlds
+    assert!(Rates::from_json(r#"{"garchomp": 1.5}"#).unwrap_err().contains("between 0 and 1"));
+    assert!(Rates::from_json(r#"{"nosuchmon": 0.5}"#).unwrap_err().contains("unknown species"));
+    let dir = std::env::temp_dir().join(format!("cg-lookahead-brings-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("brings.json");
+    std::fs::write(&path, &text).unwrap();
+    let path = path.to_str().unwrap().replace('\\', "/");
+    assert_eq!(Config::parse(&format!("lookahead@brings={}", path)).unwrap().brings.as_deref(), Some(path.as_str()));
+    assert!(env::builtin::unknown_name(&format!("lookahead@worlds=1,brings={}", path)).contains("worlds=2 or more"));
+    assert!(env::builtin::unknown_name(&format!("lookahead@oracle=1,brings={}", path)).contains("worlds=2 or more"));
+    let mut p = by_name(&format!("lookahead@depth=1,brings={}", path)).unwrap();
+    let k = ReqKind::Turn;
+    assert!(legal(b, k).mask[p.choose_move(b, k, &mut Rng::new(1))]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// What the opponent has revealed, for comparing two Battles of one battle.
+fn reveals(b: &Battle) -> String {
+    let t: Vec<_> = b.sides[1].team.iter().map(|m| (m.seen, m.was_lead, m.moves, m.item, m.ability, m.base_ability, m.form, m.species)).collect();
+    format!("{:?} {}", t, env::from_battle::items_may_move(b))
+}
+
+/// The same Battle gives the same worlds; a later Battle of the same battle with nothing more revealed
+/// (other HP, turns, field) gives the same builds under the same ids; the key is the battle's.
+#[test]
+fn worlds_stay_through_a_battle() {
+    let table = env::sets::default_builds();
+    let bs = battles(12, 113);
+    let (mut same_turn, mut later, mut games) = (0, 0, 1);
+    for (i, (b, _)) in bs.iter().enumerate() {
+        assert_ne!(b.key, 0);
+        let key = b.key ^ 0x5eed;
+        let w = opponent_worlds(b, 2, &table, 5, None, key);
+        assert_eq!(format!("{:?}", w), format!("{:?}", opponent_worlds(&{ *b }, 2, &table, 5, None, key)));
+        if i > 0 && bs[i - 1].0.key != b.key {
+            games += 1;
+            assert!(bs[..i].iter().all(|(x, _)| x.key != b.key), "a new battle, a new key");
+        }
+        for (c, _) in bs[i + 1..].iter().take_while(|(c, _)| c.key == b.key) {
+            if reveals(c) != reveals(b) {
+                continue;
+            }
+            let v = opponent_worlds(c, 2, &table, 5, None, key);
+            let ids = |w: &[env::worlds::World]| w.iter().map(|x| (x.id(), format!("{:?}", x.guesses()))).collect::<Vec<_>>();
+            assert_eq!(ids(&w), ids(&v), "turn {} and turn {}", b.turn, c.turn);
+            if c.turn > b.turn {
+                later += 1;
+            } else {
+                same_turn += 1;
+            }
+        }
+    }
+    println!("{} games, pairs compared: {} later turns, {} same turn", games, later, same_turn);
+    assert!(games >= 10 && later >= 20, "{} games, {} later", games, later);
+}
+
+/// A move revealed that one Pokemon's drawn build lacks replaces that build only (by the next best one that
+/// has it) and raises the world's redraw count; worlds without that Pokemon keep their id and builds.
+#[test]
+fn a_reveal_replaces_only_the_build_it_contradicts() {
+    let table = env::sets::default_builds();
+    let bs = battles(20, 127);
+    let (mut checked, mut dropped) = (0, 0);
+    for (i, (b, _)) in bs.iter().enumerate() {
+        if !six_shown(b) || entered(b).len() != 1 {
+            continue;
+        }
+        let key = i as u64;
+        let free = env::from_battle::items_may_move(b);
+        let w0 = opponent_worlds(b, 2, &table, 5, None, key);
+        // the Pokemon drawn last in a world (the highest preview index): Item Clause cannot pass its change on
+        let Some((world, m)) = w0.iter().filter_map(|x| x.members.iter().max_by_key(|m| m.slot).filter(|m| !m.given).map(|m| (x, m))).next() else { continue };
+        let mon = &b.sides[1].team[m.slot as usize];
+        let sp = mon.species.or(mon.preview).unwrap();
+        let free_slot = mon.moves.iter().position(|x| x.is_none()).unwrap();
+        let reveal = table.get(sp).iter().filter(|c| env::lookahead::agrees(mon, &c.spec, free)).flat_map(|c| c.spec.moves[..c.spec.nmoves as usize].to_vec()).find(|mv| !m.guess.moves.contains(mv) && !["trick", "switcheroo", "thief", "covet", "bestow"].contains(&mv.id()));
+        let Some(mv) = reveal else { continue };
+        let mut b2 = *b;
+        b2.sides[1].team[m.slot as usize].moves[free_slot] = Some(mv);
+        let w1 = opponent_worlds(&b2, 2, &table, 5, None, key);
+        assert_eq!(w0.len(), w1.len());
+        let after = w1.iter().find(|x| x.three == world.three && x.draw == world.draw).expect("the same world");
+        assert_ne!(after.id(), world.id(), "a replaced build changes the id");
+        let new_item = after.members.iter().find(|y| y.slot == m.slot).and_then(|y| y.guess.item).filter(|x| !x.is_none());
+        // Item Clause dropped (every build left holds an item another has): those passed over for it alone
+        // count again, so the count may fall
+        let clause_dropped = new_item.map_or(false, |it| after.members.iter().any(|y| y.slot != m.slot && y.guess.item == Some(it)));
+        if clause_dropped {
+            dropped += 1;
+        } else {
+            assert!(after.redraws() > world.redraws(), "{} then {}", world.id(), after.id());
+        }
+        for (x, y) in world.members.iter().zip(&after.members) {
+            if x.slot == m.slot {
+                assert!(y.guess.moves.contains(&mv) && !y.given, "the replacement has the move");
+                assert!(clause_dropped || (y.passed_over > x.passed_over && y.reasons[0] > x.reasons[0]), "passed over for a move");
+            } else {
+                assert_eq!(format!("{:?}", x.guess), format!("{:?}", y.guess), "another Pokemon's build changed");
+            }
+        }
+        for (x, y) in w0.iter().zip(&w1) {
+            if !x.members.iter().any(|z| z.slot == m.slot) {
+                assert_eq!((x.id(), format!("{:?}", x.guesses())), (y.id(), format!("{:?}", y.guesses())));
+            }
+        }
+        checked += 1;
+    }
+    println!("{} reveals checked, {} with Item Clause dropped", checked, dropped);
+    assert!(checked - dropped >= 5, "{} {}", checked, dropped);
+}
+
+/// A Battle rebuilt from its whole message list (a restart) has the same key and gives the same worlds and
+/// the same choice.
+#[test]
+fn a_restart_gives_the_same_worlds() {
+    let table = env::sets::default_builds();
+    let ks = battles_kept(3, 131);
+    let mut n = 0;
+    for (i, (b, k, rec)) in ks.iter().enumerate().step_by(3) {
+        let r = battle::Builder::rebuild(rec).battle;
+        assert_eq!(r, *b, "decision {}", i);
+        let key = r.key ^ 3;
+        assert_eq!(format!("{:?}", opponent_worlds(b, 2, &table, 5, None, key)), format!("{:?}", opponent_worlds(&r, 2, &table, 5, None, key)));
+        let x = by_name("lookahead@depth=1").unwrap().choose_move(b, *k, &mut Rng::new(i as u64));
+        let y = by_name("lookahead@depth=1").unwrap().choose_move(&r, *k, &mut Rng::new(i as u64));
+        assert_eq!(x, y);
+        n += 1;
+    }
+    assert!(n >= 5);
+}
+
+/// In the search the opponent may switch to a member of its world that has not entered (one world: never).
+#[test]
+fn the_opponent_may_switch_to_an_unseen_member() {
+    use cg_engine::sim::Choice;
+    let bs = battles(20, 137);
+    let (mut unseen, mut single) = (0, 0);
+    for (i, (b, k)) in bs.iter().enumerate() {
+        if *k != ReqKind::Turn || entered(b).len() >= 3 || legal(b, *k).count() < 2 {
+            continue;
+        }
+        let Ok(an) = LookaheadPlayer::new(Config::parse("lookahead@depth=1").unwrap()).analyse(b, *k, i as u64) else { continue };
+        assert!(an.runs.len() >= completions(b, None).len());
+        for r in &an.runs {
+            for c in r.theirs.iter().flatten() {
+                if let Choice::Switch(s) = c {
+                    unseen += !r.members[*s as usize].shown as usize;
+                }
+            }
+        }
+        let one = LookaheadPlayer::new(la1()).analyse(b, *k, i as u64).unwrap();
+        for c in one.theirs.iter().flatten() {
+            if let Choice::Switch(s) = c {
+                assert!(one.runs[0].members[*s as usize].shown, "one world: no switch to an unseen member");
+                single += 1;
+            }
+        }
+    }
+    println!("switches to unseen members {}, shown switches with one world {}", unseen, single);
+    assert!(unseen > 20 && single > 0);
+}
+
+/// After a searched decision `search_notes` is valid JSON with every world, our actions with their orders
+/// and the choice; none after a single legal action, and none from other players.
+#[test]
+fn search_notes_are_valid_json() {
+    let bs = battles(6, 139);
+    let mut searched = 0;
+    for (i, (b, k)) in bs.iter().enumerate() {
+        let mut p = by_name("lookahead").unwrap();
+        let a = p.choose_move(b, *k, &mut Rng::new(i as u64));
+        let notes = p.search_notes();
+        if legal(b, *k).count() < 2 {
+            assert!(notes.is_none());
+            continue;
+        }
+        let Some(n) = notes else { continue };
+        let text = n.to_string();
+        assert!(!text.contains("NaN") && !text.contains("inf"), "{}", text);
+        let j = battle::json::Json::parse(&text).unwrap();
+        assert_eq!(j.get("chosen").and_then(|x| x.as_i64()), Some(a as i64));
+        let worlds = j.get("worlds").and_then(|x| x.as_arr()).unwrap();
+        assert_eq!(j.get("world_count").and_then(|x| x.as_i64()), Some(worlds.len() as i64));
+        let wsum: f64 = worlds.iter().map(|w| w.get("weight").and_then(|x| x.as_f64()).unwrap()).sum();
+        assert!(worlds.len() >= 1 && wsum <= 1.0 + 1e-9);
+        let acts = j.get("actions").and_then(|x| x.as_arr()).unwrap();
+        for w in worlds {
+            assert_eq!(w.get("three").and_then(|x| x.as_arr()).unwrap().len(), 3);
+            assert_eq!(w.get("matrix").and_then(|x| x.as_arr()).unwrap().len(), acts.len());
+            assert_eq!(w.get("scores").and_then(|x| x.as_arr()).unwrap().len(), acts.len());
+            let id = w.get("id").and_then(|x| x.as_str()).unwrap();
+            assert!(id.starts_with('c') && id.contains("-d") && id.contains("-r"), "{}", id);
+        }
+        for x in acts {
+            let a = x.get("action").and_then(|x| x.as_i64()).unwrap() as usize;
+            let want = battle::order_for(b, &legal(b, *k), a).unwrap().to_json().to_string();
+            assert_eq!(x.get("order").unwrap().to_string(), want);
+        }
+        assert!(j.get("ms").and_then(|x| x.as_f64()).unwrap() >= 0.0 && j.get("steps").and_then(|x| x.as_f64()).unwrap() > 0.0);
+        searched += 1;
+    }
+    assert!(searched > 20, "{}", searched);
+    let (b, k) = &bs[3];
+    let mut t = by_name("tower").unwrap();
+    t.choose_move(b, *k, &mut Rng::new(1));
+    assert!(t.search_notes().is_none());
 }

@@ -410,13 +410,15 @@ def load_player(spec: Any, player_args: Optional[Dict[str, Any]] = None) -> Any:
         return spec
     # a ':' after the '@' is part of an option (a builds file path), not module:attr
     if ":" not in spec.split("@", 1)[0]:
-        if args and spec.split("@", 1)[0] == "lookahead" and set(args) == {"builds"}:
-            path = str(args.pop("builds"))
-            if "," in path:
-                raise ValueError("lookahead builds file path %r: no commas" % path)
-            spec = spec + ("," if "@" in spec else "@") + "builds=" + path
+        if args and spec.split("@", 1)[0] == "lookahead" and set(args) <= {"builds", "brings"}:
+            for key in ("builds", "brings"):
+                if key in args:
+                    path = str(args.pop(key))
+                    if "," in path:
+                        raise ValueError("lookahead %s file path %r: no commas" % (key, path))
+                    spec = spec + ("," if "@" in spec else "@") + key + "=" + path
         if args:
-            raise TypeError("built-in player %r takes no player_args (lookahead takes {'builds': FILE})" % spec)
+            raise TypeError("built-in player %r takes no player_args (lookahead takes {'builds': FILE, 'brings': FILE})" % spec)
         if not _cg.live_has_player(spec):
             raise ValueError("no built-in player %r (built-in: %s; or give 'module:attr')" % (spec, ", ".join(builtin_names())))
         return spec

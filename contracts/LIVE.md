@@ -33,6 +33,8 @@ Version 0.9 adds the model player (section 3): `champions_gym.neural:load` as th
 Player hooks the Session calls (`new_battle`, `battle_end`, `observe`, `status`, `decision_notes`), and two
 fields on CG's side: `notes.model` in replies and `player_status` in the `status` answer. Nothing the
 controller sends changes; messages of 0.2 to 0.8 are still read.
+Version 0.10 adds `notes.search` to replies answered by the built-in `lookahead`: what its search saw
+(section 3, "Search notes"). Nothing the controller sends changes.
 Changes bump the version; both sides record the version they speak.
 
 ## 1. Rules
@@ -246,6 +248,35 @@ one is recorded as an anomaly (`python`), never raised:
 - `decision_notes()`: a JSON object for `notes.model` of the reply to the request it was just asked.
 A fallback the controller reports, and our recorded choice that the log puts right (rule 31), are not
 passed to the Player: they change the Battle, which the next request shows.
+
+**Search notes (0.10).** An order reply answered by the built-in `lookahead` carries its search in
+`notes.search` (other players' replies have none; it is absent when no search ran: one legal action, no
+State, or a repeated or replayed reply):
+```
+"notes": {..., "search": {"ms": 41.2, "steps": 5230, "depth": 2, "world_count": 10,
+  "actions": [{"action": 4, "order": {"kind":"move","move":"earthquake","mega":true}, "score": 3.1}, ...],
+  "chosen": 4,
+  "worlds": [{"id": "c013-d0-r0", "weight": 0.1,
+              "three": [{"mon": "garchomp", "shown": true, "item": "choicescarf", "ability": "roughskin",
+                         "nature": "jolly", "points": [2,32,0,0,0,32], "moves": ["earthquake", ...],
+                         "given": false, "passed_over": 0,
+                         "reasons": {"move": 0, "item": 0, "mega_stone": 0, "ability": 0, "item_clause": 0}}, ...],
+              "theirs": [{"kind":"move","move":"flamethrower","mega":false}, {"kind":"switch","mon":"rotomwash"}, ...],
+              "matrix": [[1.5, -4.0, ...], ...], "scores": [3.1, null, ...]}, ...]}}
+```
+`ms` is the time the decision took, `steps` the engine steps the search took, `depth` its depth and
+`world_count` the number of worlds. `actions` are our legal actions searched, each with its order as CG
+writes it and its final score (the worlds' weighted mean; null when none, as for actions not searched to the
+full depth); `chosen` is the action sent. Each world is one guess of the opponent's three, in the order of
+the engine State's team (those entered first, the lead first), and of their builds: `item` is `""` for no
+item and null where the fixed rule applies, as are `ability`, `nature` and `points`; `given` is true when the
+build was not drawn (the caller supplied it, or no build in the table agrees with what it revealed);
+`passed_over` counts the builds the draw preferred that a reveal now excludes, by kind in `reasons`. The id is
+`c<the three preview indices>-d<draw>-r<builds passed over in all three>`: a world keeps its id from one reply
+to the next until a reveal replaces one of its builds, so an id that changed between replies marks a world
+replaced. `theirs` are the opponent's choices in that world (null where it does not choose), `matrix[i][j]`
+the one-turn score of our action `actions[i]` against `theirs[j]` (null where the step failed) and `scores`
+the world's final score per action. Numbers are finite; no NaN is written.
 
 ## 4. Events
 
