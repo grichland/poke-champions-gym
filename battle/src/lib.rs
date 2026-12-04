@@ -7,6 +7,7 @@ pub mod items;
 pub mod json;
 pub mod legal;
 pub mod live;
+pub mod speed;
 pub mod state;
 pub mod track;
 
