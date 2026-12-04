@@ -1231,9 +1231,12 @@ impl Builder {
         if a.choice_lock.map_or(false, |l| !cur.contains(&Some(l))) {
             a.choice_lock = None;
         }
+        // an item that does nothing now (Magic Room, Klutz) sets no lock, also after it acts again
+        let item_off = crate::legal::ignores_item(b, w);
+        let a = &mut b.sides[side.idx()].active;
         if !struggle && a.choice_lock.is_none() {
             let mon = &b.sides[side.idx()].team[w.slot as usize];
-            let choice_item = matches!(mon.item, ItemState::Held(it) if it.data().is_choice);
+            let choice_item = matches!(mon.item, ItemState::Held(it) if it.data().is_choice) && !item_off;
             let gorilla = mon.ability.map(|x| x.id()) == Some("gorillatactics");
             if choice_item || gorilla {
                 b.sides[side.idx()].active.choice_lock = Some(id);
