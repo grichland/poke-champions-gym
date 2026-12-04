@@ -19,7 +19,7 @@ The scorer protocol:
 
 `batch` (`ScorerBatch`): `battle_key`, `turn` (ints), `worlds` (list of str), `n`, the positions' fields
 as int32 arrays [N] (`world`, `root`, `root_index`, `ours`, `theirs`, `our_action`, `their_action`,
-`history`, `after`) and `obs`, a `champions_gym.Tensors` with a leading N. Fields are read as attributes or
+`history`, `after`, `between`, `prev`) and `obs`, a `champions_gym.Tensors` with a leading N. Fields are read as attributes or
 by key (`batch["rows"]`, `batch["root"]`). Arrays are numpy arrays when numpy is installed (read-only),
 else typed memoryviews.
 """
@@ -42,7 +42,7 @@ except ImportError:  # works without numpy, through memoryviews
     np = None
 
 #: the positions' fields, in the order the extension sends them
-POSITION_FIELDS = ("world", "root", "root_index", "ours", "theirs", "our_action", "their_action", "history", "after")
+POSITION_FIELDS = ("world", "root", "root_index", "ours", "theirs", "our_action", "their_action", "history", "after", "between", "prev")
 
 
 def _arr(buf: bytes, dtype: str, shape: tuple) -> Any:
@@ -219,6 +219,34 @@ class ScorerPlayer(Player):
         with self._lock:
             j = self._core.search_notes()
         return json.loads(j) if j else None
+
+    def status(self) -> Dict[str, Any]:
+        """For the Session's `status` answer (`player_status`): the scorer's `info` as it gave it, its history
+        and scale, the blend, and running counts (decisions, scorer calls and errors, fallback answers)."""
+        with self._lock:
+            c = dict(self._core.counts())
+            errors = list(self._core.errors())
+            blend = self._core.blend
+        lo, hi, history = _spec(self.scorer)
+        info = _value(self.scorer, "info", None)
+        try:
+            info = json.loads(json.dumps(info, default=str)) if info is not None else None
+        except (TypeError, ValueError):
+            info = repr(info)
+        return {
+            "name": self.name,
+            "scorer": type(self.scorer).__module__ + "." + type(self.scorer).__qualname__,
+            "info": info,
+            "history": history,
+            "scale": [lo, hi],
+            "blend": blend,
+            "decisions": c.get("decisions", 0),
+            "searched": c.get("scorer_decisions", 0),
+            "scorer_calls": c.get("scorer_calls", 0),
+            "scorer_errors": c.get("scorer_errors", 0),
+            "fallback": c.get("fallback", 0),
+            "last_error": errors[-1][:200] if errors else None,
+        }
 
     def counts(self) -> Dict[str, int]:
         """Rule firings and the scorer's counts: decisions, calls, positions, history positions, leaves

@@ -409,14 +409,14 @@ fn the_material_scorer_plays_games() {
 fn played_on_to_the_next_turn_request_in_both_orders() {
     let pool = Arc::new(common::pool());
     for rbr in [false, true] {
-        let (mut compared, mut through_replace, mut disguised) = (0usize, 0usize, 0usize);
+        let (mut compared, mut through_replace, mut disguised, mut between) = (0usize, 0usize, 0usize, 0usize);
         let mut bad: Vec<String> = Vec::new();
         for seed in 0..4u64 {
             let cfg = EnvConfig { games: 1, seed: 9300 + seed, team_mode: TeamMode::AsGiven, max_steps: 400, checks: false, keep_records: false, auto_locked: true, replace_before_rows: rbr, pickers: [Picker::Random; 2] };
             let mut env = BatchEnv::new(pool.clone(), cfg);
             let mut rng = Seeded::new(seed + 50);
             // from our last turn request: its Battle, the State, the emitter then, and the steps since
-            let mut chain: Option<(battle::Battle, State, emit::Emitter, Vec<(State, Seeded, [Option<Choice>; 2])>)> = None;
+            let mut chain: Option<(battle::Battle, State, emit::Emitter, Vec<(State, Seeded, [Option<Choice>; 2])>, Vec<(usize, battle::Battle, cg_engine::sim::SideOptions)>)> = None;
             let mut legal = Vec::new();
             while env.games_done < 40 {
                 let p = env.pending(0);
@@ -428,18 +428,35 @@ fn played_on_to_the_next_turn_request_in_both_orders() {
                 let seat = p.seat as usize;
                 let s = env.slot(0).clone();
                 if seat == 0 && p.kind == RequestKind::Turn {
-                    if let Some((b0, st0, em, steps)) = chain.take().filter(|c| !c.3.is_empty()) {
+                    if let Some((b0, st0, em, steps, reps)) = chain.take().filter(|c| !c.3.is_empty()) {
                         let (picks, team) = (s.picks[1].unwrap(), s.rosters[1]);
                         let dis = em.disguise != Emitter::new(&st0).disguise;
-                        let mut v = root_views(&b0, ReqKind::Turn, &st0, &team, picks);
+                        let mut v = env::scorer::root_views_in(&b0, ReqKind::Turn, &st0, &team, picks, !rbr);
                         v.seats.emitter = em;
                         let mut rows = Vec::new();
                         let mut st = st0;
-                        for (sx, r, ch) in &steps {
+                        for (k, (sx, r, ch)) in steps.iter().enumerate() {
                             assert!(st == *sx);
                             let (s1, v1) = leaf_with(&v, &st, *ch, &mut r.clone(), &mut rows).unwrap();
                             st = s1;
                             v = v1;
+                            // our replace request inside the line, in the environment's order
+                            for (_, rb, ro) in reps.iter().filter(|x| x.0 == k + 1) {
+                                between += 1;
+                                let c = format!("rbr {} seed {} ep {} replace after step {}", rbr, seed, s.episode, k + 1);
+                                if v.battle(0) != rb {
+                                    bad.push(format!("{}: Battle differs", c));
+                                }
+                                let mut want = ObsArrays::new(1);
+                                let sets = env::opp_sets::true_rows(rb, &team, picks);
+                                observe_one(&mut want.batch(), 0, rb, ReqKind::Replace, None, Some(&sets), Some(ro), None, true);
+                                let mut got = ObsArrays::new(1);
+                                observe(&v, &mut got, 0).unwrap();
+                                let d = same_obs(&got, &want);
+                                if !d.is_empty() || got.kind[0] != 2 {
+                                    bad.push(format!("{}: arrays differ: {:?}", c, d));
+                                }
+                            }
                         }
                         assert!(st == s.game.state);
                         compared += 1;
@@ -459,7 +476,12 @@ fn played_on_to_the_next_turn_request_in_both_orders() {
                             bad.push(format!("{}: arrays differ: {:?}", ctx, d));
                         }
                     }
-                    chain = Some((*env.battle(0, 0), s.game.state, s.seats.emitter, Vec::new()));
+                    chain = Some((*env.battle(0, 0), s.game.state, s.seats.emitter, Vec::new(), Vec::new()));
+                }
+                if seat == 0 && p.kind == RequestKind::Replace {
+                    if let Some(c) = chain.as_mut() {
+                        c.4.push((c.3.len(), *env.battle(0, 0), s.opts[0]));
+                    }
                 }
                 env.legal_actions(0, &mut legal);
                 let a = legal[rng.below(legal.len() as u32) as usize];
@@ -478,11 +500,11 @@ fn played_on_to_the_next_turn_request_in_both_orders() {
                 }
             }
         }
-        eprintln!("replace before rows {}: compared {} turn requests ({} through replacements), under a disguise {}, differences {}", rbr, compared, through_replace, disguised, bad.len());
+        eprintln!("replace before rows {}: compared {} turn requests ({} through replacements) and {} replace requests of ours between, under a disguise {}, differences {}", rbr, compared, through_replace, between, disguised, bad.len());
         for b in bad.iter().take(10) {
             eprintln!("  {}", b);
         }
-        assert!(compared > 2000 && through_replace > 300, "{} {}", compared, through_replace);
+        assert!(compared > 2000 && through_replace > 300 && between > 200, "{} {} {}", compared, through_replace, between);
         assert!(bad.is_empty(), "{} differences", bad.len());
     }
 }
@@ -505,6 +527,7 @@ fn history_and_lines_played_on() {
     let mut tower = env::builtin::by_name("tower").unwrap();
     let mut lg = Vec::new();
     let (mut asked, mut searched, mut matched, mut after, mut leaves, mut hist_total) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
+    let (mut betweens, mut with_prev) = (0usize, 0usize);
     // per our request in this game: (world id, root rows) of the call, when searched
     let mut prev: Option<(usize, Vec<(String, String, Vec<f32>, Vec<f32>)>)> = None;
     let mut reask = false;
@@ -547,9 +570,19 @@ fn history_and_lines_played_on() {
                     for &i in &ps[nh + 1..] {
                         let q = &batch.positions[i];
                         assert!(!q.root && !q.history && q.root_index as usize == root);
+                        if q.prev >= 0 {
+                            let b = &batch.positions[q.prev as usize];
+                            assert!(b.between && (q.prev as usize) < i && b.world == q.world && (b.ours, b.theirs) == (q.ours, q.theirs));
+                        }
+                        if q.between {
+                            assert_eq!(batch.obs.kind[i], 2, "a between position is our replace request");
+                            betweens += 1;
+                            continue;
+                        }
                         assert!(batch.obs.kind[i] == 1 || batch.obs.kind[i] == 3, "a leaf at a replace request");
                         leaves += 1;
                         after += (q.after > 0) as usize;
+                        with_prev += (q.prev >= 0) as usize;
                     }
                     let rows = |i: usize| batch.obs.rows[i * 6 * 312..(i + 1) * 6 * 312].to_vec();
                     let field = |i: usize| batch.obs.field[i * 86..(i + 1) * 86].to_vec();
@@ -575,7 +608,8 @@ fn history_and_lines_played_on() {
     }
     println!("a stored request: {} bytes (Battle)", std::mem::size_of::<battle::Battle>() + std::mem::size_of::<ReqKind>());
     println!("searched {}, history positions {}, last entry equal to the earlier root {}, leaves {} (through replacements {})", searched, hist_total, matched, leaves, after);
-    assert!(searched > 150 && matched > 100 && after > 100);
+    println!("between positions {}, leaves after one {}", betweens, with_prev);
+    assert!(searched > 150 && matched > 100 && after > 100 && betweens > 100 && with_prev > betweens);
     // a repeat is stored once; a request asked again after a refusal replaces the one it repeats
     let b = env.battle(0, 0);
     let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Script { seen: seen.clone(), history: 3 })).unwrap();

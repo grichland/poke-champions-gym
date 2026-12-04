@@ -44,6 +44,8 @@ impl PyScorer {
             col(&|x| x.their_action as i32),
             col(&|x| x.history as i32),
             col(&|x| x.after as i32),
+            col(&|x| x.between as i32),
+            col(&|x| x.prev),
         ];
         let pos: Vec<Bound<'py, PyBytes>> = pos.iter().map(|v| PyBytes::new(py, bytes_of(v))).collect();
         let arrays: Vec<Bound<'py, PyBytes>> = vec![
@@ -187,6 +189,12 @@ impl PyScoredLookahead {
     /// The player's counts: rule firings and the scorer's (`env::lookahead::SCORER_COUNTS`).
     fn counts(&self) -> Vec<(&'static str, u64)> {
         self.p.lock().unwrap_or_else(|e| e.into_inner()).fired()
+    }
+
+    /// `blend` in use.
+    #[getter]
+    fn blend(&self) -> f64 {
+        self.p.lock().unwrap_or_else(|e| e.into_inner()).cfg.blend
     }
 
     /// The scorer's failures so far (its decisions fell back to max damage).

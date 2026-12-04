@@ -49,6 +49,12 @@ pub struct Position {
     pub history: bool,
     /// a leaf: replacement steps played on after the step (0: none)
     pub after: u8,
+    /// our replace request inside a line (played on after the step), in the environment's order; not read
+    /// back
+    pub between: bool,
+    /// a leaf or a `between` position: the index of the last `between` position before it in its line (-1:
+    /// none); following `prev` gives our replace requests between the root and the leaf, latest first
+    pub prev: i32,
 }
 
 /// The positions of one decision, every world's root and leaves, with their observation arrays.
@@ -126,8 +132,14 @@ pub fn world_team(b: &Battle, guesses: &[OppGuess]) -> Result<([MonSpec; 6], [u8
 /// emitter of the world's State (seat 0 in it) and the world's three as the opponent's truth. Rows reach
 /// the Builder at once (a replace request sees the rows of its turn).
 pub fn root_views(b: &Battle, kind: ReqKind, st: &State, team: &[MonSpec; 6], picks: [u8; TEAM]) -> Views {
+    root_views_in(b, kind, st, team, picks, true)
+}
+
+/// `root_views` in an order of the environment: `rows_first` false, the live order (a replace request
+/// before the rows of its turn; they reach the Battle at the next turn request).
+pub fn root_views_in(b: &Battle, kind: ReqKind, st: &State, team: &[MonSpec; 6], picks: [u8; TEAM], rows_first: bool) -> Views {
     let mut seats = Seats::new("scorer".into(), false);
-    seats.replace_before_rows = false;
+    seats.replace_before_rows = !rows_first;
     seats.builders[0] = Builder { battle: *b, request: Some((0, kind)), ..Builder::default() };
     seats.emitter = Emitter::new(st);
     let mut v = Views::live(seats, 0, kind, 0);

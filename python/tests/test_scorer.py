@@ -42,11 +42,11 @@ class Script:
         odds = []
         for i in range(n):
             w = int(b.world[i])
-            values.append(0.5 if b.root[i] or b.history[i] else script_value(int(b.our_action[i]), int(b.their_action[i]), w))
+            values.append(0.5 if b.root[i] or b.history[i] or b.between[i] else script_value(int(b.our_action[i]), int(b.their_action[i]), w))
             odds.append(script_odds(w))
         self.batches.append(b)
         h = hashlib.sha256(json.dumps([b.battle_key, b.turn, b.worlds]).encode())
-        for k in ("world", "root", "root_index", "ours", "theirs", "our_action", "their_action", "history", "after"):
+        for k in ("world", "root", "root_index", "ours", "theirs", "our_action", "their_action", "history", "after", "between", "prev"):
             h.update(bytes(memoryview(b[k])))
         for k in cg.Tensors._fields:
             h.update(bytes(memoryview(b[k])))
@@ -119,7 +119,10 @@ def test_hand_computable_scores():
         idx = [i for i in range(b.n) if int(b.world[i]) == w]
         h = [i for i in idx if b.history[i]]
         assert len(h) <= 4 and h == idx[: len(h)] and b.root[idx[len(h)]]
-        assert all(int(b.kind[i]) in (1, 3) for i in idx[len(h) + 1 :]), "no leaf at a replace request"
+        rest = idx[len(h) + 1 :]
+        assert all(int(b.kind[i]) in (1, 3) for i in rest if not b.between[i]), "no leaf at a replace request"
+        assert all(int(b.kind[i]) == 2 for i in rest if b.between[i]), "a between position is our replace request"
+        assert all(b.between[int(b.prev[i])] and int(b.prev[i]) < i for i in rest if int(b.prev[i]) >= 0)
 
 
 def test_material_plays_games():
@@ -241,6 +244,49 @@ def test_without_numpy():
     p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=300)
     assert p.returncode == 0, p.stderr[-2000:]
     assert int(p.stdout.strip()) > 5
+
+
+class Flaky(Script):
+    """Fails every third call; gives an `info` with a model id."""
+
+    info = None
+
+    def __init__(self, history=0):
+        super().__init__(history)
+        self.calls = 0
+        self.info = {"model_id": "flaky-1", "model_hash": "abc"}
+
+    def score(self, b):
+        self.calls += 1
+        if self.calls % 3 == 0:
+            raise RuntimeError("flaky scorer failed on call %d" % self.calls)
+        return super().score(b)
+
+
+def test_status_and_who_answered():
+    """`player_status` carries the scorer's info as given, its history and scale, the blend and the running
+    counts; every reply says who answered (`notes.search.answered_by`), with the error when max damage did."""
+    from champions_gym import neural
+
+    orig = neural.check_info
+    neural.check_info = lambda info: []  # the test's info names no layout
+    try:
+        s = Session("lookahead@blend=0.7", player_args={"scorer": "test_scorer:Flaky", "scorer_args": {"history": 5}})
+    finally:
+        neural.check_info = orig
+    replies = []
+    for seed in (31, 33):
+        replies += [s.handle(m) for m in selfplay(seed) if "type" in m]
+    orders = [r for r in replies if r and "order" in r]
+    by = [r["notes"]["search"]["answered_by"] for r in orders]
+    fell = [r for r in orders if r["notes"]["search"]["answered_by"] == "fallback"]
+    assert set(by) <= {"scorer", "single", "fallback"} and "scorer" in by and fell, by
+    assert all("flaky scorer failed" in r["notes"]["search"]["reason"] for r in fell)
+    assert all(r["notes"]["search"]["reason"] is None for r in orders if r["notes"]["search"]["answered_by"] != "fallback")
+    st = s.handle({"type": "status"})["status"]["player_status"]
+    assert st["info"] == {"model_id": "flaky-1", "model_hash": "abc"} and st["history"] == 5 and st["scale"] == [-1.0, 1.0]
+    assert st["blend"] == 0.7 and st["scorer_errors"] == len(fell) == st["fallback"] and st["scorer_calls"] == st["searched"]
+    assert "flaky scorer failed" in st["last_error"]
 
 
 if __name__ == "__main__":
