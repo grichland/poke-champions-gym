@@ -1,13 +1,15 @@
 # CG scorer contract
 
-Version 0.2, draft, 4 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
+Version 0.3, draft, 4 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
 returns, and how `lookahead` plays with it. Written for whoever wraps a trained network as a scorer: the
 network reads only the observation arrays of `contracts/MODEL.md` (0.7).
 
 Built: the Rust core (`env::scorer`, `LookaheadPlayer::with_scorer`) and the Python binding
 (`champions_gym.scorer`: `ScorerPlayer`, a live `Session` naming a scorer, `play_games`). Without a scorer
 `lookahead` is unchanged. 0.2 replaces 0.1's history kept by the scorer with a history CG sends (section 7),
-and plays every pending replacement on to our next turn request (sections 2 and 6).
+and plays every pending replacement on to our next turn request (sections 2 and 6). 0.3 adds our replace
+requests inside a line (`between` positions, section 3, option `rowsfirst`), the marker of who answered on
+every reply and the player's status (section 9).
 
 ## 1. What a scorer is
 
@@ -63,23 +65,34 @@ One batch per call (`env::scorer::Batch`; in Python `champions_gym.scorer.Scorer
 | `battle_key` | int (u64) | `Battle::key`: tells battles apart (one scorer may serve several) |
 | `turn` | int | the Battle's turn at the decision |
 | `worlds` | list of str [W] | the world ids (section 7), in `notes.search.worlds` order |
-| per position | [N] each | `world`, `root`, `root_index`, `ours`, `theirs`, `our_action`, `their_action`, `history`, `after` (below) |
+| per position | [N] each | `world`, `root`, `root_index`, `ours`, `theirs`, `our_action`, `their_action`, `history`, `after`, `between`, `prev` (below) |
 | `obs` | MODEL.md arrays with a leading N | `rows` [N,6,312], `row_ids` [N,6,8], `field` [N,86], `last` [N,45], `last_ids` [N,4], `mask` [N,14], `opp_prior` [N,14], `opp_preview` [N,6], `opp_preview_seen` [N,6], `seat` [N], `kind` [N], `decision` [N] |
 
-| Position field | History entry | Root | Leaf |
-|---|---|---|---|
-| `world` | index into `worlds` | the same | the same |
-| `root` | 0 | 1 | 0 |
-| `history` | 1 | 0 | 0 |
-| `root_index` | its world's root | its own index | its world's root |
-| `ours` | −1 | −1 | index into our searched actions (`notes.search.actions`) |
-| `theirs` | −1 | −1 | index into the world's choices (`notes.search.worlds[w].theirs`) |
-| `our_action` | −1 | −1 | our action, 0..10 (MODEL.md section 5) |
-| `their_action` | −1 | −1 | their choice as an action of the root's observation, 0..13 (section 5) |
-| `after` | 0 | 0 | replacement steps played on after the step (0: none) |
+| Position field | History entry | Root | Between | Leaf |
+|---|---|---|---|---|
+| `world` | index into `worlds` | the same | the same | the same |
+| `root` | 0 | 1 | 0 | 0 |
+| `history` | 1 | 0 | 0 | 0 |
+| `between` | 0 | 0 | 1 | 0 |
+| `root_index` | its world's root | its own index | its world's root | its world's root |
+| `ours` | −1 | −1 | the line's pair | index into our searched actions (`notes.search.actions`) |
+| `theirs` | −1 | −1 | the line's pair | index into the world's choices (`notes.search.worlds[w].theirs`) |
+| `our_action` | −1 | −1 | the line's pair | our action, 0..10 (MODEL.md section 5) |
+| `their_action` | −1 | −1 | the line's pair | their choice as an action of the root's observation, 0..13 (section 5) |
+| `after` | 0 | 0 | replacement steps before it | replacement steps played on after the step (0: none) |
+| `prev` | −1 | −1 | the `between` before it in its line, −1 none | the last `between` before it in its line, −1 none |
 
-Order: per world, its history entries oldest first, its root, then its leaves by our action, their choice
-and draw (and, within a line, our replacement and theirs). Every world has exactly one root. In Python the
+A **between** position is one of our replace requests inside a line (a faint or a pivot of ours during the
+step, or a replacement that itself fainted): our Battle at that request in the **environment's order**
+(option `rowsfirst`, default 0: the live order, the turn's rows not yet shown; `rowsfirst=1`: the rows
+first, `BatchEnv(replace_before_rows=False)`), `kind` 2, its values and odds not read. One is sent per such
+request and shared by every line that answers it; a leaf's `prev` and then each between's `prev` give our
+replace requests between the root and the leaf, latest first. A leaf's window is then: its world's history,
+the root, its between positions in order, the leaf.
+
+Order: per world, its history entries oldest first, its root, then its lines by our action, their choice
+and draw (within a line: a between position before the lines that answer it, then our replacement and
+theirs). Every world has exactly one root. In Python the
 position fields are int32 arrays [N] (`root` and `history` 0 or 1), numpy when installed (read-only), else
 typed memoryviews; every field and every `obs` array is read as an attribute (`batch.rows`, `batch.root`,
 `batch.obs.rows`) or by key (`batch["rows"]`); `worlds` is a list of str, `battle_key`, `turn` and `n` ints.
@@ -110,7 +123,9 @@ asked, except 7 differences in 6 steps under an Illusion user's disguise, which 
 what the Battle saw as true). (b) `played_on_to_the_next_turn_request_in_both_orders`: from each turn
 request of ours through every step to our next turn request (our replacements and theirs between), with the
 real States, outcomes and emitter: equal Battle and arrays in 2,708 of 2,708 (589 through replacements) with
-`replace_before_rows=False` and 2,703 of 2,703 (582) with `True`.
+`replace_before_rows=False` and 2,703 of 2,703 (582) with `True`; and at our replace requests inside those
+lines, played with `rowsfirst` matching the environment, the between position's Battle and arrays equal the
+real request's in 315 of 315 (`False`) and 302 of 302 (`True`).
 
 ## 4. What it returns; the scale
 
@@ -119,8 +134,8 @@ Rust: `Scorer::score(&mut self, batch, values, odds)` fills, both arriving zeroe
 `Scorer::notes()`, its own notes on the last call as JSON text (default none). Python: section 8.
 
 - `values`: each position's value for us. Read at leaves and roots (a root's value is the world's value of
-  the current position in the notes); not read at history entries.
-- `odds`: the opponent's actions' odds. Read at the roots only; leaves' and history entries' are ignored
+  the current position in the notes); not read at history and between positions.
+- `odds`: the opponent's actions' odds. Read at the roots only; other positions' are ignored
   (returning zeros there is fine). They need not sum to 1; an entry not finite or below 0 counts 0.
 - The scale: a lost game is worth `bottom`, a won one `top`, a finished game otherwise (a tie) the middle.
   Values should lie inside the scale (a scorer may clamp into it); they are used as given. A finished game
@@ -244,16 +259,41 @@ lock); `score` is called from one thread at a time. `play_games` interleaves man
 
 The batch's arrays are copied once into Python (bytes, then read-only numpy views): about 8 KB per position.
 
-## 9. `notes.search` with a scorer
+## 9. `notes.search` and the status with a scorer
 
-The reply's `notes.search` (LIVE.md section 3; a Python player's `search_notes()`, which the Session puts
-there) keeps all it has; `matrix` holds the pair values v(i, j) (null where left out) and `scores` the
-world's blended scores. Added with a scorer:
+**Who answered, on every reply.** With a scorer every order reply carries `notes.search`, also where no
+search ran, with `answered_by` and `reason`:
+
+| `answered_by` | When | `reason` |
+|---|---|---|
+| `scorer` | the search answered | null |
+| `single` | one legal action: no search | null |
+| `fallback` | the search failed and max damage answered | the cause, at most 200 characters: the scorer's error (`"scorer: RuntimeError: ..."`), no State (`from_battle`'s refusal), a panic, every line left out, or the search's action not legal |
+| `none` | no legal action | `"no legal action"` |
+
+A reply answered without a search holds only these two fields, e.g. `"search": {"answered_by": "fallback",
+"reason": "scorer: RuntimeError: flaky scorer failed on call 3"}`.
+
+**Status.** The Session's `status` answer (LIVE.md section 3) has `player_status` from `ScorerPlayer.status()`:
+
+```
+{"name": "lookahead", "scorer": "mypkg.scorer.Net", "info": {"model_id": "...", "model_hash": "...", ...},
+ "history": 15, "scale": [-1.0, 1.0], "blend": 0.8, "decisions": 8, "searched": 7, "scorer_calls": 7,
+ "scorer_errors": 2, "fallback": 2, "last_error": "RuntimeError: ..."}
+```
+
+`info` is the scorer's own as it gave it (null without one); `decisions` our requests answered, `searched`
+those searched, `scorer_errors` failed calls, `fallback` answers by max damage, `last_error` the latest
+failure. The counts run over the player's life.
+
+**The search.** `notes.search` keeps all it has (LIVE.md section 3); `matrix` holds the pair values v(i, j)
+(null where left out) and `scores` the world's blended scores. Added with a scorer:
 
 ```
 "worlds": [{"id": "c013-d0-r0", ..., "theirs": [...],
             "odds": [0.61, 0.09, 0.30], "opp_actions": [1, 0, 9], "value": 0.12}, ...],
-"scorer": {"value": 0.08, "scale": [-1.0, 1.0], "blend": 0.8, "positions": 210, "history": 28,
+"answered_by": "scorer", "reason": null,
+"scorer": {"value": 0.08, "scale": [-1.0, 1.0], "blend": 0.8, "positions": 250, "history": 28, "between": 40,
            "replaced": 73, "capped": 0, "ended": 6, "obs_ms": 4.31, "scorer_ms": 1.20, "notes": {...}}
 ```
 
@@ -261,7 +301,8 @@ world's blended scores. Added with a scorer:
   renormalising of section 5); `opp_actions`, each choice's action (0..13) in the root's observation;
   `value`, the root's value (null when not finite);
 - `scorer.value`: the value of the current position, the worlds' weighted mean of their roots' values;
-  `positions`: positions asked, all kinds; `history`: of them history entries; `replaced`: of them leaves
+  `positions`: positions asked, all kinds; `history`: of them history entries; `between`: of them our
+  replace requests inside lines; `replaced`: of them leaves
   reached through replacements played on; `capped`: lines left out at the cap; `ended`: lines that ended in
   a finished game (not asked); `obs_ms`: building the positions (the steps, their events, the arrays);
   `scorer_ms`: the call; `scale` and `blend` as used; `notes`: the scorer's own, when it gave some.
@@ -316,7 +357,7 @@ The scorer's own time comes on top; through Python see `bench/results/2026-12-04
 
 | Item | Value |
 |---|---|
-| Contract | 0.2, 4 Dec 2026, draft. 0.1 (same day): history kept by the scorer, leaves at replace requests |
+| Contract | 0.3, 4 Dec 2026, draft: between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
 | Observation | `contracts/MODEL.md` 0.7 |
 | Live replies | `contracts/LIVE.md` 0.10 (`notes.search`) |
 
@@ -335,5 +376,10 @@ Known gaps and open questions:
    with the screen messages applied. The root's arrays are built from the Battle the player is given (the
    provisional copy then); building them from the Battle without the messages while stepping from the
    provisional one needs both Battles in the player and is not built.
-3. `unseen` stays 0 with a scorer (the opponent switches in the search only to members that have entered).
-4. Leaves' odds are not used until a deeper search needs them.
+3. `rowsfirst` must match the environment for the between positions to be exact (the player cannot tell
+   the order from a turn request's Battle). A live Session and `players_run` use the live order (the
+   default); a Python `BatchEnv` defaults to `replace_before_rows=False`, which needs `rowsfirst=1`.
+4. Between positions add about a fifth to the positions (40 per decision on 319 decisions of the history
+   test, against 244 leaves); not timed separately.
+5. `unseen` stays 0 with a scorer (the opponent switches in the search only to members that have entered).
+6. Leaves' odds are not used until a deeper search needs them.
