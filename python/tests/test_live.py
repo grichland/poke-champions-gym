@@ -872,6 +872,68 @@ def test_stream_labelled_0_7_with_0_6_shapes():
         assert len(s.anomalies) == len(base.anomalies) and _cg.live_battle_equal(s.battle, base.battle)
 
 
+def _screen_battle(with_screen):
+    """LIVE 0.10 screen_messages: the request's example (Azumarill knocked out by Gunk Shot) with the
+    messages read before the replacement, or without them. Returns the session and the replace reply."""
+
+    def st(species, ability, moves, hp):
+        return {"species": species, "item": "leftovers", "ability": ability, "moves": moves,
+                "stats": {"hp": hp, "atk": 100, "def": 100, "spa": 100, "spd": 100, "spe": 100}}
+
+    team = [st("azumarill", "hugepower", ["playrough", "aquajet", "bellydrum", "liquidation"], 207),
+            st("steelix", "sturdy", ["heavyslam", "earthquake", "stealthrock", "roar"], 182),
+            st("charizard", "blaze", ["flamethrower", "airslash", "roost", "weatherball"], 153),
+            st("gholdengo", "goodasgold", ["makeitrain", "shadowball", "nastyplot", "recover"], 162),
+            st("garchomp", "roughskin", ["earthquake", "outrage", "swordsdance", "fakeout"], 183),
+            st("primarina", "torrent", ["moonblast", "hypervoice", "hyperbeam", "solarbeam"], 155)]
+    b = {"v": "0.10", "battle": "b-screen"}
+    seen = []
+
+    class P:
+        def choose_move(self, battle):
+            seen.append(battle)
+            return [a for a in range(11) if battle.mask[a]][0]
+
+    s = Session(P())
+    s.handle(dict(b, type="battle_start", own_team=team, opp_preview=["golisopod", "garchomp", "gengar", "corviknight", "rotomwash", "dragonite"], picks=[0, 1, 2]))
+    s.handle(dict(b, type="preview_request"))
+    s.handle(dict(b, type="events", events=[{"k": "turn", "n": 1}, {"k": "enter", "side": "opp", "mon": "golisopod"},
+                                             {"k": "enter", "side": "own", "mon": "azumarill"}]))
+    r1 = s.handle(dict(b, type="decision_request", seq=1, kind="turn"))
+    assert r1["order"] == {"kind": "move", "move": "playrough", "mega": False}, r1
+    if with_screen:
+        assert s.handle(dict(b, type="screen_messages", turn=1, events=[
+            {"k": "move", "side": "own", "mon": "azumarill", "move": "playrough"},
+            {"k": "move", "side": "opp", "mon": "golisopod", "move": "gunkshot"},
+            {"k": "result", "how": "super"},
+            {"k": "faint", "side": "own", "mon": "azumarill"}])) is None
+    r2 = s.handle(dict(b, type="decision_request", seq=2, kind="replace"))
+    s.handle(dict(b, type="events", events=[
+        {"k": "move", "side": "own", "mon": "azumarill", "move": "playrough"},
+        {"k": "hp", "side": "opp", "mon": "golisopod", "dir": "lost", "before_pct": 100, "after_pct": 56},
+        {"k": "move", "side": "opp", "mon": "golisopod", "move": "gunkshot"},
+        {"k": "result", "how": "super"},
+        {"k": "hp", "side": "own", "mon": "azumarill", "dir": "lost", "before": 207, "after": 0},
+        {"k": "faint", "side": "own", "mon": "azumarill"},
+        {"k": "enter", "side": "own", "mon": r2["order"]["mon"]},
+        {"k": "turn", "n": 2}]))
+    s.handle(dict(b, type="decision_request", seq=3, kind="turn"))
+    return s, r2, seen
+
+
+def test_screen_messages_answer_the_replacement_and_leave_the_battle_alone():
+    """LIVE 0.10: the Player's Battle at the replacement is the provisional copy; after the rows the Battle
+    is the one built without the messages, with no anomaly."""
+    s, r2, seen = _screen_battle(True)
+    base, b2, bseen = _screen_battle(False)
+    assert r2["order"] == b2["order"] == {"kind": "switch", "mon": "steelix"}, (r2, b2)
+    assert r2["notes"]["screen_messages"] == 4 and "screen_messages" not in b2["notes"], (r2, b2)
+    assert len(seen) == 3
+    assert not _cg.live_battle_equal(seen[1], bseen[1]) and _cg.live_battle_equal(seen[0], bseen[0])
+    assert _cg.live_battle_equal(s.battle, base.battle), _cg.live_battle_diff(s.battle, base.battle)
+    assert s.anomalies == [] and base.anomalies == [], (s.anomalies, base.anomalies)
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     failed = 0

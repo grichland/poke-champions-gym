@@ -127,7 +127,7 @@ impl PyLiveCore {
             return Ok(self.answer(-1, name));
         };
         let mut rng = Rng::new(mix(seed, seq as u64));
-        let b = self.s.builder.battle;
+        let b = self.s.current().battle;
         let p = self.players.get_mut().unwrap_or_else(|e| e.into_inner()).get_mut(name).expect("player");
         let choice = catch_unwind(AssertUnwindSafe(|| match kind {
             AskKind::Preview => p.teampreview(&b, &mut rng).iter().map(|&x| x as i64).collect::<Vec<_>>(),
@@ -149,7 +149,7 @@ impl PyLiveCore {
 
     /// The Battle with the open request's kind and mask (`kind` 3, empty mask, with none open).
     fn battle(&self) -> PyBattle {
-        py_battle(&self.s.builder.battle, self.open())
+        py_battle(&self.s.current().battle, self.open())
     }
 
     /// The request the last message answered without asking the Player (replayed, `played`, given picks,
@@ -171,7 +171,7 @@ impl PyLiveCore {
         };
         let (gs, gd, mut rej) = crate::game::guesses_of(opponent, genders)?;
         let tag = self.s.tag.clone().unwrap_or_default();
-        let (game, t, r) = crate::guarded(|| env::from_battle::game_from_builder(&self.s.builder, k.req(), seq, seat, &gs, &gd, seed, &tag)).map_err(super::err)?;
+        let (game, t, r) = crate::guarded(|| env::from_battle::game_from_builder(self.s.current(), k.req(), seq, seat, &gs, &gd, seed, &tag)).map_err(super::err)?;
         rej.extend(r);
         Ok((crate::game::PyGame::new(game, Some(t)), crate::game::rejected_list(rej)))
     }
@@ -190,7 +190,7 @@ impl PyLiveCore {
     fn legal_orders(&self) -> Vec<(usize, String)> {
         match self.open() {
             Some((_, k)) if k != AskKind::Preview => {
-                let b = &self.s.builder.battle;
+                let b = &self.s.current().battle;
                 let l = battle::legal(b, k.req());
                 (0..B_ACTIONS).filter_map(|a| battle::order_for(b, &l, a).map(|o| (a, o.to_json().to_string()))).collect()
             }

@@ -198,6 +198,8 @@ pub enum Body {
         screen_offer: Option<Json>,
     },
     BattleEnd { result: String },
+    /// battle messages read on screen in turn `turn` before a replacement (0.10): provisional, not log rows
+    ScreenMessages { turn: u32, events: Vec<Event> },
 }
 
 /// A message from the controller to CG.
@@ -852,6 +854,10 @@ impl Message {
                 screen_offer: opt(o, "screen_offer").cloned(),
             },
             "battle_end" => Body::BattleEnd { result: s(o, "result")? },
+            "screen_messages" => Body::ScreenMessages {
+                turn: int(o, "turn")?.clamp(0, u32::MAX as i64) as u32,
+                events: field(o, "events")?.as_arr().ok_or("'events' is not an array")?.iter().map(Event::from_json).collect::<R<Vec<_>>>()?,
+            },
             t => return Err(format!("unknown message type: {}", t)),
         };
         Ok(Message { v: s(o, "v")?, battle: s(o, "battle")?, body })
@@ -909,6 +915,11 @@ impl Message {
             Body::BattleEnd { result } => {
                 o.set("type", "battle_end");
                 o.set("result", result.as_str());
+            }
+            Body::ScreenMessages { turn, events } => {
+                o.set("type", "screen_messages");
+                o.set("turn", *turn as i64);
+                o.set("events", events.iter().map(Event::to_json).collect::<Vec<_>>());
             }
         }
         o

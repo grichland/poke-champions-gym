@@ -229,6 +229,12 @@ impl Builder {
         self.battle.ctx.replace_answer = slot.filter(|_| !revival);
     }
 
+    /// An anomaly about input the Battle did not take (a provisional screen message): listed, the Battle
+    /// unchanged.
+    pub fn report(&mut self, what: impl Into<String>) {
+        self.anomalies.push(Anomaly { at: self.n_events, what: what.into() });
+    }
+
     fn anomaly(&mut self, what: impl Into<String>) {
         self.battle.anomalies = self.battle.anomalies.saturating_add(1);
         self.anomalies.push(Anomaly { at: self.n_events, what: what.into() });
@@ -306,6 +312,8 @@ impl Builder {
                 }
             }
             Body::BattleEnd { result } => self.end(result),
+            // provisional: the live Session applies them to a copy (section 2); the Battle takes only log rows
+            Body::ScreenMessages { .. } => {}
         }
     }
 

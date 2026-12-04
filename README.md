@@ -99,8 +99,12 @@ and effectiveness rows, so training records now hold it too. A stage set to its 
 `to` (a stage) in place of `by`, as the log writes Belly Drum ("cut its own HP and maximized its Attack!")
 and Anger Point; the engine writes both this way. A `screen_offer` move barred by Disable, Encore, Taunt,
 Torment, Imprison or a Choice lock (the game's move list shows it like any other) is no longer an anomaly: the
-reply lists it in `notes.screen_offer_barred`; any other disagreement is reported as before. Observations and
-built-in players are unchanged.
+reply lists it in `notes.screen_offer_barred`; any other disagreement is reported as before. The
+`screen_messages` message: the battle messages the controller read on screen before a replacement are
+applied to a provisional copy of the Battle, which answers the replace request (`Session.battle`, the legal
+set, the Player's Battle; `notes.screen_messages` in the reply) and is dropped when the turn's log rows come;
+the Battle built from the rows is the one built without the message, and a message the copy cannot take is
+reported as an anomaly. Observations and built-in players are unchanged.
 
 ## Examples
 

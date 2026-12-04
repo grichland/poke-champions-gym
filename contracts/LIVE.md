@@ -42,6 +42,9 @@ section 5 rule 12). CG's engine writes these rows this way; `boost` with `by` is
 Version 0.10 makes a `screen_offer` move barred by Disable, Encore, Taunt, Torment, Imprison or a Choice
 lock expected: the game's move list shows such a move like any other, so it is no anomaly, and the reply
 names it in `notes.screen_offer_barred` (sections 2 and 3). Nothing the controller sends changes.
+Version 0.10 adds the `screen_messages` message (section 2): the battle messages read on screen before a
+replacement, applied to a provisional copy of the Battle that answers the replace request, never added to
+the event list, and dropped when the turn's log rows come (rules 9 and 18).
 Changes bump the version; both sides record the version they speak.
 
 ## 1. Rules
@@ -69,7 +72,8 @@ Changes bump the version; both sides record the version they speak.
 9. Events are sent in the order the game showed them, and each battle's events form one growing list. CG can
    rebuild a Battle from the full list of messages at any time (the events with the requests and fallbacks
    in their places, and what we played: rules 10, 18, 31, 32), so a restart needs nothing but the list
-   again, sent as section 2 says under "Restart".
+   again, sent as section 2 says under "Restart". Battle messages read on screen are not log rows: they go
+   in a `screen_messages` message (0.10), never in the event list.
 10. CG decides what is legal, from the Battle. The controller never filters choices. When the game refuses a
     choice, the controller reports the refusal (section 3) and CG asks its Player again.
 
@@ -113,6 +117,34 @@ the same replacement screen came back, it sets `"retry": true` instead (CF-8, LV
 text for a refusal: the controller knows it because the action screen came back in the same turn. CG
 answers a repeated request (the same `seq`, a `retry`, or the replay after a restart) with the order it gave
 before, without asking its Player again.
+
+**`screen_messages`** (0.10): optional.
+```
+{"v":"0.10", "battle": TAG, "type":"screen_messages", "turn": 1,
+ "events": [ {"k":"move","side":"own","mon":"azumarill","move":"playrough"},
+             {"k":"move","side":"opp","mon":"golisopod","move":"gunkshot"},
+             {"k":"result","how":"super"},
+             {"k":"faint","side":"own","mon":"azumarill"} ]}
+```
+The battle messages the game showed in turn N before a replacement screen, read while the log could not be
+(it is not offered on that screen). Sent before the `replace` request of turn N they precede, with every
+message read so far in turn N, each converted as its log row would be; there are no HP rows (the game shows
+none as messages). A later `screen_messages` of turn N replaces the earlier one. They are provisional:
+- CG applies the events to a copy of the Battle and answers requests from that copy while the message
+  stands (the legal set, the Player's Battle, `notes.screen_messages`: the number of events the copy took).
+  The events are not added to the battle's event list and the Battle itself does not take them.
+- Requests, answers, fallbacks and `refused` events that come while it stands apply to the Battle as they
+  always do, and to the copy.
+- The copy is dropped at the first `events` message with a log row (any event but `refused`): the turn's
+  rows, which come after the answer in their own order as before (rule 18), or the `turn` event N+1; also
+  at a `turn` request, `battle_end` or `battle_start`. The rows then apply to the Battle as without the
+  message, so the Battle is the one built without it.
+- An event the copy cannot take is left out and reported as an anomaly (`builder`), and the Battle is not
+  changed: one the builder would report (a Pokémon that is not on the field, an unknown id), a `faint` of a
+  Pokémon not on the field, or a `turn`, `end`, `refused` or `gap` event. A `faint` of a Pokémon at full HP
+  by the Battle is not a conflict: the HP rows before it are never shown. A `screen_messages` for another
+  turn than the Battle's, or after the battle ended, is ignored and reported.
+- After a restart they are sent again in their places in the message list, and give the same result.
 
 **`battle_end`**: `{..., "type":"battle_end", "result":"win"|"loss"|"tie"|"forfeit"|"unknown"}`. Read from
 the result or forfeit screen, not from the log. `forfeit` means the opponent forfeited: the screen names no
@@ -184,7 +216,7 @@ A move is named by id, a switch target by species id. CG always writes `mega`; w
 (`refused`, `fallback`, `played`) `mega` may be left out and means false (S8-3). The controller maps these to a screen row or a party
 entry. `notes` (free JSON for the run record and the dashboard) may accompany an order; CG's carry `action`
 (0..10), `legal` (the legal actions), `player`, `kind`, `turn`, and `repeated`, `replayed`, `replaced`,
-`last_resort` or `screen_offer_barred` (0.10, section 2) when they apply. When the Battle allows nothing, CG still sends an order, marked
+`last_resort`, `screen_offer_barred` or `screen_messages` (0.10, section 2) when they apply. When the Battle allows nothing, CG still sends an order, marked
 `"last_resort": true`. Picks given in `battle_start` are answered `{"picks":[...],"notes":{"given":true}}`.
 Every picks or order reply (a replayed reply without an order too) carries in `notes` the running counts
 `anomalies` and `corrections` (0.8, S10-5): the lengths of the lists the `status` answer gives.
@@ -379,8 +411,9 @@ of them.
     never a replacement; when our order that turn was a switch, the Pokémon it named is the one being
     replaced, though no row shows it yet), and the rows that follow are applied as they come: the faint, the expiries at
     the next `turn` event, the replacement's `enter`. The Battle at the next request is the same as with the
-    request after the rows; only the Player's view at the replacement lacks that turn's rows. Our answer to
-    a replacement does not change what we chose for the turn. A second `replace` request before any row
+    request after the rows; only the Player's view at the replacement lacks that turn's rows, apart from
+    what a `screen_messages` (0.10, section 2) gave its provisional copy. Our answer to a replacement does not change
+    what we chose for the turn. A second `replace` request before any row
     (not a `retry`, not refused) replaces the Pokémon our last answer sent in; the one it replaced is offered,
     since it may have pivoted out, and the game refuses it if it fainted (LVA-2). In a turn we chose Revival
     Blessing the request may be the revival's choice or a replacement before we moved: fainted and healthy
