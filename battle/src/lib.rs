@@ -4,6 +4,7 @@
 pub mod builder;
 pub mod event;
 pub mod facts;
+pub mod facts_items;
 pub mod items;
 pub mod json;
 pub mod legal;

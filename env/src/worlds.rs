@@ -36,6 +36,7 @@ use crate::from_battle::{items_may_move, mega_form_ability, OppGuess};
 use crate::sets::{BuildTable, Cand};
 use crate::teams::mix;
 use battle::facts::{Shows, ENTRY, ENTRY_MASK, F_CHOICE_LOCK, N_FACTS};
+use battle::facts_items::{F_LEFTOVERS, F_LIFE_ORB, F_LIFE_ORB_SF, F_ROCKY_HELMET};
 use battle::{Battle, ItemState, MonState};
 use cg_engine::sim::data::*;
 use cg_engine::sim::MonSpec;
@@ -57,36 +58,56 @@ pub enum Exclusion {
     ChoiceLock,
     /// it entered without the row the build's ability or item writes on entry
     Entry,
+    /// below full HP at the end of a turn without a Leftovers row, and the build holds Leftovers
+    Leftovers,
+    /// its damaging move hit without a Life Orb row, and the build holds Life Orb
+    LifeOrb,
+    /// our contact move hit it without a Rocky Helmet row, and the build holds Rocky Helmet
+    RockyHelmet,
     /// another of theirs holds the item, or a build drawn before in the world does (evidence kinds go
     /// before this one)
     ItemClause,
 }
 
 /// The kinds of `Exclusion` in order, by the names the search notes use.
-pub const EXCLUSIONS: [(Exclusion, &str); 7] = [
+pub const EXCLUSIONS: [(Exclusion, &str); N_EXCLUSIONS] = [
     (Exclusion::Move, "move"),
     (Exclusion::Item, "item"),
     (Exclusion::MegaStone, "mega_stone"),
     (Exclusion::Ability, "ability"),
     (Exclusion::ChoiceLock, "choice_lock"),
     (Exclusion::Entry, "entry"),
+    (Exclusion::Leftovers, "leftovers"),
+    (Exclusion::LifeOrb, "life_orb"),
+    (Exclusion::RockyHelmet, "rocky_helmet"),
     (Exclusion::ItemClause, "item_clause"),
 ];
 
-/// The evidence checks in use (`lookahead` options `checks`, `choice_lock`, `entry`). `Default` is the
+/// The number of `Exclusion` kinds.
+pub const N_EXCLUSIONS: usize = 10;
+
+/// The evidence checks in use (`lookahead` options `checks`, `choice_lock`, `entry`, `leftovers`,
+/// `life_orb`, `rocky_helmet`). `Default` is the
 /// kinds that deleted the true build zero times in the gate (bench `evidence_gate`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Checks {
     pub choice_lock: bool,
     pub entry: bool,
+    pub leftovers: bool,
+    pub life_orb: bool,
+    pub rocky_helmet: bool,
 }
 
 impl Checks {
-    pub const NONE: Checks = Checks { choice_lock: false, entry: false };
-    pub const ALL: Checks = Checks { choice_lock: true, entry: true };
+    pub const NONE: Checks = Checks { choice_lock: false, entry: false, leftovers: false, life_orb: false, rocky_helmet: false };
+    pub const ALL: Checks = Checks { choice_lock: true, entry: true, leftovers: true, life_orb: true, rocky_helmet: true };
     /// The fact bits these checks read.
     pub fn mask(self) -> u32 {
-        (if self.choice_lock { F_CHOICE_LOCK } else { 0 }) | (if self.entry { ENTRY_MASK } else { 0 })
+        (if self.choice_lock { F_CHOICE_LOCK } else { 0 })
+            | (if self.entry { ENTRY_MASK } else { 0 })
+            | (if self.leftovers { F_LEFTOVERS } else { 0 })
+            | (if self.life_orb { F_LIFE_ORB | F_LIFE_ORB_SF } else { 0 })
+            | (if self.rocky_helmet { F_ROCKY_HELMET } else { 0 })
     }
 }
 
@@ -105,11 +126,29 @@ pub fn fact_excludes(bit: usize, c: &MonSpec, free: bool) -> bool {
     if bit == 0 {
         return (c.item.data().is_choice && !klutz) || c.ability == abilities::GORILLATACTICS;
     }
+    if let Some(x) = item_fact_excludes(1 << bit, c, free) {
+        return x;
+    }
     match ENTRY.get(bit - 1).map(|x| x.shows) {
         Some(Shows::Ability(a)) => c.ability == a && c.species.data().abilities.contains(&a),
         Some(Shows::Item(i)) => !free && c.item == i && !klutz,
         None => false,
     }
+}
+
+/// The item-effect facts (`battle::facts_items`), None for another bit: the build holds the item, without
+/// Klutz (Magic Room, Embargo-like effects and ability changes are left out when recording), unless items
+/// may have changed hands (`free`); Life Orb also passes with Magic Guard, and after a move with secondary
+/// effects with Sheer Force (engine `moves.rs` `suppressing_secondaries`).
+fn item_fact_excludes(fact: u32, c: &MonSpec, free: bool) -> Option<bool> {
+    let held = |i: ItemId| !free && c.item == i && c.ability != abilities::KLUTZ;
+    Some(match fact {
+        F_LEFTOVERS => held(items::LEFTOVERS),
+        F_LIFE_ORB => held(items::LIFEORB) && c.ability != abilities::MAGICGUARD,
+        F_LIFE_ORB_SF => held(items::LIFEORB) && c.ability != abilities::MAGICGUARD && c.ability != abilities::SHEERFORCE,
+        F_ROCKY_HELMET => held(items::ROCKYHELMET),
+        _ => return None,
+    })
 }
 
 /// The first evidence fact in `facts` that build `c` cannot explain, as its kind.
@@ -119,7 +158,13 @@ pub fn evidence(facts: u32, c: &MonSpec, free: bool) -> Option<Exclusion> {
         let bit = f.trailing_zeros() as usize;
         f &= f - 1;
         if fact_excludes(bit, c, free) {
-            return Some(if bit == 0 { Exclusion::ChoiceLock } else { Exclusion::Entry });
+            return Some(match 1u32 << bit {
+                F_CHOICE_LOCK => Exclusion::ChoiceLock,
+                F_LEFTOVERS => Exclusion::Leftovers,
+                F_LIFE_ORB | F_LIFE_ORB_SF => Exclusion::LifeOrb,
+                F_ROCKY_HELMET => Exclusion::RockyHelmet,
+                _ => Exclusion::Entry,
+            });
         }
     }
     None
@@ -349,7 +394,7 @@ pub struct Member {
     /// candidates with a better key that are excluded now
     pub passed_over: u32,
     /// those by kind, in `EXCLUSIONS` order
-    pub reasons: [u32; 7],
+    pub reasons: [u32; N_EXCLUSIONS],
     /// evidence facts dropped because no candidate passing the reveals passed them all (fact bits)
     pub dropped: u32,
 }
@@ -449,7 +494,7 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                 let m = &opp.team[slot as usize];
                 let shown = comp.slots.iter().position(|&s| s == slot).map_or(false, |p| p < comp.entered);
                 let (used, dropped) = facts[slot as usize];
-                let mut mem = Member { slot, shown, guess: base(slot), given: true, passed_over: 0, reasons: [0; 7], dropped };
+                let mut mem = Member { slot, shown, guess: base(slot), given: true, passed_over: 0, reasons: [0; N_EXCLUSIONS], dropped };
                 let cs = cands[slot as usize];
                 if !cs.is_empty() {
                     let mut order: Vec<(f64, usize)> = cs.iter().enumerate().map(|(k, c)| (race_key(mix(mix(mix(key, mask), j as u64), mix(slot as u64, content_hash(&c.spec))), c.count), k)).collect();

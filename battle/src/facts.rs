@@ -107,13 +107,14 @@ pub const fn entry_bit(i: usize) -> u32 {
 pub const ENTRY_MASK: u32 = ((1u32 << ENTRY.len()) - 1) << 1;
 
 /// Number of fact bits.
-pub const N_FACTS: usize = 1 + ENTRY.len();
+pub const N_FACTS: usize = 1 + ENTRY.len() + crate::facts_items::NAMES.len();
 
 /// A fact bit's name: `choice_lock`, or `entry:` and the announcement.
 pub fn fact_name(bit: usize) -> String {
     match bit {
         0 => "choice_lock".into(),
         b if b <= ENTRY.len() => format!("entry:{}", ENTRY[b - 1].name),
+        b if b < N_FACTS => crate::facts_items::NAMES[b - crate::facts_items::BIT0].into(),
         b => format!("fact{}", b),
     }
 }
@@ -171,6 +172,8 @@ pub struct Facts {
     pub mark: [u16; 3],
     pub stay: Stay,
     pub win: Option<Window>,
+    /// the item-effect checks' state (`facts_items`)
+    pub items: crate::facts_items::ItemFacts,
 }
 
 /// An opposing Pokemon that may have Illusion (its species can, it has not fainted, no other ability shown;
@@ -186,7 +189,7 @@ fn illusion_possible(b: &Battle) -> bool {
     })
 }
 
-fn quiet(b: &Battle) -> bool {
+pub(crate) fn quiet(b: &Battle) -> bool {
     b.incomplete || illusion_possible(b)
 }
 
@@ -299,6 +302,7 @@ pub fn after_event(b: &mut Battle, e: &Event) {
     if b.facts.win.is_some() {
         window_event(b, e);
     }
+    crate::facts_items::after_event(b, e);
     if matches!(e, Event::Turn { .. }) {
         commit(b);
     }
