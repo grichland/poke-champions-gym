@@ -1013,3 +1013,32 @@ fn search_notes_are_valid_json() {
     t.choose_move(b, *k, &mut Rng::new(1));
     assert!(t.search_notes().is_none());
 }
+
+/// `unseen=0`: with worlds, the opponent in the search never switches at a turn choice to a member that has
+/// not entered; the worlds themselves are the same as with `unseen=1`.
+#[test]
+fn unseen_0_keeps_the_opponent_to_those_entered() {
+    use cg_engine::sim::Choice;
+    assert!(Config::parse("lookahead").unwrap().unseen && !Config::parse("lookahead@unseen=0").unwrap().unseen);
+    assert!(env::builtin::unknown_name("lookahead@unseen=2").contains("unseen=2: need a whole number 0..1"));
+    let bs = battles(20, 137);
+    let (mut shown_switches, mut searched) = (0, 0);
+    for (i, (b, k)) in bs.iter().enumerate() {
+        if *k != ReqKind::Turn || entered(b).len() >= 3 || legal(b, *k).count() < 2 {
+            continue;
+        }
+        let Ok(an) = LookaheadPlayer::new(Config::parse("lookahead@depth=1,unseen=0").unwrap()).analyse(b, *k, i as u64) else { continue };
+        let all = LookaheadPlayer::new(Config::parse("lookahead@depth=1").unwrap()).analyse(b, *k, i as u64).unwrap();
+        assert_eq!(an.runs.iter().map(|r| (r.id.clone(), format!("{:?}", r.members))).collect::<Vec<_>>(), all.runs.iter().map(|r| (r.id.clone(), format!("{:?}", r.members))).collect::<Vec<_>>());
+        for r in &an.runs {
+            for c in r.theirs.iter().flatten() {
+                if let Choice::Switch(s) = c {
+                    assert!(r.members[*s as usize].shown, "a switch to an unseen member at a turn choice");
+                    shown_switches += 1;
+                }
+            }
+        }
+        searched += 1;
+    }
+    assert!(searched > 20 && shown_switches > 0, "{} {}", searched, shown_switches);
+}

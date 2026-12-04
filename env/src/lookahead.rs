@@ -16,7 +16,8 @@
 //!   (`players::estimate` on the line's last State, times its accuracy).
 //! - Opponent: every choice its State offers (moves, Mega, switches). With one world, no switch to a
 //!   Pokemon it has not shown, and its unseen brought Pokemon are the lowest unseen preview indices; with
-//!   worlds, each world holds one possible three and the opponent may switch to any of them.
+//!   worlds, each world holds one possible three and the opponent may switch to any of them (`unseen=0`: only
+//!   to those that have entered, unless nothing else is left, as with one world).
 //! - Ours: every legal action, a move and its Mega variant both when both are legal (the Mega one listed
 //!   first, so it wins an exact tie); `megaonly`: at the first turn the Mega variants only, as before.
 //! - Score of an action: the mean over its `replies` worst opponent actions of the mean over `samples`
@@ -43,7 +44,7 @@
 //!   the one with the best worst case leading.
 //! - No State (a replace request before its rows with nobody left, ...): max damage decides.
 //! - Defaults: depth 2, width 3, five worlds (at least one per completion; `sets=` or `oracle=1` without
-//!   `worlds`: one world).
+//!   `worlds`: one world), `unseen` 1.
 
 use crate::batch::{battle_options, choice_of, each_turn_action};
 use crate::from_battle::{state_from_battle, OppGuess};
@@ -106,16 +107,19 @@ pub struct Config {
     pub brings: Option<String>,
     /// at the first turn, with Mega Evolution offered, only the Mega variants of the moves (the former rule)
     pub megaonly: bool,
+    /// with worlds, the opponent in the search may switch to any member of its world (0: only to those that
+    /// have entered, unless nothing else is left)
+    pub unseen: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: true }
     }
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1; and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6, width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1; and sets, oracle";
 
 impl Config {
     /// The options a built-in name stands for; None when it is not a lookahead name or an option is bad.
@@ -125,7 +129,7 @@ impl Config {
 
     /// `parse` with the reason a name is refused. Options: `depth`, `width`, `samples`, `replies`, `seed`,
     /// `fill`, `share`, `discount`, `onehit`, `worlds`, `builds` and `brings` (file paths without commas,
-    /// read here), `megaonly`.
+    /// read here), `megaonly`, `unseen`.
     pub fn check(name: &str) -> Result<Config, String> {
         let (head, opts) = match name.split_once('@') {
             Some((h, o)) => (h, o),
@@ -152,6 +156,7 @@ impl Config {
                 "onehit" => c.onehit = int(0, 1)? == 1,
                 "worlds" => c.worlds = int(1, MAX_WORLDS as u64)? as u8,
                 "megaonly" => c.megaonly = int(0, 1)? == 1,
+                "unseen" => c.unseen = int(0, 1)? == 1,
                 "builds" => {
                     if v.is_empty() {
                         return Err(bad("a file path"));
@@ -758,7 +763,10 @@ impl LookaheadPlayer {
         }
         let table = self.table();
         let key = mix(b.key, self.cfg.seed);
-        (opponent_worlds(b, self.cfg.fill, &table, self.cfg.worlds as usize, self.rates.as_deref(), key), None)
+        let worlds = opponent_worlds(b, self.cfg.fill, &table, self.cfg.worlds as usize, self.rates.as_deref(), key);
+        // those entered come first in every world: one switch mask serves all
+        let shown = (!self.cfg.unseen).then(|| std::array::from_fn(|k| worlds.first().and_then(|w| w.members.get(k)).map_or(false, |m| m.shown)));
+        (worlds, shown)
     }
 
     /// The search in full: our actions, the opponent's choices, the one-turn matrix and the final scores,

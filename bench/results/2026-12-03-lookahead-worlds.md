@@ -55,3 +55,32 @@ The three new settings are within one margin of each other (62.4 to 62.9%); all 
 below main's default (65.5%): the difference (3.1 points) is about 1.4 times its margin (2.2). More worlds do not pay for their time here. The likely
 cause of the drop is that the opponent in the search may now switch to an unseen member (at full HP), which
 the maximin-like reply rule (`replies` 2) takes as a threat; this was not swept (one run each, no sweep by rule).
+
+## Cause of the drop: the opponent switching to unseen members
+
+`unseen=0` keeps the opponent in the search to the members that have entered (its forced replacement still
+offers unseen ones when nothing else is left); worlds per three, weights and stable draws are unchanged. The
+diagnostic (not committed) is `unseen=0` with builds redrawn at every decision from the request's seed, as on
+main. `players_run --a <player> --b <opponent> --games 1000 --threads 16`; margin of a mean of k runs:
+1.5 / sqrt(k).
+
+| Player | vs tower, 4411..4415 | vs disciplined, 4411..4413 | vs best_matchup_max_damage, 4411..4413 |
+|---|---|---|---|
+| main default (coordinator's runs) | 64.4 ± 0.7 | | |
+| `lookahead` (unseen=1) | 61.3 ± 0.7 (62.4 / 61.2 / 60.3 / 63.6 / 58.9, coordinator) | 62.7 ± 0.9 (62.0 / 62.8 / 63.2) | 62.7 ± 0.9 (60.9 / 62.8 / 64.4) |
+| `lookahead@unseen=0` | 65.6 ± 0.7 (65.0 / 65.3 / 64.5 / 68.0 / 65.0) | 66.0 ± 0.9 (64.9 / 66.2 / 66.8) | 66.3 ± 0.9 (65.2 / 66.6 / 67.2) |
+| diagnostic: `unseen=0`, builds redrawn per decision | 65.3 ± 0.7 (65.7 / 66.0 / 65.3 / 65.7 / 63.8) | | |
+
+Seed 4411 vs tower, our turn choices (`players_run`'s stalling line):
+
+| | switch | Protect | recovery | mean turns | over 20 turns | us per decision (16 threads) |
+|---|---|---|---|---|---|---|
+| main default | 8.5% | 1.6% | 3.8% | 7.1 | 0.4% | 22184 |
+| unseen=1 | 6.8% | 1.3% | 3.8% | 7.1 | 0.4% | 41566 |
+| unseen=0 | 8.3% | 1.4% | 4.1% | 7.1 | 0.3% | 29964 |
+
+Reading: the whole drop comes from letting the opponent switch to unseen members. With `unseen=0` the new
+worlds score 65.6 against main's 64.4 (difference 1.2 ± 1.0), and the stable draws are neutral against
+redrawing (65.6 against 65.3, ± 1.0). unseen=1 does not turn passive: it switches less (6.8% against 8.3%)
+and is as fast to finish games; a fresh unseen member at full HP as a reply makes our switches and
+positions look worse, and the worst-replies rule (`replies` 2) weighs that threat in every world.
