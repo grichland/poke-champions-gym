@@ -108,6 +108,25 @@ fn the_choice_fact_stays_silent() {
 }
 
 #[test]
+fn a_calling_move_ends_the_choice_reading() {
+    let prepare = r#"{"k":"prepare","side":"opp","mon":"garchomp"}"#;
+    let fail = r#"{"k":"fail","side":"opp","mon":"garchomp"}"#;
+    // a Choice holder locked into Copycat: the called charge move's release, as the phone writes it
+    let (f, t) = two_moves("garchomp", "copycat", &[&mv("opp", "garchomp", "solarbeam"), prepare], "solarbeam", &[]);
+    t.assert_clean();
+    assert_eq!(f & F_CHOICE_LOCK, 0, "a called charge move's release");
+    // ... and the next turn of a called locking move (the Choice lock fails it)
+    let (f, t) = two_moves("garchomp", "copycat", &[&mv("opp", "garchomp", "outrage")], "outrage", &[fail]);
+    t.assert_clean();
+    assert_eq!(f & F_CHOICE_LOCK, 0, "a called locking move's next turn");
+    let (f, _) = two_moves("garchomp", "sleeptalk", &[&mv("opp", "garchomp", "outrage")], "outrage", &[]);
+    assert_eq!(f & F_CHOICE_LOCK, 0, "Sleep Talk's locking move");
+    // its own charge move: the release is the same move
+    let (f, _) = two_moves("garchomp", "solarbeam", &[prepare], "solarbeam", &[]);
+    assert_eq!(f & F_CHOICE_LOCK, 0);
+}
+
+#[test]
 fn a_possible_illusion_silences_every_fact() {
     let mut p = OPP;
     p[5] = "zoroarkhisui";

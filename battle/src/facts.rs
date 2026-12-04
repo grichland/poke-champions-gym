@@ -3,10 +3,11 @@
 //! `env::worlds::excluded`. One `u32` of fact bits per preview index (`Facts::mons`):
 //!
 //! - `F_CHOICE_LOCK`: two different moves chosen in one stay (its own `move` rows: not a called move, not
-//!   Struggle, not one a `cant nopp` row undid) while its item was never shown, with no Dancer or Magic
-//!   Bounce row of it, Encore, Gastro Acid, an ability change (Trace or Skill Swap to Klutz), Transform or
-//!   Mega Evolution on it, Magic Room up or our Neutralizing
-//!   Gas on the field in that stay. The engine binds a Choice lock to the first move used (choicelock's
+//!   Struggle, not one a `cant nopp` row undid, not a charge's release or a locked move's next turn) while
+//!   its item was never shown, with no calling move (Copycat, Sleep Talk: its called move's release or next
+//!   turn is a plain row), Dancer or Magic Bounce row of it, Encore, Gastro Acid, an ability change (Trace
+//!   or Skill Swap to Klutz), Transform or Mega Evolution on it, Magic Room up or our Neutralizing Gas on
+//!   the field in that stay. The engine binds a Choice lock to the first move used (choicelock's
 //!   onStart) and drops it only when the item goes, the move is no longer known or a new item starts.
 //! - Entry announcements (`ENTRY`, bit `1 << (1 + i)`): an opposing Pokemon came in and the row the
 //!   engine writes at that moment for that ability or item (`ability_switch_in`, `ability_start`,
@@ -179,14 +180,7 @@ pub struct Facts {
 /// An opposing Pokemon that may have Illusion (its species can, it has not fainted, no other ability shown;
 /// an unread preview entry may be one) leaves nothing that can be read.
 fn illusion_possible(b: &Battle) -> bool {
-    b.sides[1].team.iter().any(|m| {
-        !m.fainted
-            && m.base_ability.map_or(true, |a| a == abilities::ILLUSION)
-            && match m.species.or(m.preview) {
-                Some(sp) => sp.data().abilities.contains(&abilities::ILLUSION),
-                None => !m.seen,
-            }
-    })
+    b.sides[1].team.iter().any(|m| !m.fainted && crate::speed::may_be_illusion(m))
 }
 
 pub(crate) fn quiet(b: &Battle) -> bool {
@@ -242,19 +236,23 @@ pub fn on_enter(b: &mut Battle, w: Who, forced: bool, passed: bool, after_faint:
 }
 
 /// An opposing `move` row (`Builder::mv`): `called` by a move (Sleep Talk), or `by_ability` (Dancer, Magic
-/// Bounce).
-pub fn on_move(b: &mut Battle, w: Who, mv: MoveId, called: bool, by_ability: bool) {
+/// Bounce); `cont`: the release of its charge or the next turn of its locked move.
+pub fn on_move(b: &mut Battle, w: Who, mv: MoveId, called: bool, by_ability: bool, cont: bool) {
     if w.side != Side::Opp || b.facts.stay.slot != Some(w.slot) {
         return;
     }
     let slot = w.slot as usize;
     b.facts.stay.undo = b.facts.pend[slot];
-    if by_ability {
+    // a move it did not choose; and a called move's release or next turn comes as a plain row
+    if by_ability || called {
         b.facts.stay.taint = true;
         return;
     }
-    if called || mv == moves::STRUGGLE {
+    if cont || mv == moves::STRUGGLE {
         return;
+    }
+    if crate::builder::calls_moves(mv) {
+        b.facts.stay.taint = true;
     }
     let gas = !ours(b).2;
     if b.mon(w).item != ItemState::Unknown || b.field.rooms[R_MAGICROOM].is_some() || gas || quiet(b) {

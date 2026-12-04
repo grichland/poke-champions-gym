@@ -73,9 +73,10 @@ fn form_off_field(f: SpeciesId) -> SpeciesId {
     }
 }
 
-/// Moves that call another move: the move row right after theirs is the called move.
-fn calls_moves(mv: MoveId) -> bool {
-    matches!(mv.id(), "sleeptalk" | "copycat" | "metronome" | "assist" | "mefirst" | "mirrormove" | "naturepower")
+/// Moves that call another move (the engine's flag, and those this dex lacks): the move row right after
+/// theirs is the called move.
+pub(crate) fn calls_moves(mv: MoveId) -> bool {
+    mv.data().calls_move || matches!(mv.id(), "sleeptalk" | "copycat" | "metronome" | "assist" | "mefirst" | "mirrormove" | "naturepower")
 }
 
 /// Abilities that use a move of another Pokémon (Magic Bounce reflects it, Dancer copies it).
@@ -1171,8 +1172,27 @@ impl Builder {
         if called_by.is_some() && by_move.is_none() && by_ability.is_none() {
             self.anomaly(format!("unknown calling move {:?}", called_by));
         }
+        let a = self.battle.side(side).active;
+        let (continuing, charge_counted) = match a.lock {
+            // a fourth use is a new choice: the lock lasts three turns at most (Uproar: any number)
+            Lock::Locked { mv: lm, last, uses } => (lm == id && last < turn && (uses < 3 || lm.id() == "uproar"), false),
+            Lock::Charging { mv: cm, turn: t, pp_counted } => {
+                if (cm == Some(id) || cm.is_none()) && t.saturating_add(1) == turn {
+                    (true, pp_counted)
+                } else if (cm == Some(id) || cm.is_none()) && t == turn {
+                    // the charge row came before the move row of the same turn
+                    (true, pp_counted)
+                } else {
+                    (false, false)
+                }
+            }
+            _ => (false, false),
+        };
+        let charging_now = matches!(a.lock, Lock::Charging { turn: t, .. } if t == turn);
         if !self.provisional {
-            crate::facts::on_move(&mut self.battle, w, id, by_move.is_some(), by_ability.is_some());
+            // a charge's release or a locked move's next turn was not chosen
+            let cont = by_move.is_none() && by_ability.is_none() && continuing && !charging_now;
+            crate::facts::on_move(&mut self.battle, w, id, by_move.is_some(), by_ability.is_some(), cont);
             crate::speed::on_move(&mut self.battle, side, id, by_move.is_some() || by_ability.is_some(), priority, self.choice_unknown);
         }
         if let Some(ab) = by_ability {
@@ -1198,22 +1218,6 @@ impl Builder {
             self.own_used(id);
         }
         let a = self.battle.side(side).active;
-        let (continuing, charge_counted) = match a.lock {
-            // a fourth use is a new choice: the lock lasts three turns at most (Uproar: any number)
-            Lock::Locked { mv: lm, last, uses } => (lm == id && last < turn && (uses < 3 || lm.id() == "uproar"), false),
-            Lock::Charging { mv: cm, turn: t, pp_counted } => {
-                if (cm == Some(id) || cm.is_none()) && t.saturating_add(1) == turn {
-                    (true, pp_counted)
-                } else if (cm == Some(id) || cm.is_none()) && t == turn {
-                    // the charge row came before the move row of the same turn
-                    (true, pp_counted)
-                } else {
-                    (false, false)
-                }
-            }
-            _ => (false, false),
-        };
-        let charging_now = matches!(a.lock, Lock::Charging { turn: t, .. } if t == turn);
         // the release of a charge move another move called last turn (Copycat, Metronome): not one of its moves
         let last = self.battle.side(side).last;
         let called_release = continuing && !charging_now && matches!(a.lock, Lock::Charging { mv: Some(cm), .. } if cm == id) && last.mon == Some(w.slot) && last.called == Some(id);

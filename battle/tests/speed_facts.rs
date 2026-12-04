@@ -136,6 +136,11 @@ fn illusion_keeps_quiet() {
     ]);
     assert!(t.b.battle.sides[1].team[1].fainted);
     assert!(facts(&t).is_empty());
+    // an ability its species cannot have (Regenerator read at a disguise's entry) does not rule it out
+    t.b.battle.sides[1].team[1].base_ability = AbilityId::from_id("regenerator");
+    assert!(battle::speed::illusion_possible(&t.b.battle));
+    t.b.battle.sides[1].team[1].base_ability = AbilityId::from_id("illusion");
+    assert!(battle::speed::illusion_possible(&t.b.battle));
 }
 
 #[test]

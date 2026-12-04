@@ -313,13 +313,19 @@ pub fn their_context(b: &Battle) -> Option<(u8, SpeedFact)> {
 /// preview entry may be one). Fainted ones count too: what a disguise showed (an item, moves) stays on the
 /// Pokemon it wore.
 pub fn illusion_possible(b: &Battle) -> bool {
-    b.sides[1].team.iter().any(|m| {
-        m.base_ability.map_or(true, |a| a == abilities::ILLUSION)
-            && match m.species.or(m.preview) {
-                Some(sp) => sp.data().abilities.contains(&abilities::ILLUSION),
-                None => !m.seen,
-            }
-    })
+    b.sides[1].team.iter().any(may_be_illusion)
+}
+
+/// Its species can have Illusion and no other ability of its species was shown: one it cannot have came
+/// from a disguise (a Regenerator heal read at the disguise's entry).
+pub(crate) fn may_be_illusion(m: &MonState) -> bool {
+    match m.species.or(m.preview) {
+        Some(sp) => {
+            let abs = &sp.data().abilities;
+            abs.contains(&abilities::ILLUSION) && m.base_ability.map_or(true, |a| a == abilities::ILLUSION || !abs.contains(&a))
+        }
+        None => m.base_ability.map_or(true, |a| a == abilities::ILLUSION) && !m.seen,
+    }
 }
 
 /// No fact can come from the state now: Trick Room, either active transformed, Speed Swap seen, Illusion
