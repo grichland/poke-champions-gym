@@ -85,6 +85,10 @@ redrawing (65.6 against 65.3, ± 1.0). unseen=1 does not turn passive: it switch
 and is as fast to finish games; a fresh unseen member at full HP as a reply makes our switches and
 positions look worse, and the worst-replies rule (`replies` 2) weighs that threat in every world.
 
+Conclusion: `unseen=0` is the default from this point (commit after 3b617a0); `unseen=1` stays as an
+option for callers whose scoring weighs replies by likelihood. The lines above named `lookahead` were run
+with `unseen=1`, the default at the time.
+
 ## Team preview: one Mega Stone holder
 
 `players_run --a lookahead@onemega=1 --b tower --games 1000 --seed <s> --threads 16`, seeds 4411..4413, next to

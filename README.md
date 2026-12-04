@@ -92,13 +92,13 @@ the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
 the opponent (those entered plus a choice of unseen preview members), `worlds` now a total of at least that
 many (limit 64), shared by the threes' weights from an optional bring rates file (`brings=FILE`); each
 world's builds are drawn from the battle's key (`Battle.key`, from the `battle_start` tag) so they stay put
-through a battle until a reveal excludes one; action scores are the worlds' weighted mean; the opponent may
-switch to any of its world's three. In a live Session its replies carry `notes.search` (LIVE 0.10). The
-default plays 62.4% against tower (main 65.5%, margin 1.5 each) at about 23 ms per decision on one thread
-(was 14 ms; `bench/results/2026-12-03-lookahead-worlds.md`). `worlds=1`, `sets=`, `oracle=1` and the style
-pilots are unchanged. Training battle tags are `g<game>-e<episode>-s<seed>`. Option `unseen=0` keeps the
-opponent in the search to the members that have entered (65.6% against tower over five seeds, against 61.3%
-with the default `unseen=1`). Team preview options, both off by default: `onemega=1` brings exactly one Mega
+through a battle until a reveal excludes one; action scores are the worlds' weighted mean; the opponent in
+the search switches only to members that have entered (`unseen=0`, the default; `unseen=1`: to any of its
+world's three). In a live Session its replies carry `notes.search` (LIVE 0.10). The default plays 65.6%
+against tower over seeds 4411 to 4415 (main 64.4%, margin 0.7 each; `unseen=1` 61.3%) at about 23 ms per
+decision on one thread with `unseen=1` (was 14 ms; `bench/results/2026-12-03-lookahead-worlds.md`).
+`worlds=1`, `sets=`, `oracle=1` and the style pilots are unchanged. Training battle tags are
+`g<game>-e<episode>-s<seed>`. Team preview options, both off by default: `onemega=1` brings exactly one Mega
 Stone holder, `lead=a+b` puts the first listed species among the three in the lead.
 
 numpy is an optional extra (`champions_gym[numpy]`). With numpy every array the package returns is a
@@ -363,10 +363,10 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `share` | 0..1 (0.25) | part of the standing value lost only at the faint (1: 10 per Pokémon standing, whatever its HP) |
 | `discount` | above 0 to 1 (0.9) | factor per turn on gains; 1 scores the last position less the first |
 | `onehit` | 0, 1 (1) | the strongest next hit taken at the end of each line |
-| `worlds` | 1..64 (5) | 1: the fixed fill above, the unseen brought Pokémon the lowest unseen preview indices and no opposing switch to one it has not shown; N: the search runs in max(N, possible threes) worlds, at least one per possible three (those entered plus a choice of unseen preview members: 10 once only the lead is out, 4 after a second, 1 after the third), the rest shared by the threes' weights (`brings`); in each world a build for each opposing Pokémon whose build is unknown, from the builds that agree with what it revealed (moves, item, ability, Mega), in proportion to count, no item another of theirs holds or was drawn; species without one keep the fixed fill. The opponent may switch to any of its world's three. Action scores are the worlds' weighted mean. A world keeps its builds through a battle (drawn from the battle's key, see below) until a reveal excludes one |
+| `worlds` | 1..64 (5) | 1: the fixed fill above, the unseen brought Pokémon the lowest unseen preview indices and no opposing switch to one it has not shown; N: the search runs in max(N, possible threes) worlds, at least one per possible three (those entered plus a choice of unseen preview members: 10 once only the lead is out, 4 after a second, 1 after the third), the rest shared by the threes' weights (`brings`); in each world a build for each opposing Pokémon whose build is unknown, from the builds that agree with what it revealed (moves, item, ability, Mega), in proportion to count, no item another of theirs holds or was drawn; species without one keep the fixed fill. The opponent switches only to those that have entered (`unseen`). Action scores are the worlds' weighted mean. A world keeps its builds through a battle (drawn from the battle's key, see below) until a reveal excludes one |
 | `brings` | a file path without commas (none) | bring rates weighting the possible threes: a JSON object of species id to a rate 0..1 (`{"garchomp": 0.8, "rotomwash": 0.35}`); a three weighs the product of rate for its unseen members and 1 - rate for the unseen ones left out, normalised; a species missing from the file has 0.5. Without it all threes weigh the same. Needs `worlds` 2 or more |
 | `builds` | a file path without commas (none) | the table `worlds` draws from: a JSON object of species names, each a list of sets in teams.json's format with an optional `count` (`{"Garchomp": [{"count": 12, "item": "Choice Scarf", "ability": "Rough Skin", "moves": [...], "nature": "Jolly", "evs": {...}}]}`), or a plain teams.json (each distinct set counted by how often it appears). Without it: the pool in use (`players_run --teams`, `BatchEnv`, `play_games(teams=)`), else the shipped pool (a live Session). Needs `worlds` 2 or more |
-| `unseen` | 0, 1 (1) | with `worlds` 2 or more: 1, the opponent in the search may switch to any member of its world; 0, only to those that have entered (its forced replacement still offers the unseen ones when nothing else is left, as with one world) |
+| `unseen` | 0, 1 (0) | with `worlds` 2 or more: 0, the opponent in the search switches only to those that have entered (its forced replacement still offers the unseen ones when nothing else is left, as with one world); 1, to any member of its world. Why 0: with the built-in reward replies are judged by the worst ones, and an unseen full-HP switch-in in every world made the player 3 to 4 points weaker against three built-in opponents; `unseen=1` remains for callers whose scoring weighs replies by likelihood |
 | `onemega` | 0, 1 (0) | team preview: only threes with exactly one Mega Stone holder (our set's item is a Mega Stone of its species) are compared, when our team has one and such a three exists; with no opposing preview shown, max damage's picks are adjusted the same way |
 | `lead` | species ids joined by `+` (none) | team preview: the first listed species (as brought, so a Mega by its base species) that is among the three chosen leads; the three are unchanged. An unknown id is refused |
 | `seed` | any (0) | mixed into the draws |

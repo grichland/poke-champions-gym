@@ -16,8 +16,11 @@
 //!   (`players::estimate` on the line's last State, times its accuracy).
 //! - Opponent: every choice its State offers (moves, Mega, switches). With one world, no switch to a
 //!   Pokemon it has not shown, and its unseen brought Pokemon are the lowest unseen preview indices; with
-//!   worlds, each world holds one possible three and the opponent may switch to any of them (`unseen=0`: only
-//!   to those that have entered, unless nothing else is left, as with one world).
+//!   worlds, each world holds one possible three and the opponent switches only to those that have
+//!   entered, unless nothing else is left (`unseen=1`: to any of the three). Why the default: with the
+//!   built-in reward replies are judged by the worst ones, and an unseen full-HP switch-in in every world
+//!   made the player 3 to 4 points weaker against three built-in opponents; `unseen=1` remains for callers
+//!   whose scoring weighs replies by likelihood.
 //! - Ours: every legal action, a move and its Mega variant both when both are legal (the Mega one listed
 //!   first, so it wins an exact tie); `megaonly`: at the first turn the Mega variants only, as before.
 //! - Score of an action: the mean over its `replies` worst opponent actions of the mean over `samples`
@@ -47,7 +50,7 @@
 //!   adjust max damage's picks when no opposing preview is shown (not with fewer than three of ours).
 //! - No State (a replace request before its rows with nobody left, ...): max damage decides.
 //! - Defaults: depth 2, width 3, five worlds (at least one per completion; `sets=` or `oracle=1` without
-//!   `worlds`: one world), `unseen` 1.
+//!   `worlds`: one world), `unseen` 0.
 
 use crate::batch::{battle_options, choice_of, each_turn_action};
 use crate::from_battle::{state_from_battle, OppGuess};
@@ -110,8 +113,8 @@ pub struct Config {
     pub brings: Option<String>,
     /// at the first turn, with Mega Evolution offered, only the Mega variants of the moves (the former rule)
     pub megaonly: bool,
-    /// with worlds, the opponent in the search may switch to any member of its world (0: only to those that
-    /// have entered, unless nothing else is left)
+    /// with worlds, the opponent in the search may switch to any member of its world (default 0: only to
+    /// those that have entered, unless nothing else is left)
     pub unseen: bool,
     /// team preview: the three bring exactly one Mega Stone holder when our team has one and such a three
     /// exists
@@ -122,7 +125,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: true, onemega: false, lead: Vec::new() }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new() }
     }
 }
 

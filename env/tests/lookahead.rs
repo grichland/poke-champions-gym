@@ -34,7 +34,7 @@ fn names_and_options() {
     assert_eq!(&NAMES[..10], &players::NAMES[..]);
     assert_eq!(Config::parse("lookahead"), Some(Config::default()));
     let d = Config::default();
-    assert_eq!((d.depth, d.width, d.worlds, d.share, d.discount, d.onehit), (2, 3, 5, 0.25, 0.9, true));
+    assert_eq!((d.depth, d.width, d.worlds, d.share, d.discount, d.onehit, d.unseen), (2, 3, 5, 0.25, 0.9, true, false));
     // sets= or oracle=1 select one world unless worlds is given
     let w = |n: &str| lookahead_config(n).map(|(c, s, o)| (c.depth, c.worlds, s, o));
     assert_eq!(w("lookahead"), Ok((2, 5, false, false)));
@@ -937,7 +937,8 @@ fn a_restart_gives_the_same_worlds() {
     assert!(n >= 5);
 }
 
-/// In the search the opponent may switch to a member of its world that has not entered (one world: never).
+/// With `unseen=1` the opponent in the search may switch to a member of its world that has not entered (one
+/// world: never).
 #[test]
 fn the_opponent_may_switch_to_an_unseen_member() {
     use cg_engine::sim::Choice;
@@ -947,7 +948,7 @@ fn the_opponent_may_switch_to_an_unseen_member() {
         if *k != ReqKind::Turn || entered(b).len() >= 3 || legal(b, *k).count() < 2 {
             continue;
         }
-        let Ok(an) = LookaheadPlayer::new(Config::parse("lookahead@depth=1").unwrap()).analyse(b, *k, i as u64) else { continue };
+        let Ok(an) = LookaheadPlayer::new(Config::parse("lookahead@depth=1,unseen=1").unwrap()).analyse(b, *k, i as u64) else { continue };
         assert!(an.runs.len() >= completions(b, None).len());
         for r in &an.runs {
             for c in r.theirs.iter().flatten() {
@@ -1019,7 +1020,7 @@ fn search_notes_are_valid_json() {
 #[test]
 fn unseen_0_keeps_the_opponent_to_those_entered() {
     use cg_engine::sim::Choice;
-    assert!(Config::parse("lookahead").unwrap().unseen && !Config::parse("lookahead@unseen=0").unwrap().unseen);
+    assert!(!Config::parse("lookahead").unwrap().unseen && Config::parse("lookahead@unseen=1").unwrap().unseen);
     assert!(env::builtin::unknown_name("lookahead@unseen=2").contains("unseen=2: need a whole number 0..1"));
     let bs = battles(20, 137);
     let (mut shown_switches, mut searched) = (0, 0);
@@ -1028,7 +1029,7 @@ fn unseen_0_keeps_the_opponent_to_those_entered() {
             continue;
         }
         let Ok(an) = LookaheadPlayer::new(Config::parse("lookahead@depth=1,unseen=0").unwrap()).analyse(b, *k, i as u64) else { continue };
-        let all = LookaheadPlayer::new(Config::parse("lookahead@depth=1").unwrap()).analyse(b, *k, i as u64).unwrap();
+        let all = LookaheadPlayer::new(Config::parse("lookahead@depth=1,unseen=1").unwrap()).analyse(b, *k, i as u64).unwrap();
         assert_eq!(an.runs.iter().map(|r| (r.id.clone(), format!("{:?}", r.members))).collect::<Vec<_>>(), all.runs.iter().map(|r| (r.id.clone(), format!("{:?}", r.members))).collect::<Vec<_>>());
         for r in &an.runs {
             for c in r.theirs.iter().flatten() {
