@@ -718,14 +718,53 @@ fn a_panic_keeps_the_scorer() {
     let bs = battles(3, 11);
     let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Boom { calls: 0 })).unwrap();
     let mut by = Vec::new();
+    let mut fell = Vec::new();
     for (k, (b, kind)) in bs.iter().enumerate().take(6) {
         p.choose_move(b, *kind, &mut players::Rng::new(k as u64));
         let n = p.search_notes().unwrap();
         by.push((n.get("answered_by").and_then(|x| x.as_str()).unwrap().to_string(), n.get("reason").and_then(|x| x.as_str()).map(String::from)));
+        fell.extend(p.fallback_reason().map(String::from));
     }
     let f: std::collections::BTreeMap<_, _> = p.fired().into_iter().collect();
+    // the cause of every fallback answer is given (ScorerPlayer.errors)
+    assert_eq!(fell.len(), 1);
+    assert!(fell[0].contains("panic in the search with the scorer: boom"));
     assert_eq!(by[1].0, "fallback");
     assert!(by[1].1.as_deref().unwrap().contains("panic in the search with the scorer: boom"), "{:?}", by[1]);
     assert!(by[2..].iter().all(|x| x.0 == "scorer"), "{:?}", by);
     assert_eq!((f["scorer_errors"], f["fallback"], f["scorer_calls"]), (1, 1, 6));
+}
+
+/// A scorer the caller stops on its second call (Python's KeyboardInterrupt): not a failure.
+struct Stop {
+    calls: usize,
+}
+
+impl env::scorer::Scorer for Stop {
+    fn scale(&self) -> (f64, f64) {
+        (-1.0, 1.0)
+    }
+    fn score(&mut self, b: &env::scorer::Batch, values: &mut [f32], odds: &mut [f32]) -> Result<(), String> {
+        self.calls += 1;
+        if self.calls == 2 {
+            return Err("KeyboardInterrupt".into());
+        }
+        env::scorer::Material::default().score(b, values, odds)
+    }
+    fn interrupted(&self) -> bool {
+        self.calls == 2
+    }
+}
+
+#[test]
+fn an_interrupt_is_not_counted() {
+    use env::lookahead::{Config, LookaheadPlayer};
+    use players::Player;
+    let bs = battles(3, 11);
+    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Stop { calls: 0 })).unwrap();
+    for (k, (b, kind)) in bs.iter().enumerate().take(2) {
+        p.choose_move(b, *kind, &mut players::Rng::new(k as u64));
+    }
+    let f: std::collections::BTreeMap<_, _> = p.fired().into_iter().collect();
+    assert_eq!((f["scorer_errors"], f["fallback"], f["scorer_calls"]), (0, 0, 2));
 }

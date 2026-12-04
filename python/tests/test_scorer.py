@@ -311,6 +311,15 @@ class Odd(Script):
             return v, o, {"a": np.float32(0.5), "b": np.arange(3), "c": float("nan"), "d": [np.int64(2), float("inf")]}
         if self.mode == "bad_notes":
             return v, o, {"x": object()}
+        if self.mode == "cyclic_notes":
+            d = {}
+            d["self"] = d
+            return v, o, d
+        if self.mode == "deep_notes":
+            d = []
+            for _ in range(100000):
+                d = [d]
+            return v, o, d
         if self.mode == "transposed":
             if np is None:
                 return v, [list(r) for r in zip(*o)]
@@ -352,12 +361,19 @@ def test_scorer_notes_never_fail_a_decision():
     p, seen = _first_notes("bad_notes")
     assert seen[0]["answered_by"] == "scorer" and seen[0]["scorer"]["notes"].startswith("notes not serialisable")
     assert not p.errors
+    # a cycle or very deep nesting (RecursionError)
+    for mode in ("cyclic_notes", "deep_notes"):
+        p, seen = _first_notes(mode)
+        assert seen[0]["answered_by"] == "scorer" and seen[0]["scorer"]["notes"].startswith("notes not serialisable"), (mode, seen[0])
+        assert not p.errors
 
 
 def test_odds_of_the_wrong_shape_are_refused():
     """RV-7: odds [14, N] are not read as [N, 14]."""
     p, seen = _first_notes("transposed")
     assert all(n["answered_by"] == "fallback" and "shape" in n["reason"] for n in seen) and p.error_count == len(seen) > 0
+    c, st = p.counts(), p.status()
+    assert c["scorer_errors"] == c["fallback"] == p.error_count and "shape" in st["last_error"], (c, st)
 
 
 def test_an_interrupt_goes_through_and_failures_are_bounded():
@@ -370,6 +386,8 @@ def test_an_interrupt_goes_through_and_failures_are_bounded():
         pass
     else:
         raise AssertionError("KeyboardInterrupt swallowed")
+    c = p.counts()
+    assert p.error_count == 0 and not p.errors and c["scorer_errors"] == 0 and c["fallback"] == 0, (p.errors, c)
     p = ScorerPlayer("lookahead@worlds=1", scorer=Odd("fail"))
     cg.play_games(p, "tower", 16, seed=4, batch=16)
     assert len(p.errors) == 100 and p.error_count > 100 and p.counts()["fallback"] == p.error_count

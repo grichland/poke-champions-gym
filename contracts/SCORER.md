@@ -289,14 +289,16 @@ A reply answered without a search holds only these two fields, e.g. `"search": {
 ```
 {"name": "lookahead", "scorer": "mypkg.scorer.Net", "info": {"model_id": "...", "model_hash": "...", ...},
  "history": 15, "scale": [-1.0, 1.0], "blend": 0.8, "decisions": 8, "searched": 7, "scorer_calls": 7,
- "scorer_errors": 2, "fallback": 2, "last_error": "RuntimeError: ..."}
+ "scorer_errors": 2, "fallback": 2, "last_error": "scorer: RuntimeError: ..."}
 ```
 
 `info` is the scorer's own as it gave it (null without one); `decisions` our requests answered, `searched`
 those searched, `scorer_errors` failed calls (a panic inside the search counts too; the scorer stays in
-place), `fallback` answers by max damage, `last_error` the latest failure. The counts run over the player's
-life. `ScorerPlayer.errors` keeps the last 100 failures, `error_count` counts them all.
-`KeyboardInterrupt` and `SystemExit` raised in `score` are not failures: they reach the caller.
+place), `fallback` answers by max damage (each failed call or panic, and any other failed search),
+`last_error` the cause of the latest fallback answer, as its `reason` gave it. The counts run over the
+player's life. `ScorerPlayer.errors` keeps the causes of the last 100 fallback answers, `error_count`
+counts them all (equal to `fallback`). `KeyboardInterrupt` and `SystemExit` raised in `score` are not
+failures: they reach the caller and no count or error records them.
 
 **What `score` returns** is checked by shape: values [N] and odds [N, 14] (a numpy array of another shape,
 odds as [14, N] say, is refused as a failure). The scorer's notes are made JSON-safe (numpy numbers and

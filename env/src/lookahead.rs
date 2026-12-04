@@ -916,12 +916,13 @@ fn store_key(b: &Battle) -> (u64, u64) {
     (b.key, h)
 }
 
-/// A reason as the notes carry it: at most 200 characters.
+/// A reason as the notes carry it: at most 200 characters, "..." included.
 fn short(w: &str) -> String {
-    let mut t: String = w.chars().take(200).collect();
-    if w.chars().count() > 200 {
-        t.push_str("...");
+    if w.chars().count() <= 200 {
+        return w.to_string();
     }
+    let mut t: String = w.chars().take(197).collect();
+    t.push_str("...");
     t
 }
 
@@ -1293,7 +1294,9 @@ impl LookaheadPlayer {
         let (mut values, mut odds) = (vec![0f32; m], vec![0f32; m * N_OPP]);
         self.scorer_counts.hit(S_CALLS);
         if let Err(e) = sc.score(&batch, &mut values, &mut odds) {
-            self.scorer_counts.hit(S_ERRORS);
+            if !sc.interrupted() {
+                self.scorer_counts.hit(S_ERRORS);
+            }
             return Err(format!("scorer: {}", e));
         }
         let scorer_notes = sc.notes();
@@ -1398,6 +1401,14 @@ impl LookaheadPlayer {
         self.answered = None;
     }
 
+    /// Why max damage answered the last decision (`fallback`), None when it did not.
+    pub fn fallback_reason(&self) -> Option<&str> {
+        match &self.answered {
+            Some(("fallback", why)) => Some(why.as_deref().unwrap_or("fallback")),
+            _ => None,
+        }
+    }
+
     /// Our stored requests of the battle and side of `b` (the scorer's history store).
     pub fn requests(&self, b: &Battle) -> usize {
         self.requests.get(&store_key(b)).map_or(0, |(_, v)| v.len())
@@ -1476,7 +1487,9 @@ impl LookaheadPlayer {
                         }
                         x.set("reasons", why);
                         let mut dropped: Vec<Json> = (0..battle::facts::N_FACTS).filter(|k| m.dropped & (1 << k) != 0).map(|k| Json::from(battle::facts::fact_name(k))).collect();
-                        dropped.extend((0..m.speed_dropped).map(|_| Json::from("speed")));
+                        if m.speed_dropped > 0 {
+                            dropped.push(Json::from("speed"));
+                        }
                         x.set("dropped", dropped);
                         if let Some(r) = &m.repaired {
                             let pts = |p: &[u8; 6]| Json::from(p.iter().map(|&v| Json::from(v as i64)).collect::<Vec<_>>());
@@ -1670,7 +1683,10 @@ impl Player for LookaheadPlayer {
                 if other.is_some() {
                     self.answered = Some(("fallback", Some("the search's action is not legal".into())));
                 }
-                self.fired.hit(R_FALLBACK);
+                // a scorer stopped by the caller: the answer is not used
+                if !self.scorer.as_ref().map_or(false, |s| s.interrupted()) {
+                    self.fired.hit(R_FALLBACK);
+                }
                 self.fallback.choose_move(b, kind, rng)
             }
         };
@@ -1704,6 +1720,14 @@ mod tests {
     /// equal at the examples' one decimal (two for share 1)
     fn close(a: f64, b: f64) -> bool {
         (a - b).abs() < 0.05
+    }
+
+    #[test]
+    fn a_reason_is_at_most_200_characters() {
+        assert_eq!(short(&"é".repeat(200)), "é".repeat(200));
+        let s = short(&"é".repeat(201));
+        assert_eq!(s.chars().count(), 200);
+        assert!(s.ends_with("..."));
     }
 
     #[test]

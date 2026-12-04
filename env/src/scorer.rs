@@ -90,6 +90,11 @@ pub trait Scorer: Send {
     fn history(&self) -> usize {
         0
     }
+    /// The last call was stopped by the caller (Python's KeyboardInterrupt or SystemExit): not a failure,
+    /// not counted.
+    fn interrupted(&self) -> bool {
+        false
+    }
     /// The scorer's own notes on its last call, a JSON text (`notes.search.scorer.notes`).
     fn notes(&mut self) -> Option<String> {
         None

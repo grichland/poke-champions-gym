@@ -17,7 +17,8 @@ use std::sync::{Arc, Mutex};
 /// Failures kept for `errors()`: the last ones of this many, and the count of all.
 const KEEP_ERRORS: usize = 100;
 
-/// The scorer's failures: how many, the last `KEEP_ERRORS`, and an interrupt to raise from the decision.
+/// The decisions max damage answered (`fallback`: a failed scorer call, a panic in the search, any other
+/// failed search): how many, the last `KEEP_ERRORS` causes, and an interrupt to raise from the decision.
 #[derive(Default)]
 struct Failures {
     count: u64,
@@ -116,20 +117,17 @@ impl Scorer for PyScorer {
             }
             Err(e) => {
                 let s = e.to_string();
-                let mut f = self.errors.lock().unwrap_or_else(|x| x.into_inner());
-                f.count += 1;
-                if f.last.len() >= KEEP_ERRORS {
-                    f.last.pop_front();
-                }
-                f.last.push_back(s.clone());
-                // an interrupt is not a scorer failure: it is raised from the decision
+                // an interrupt is not a scorer failure: it is raised from the decision, not counted
                 let stop = Python::attach(|py| e.is_instance_of::<pyo3::exceptions::PyKeyboardInterrupt>(py) || e.is_instance_of::<pyo3::exceptions::PySystemExit>(py));
                 if stop {
-                    f.interrupt = Some(e);
+                    self.errors.lock().unwrap_or_else(|x| x.into_inner()).interrupt = Some(e);
                 }
                 Err(s)
             }
         }
+    }
+    fn interrupted(&self) -> bool {
+        self.errors.lock().unwrap_or_else(|x| x.into_inner()).interrupt.is_some()
     }
 }
 
@@ -185,8 +183,17 @@ impl PyScoredLookahead {
         let kind = battle.req();
         let mut rng = Rng::new(mix(self.seed, battle.decision as u64));
         let a = crate::guarded(|| Ok(p.choose_move(&battle.b, kind, &mut rng))).map_err(crate::err)?;
-        if let Some(e) = self.errors.lock().unwrap_or_else(|x| x.into_inner()).interrupt.take() {
+        let mut f = self.errors.lock().unwrap_or_else(|x| x.into_inner());
+        if let Some(e) = f.interrupt.take() {
             return Err(e);
+        }
+        // every fallback answer is a failure, with its cause: as `fallback` counts them
+        if let Some(why) = p.fallback_reason() {
+            f.count += 1;
+            if f.last.len() >= KEEP_ERRORS {
+                f.last.pop_front();
+            }
+            f.last.push_back(why.to_string());
         }
         Ok(a)
     }
@@ -224,7 +231,7 @@ impl PyScoredLookahead {
         self.p.lock().unwrap_or_else(|e| e.into_inner()).cfg.blend
     }
 
-    /// The scorer's failures: (how many so far, the last ones, at most 100).
+    /// The fallback answers' causes: (how many so far, the last ones, at most 100).
     fn errors(&self) -> (u64, Vec<String>) {
         let f = self.errors.lock().unwrap_or_else(|e| e.into_inner());
         (f.count, f.last.iter().cloned().collect())

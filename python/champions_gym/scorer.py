@@ -155,7 +155,7 @@ def _notes_text(notes: Any) -> str:
     """The scorer's notes as JSON text; never fails the decision."""
     try:
         return json.dumps(_plain(notes), allow_nan=False)
-    except (TypeError, ValueError) as e:
+    except (TypeError, ValueError, RecursionError) as e:  # a cycle or very deep nesting: RecursionError
         return json.dumps("notes not serialisable: %s" % str(e)[:100])
 
 
@@ -259,7 +259,9 @@ class ScorerPlayer(Player):
 
     def status(self) -> Dict[str, Any]:
         """For the Session's `status` answer (`player_status`): the scorer's `info` as it gave it, its history
-        and scale, the blend, and running counts (decisions, scorer calls and errors, fallback answers)."""
+        and scale, the blend, and running counts (decisions, scorer calls and errors, fallback answers).
+        `last_error` is the cause of the latest fallback answer (a failed scorer call, a panic in the search,
+        any other failed search), as `errors` keeps them."""
         with self._lock:
             c = dict(self._core.counts())
             errors = list(self._core.errors()[1])
@@ -293,7 +295,8 @@ class ScorerPlayer(Player):
 
     @property
     def errors(self) -> List[str]:
-        """The scorer's last failures (at most 100; `error_count` counts them all)."""
+        """The causes of the last fallback answers (at most 100; `error_count` counts them all, as the
+        `fallback` count does). KeyboardInterrupt and SystemExit are not failures."""
         with self._lock:
             return list(self._core.errors()[1])
 
