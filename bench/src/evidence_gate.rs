@@ -7,7 +7,9 @@
 //!        [--teams python/champions_gym/data/teams.json] [--out FILE.jsonl] [--dump DIR]
 //! Per fact kind (`choice_lock`, and each entry announcement): facts recorded (distinct per battle and
 //! seat), member-decisions with the fact, the share of the table's candidates that pass the reveals and the
-//! fact excludes (distinct builds, and weighted by count), and true builds excluded (must be 0). Also true
+//! fact excludes (distinct builds, and weighted by count), and true builds excluded (must be 0); `speed`
+//! (`battle::speed`, the last kind) counts turn-order facts the same way, a member-decision holding all its
+//! speed facts at once. Also true
 //! builds a reveal excludes (not this gate's checks; reported to see the Battle is sound). `--dump` writes
 //! the seat's record of the first few deletions per kind.
 
@@ -17,6 +19,7 @@ use battle::{Input, ReqKind};
 use env::batch::preview_action;
 use env::builtin::by_name;
 use env::teams::{mix, TeamMode, TeamPool};
+use env::speedfix::speed_excluded;
 use env::worlds::{evidence, excluded, fact_excludes};
 use env::{BatchEnv, EnvConfig, RequestKind, Rule};
 use players::Rng;
@@ -102,7 +105,7 @@ fn record_json(r: &[Input]) -> Json {
 }
 
 fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) -> Out {
-    let mut out = Out { kinds: vec![Kind::default(); N_FACTS], ..Out::default() };
+    let mut out = Out { kinds: vec![Kind::default(); N_FACTS + 1], ..Out::default() };
     let table = env::sets::builds_for(&pool.teams);
     let seed = mix(a.seed, t as u64);
     for assign in 0..2usize {
@@ -118,6 +121,7 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
         let mut legal = Vec::new();
         // per seat: facts at its last decision
         let mut last = [[0u32; 6]; 2];
+        let mut last_speed = [0usize; 2];
         while done < n {
             if t0.elapsed().as_secs_f64() > a.cap {
                 out.capped = true;
@@ -137,6 +141,7 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
                     let truth = env.slot(0).rosters[1 - seat];
                     let free = env::from_battle::items_may_move(&b);
                     last[seat] = b.facts.mons;
+                    last_speed[seat] = (0..6).map(|i| b.speed.count(i)).sum();
                     for i in 0..6 {
                         let m = &b.sides[1].team[i];
                         let tr = &truth[i];
@@ -167,6 +172,19 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
                                 }
                             }
                         }
+                        let sf: Vec<_> = b.speed.of(i).copied().collect();
+                        if speed_excluded(&sf, tr, free).is_some() {
+                            let kd = &mut out.kinds[N_FACTS];
+                            kd.deleted += 1;
+                            if kd.examples.len() < 5 {
+                                kd.examples.push(format!("{}: {:?}", ctx(), speed_excluded(&sf, tr, free)));
+                            }
+                            if let (Some(_), true) = (&a.dump, kd.deleted <= 2) {
+                                if let Some(r) = env.slot(0).seats.records.get(seat) {
+                                    out.dumps.push((format!("speed-t{}-a{}-e{}-s{}", t, assign, ep, seat), record_json(r).to_string()));
+                                }
+                            }
+                        }
                         // power: the table's candidates that pass the reveals, and those the facts exclude
                         let Some(sp) = m.species.or(m.preview) else { continue };
                         let cands = table.get(sp);
@@ -194,6 +212,13 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
                                 kd.share_w += w;
                             }
                         }
+                        if !sf.is_empty() {
+                            let x: Vec<_> = open.iter().filter(|c| speed_excluded(&sf, &c.spec, free).is_some()).collect();
+                            let kd = &mut out.kinds[N_FACTS];
+                            kd.held += 1;
+                            kd.share += x.len() as f64 / n0;
+                            kd.share_w += x.iter().map(|c| c.count as f64).sum::<f64>() / w0;
+                        }
                     }
                     let rk = if k == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
                     let truth = if players[seat].wants_truth() { env::builtin::slot_truth(env.slot(0), seat) } else { None };
@@ -219,6 +244,8 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
                     }
                 }
                 last = [[0; 6]; 2];
+                out.kinds[N_FACTS].recorded += (last_speed[0] + last_speed[1]) as u64;
+                last_speed = [0; 2];
             }
         }
     }
@@ -247,7 +274,7 @@ fn main() {
             .collect();
         hs.into_iter().map(|h| h.join().expect("thread")).collect()
     });
-    let mut all = Out { kinds: vec![Kind::default(); N_FACTS], ..Out::default() };
+    let mut all = Out { kinds: vec![Kind::default(); N_FACTS + 1], ..Out::default() };
     for o in outs {
         all.games += o.games;
         all.decisions += o.decisions;
@@ -293,7 +320,7 @@ fn main() {
         e.set("share_weighted", r4(x.share_w / x.held.max(1) as f64));
         e.set("deleted", x.deleted as i64);
         e.set("examples", Json::Arr(x.examples.iter().take(5).map(|s| Json::from(s.as_str())).collect()));
-        ks.set(&fact_name(k), e);
+        ks.set(&if k == N_FACTS { "speed".to_string() } else { fact_name(k) }, e);
     }
     o.set("kinds", ks);
     o.set("errors", Json::Arr(all.errors.iter().take(5).map(|s| Json::from(s.as_str())).collect()));

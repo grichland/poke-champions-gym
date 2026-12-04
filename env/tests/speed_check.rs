@@ -251,3 +251,92 @@ fn speed_facts_keep_truth() {
     t.excluded_truth.truncate(10);
     assert!(t.excluded_truth.is_empty(), "a fact excludes the true build:\n{}", t.excluded_truth.join("\n"));
 }
+
+mod worlds_use {
+    use battle::speed::SpeedFact;
+    use battle::Battle;
+    use cg_engine::sim::data::*;
+    use cg_engine::sim::MonSpec;
+    use env::from_battle::OppGuess;
+    use env::sets::BuildTable;
+    use env::worlds::{worlds, Checks, Exclusion, World, EXCLUSIONS};
+
+    fn spec(sp: &str, nature: &str, spe: u8) -> MonSpec {
+        let mut moves = [MoveId::NONE; 4];
+        moves[0] = moves::EARTHQUAKE;
+        MonSpec { species: SpeciesId::from_id(sp).unwrap(), ability: AbilityId::from_id("roughskin").unwrap(), item: ItemId::NONE, moves, nmoves: 1, nature: nature_from_id(nature).unwrap(), evs: [2, 32, 0, 32 - spe.min(32), 0, spe], gender: 1 }
+    }
+
+    /// Garchomp leads (preview index 0); one fact: it moved first against our 150.
+    fn battle() -> Battle {
+        let mut b = Battle { started: true, turn: 3, ..Battle::default() };
+        for (i, sp) in ["garchomp", "gengar", "corviknight", "rotomwash", "dragonite", "gholdengo"].iter().enumerate() {
+            b.sides[1].team[i].preview = SpeciesId::from_id(sp);
+        }
+        let m = &mut b.sides[1].team[0];
+        m.species = SpeciesId::from_id("garchomp");
+        m.form = m.species;
+        m.seen = true;
+        m.was_lead = true;
+        b.sides[1].active.slot = Some(0);
+        b.speed.mons[0][0] = Some(SpeedFact { turn: 2, ours: 150, first: true, form: SpeciesId::from_id("garchomp").unwrap(), ..SpeedFact::default() });
+        b
+    }
+
+    fn table(builds: &[MonSpec]) -> BuildTable {
+        let filler = spec("gengar", "serious", 0);
+        let teams: Vec<[MonSpec; 6]> = builds.iter().map(|s| [*s, filler, filler, filler, filler, filler]).collect();
+        BuildTable::of(&teams)
+    }
+
+    fn run(b: &Battle, t: &BuildTable, checks: Checks) -> Vec<World> {
+        worlds(b, t, 5, None, 7, &|i| OppGuess { slot: i, ..OppGuess::default() }, &|_| false, checks)
+    }
+
+    fn chomp(w: &World) -> &env::worlds::Member {
+        w.members.iter().find(|m| m.slot == 0).unwrap()
+    }
+
+    #[test]
+    fn excludes_and_repairs() {
+        let b = battle();
+        let slow = spec("garchomp", "adamant", 0); // 122
+        let fast = spec("garchomp", "jolly", 32); // 169
+        let speed_k = EXCLUSIONS.iter().position(|x| x.0 == Exclusion::Speed).unwrap();
+        // the slow build is never drawn while the fast one is there
+        let ws = run(&b, &table(&[slow, slow, slow, fast]), Checks::ALL);
+        for w in &ws {
+            let m = chomp(w);
+            assert_eq!(m.guess.nature, Some(fast.nature), "{}", w.id());
+            assert!(m.repaired.is_none());
+            assert_eq!(m.reasons[speed_k], m.passed_over);
+        }
+        assert!(ws.iter().any(|w| chomp(w).reasons[speed_k] > 0));
+        // off: drawn as before
+        let off = run(&b, &table(&[slow, slow, slow, fast]), Checks { speed: false, speedfix: false, ..Checks::ALL });
+        assert!(off.iter().any(|w| chomp(w).guess.nature == Some(slow.nature)));
+        // only the slow build: repaired to 28 Speed points (150), the points from SpA (not used)
+        let ws = run(&b, &table(&[slow]), Checks::ALL);
+        for w in &ws {
+            let m = chomp(w);
+            let r = m.repaired.expect("repaired");
+            assert_eq!((r.points[5], r.points[3], r.donor), (28, 4, Some(3)));
+            assert_eq!(m.guess.points, Some(r.points));
+            assert!(!m.given);
+            assert!(w.id().contains("-s"), "{}", w.id());
+        }
+        // without the repair the fact is dropped and the build drawn as it is
+        let ws = run(&b, &table(&[slow]), Checks { speedfix: false, ..Checks::ALL });
+        for w in &ws {
+            let m = chomp(w);
+            assert!(m.repaired.is_none() && m.speed_dropped == 1);
+            assert_eq!(m.guess.points, Some(slow.evs));
+            assert!(!w.id().contains("-s"));
+        }
+        // a fact beyond any repair: dropped
+        let mut far = battle();
+        far.speed.mons[0][0].as_mut().unwrap().ours = 400;
+        let ws = run(&far, &table(&[slow]), Checks::ALL);
+        assert!(ws.iter().all(|w| chomp(w).repaired.is_none() && chomp(w).speed_dropped == 1));
+    }
+}

@@ -178,7 +178,7 @@ def test_live_search_notes():
             assert all(len(row) == len(w["theirs"]) for row in w["matrix"])
             for m in w["three"]:
                 assert set(m) >= {"mon", "shown", "item", "ability", "nature", "points", "moves", "given", "passed_over", "reasons", "dropped"}
-                assert set(m["reasons"]) == {"move", "item", "mega_stone", "ability", "item_clause", "choice_lock", "entry"}
+                assert set(m["reasons"]) == {"move", "item", "mega_stone", "ability", "item_clause", "choice_lock", "entry", "speed"}
                 assert isinstance(m["dropped"], list)
             for t in w["theirs"]:
                 assert t is None or t["kind"] in ("move", "switch")

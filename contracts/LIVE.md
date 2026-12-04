@@ -319,7 +319,10 @@ build was not drawn (the caller supplied it, or no build in the table agrees wit
 `passed_over` counts the builds the draw preferred that a reveal now excludes, by kind in `reasons`. The id is
 `c<the three preview indices>-d<draw>-r<builds passed over in all three>`: a world keeps its id from one reply
 to the next until a reveal replaces one of its builds, so an id that changed between replies marks a world
-replaced. `theirs` are the opponent's choices in that world (null where it does not choose), `matrix[i][j]`
+replaced. A build whose nature and Speed points `lookahead` repaired to fit the turn order seen (option
+`speedfix`) carries `repaired`: `nature_before`, `points_before`, `nature`, `points` and `donor` (the stat
+the points came from, or null); the world's id then ends in `-s` and four hex digits that change with the
+repair. `theirs` are the opponent's choices in that world (null where it does not choose), `matrix[i][j]`
 the one-turn score of our action `actions[i]` against `theirs[j]` (null where the step failed) and `scores`
 the world's final score per action. `closed` lists the actions a rule mask closed at this request, each
 `{"action": 2, "rule": "null_move"}` (an empty list with the rules off); closed actions are not in `actions`.

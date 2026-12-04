@@ -8,8 +8,8 @@
 //! gap, unread row or anomaly. Nothing is recorded when the order may come from something else than speed
 //! (see `silent_move`, `own_speed` and `Builder`'s hooks): a called move, a move outside the plain move
 //! action or with a priority that depends on the state, different priorities, a Quick Claw or Quick Draw
-//! row, an order-changing ability or item of ours, Trick Room, Transform, Speed Swap, or an opposing
-//! Pokemon that may have Illusion.
+//! row, Encore starting in the turn, an order-changing ability or item of ours, Trick Room, Transform,
+//! Speed Swap, or an opposing Pokemon that may have Illusion (fainted or not).
 
 use crate::event::{Event, Side};
 use crate::state::*;
@@ -309,12 +309,12 @@ pub fn their_context(b: &Battle) -> Option<(u8, SpeedFact)> {
     Some((w.slot, f))
 }
 
-/// An opposing Pokemon that may have Illusion: its species can, it has not fainted, no other ability shown
-/// (an unseen preview entry may be one).
+/// An opposing Pokemon that may have Illusion: its species can and no other ability was shown (an unseen
+/// preview entry may be one). Fainted ones count too: what a disguise showed (an item, moves) stays on the
+/// Pokemon it wore.
 pub fn illusion_possible(b: &Battle) -> bool {
     b.sides[1].team.iter().any(|m| {
-        !m.fainted
-            && m.base_ability.map_or(true, |a| a == abilities::ILLUSION)
+        m.base_ability.map_or(true, |a| a == abilities::ILLUSION)
             && match m.species.or(m.preview) {
                 Some(sp) => sp.data().abilities.contains(&abilities::ILLUSION),
                 None => !m.seen,
@@ -396,13 +396,17 @@ pub fn on_order_row(b: &mut Battle) {
 }
 
 /// Before the Builder applies `e`: switches, charges and `cant` rows as first actions, Quick Claw and Quick
-/// Draw rows.
+/// Draw rows, Encore starting.
 pub fn before_event(b: &mut Battle, e: &Event) {
     match e {
-        Event::Enter { who, .. } | Event::Prepare { who, .. } | Event::Withdraw { who, pivot: false } => on_action(b, who.side),
+        // a lead's entry (written under turn 1 too) is no action
+        Event::Enter { who, .. } if b.side(who.side).active.slot.is_some() => on_action(b, who.side),
+        Event::Prepare { who, .. } | Event::Withdraw { who, pivot: false } => on_action(b, who.side),
         Event::Cant { who: Some(m), .. } => on_action(b, m.side),
         Event::Item { item, .. } if item == "quickclaw" => on_order_row(b),
         Event::Ability { ability, .. } if ability == "quickdraw" => on_order_row(b),
+        // Encore replaces a queued move mid-turn: its priority and place are drawn again
+        Event::Volatile { effect, .. } if effect == "encore" => on_order_row(b),
         _ => {}
     }
 }
