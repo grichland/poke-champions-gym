@@ -142,6 +142,18 @@ fn leftovers_in_a_turn_with_a_gap_records_nothing() {
     assert_eq!(facts(&t, CORV), 0);
 }
 
+#[test]
+fn an_unread_row_in_an_earlier_turn_ends_item_facts() {
+    // a Magic Room the log could not name may still be up: a later clean turn records nothing
+    let mut t = T::new("gholdengo", "garchomp");
+    t.turn(1);
+    t.e(r#"{"k":"unread","text":"?"}"#);
+    t.turn(2);
+    t.es(&[&mv("opp", "garchomp", "earthquake"), &hp_own("gholdengo", 162, 60), r#"{"k":"result","how":"super"}"#, &mv("own", "gholdengo", "nastyplot")]);
+    t.turn(3);
+    assert_eq!(facts(&t, CHOMP), 0);
+}
+
 // ---------------------------------------------------------------------------------------------- Life Orb
 
 #[test]

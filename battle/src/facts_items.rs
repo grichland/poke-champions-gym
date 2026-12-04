@@ -17,7 +17,8 @@
 //!   came before the next action row (`DamagingHit`, engine `items.rs`). Not from: either Pokemon fainting
 //!   in the move, Magic Room, an ability change or Transform in its stay.
 //!
-//! Every fact is pending until the framework's commit point, like the others, and none is recorded while
+//! Every fact is pending until the framework's commit point, like the others (kept only while the battle
+//! has had no gap, unread row or anomaly), and none is recorded while
 //! the opposing item is shown, or from a watch or move during which an Illusion was possible
 //! (`facts::quiet`) or ended.
 

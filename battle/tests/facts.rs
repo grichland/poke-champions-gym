@@ -288,6 +288,27 @@ fn a_gap_ends_all_recording() {
     assert_eq!(t.bt().facts.mons, [0; 6]);
 }
 
+#[test]
+fn an_unread_row_ends_all_recording() {
+    // an unread row (a Magic Room the log could not name) in turn 1: a clean entry and two moves later
+    // record nothing
+    for bad in [r#"{"k":"unread","text":"?"}"#, r#"{"k":"gap","what":"rows"}"#, &mv("opp", "dragonite", "extremespeed")] {
+        let mut t = lead(OPP, "garchomp", &[]);
+        t.e(bad);
+        t.turn(2);
+        t.e(r#"{"k":"withdraw","side":"opp","mon":"garchomp"}"#);
+        t.e(r#"{"k":"enter","side":"opp","mon":"gyarados"}"#);
+        t.turn(3);
+        t.e(&mv("opp", "gyarados", "waterfall"));
+        t.turn(4);
+        t.e(&mv("opp", "gyarados", "earthquake"));
+        t.turn(5);
+        assert_eq!(t.bt().facts.mons[GYARADOS], 0, "{}", bad);
+        // what was committed before stays
+        assert_ne!(t.bt().facts.mons[GARCHOMP] & bit("intimidate"), 0, "{}", bad);
+    }
+}
+
 fn session_msg(body: Body) -> String {
     msg(body).to_json().to_string()
 }
@@ -339,6 +360,29 @@ fn the_clean_log_guard_holds_in_a_live_session() {
     s.handle_text(&live_request(2, ReqKind::Turn));
     s.handle_text(&events(&[&mv("opp", "gyarados", "earthquake"), r#"{"k":"turn","n":3}"#]));
     assert_eq!(s.battle().facts, before.facts);
+}
+
+#[test]
+fn a_screen_offer_disagreement_leaves_the_battle_clean() {
+    // the screen offers a move the Battle does not hold legal for ours: a Session note about our own move
+    // list, not an anomaly; their facts are still recorded on later turns
+    let start = session_msg(Body::BattleStart { own_team: team(), opp_preview: OPP.iter().map(|s| Some(s.to_string())).collect() });
+    let mut s = Session::new();
+    s.handle_text(&start);
+    s.handle_text(&session_msg(Body::PreviewRequest { deadline_ms: None }));
+    s.answer_picks(&[0, 1, 2], "t");
+    s.handle_text(&events(&[r#"{"k":"turn","n":1}"#, r#"{"k":"enter","side":"opp","mon":"gyarados"}"#, r#"{"k":"enter","side":"own","mon":"gholdengo"}"#]));
+    let offer = Json::parse(r#"{"moves":["hyperbeam","makeitrain"]}"#).unwrap();
+    s.handle_text(&session_msg(Body::DecisionRequest { seq: 1, kind: ReqKind::Turn, deadline_ms: None, refused: None, retry: false, screen_offer: Some(offer) }));
+    s.answer(1, "t");
+    assert!(s.notes.iter().any(|n| n.what.contains("screen_offer move hyperbeam not in the legal set")), "{:?}", s.notes.iter().map(|n| &n.what).collect::<Vec<_>>());
+    s.handle_text(&events(&[&mv("own", "gholdengo", "makeitrain"), &mv("opp", "gyarados", "waterfall"), r#"{"k":"turn","n":2}"#]));
+    s.handle_text(&live_request(2, ReqKind::Turn));
+    s.answer(2, "t");
+    s.handle_text(&events(&[&mv("opp", "gyarados", "earthquake"), r#"{"k":"turn","n":3}"#]));
+    assert_eq!(s.battle().anomalies, 0);
+    assert_ne!(s.battle().facts.mons[GYARADOS] & bit("intimidate"), 0);
+    assert_ne!(s.battle().facts.mons[GYARADOS] & F_CHOICE_LOCK, 0);
 }
 
 #[test]

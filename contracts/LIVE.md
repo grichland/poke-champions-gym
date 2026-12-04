@@ -321,7 +321,8 @@ build was not drawn (the caller supplied it, or no build in the table agrees wit
 `passed_over` counts the builds the draw preferred that a reveal or an evidence check now excludes, by kind in
 `reasons`: `choice_lock` (it chose two different moves in one stay: no Choice item) and `entry` (it came in
 without the announcement that build's ability or item makes on entry, such as Intimidate, a weather or terrain
-setter, Pressure or Air Balloon) are evidence checks, read only from turns whose log was clean (lookahead options
+setter, Pressure or Air Balloon) are evidence checks, recorded only while the battle has had no gap, `unread` row or anomaly: from the first one on,
+nothing for the rest of the battle, since an unread row may hide a Magic Room or Gravity (lookahead options
 `checks`, `choice_lock`, `entry`). Readers take `reasons` as an object whose keys may grow. `dropped` names the
 evidence facts set aside for that Pokémon because no build that agrees with its reveals passed them all
 (`choice_lock`, `entry:intimidate`, ...); usually empty. The id is

@@ -17,9 +17,11 @@
 //!
 //! Where nothing is recorded:
 //! - a log that is not clean: facts seen are pending until the next commit point (a `turn` event, a `turn`
-//!   request) and are kept only if no gap, unread row or anomaly came since the last one; a stay with such
-//!   a stretch gives no Choice fact; from the first gap on nothing is recorded;
-//! - while an opposing Pokemon that may have Illusion has not fainted (rows would be another's);
+//!   request) and are kept only while the battle has had no gap, unread row or anomaly; from the first one
+//!   on nothing is recorded for the rest of the battle (an unread row may hide a Magic Room or Gravity
+//!   that later turns are read under);
+//! - while an opposing Pokemon that may have Illusion has not fainted (rows would be another's; an ability
+//!   its species cannot have does not rule it out);
 //! - an entry that was a drag, a Baton Pass, a Mega Evolved Pokemon's, one whose Pokemon left, fainted or
 //!   changed ability before the next action, or (abilities) under our Neutralizing Gas or an unknown ability;
 //! - the provisional copy of a `screen_messages` (`Builder::provisional`).
@@ -27,7 +29,7 @@
 //! Adding a check, in five steps:
 //! 1. Record: a fact bit and one function here that sets `Facts::pend[slot]` from the events (called from
 //!    `after_event` or a `Builder` hook), silent wherever the engine might not write what it reads.
-//! 2. Commit: nothing to do; `commit` keeps pending bits only when the turn's log was clean.
+//! 2. Commit: nothing to do; `commit` keeps pending bits only while the battle's log is clean.
 //! 3. Test per build: one block in `env::worlds::fact_excludes` (the engine's rules: a build that explains
 //!    the observation passes) and a `Checks` switch with its option in `env::lookahead::Config::check`.
 //! 4. Name: a new `Exclusion` kind, inserted before `ItemClause`, with its `EXCLUSIONS` name (snake_case).
@@ -169,8 +171,6 @@ pub struct Facts {
     pub mons: [u32; 6],
     /// facts seen since the last commit point
     pub pend: [u32; 6],
-    /// the Battle's gaps, unread rows and anomalies at the last commit point
-    pub mark: [u16; 3],
     pub stay: Stay,
     pub win: Option<Window>,
     /// the item-effect checks' state (`facts_items`)
@@ -424,13 +424,15 @@ fn close(b: &mut Battle) {
     b.facts.pend[w.slot as usize] |= bits;
 }
 
-/// A commit point: the window closes; pending facts are recorded when the log since the last commit point is
-/// clean, else dropped (and the stay followed gives no Choice fact).
+/// A commit point: the window closes; pending facts are recorded while the battle has had no gap, unread
+/// row or anomaly at all, else dropped. An unread row may hide field state (Magic Room, Gravity) that later
+/// turns are read under, so one dirty turn ends recording for the rest of the battle.
 fn commit(b: &mut Battle) {
     close(b);
-    let now = [b.gaps, b.unread, b.anomalies];
     let f = &mut b.facts;
-    if now == f.mark && !b.incomplete {
+    // a live Session's notes (a `screen_offer` disagreement, about our own offered moves only) are not
+    // anomalies and do not count
+    if b.gaps == 0 && b.unread == 0 && b.anomalies == 0 && !b.incomplete {
         for i in 0..6 {
             f.mons[i] |= f.pend[i];
         }
@@ -438,5 +440,4 @@ fn commit(b: &mut Battle) {
         f.stay.taint = true;
     }
     f.pend = [0; 6];
-    f.mark = now;
 }

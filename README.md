@@ -94,7 +94,8 @@ with worlds 2 or more, the default included). The builder records small facts in
 contradicts one is excluded like one that lacks a revealed move: `choice_lock` (two different moves chosen in
 one stay), `entry` (no announcement on entry where its ability or item would write one), `leftovers`,
 `life_orb`, `rocky_helmet` (no row where the item would write one) and `speed` (the turn's order against our
-known speed). Nothing is recorded from a turn with a gap, an unread row or a new anomaly, a fact that would
+known speed). Nothing is recorded after the battle's first gap, unread row or anomaly (an unread row may hide a
+Magic Room or Gravity that later turns would be read under; facts recorded before stay), a fact that would
 leave a Pokémon no build is dropped and named in `notes.search` (`dropped`), and `speedfix` repairs the drawn
 build's nature and Speed points when no known build fits the speed facts (`repaired` in the notes). All are on
 by default and each has its option (table below); `checks=0` turns every one off and plays exactly as
@@ -427,7 +428,7 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `seed` | any (0) | mixed into the draws |
 | `fill` | 1, 2 (2) | placeholders: 2 a STAB move per type and a coverage move, 1 without the coverage move |
 | `megaonly` | 0, 1 (0) | 0: with Mega Evolution offered, each move is searched both plain and with Mega Evolution (an exact tie goes to the Mega one); 1: at the first turn the Mega variants only (the rule before 0.9.0.dev2) |
-| `checks` | 0, 1 (1) | with worlds: builds are also excluded by what the battle showed without a reveal (`battle/src/facts.rs`), read only from turns whose log was clean; 0 turns every evidence check off; a fact that would leave a Pokémon no build is dropped and named in `notes.search` (`dropped`) |
+| `checks` | 0, 1 (1) | with worlds: builds are also excluded by what the battle showed without a reveal (`battle/src/facts.rs`), recorded only while the battle has had no gap, unread row or anomaly (from the first one on, nothing for the rest of the battle); 0 turns every evidence check off; a fact that would leave a Pokémon no build is dropped and named in `notes.search` (`dropped`) |
 | `choice_lock` | 0, 1 (1) | it chose two different moves in one stay: no Choice item (a Klutz build passes); overrides `checks` in any order |
 | `entry` | 0, 1 (1) | it came in without the announcement its ability or item would make then (Intimidate, Pressure, Mold Breaker, Slow Start, Supreme Overlord, Frisk, the weather and Grassy or Psychic terrain setters, Air Balloon, Grassy or Psychic Seed), where the engine writes it and the phone's log carries it; overrides `checks` |
 | `leftovers` | 0, 1 (1) | it ended a turn on the field below full HP with no Leftovers row: no Leftovers (a Klutz build passes; silent under Magic Room, Heal Block, an ability change, when it fainted or entered late); overrides `checks` |
