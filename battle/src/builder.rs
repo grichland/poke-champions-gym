@@ -1184,12 +1184,15 @@ impl Builder {
             _ => (false, false),
         };
         let charging_now = matches!(a.lock, Lock::Charging { turn: t, .. } if t == turn);
+        // the release of a charge move another move called last turn (Copycat, Metronome): not one of its moves
+        let last = self.battle.side(side).last;
+        let called_release = continuing && !charging_now && matches!(a.lock, Lock::Charging { mv: Some(cm), .. } if cm == id) && last.mon == Some(w.slot) && last.called == Some(id);
         // a lock going on while the Pokémon is confused may have ended without its fatigue row (it is
         // confused already): the PP counted for it may be one short
         if continuing && matches!(a.lock, Lock::Locked { .. }) && a.vols.iter().flatten().any(|v| v.cond == conds::CONFUSION) {
             self.battle.mon_mut(w).pp_uncertain = true;
         }
-        if !struggle {
+        if !struggle && !called_release {
             let slot = self.slot_of(w, id, true);
             let pay = !continuing || (matches!(a.lock, Lock::Charging { .. }) && !charge_counted);
             if pay {

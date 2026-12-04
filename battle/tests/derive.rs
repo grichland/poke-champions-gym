@@ -391,6 +391,29 @@ fn rule6_called_moves_pay_nothing_and_reveal() {
 }
 
 #[test]
+fn called_charge_move_release_is_not_its_own() {
+    // the release row of a charge move Copycat called names no caller: not a move of the user's set
+    for named in [true, false] {
+        let by = if named { r#","called_by":"copycat""# } else { "" };
+        let mut team = team();
+        team[0] = set("gholdengo", Some("leftovers"), "goodasgold", ["makeitrain", "shadowball", "copycat", "recover"], 162);
+        let mut t = T::from_team(team, [0, 1, 2], "gholdengo", "garchomp");
+        t.turn(1);
+        let called = |side: &str, mon: &str| format!(r#"{{"k":"move","side":"{}","mon":"{}","move":"solarbeam"{}}}"#, side, mon, by);
+        let prep = |side: &str, mon: &str| format!(r#"{{"k":"prepare","side":"{}","mon":"{}","move":"solarbeam"}}"#, side, mon);
+        t.es(&[&mv("opp", "garchomp", "copycat"), &called("opp", "garchomp"), &prep("opp", "garchomp")]);
+        t.es(&[&mv("own", "gholdengo", "copycat"), &called("own", "gholdengo"), &prep("own", "gholdengo")]);
+        t.turn(2);
+        t.es(&[&mv("opp", "garchomp", "solarbeam"), &mv("own", "gholdengo", "solarbeam")]);
+        t.turn(3);
+        assert_eq!(t.opp(0).moves, [Some(id("copycat")), None, None, None]);
+        assert_eq!(t.opp(0).pp_used, [1, 0, 0, 0]);
+        assert_eq!(t.own(0).pp_used, [0, 0, 1, 0]);
+        t.assert_clean();
+    }
+}
+
+#[test]
 fn rule7_items_activated_table() {
     let item = |s: &str| ItemId::from_id(s).unwrap();
     assert!(battle::items::spent_when_activated(item("sitrusberry")));
