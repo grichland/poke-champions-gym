@@ -91,6 +91,7 @@ pub fn show(r: &Row) -> String {
         Row::Fail { p: w, why } => format!("fail {} {}", op(w), fx(why)),
         Row::Result { how: h, p: w } => format!("result {} {}", op(w), how(h)),
         Row::Hits { n, p: w } => format!("hits {} {}", p(w), n),
+        Row::Crit { p: w } => format!("crit {}", p(w)),
         Row::Hp { p: w, before, after, cause, of } => format!("hp {} {}>{} {} of {}", p(w), before, after, fx(cause), op(of)),
         Row::Faint { p: w } => format!("faint {}", p(w)),
         Row::Status { p: w, st, by, of, rest } => format!("status {} {} {} of {}{}", p(w), st.id(), fx(by), op(of), if rest { " rest" } else { "" }),

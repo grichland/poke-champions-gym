@@ -2337,6 +2337,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             };
             self.row(Row::Result { how, p: Some(who(t)) });
         }
+        if crit && self.logging() {
+            self.row(Row::Crit { p: who(t) });
+        }
         draws.roll = self.o.range(&roll_site, 0, 16) as u32;
         let final_mod = self.modify_damage_event(user, t, am);
         if am.bypass_protect && self.logging() {

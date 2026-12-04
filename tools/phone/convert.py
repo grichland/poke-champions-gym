@@ -300,6 +300,8 @@ TABLE = [
     ("T146", "PL-292", r"^(?P<side>Your|The opposing) side's tailwind petered out" + END, "side", ("tailwind", "end")),
     ("T147", "PL-201", r"^" + OPP + M + r" was caught in a sticky web" + END, "side_acted", ("stickyweb",)),
     ("T148", "PL-134", r"^All stat changes were eliminated" + END, "haze", None),
+    # game version 1.3.0 and later (not in the phone-log inventory)
+    ("T149", "-", r"^A critical hit" + END, "crit", None),
 ]
 TABLE = [(tid, pl, re.compile(p), h, a) for tid, pl, p, h, a in TABLE]
 # rows the controller cannot read as battle text
@@ -666,6 +668,9 @@ class Battle:
 
     def h_hits(self, m, a, r, i, rows):
         return [self.ev("hits", n=int(m.group("n")))]
+
+    def h_crit(self, m, a, r, i, rows):
+        return [self.ev("crit")]
 
     def h_fail_bare(self, m, a, r, i, rows):
         return [self.ev("fail")]

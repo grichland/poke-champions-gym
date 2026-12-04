@@ -52,6 +52,59 @@ fn rule1_nameless_rows_belong_to_the_last_move() {
     assert_eq!(t.b.anomalies.len(), 1);
 }
 
+/// A critical hit's nameless row belongs to the most recent move (rule 1); a multi-hit move may write any
+/// number of them; the flag changes nothing else the Battle holds.
+#[test]
+fn rule1_critical_hits_belong_to_the_last_move() {
+    let rows = |crits: usize| {
+        let mut t = T::new("gholdengo", "garchomp");
+        t.turn(1);
+        t.es(&[&mv("own", "gholdengo", "shadowball"), &hp_opp("garchomp", 100, 52), r#"{"k":"result","how":"resisted"}"#]);
+        for _ in 0..crits.min(1) {
+            t.e(r#"{"k":"crit"}"#);
+        }
+        // three hits; the opposing move's critical hits after its first hits
+        t.es(&[&mv("opp", "garchomp", "scaleshot"), &hp_own("gholdengo", 162, 150)]);
+        for k in 1..3 {
+            if k < crits {
+                t.e(r#"{"k":"crit"}"#);
+            }
+            t.e(&hp_own("gholdengo", 150 - 10 * (k as i32 - 1), 140 - 10 * (k as i32 - 1)));
+        }
+        t.e(r#"{"k":"hits","n":3}"#);
+        t
+    };
+    let t = rows(1);
+    t.assert_clean();
+    assert!(t.bt().side(Side::Own).now.crit);
+    assert!(!t.bt().side(Side::Opp).now.crit);
+    // any number of rows for one move
+    let t = rows(3);
+    t.assert_clean();
+    assert!(t.bt().side(Side::Opp).now.crit && t.bt().side(Side::Own).now.crit);
+    assert_eq!(t.bt().side(Side::Opp).now.hits, 3);
+    // the flag only: damage, the biggest hit and the effectiveness are those of the same rows without it
+    let mut a = rows(1);
+    let mut b = T::new("gholdengo", "garchomp");
+    b.turn(1);
+    b.es(&[&mv("own", "gholdengo", "shadowball"), &hp_opp("garchomp", 100, 52), r#"{"k":"result","how":"resisted"}"#]);
+    b.es(&[&mv("opp", "garchomp", "scaleshot"), &hp_own("gholdengo", 162, 150), &hp_own("gholdengo", 150, 140), &hp_own("gholdengo", 140, 130), r#"{"k":"hits","n":3}"#]);
+    a.turn(2);
+    b.turn(2);
+    let (x, y) = (a.bt().side(Side::Own).last, b.bt().side(Side::Own).last);
+    assert!(x.crit && !y.crit);
+    assert_eq!(TurnRecord { crit: false, ..x }, y);
+    assert_eq!(a.opp(0).biggest_hit, b.opp(0).biggest_hit);
+    let mut ab = *a.bt();
+    ab.sides[0].last.crit = false;
+    assert!(ab == *b.bt());
+    // with no move before it, the row is an anomaly
+    let mut t = T::new("gholdengo", "garchomp");
+    t.turn(1);
+    t.e(r#"{"k":"crit"}"#);
+    assert_eq!(t.anomalies(), ["nameless row with no move before it"]);
+}
+
 #[test]
 fn rule1_confusion_self_hit_is_the_last_named() {
     // "X is confused!" then the nameless self-hit, after the other side's move
@@ -688,6 +741,7 @@ fn random_event_lists_never_panic() {
         v.push(Event::Turn { n: 0 });
         v.push(Event::Turn { n: 70000 });
         v.push(Event::Fail { who: None, reason: None });
+        v.push(Event::Crit);
         v.push(Event::BoostReset { who: None, what: ResetWhat::Copy, of: None, stats: None });
         v.push(Event::Refused { order: Order::Switch { mon: "x".into() } });
         v

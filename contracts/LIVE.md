@@ -1,6 +1,6 @@
 # CG live contract
 
-Version 0.9, draft, 19 Nov 2026. Owned by CG. What a phone controller sends CG during a live battle and what
+Version 0.10, draft, 3 Dec 2026. Owned by CG. What a phone controller sends CG during a live battle and what
 CG sends back. It is also the definition of what a Battle may contain: in training, CG's engine emits the
 same events from its State, limited to this list, so a training Battle and a live Battle are built from the
 same input by the same code.
@@ -33,6 +33,9 @@ Version 0.9 adds the model player (section 3): `champions_gym.neural:load` as th
 Player hooks the Session calls (`new_battle`, `battle_end`, `observe`, `status`, `decision_notes`), and two
 fields on CG's side: `notes.model` in replies and `player_status` in the `status` answer. Nothing the
 controller sends changes; messages of 0.2 to 0.8 are still read.
+Version 0.10 adds the `crit` event: since game version 1.3.0 the log writes "A critical hit!" as its own
+nameless row after the hit (section 4; section 5 rules 1 and 17; section 6). CG's engine writes it where
+the phone does. Messages of 0.2 to 0.9 are still read unchanged.
 Changes bump the version; both sides record the version they speak.
 
 ## 1. Rules
@@ -182,7 +185,7 @@ Every picks or order reply (a replayed reply without an order too) carries in `n
             "open_request": {"seq": 7, "kind": "turn"},
             "anomalies": [{"source": "builder", "at": 120, "what": "..."}],
             "corrections": [{"at": 88, "what": "..."}],
-            "player": "tower", "player_status": null, "contract": "0.9", "version": "0.4.0"}}
+            "player": "tower", "player_status": null, "contract": "0.10", "version": "0.4.0"}}
 ```
 `battle` is the battle the Session holds (null before any `battle_start`); `held` is false when the query
 named another battle. `open_request` is null when none is open; its `kind` is `preview`, `turn` or
@@ -275,6 +278,7 @@ brackets means the row may name no Pokémon; section 5 says how the builder fill
 | `fail` | [`side`, `mon`], [`reason`] | "But it failed!" `reason` only when the row itself says why: `hpfull` ("X's HP is full!"), or the id of the move, ability, item, status or condition named (X1). |
 | `result` | `how` (`super`, `extreme`, `resisted`, `mostly_ineffective`, `immune`, `ohko`), [`side`, `mon`] | effectiveness rows. Only the immune row names a Pokémon. |
 | `hits` | `n` | "The Pokémon was hit N times!" |
+| `crit` | (none) | "A critical hit!" (game version 1.3.0 and later): a nameless row after the hit's HP row and its effectiveness row, before a secondary effect's row (0.10). A multi-hit move may write one per critical hit; any number is read. |
 | `hp` | `side`, `mon`, `dir` (`lost`, `restored`), own: `before`, `after` (numbers); opp: `before_pct`, `after_pct` | `HP Lost:` and `HP Restored:` rows. No max HP, no cause. |
 | `cause` | `effect` (the mechanic when the wording names one alone: `sandstorm`, `brn`, `psn`, `stealthrock`, `spikes`, `recoil`, `leechseed`, `curse`, `wish`, `healingwish` (Lunar Dance too), `saltcure`, `futuresight`, `pain_split`, a trapping move's id; otherwise the wording: `energy_drained`, `hp_restored`, `crashed`, `was_hurt`, `lost_some_hp`), [`side`, `mon`], [`of`: side and mon] | a row that says why HP changed: weather, a hazard, poison, burn, recoil, a crash, Leech Seed, "had its energy drained", "had its HP restored", "was hurt!", Pain Split |
 | `pp` | `side`, `mon`, `move`, `lost` (number) | "X lost N PP from MOVE!" (Spite, Eerie Spell) |
@@ -308,7 +312,7 @@ brackets means the row may name no Pokémon; section 5 says how the builder fill
 These are done by CG from the event list, by the same code in training and live. The controller does none
 of them.
 
-1. **Nameless rows.** `fail`, `hits`, `result`, a nameless `once`, `blocked` or `cant`: the row belongs to the
+1. **Nameless rows.** `fail`, `hits`, `result`, `crit`, a nameless `once`, `blocked` or `cant`: the row belongs to the
    most recent `move` event above it (its user, and the Pokémon it was used on). A nameless `cant` `nopp`
    right after that `move` row undoes it as a use (no lock, Choice lock or last move) and leaves the move
    with no PP. A nameless
@@ -350,7 +354,11 @@ of them.
     takes an unseen preview entry, and the Battle records a preview misread (CF-12).
 16. **No withdraw row.** Baton Pass, Shed Tail, Emergency Exit and Wimp Out write none: the `enter` that
     follows is the switch (CF-2).
-17. **Critical hits.** Not derived. The log has no row for them and CG does not guess them from damage.
+17. **Critical hits** (0.10). A `crit` row marks the move it belongs to (rule 1) as a critical hit in that
+    side's record of the turn; several rows for one move mark it once. Nothing else the Battle holds
+    changes because of it yet (the HP the move took, the largest hit, the estimates). A critical hit
+    without a `crit` row (a battle logged before game version 1.3.0, or a row not read) is not guessed
+    from damage.
 18. **End of turn before a replacement.** A `decision_request` of kind `replace` that follows our faint or
     end-of-turn rows means the turn's end has passed: effects that expire at the end of a turn (Endure,
     a Yawn count, Throat Chop, a trap whose user left) are expired before the request is answered. A
@@ -433,7 +441,7 @@ of them.
 
 ## 6. What never appears
 
-Because the game's log does not show it, no event carries: a critical hit; the damage roll; a Choice Scarf or any unrevealed
+Because the game's log does not show it, no event carries: the damage roll; a Choice Scarf or any unrevealed
 item or ability; the opponent's stats, nature, points or unused moves; PP left or spent by using a move; max HP; how many turns of sleep,
 confusion, a trap, a lock, a weather or a screen remain; who attacked on a miss; who set a weather; the
 cause of an HP change inside the HP row; the order two simultaneous effects were resolved in beyond the
@@ -443,7 +451,7 @@ CG's engine, when it produces events for training, obeys the same list.
 
 ## 7. Still to settle (before version 1.0)
 
-1. (Settled: critical hits are not in the Battle. See sections 5 and 6.)
+1. (Settled in 0.10: critical hits are the `crit` row of game version 1.3.0. See sections 4 and 5.)
 2. Rows never seen in the recordings, whose wording is still unknown: Electric and Misty Terrain, Gravity,
    Magic Room, hazard removal, our own side's screens, Tailwind and Safeguard on our side, items passed by
    Trick or Thief, a freeze, Forewarn. Each needs a recorded example before version 1.0.

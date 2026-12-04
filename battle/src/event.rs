@@ -3,7 +3,7 @@
 
 use crate::json::Json;
 
-pub const CONTRACT_VERSION: &str = "0.9";
+pub const CONTRACT_VERSION: &str = "0.10";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Side {
@@ -112,6 +112,8 @@ pub enum Event {
     Fail { who: Option<Mon>, reason: Option<String> },
     Result { how: Eff, who: Option<Mon> },
     Hits { n: u32 },
+    /// "A critical hit!": one per hit that was critical, after the hit's rows
+    Crit,
     Hp { who: Mon, dir: HpDir, hp: Hp },
     Cause { effect: String, who: Option<Mon>, of: Option<Mon> },
     Faint { who: Mon },
@@ -332,6 +334,7 @@ impl Event {
             Event::Fail { .. } => "fail",
             Event::Result { .. } => "result",
             Event::Hits { .. } => "hits",
+            Event::Crit => "crit",
             Event::Hp { .. } => "hp",
             Event::Cause { .. } => "cause",
             Event::Faint { .. } => "faint",
@@ -423,6 +426,7 @@ impl Event {
             "fail" => Event::Fail { who: omon(o)?, reason: os(o, "reason")? },
             "result" => Event::Result { how: en(o, "how", Eff::from_id)?, who: omon(o)? },
             "hits" => Event::Hits { n: int(o, "n")? as u32 },
+            "crit" => Event::Crit,
             "hp" => {
                 let who = mon(o)?;
                 let hp = match who.side {
@@ -542,6 +546,7 @@ impl Event {
                 put_omon(&mut o, who);
             }
             Event::Hits { n } => o.set("n", *n as i64),
+            Event::Crit => {}
             Event::Hp { who, dir, hp } => {
                 put_mon(&mut o, who);
                 o.set("dir", dir.id());
@@ -729,7 +734,7 @@ pub fn each_mon(e: &mut Event, mut f: impl FnMut(&mut Mon)) {
                 f(m)
             }
         }
-        Event::Turn { .. } | Event::Refused { .. } | Event::End { .. } | Event::Hits { .. } | Event::Weather { .. } | Event::Field { .. } | Event::SideCond { .. } | Event::Unread { .. } | Event::Gap { .. } => {}
+        Event::Turn { .. } | Event::Refused { .. } | Event::End { .. } | Event::Hits { .. } | Event::Crit | Event::Weather { .. } | Event::Field { .. } | Event::SideCond { .. } | Event::Unread { .. } | Event::Gap { .. } => {}
     }
 }
 

@@ -812,7 +812,7 @@ def test_status_message_and_counts():
     ms = messages(lines)
     s = Session("tower")
     st = s.handle({"type": "status"})["status"]
-    assert st["battle"] is None and st["contract"] == _cg.CONTRACT_VERSION == "0.9" and st["version"] == cg.__version__
+    assert st["battle"] is None and st["contract"] == _cg.CONTRACT_VERSION == "0.10" and st["version"] == cg.__version__
     replies = [s.handle(m) for m in ms[:6]]
     before = s.battle
     st = s.handle('{"type":"status","battle":"%s"}' % ms[0]["battle"])["status"]
@@ -849,7 +849,7 @@ def test_status_through_the_process():
         assert len(out) == len(text)
         assert out[0]["status"]["battle"] is None
         last = out[-1]["status"]
-        assert last["battle"] == ms[0]["battle"] and last["ended"] and last["contract"] == "0.9"
+        assert last["battle"] == ms[0]["battle"] and last["ended"] and last["contract"] == "0.10"
         assert isinstance(last["anomalies"], list) and isinstance(last["corrections"], list)
         orders = [r for r in out if r and "order" in r]
         assert orders and all({"anomalies", "corrections"} <= set(r["notes"]) for r in orders)
@@ -864,7 +864,7 @@ def test_stream_labelled_0_7_with_0_6_shapes():
     base = Session("tower")
     for m in ms:
         base.handle(m)
-    for v in ("0.6", "0.7", "0.8", "0.9"):
+    for v in ("0.6", "0.7", "0.8", "0.9", "0.10"):
         s = Session("tower")
         for m in ms:
             s.handle(dict(m, v=v) if "v" in m else m)

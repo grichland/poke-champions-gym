@@ -50,7 +50,7 @@ pub struct Builder {
 }
 
 /// Older contract versions whose messages this builder reads unchanged.
-const ACCEPTED_VERSIONS: [&str; 7] = ["0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8"];
+const ACCEPTED_VERSIONS: [&str; 8] = ["0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9"];
 
 const K_OTHER: u8 = 0;
 const K_HP: u8 = 1;
@@ -596,6 +596,7 @@ impl Builder {
                 let n = (*n).min(255) as u8;
                 self.on_last_move(None, move |r| r.hits = n);
             }
+            Event::Crit => self.on_last_move(None, |r| r.crit = true),
             Event::Hp { who, dir, hp } => self.hp(who, *dir, *hp, prev),
             Event::Cause { effect, who, of } => self.cause(effect, who.as_ref(), of.as_ref(), prev),
             Event::Faint { who } => self.faint(who),

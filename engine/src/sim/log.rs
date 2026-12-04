@@ -9,7 +9,9 @@
 //! - an HP row carries its cause (`cause`, `of`); the phone writes the cause as its own row before the HP row;
 //! - an effectiveness row (`Result`) comes before the HP row of its hit, as in Showdown; the phone writes it
 //!   after that HP row;
-//! - no row for critical hits, damage rolls, PP spent by using a move, or a weather continuing;
+//! - a critical hit (`Crit`) comes right after the effectiveness row of its hit, as in Showdown; the phone
+//!   writes it after that hit's HP row and effectiveness row;
+//! - no row for damage rolls, PP spent by using a move, or a weather continuing;
 //! - `Withdraw` has no Showdown line (the phone writes "come back" / "went back"); none for Baton Pass,
 //!   Shed Tail, Emergency Exit, Wimp Out, Eject Button, Eject Pack, a drag or a fainted Pokémon;
 //! - a `Boost` row holds every stat one boost call changed with nothing in between, as the phone writes one
@@ -144,6 +146,8 @@ pub enum Row {
     Result { how: How, p: Option<Who> },
     /// "The Pokémon was hit N times!"
     Hits { n: u8, p: Who },
+    /// "A critical hit!" on `p`, one per hit that was one
+    Crit { p: Who },
     /// an HP change in exact HP; `cause` what changed it, `of` the other Pokémon involved (the attacker,
     /// the drained one, the holder of the ability or item that hurt it)
     Hp { p: Who, before: u16, after: u16, cause: Fx, of: Option<Who> },
@@ -216,6 +220,7 @@ impl Row {
             Row::Fail { .. } => "fail",
             Row::Result { .. } => "result",
             Row::Hits { .. } => "hits",
+            Row::Crit { .. } => "crit",
             Row::Hp { .. } => "hp",
             Row::Faint { .. } => "faint",
             Row::Status { .. } => "status",

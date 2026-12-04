@@ -4,7 +4,8 @@
 //! What this module decides, and nothing else:
 //! - own / opp per seat; own HP in whole numbers, the opponent's in percent (`opp_pct`);
 //! - the phone's order where it differs from the rows: an effectiveness row after the HP row of its hit (one
-//!   for a multi-hit move), Focus Sash's rows after the hit, a resist Berry's second row after it, the cause
+//!   for a multi-hit move), a critical hit's row after that hit's HP and effectiveness rows, Focus Sash's
+//!   rows after the hit, a resist Berry's second row after it, the cause
 //!   row before its HP row except where the phone writes it after (Life Orb, a trapping move, Leech Seed);
 //! - rows the phone writes for a cause the rows carry inside another row: the `Held Item` row of an item
 //!   that changed HP, the `Ability` row of an ability that changed HP, set a weather or terrain, started a
@@ -123,7 +124,7 @@ fn phone_order(rows: &[Row]) -> Vec<usize> {
         if let Row::Result { how, p: Some(t) } = rows[v[i]] {
             if how != How::Immune {
                 let mut j = i + 1;
-                while j < v.len() && matches!(rows[v[j]], Row::Item { p, .. } if p == t) {
+                while j < v.len() && matches!(rows[v[j]], Row::Item { p, .. } | Row::Crit { p } if p == t) {
                     j += 1;
                 }
                 if j < v.len() && hp_of(&rows[v[j]], t) {
@@ -216,11 +217,36 @@ fn phone_order(rows: &[Row]) -> Vec<usize> {
         }
         i += 1;
     }
-    // one effectiveness row for a multi-hit move: the last
+    // a critical hit's row after the HP row of its hit and that hit's effectiveness row
+    let mut i = 0;
+    while i < v.len() {
+        if let Row::Crit { p: t } = rows[v[i]] {
+            let mut j = i + 1;
+            while j < v.len() && matches!(rows[v[j]], Row::Item { p, .. } if p == t) {
+                j += 1;
+            }
+            if j < v.len() && hp_of(&rows[v[j]], t) {
+                j += 1;
+                if j < v.len() && matches!(rows[v[j]], Row::Result { how, p: Some(q) } if q == t && how != How::Immune) {
+                    j += 1;
+                }
+                let r = v.remove(i);
+                v.insert(j - 1, r);
+                i = j;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    // one effectiveness row for a multi-hit move: the last (a hit's critical hit row stays after its HP row)
     let mut out = Vec::with_capacity(v.len());
     for (k, &x) in v.iter().enumerate() {
         if let Row::Result { how, p: Some(t) } = rows[x] {
-            let again = v.get(k + 1).map_or(false, |&y| hp_of(&rows[y], t)) && v.get(k + 2).map_or(false, |&y| rows[y] == Row::Result { how, p: Some(t) });
+            let mut n = k + 1;
+            while v.get(n).map_or(false, |&y| matches!(rows[y], Row::Crit { p } if p == t)) {
+                n += 1;
+            }
+            let again = v.get(n).map_or(false, |&y| hp_of(&rows[y], t)) && v.get(n + 1).map_or(false, |&y| rows[y] == Row::Result { how, p: Some(t) });
             if again {
                 continue;
             }
@@ -489,6 +515,7 @@ impl Emitter {
                 cx.push(Event::Result { how, who });
             }
             Row::Hits { n, .. } => cx.push(Event::Hits { n: n as u32 }),
+            Row::Crit { .. } => cx.push(Event::Crit),
             Row::Hp { p, before, after, cause, of } => {
                 cx.hp[p.0 as usize][p.1 as usize] = after;
                 self.hp(cx, p, before, after, cause, of)
