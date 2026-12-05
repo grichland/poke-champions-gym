@@ -114,7 +114,9 @@ class Checked(ScorerPlayer):
 
 
 def test_hand_computable_scores():
-    p = Checked(Script(history=4))
+    # cache=0: the script values a position by its line's fields (with the cache, SCORER.md 0.7, a position
+    # reached again is asked once, with its first line's fields)
+    p = Checked(Script(history=4), name="lookahead@cache=0")
     r = cg.play_games(p, "tower", 12, seed=21, batch=4)
     assert len(r.games) == 12 and not p.errors
     assert p.checked > 80 and p.uniform > 20 and p.dropped > 50, (p.checked, p.uniform, p.dropped)

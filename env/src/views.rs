@@ -26,7 +26,7 @@ use std::sync::Arc;
 /// `kind` of a seat with no open request (not deciding, locked, already answered, or the game ended).
 pub const KIND_NONE: u8 = 3;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Views {
     pub seats: Seats,
     pub rule: Rule,

@@ -86,6 +86,28 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
 
+### Scorer search speed (SCORER.md 0.7)
+
+`lookahead` with a scorer builds the worlds' positions on several threads (`threads`, default the machine's
+threads less one, at most 8): each world's positions of a level (its history, root and lines in the first
+call; the positions searched further, with the guard's steps, in the later ones) are built by one thread and
+put together in world order, so every batch, score and note is the one a single thread gives, bit for bit
+(`threads=1` builds on the calling thread). The scorer is still called once per level on the calling thread
+(a Python scorer keeps the GIL). The builders and a network's own CPU threads (pcsa's scorer uses 6) share the
+machine: they take turns within a decision (a level is built, then asked), and `budget_ms`'s prediction
+measures the build as it really ran (its wall time per position), so the budget holds either way; players
+run side by side in simulation should pass `threads=1`. A transposition cache (`cache`, default 1) asks a
+position reached again in a world within one call once, and searches its subtree once: the same scores
+bit for bit, fewer positions (`notes.search.cache`, the count `scorer_cache_hits`). **A change of the
+search, by the owner's wish:** `keepswitches` (default 1) keeps every switch of the opponent at every pruned
+position (depth 3 and up, and depth 2's pruned fallback under the budget), their moves pruned as before by
+`keeptheirs`, `mass` and the guard: we are more likely to be wrong about a switch than about a move when the
+build is right; a kept switch takes its own odds in the blend. `keepswitches=0` is the search before, bit for
+bit. Its cost with pcsa's options: about 2.6 times the positions at depth 3 (3.4 at depth 4), so under a
+9000 ms budget at 0.1 ms per position depth 3 fits in only about half of the heavy decisions (the others
+search two turns). `keepourswitches` (default 0) keeps our switches below the root besides our `keepours` best, for
+tuning. Cost and gains: `bench/results/2026-12-05-search-speed.md`.
+
 ### 0.9.0.dev10
 
 The rule mask `maxswitches` (pcsa's request, 5 Dec) counts every way our active leaves the field by our own
@@ -648,6 +670,10 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `keeptheirs` | 1..14 (3) | with a scorer at depth 3 and up: at most this many opposing choices kept at each position searched further, likeliest first by that position's odds ... |
 | `mass` | above 0 to 1 (0.9) | ... until their odds reach this share; plus, per action of ours kept, its worst reply by the built-in reward one step ahead (the guard, which uses `share`) |
 | `keepours` | 1..11 (2) | with a scorer at depth 3 and up: our actions kept at each position below the root, the best by the scorer's odds of our actions (`ours`); without them, by the built-in one-turn worst case |
+| `keepswitches` | 0, 1 (1) | with a scorer, at every pruned position (depth 3 and up, depth 2's level 2 when the budget prunes it; the root included): every switch of the opponent is kept besides the replies `keeptheirs`, `mass` and the guard keep, each with its own odds in the blend; 0: switches pruned as moves (the search before SCORER.md 0.7) |
+| `keepourswitches` | 0, 1 (0) | with a scorer, at pruned positions below the root: our switches are kept besides our `keepours` best actions |
+| `threads` | 1..64 (the machine's threads less one, at most 8) | with a scorer: threads building the turn search's positions, the worlds side by side (the same search on any number); 1 builds on the calling thread; pass 1 when many players run side by side |
+| `cache` | 0, 1 (1) | with a scorer: a position reached again in a world within one call of a decision is asked once and searched once (the same scores; fewer positions, `notes.search.cache`); a scorer that reads the batch's per-line fields (`ours`, `parent`, ...) rather than only the arrays should pass 0 |
 | `budget_ms` | 0..3600000 (7000) | with a scorer: a decision's time limit, kept by predicting the scorer's time from its earlier calls (per position and per call) with a margin (a tenth, at least 100 ms, at most half): a turn predicted not to fit is not searched (depth 2 first prunes its second turn as depth 3 does), the first call is always made, and `notes.search.budget` says what was cut (SCORER.md 0.5.1 section 2.1 step 7); 7000 is for live play: pass 50 to 200 in training and simulation; 0 no limit, the only setting that makes a deeper search repeatable for a seed (with a budget the depth reached depends on the machine) |
 | `previewscorer` | 0, 1 (1) | with a scorer: 1, team preview by the scorer (every three and lead of ours against every three and lead of theirs at our first turn request, one call, the `blend` rule; SCORER.md section 2.2); 0, the matchup preview, as without a scorer |
 | `previewms` | 0..3600000 (5000) | with a scorer at team preview: past this many ms building the positions, no further world is added (the heaviest are built first) and the scorer is asked about those built; 0 no limit (the only setting that makes the preview repeatable whatever the machine's speed). Live, keep it below the controller's preview deadline less the scorer's time on 3,600 positions. With `previewplayouts=1` it bounds the whole preview, the scorer's time included (SCORER.md section 2.3 step 6; pcsa: 25000) |
@@ -703,7 +729,9 @@ odds of the opponent's 14 actions; an action's score in a world is `blend` (defa
 by the root's odds + the rest x its worst value (`bench/results/2026-12-04-lookahead-scorer.md`). With
 `depth` 2 to 4 the leaves that are positions of ours are searched further the same way, one call per level,
 each with its own odds; depth 2 unpruned, from depth 3 pruned by `rootkeep`, `keeptheirs`, `mass`, a
-worst-reply guard and `keepours` (with the scorer's optional odds of our own actions), and `budget_ms`
+worst-reply guard, `keepswitches` (every opposing switch kept, by default) and `keepours` (with the
+scorer's optional odds of our own actions), built on `threads` threads with a transposition cache (`cache`;
+SCORER.md 0.7), and `budget_ms`
 (default 7000 for live play: pass 50 to 200 in simulation, 0 for a repeatable search) bounds the time
 (SCORER.md section 2.1; cost in `bench/results/2026-12-04-scorer-depth.md`). With a scorer the team preview
 is the scorer's too (0.9.0.dev7, SCORER.md section 2.2): every three and lead of ours against every three and

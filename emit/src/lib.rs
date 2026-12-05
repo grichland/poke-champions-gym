@@ -14,7 +14,7 @@ pub use view::{Emitter, Names};
 
 /// Both seats' Builders of one game, fed each step's events each from its own side, with the full record
 /// kept when asked (for the rebuild check and for saving).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Seats {
     pub builders: [Builder; SIDES],
     pub records: [Vec<Input>; SIDES],

@@ -1,6 +1,6 @@
 # CG scorer contract
 
-Version 0.6, draft, 5 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
+Version 0.7, draft, 5 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
 returns, and how `lookahead` plays with it. Written for whoever wraps a trained network as a scorer: the
 network reads only the observation arrays of `contracts/MODEL.md` (0.7).
 
@@ -28,6 +28,13 @@ section 3); the lookahead options `recent` and `since` keep only the table's mos
 call, our options are played out against their worlds with the scorer's odds as both sides' policy, one call
 per playout turn, with successive halving of our options within `previewms`; the playout batches (section 3),
 the notes' `playouts` block and the playout counts (section 9).
+0.7 makes the turn search cheaper and changes its pruning (section 2.1, steps 8 and 9): the worlds' positions
+are **built in parallel** (`threads`, default the machine's threads less one, at most 8; the batches, scores
+and notes are the same on any number of threads); a **transposition cache** within a decision (`cache`,
+default 1) asks a position reached again in a world and call once and searches its subtree once (scores
+unchanged, fewer positions; `notes.search.cache`, the count `scorer_cache_hits`); **`keepswitches`** (default
+1, a change of the search) keeps every switch of the opponent at a pruned position, their moves pruned as
+before; `keepourswitches` (default 0) keeps our switches below the root besides our `keepours` best.
 
 ## 1. What a scorer is
 
@@ -104,15 +111,28 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
    - `keeptheirs` (default 3, 1..14) and `mass` (default 0.9, above 0 to 1): at every expanded position (the
      root included, for its kept actions) the opponent's choices are kept most likely first (ties to the lower
      index) until their odds reach `mass` or `keeptheirs` are kept (at least one).
+   - **Their switches** (0.7, `keepswitches`, default 1, 0 or 1): at every pruned position (depth 3 and up,
+     and depth 2's level 2 when the budget prunes it, step 7), the root included, **every switch** among the
+     opponent's choices there is kept besides the choices `keeptheirs` and `mass` keep, for every kept action
+     of ours; their moves (Mega moves included) are pruned as before. We are more likely to be wrong about a
+     switch than about a move when the build is right, and a switch the odds miss is the line a pruned
+     search most often gets wrong. A switch kept this way takes its own odds in the blend (step 6: the odds
+     renormalised over the kept replies, as for every kept reply), so a switch the scorer gives no odds
+     enters through the worst-case part of the blend. Counted: `switches_added` (per kept action of ours,
+     the switches the odds did not keep). `keepswitches=0` prunes switches as moves (0.6's search, bit for
+     bit).
    - **Worst-reply guard**: per kept action of ours at that position, its reply that is worst for us by the
      built-in position (`lookahead::position`, `share`) one engine step ahead (one draw, the seed of their
      first draw) is kept too when it was not (counted: `guard_added`). Low odds do not make a punishing reply
-     harmless. So an action keeps at most `keeptheirs` + 1 replies.
+     harmless. So an action keeps at most `keeptheirs` + 1 replies besides their switches.
    - `keepours` (default 2, 1..11): at expanded positions below the root our actions are ranked by **our
      odds** there (`ours`, section 4: entries not finite or below 0 count 0) and the best `keepours` kept
      (ties: the order of our actions, Mega variants first). Where the scorer gave no usable odds of ours
      (none given, or all 0 on our actions), the built-in one-turn worst case ranks them instead (per action,
      the least built-in position one step ahead over all their choices), counted as `ours_missing`.
+   - **Our switches** (0.7, `keepourswitches`, default 0, 0 or 1): with 1, at pruned positions below the root
+     every switch of ours (actions 8..10) is kept besides our `keepours` best (counted: `our_switches_added`);
+     the root is ranked by `rootkeep` as before. For tuning: it searches more of our lines, not other ones.
 6. **Values backed up**, deepest first: at a position of ours P with kept actions A, each action's score is
    the blend of section 2 step 8 over its **kept** replies (P's odds renormalised over them; a pair's value
    the mean of its draws; over replacements as section 2 step 6), and P's value is the best of A's scores.
@@ -133,9 +153,10 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
    - **A level's size is estimated before it is built**: the frontier positions that can be searched
      further x the children per such position. Level 2 unpruned: the roots' children in the first call (per
      root all our actions x all their choices x the draws, with the between positions). Pruned and no
-     pruned level built yet: that x min(`keepours`, A) / A x min(`keeptheirs` + 1, T) / T, A and T the
-     roots' counts of our actions and of their choices (averaged over the worlds; `mass` keeps fewer, so
-     this tends to be high). Later levels: the children per position searched further of the level before.
+     pruned level built yet: that x min(`keepours` + S, A) / A x min(`keeptheirs` + 1 + U, T) / T, A and T
+     the roots' counts of our actions and of their choices (averaged over the worlds; `mass` keeps fewer, so
+     this tends to be high), U the roots' count of their switches with `keepswitches` (else 0), S of our
+     switch actions with `keepourswitches` (else 0). Later levels: the children per position searched further of the level before.
    - **The first call is always made**; when it is predicted not to fit (from earlier decisions' calls),
      `first_over` says so.
    - **Depth 2**: when the full level 2 does not fit, level 2 is built with the pruning of depth 3 (`rootkeep`,
@@ -147,7 +168,10 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
      reached N - 1.
    - **While a level is built**, before each position searched further: when the ms elapsed + the predicted
      call for the positions built so far + the margin pass `budget_ms`, the building stops; at depth 2 the
-     level is then built pruned if that fits, else dropped (not asked).
+     level is then built pruned if that fits, else dropped (not asked). With several builder threads (step 8)
+     "built so far" counts every thread's positions, and the first thread to find the level past the budget
+     stops them all. The building's rate (ms per position) is the level's wall time over its positions, so
+     the prediction measures the real, parallel build either way.
    - The call under way is not cut: the budget holds as well as the prediction does (a scorer much slower
      than in its recent calls, say on a machine suddenly loaded, can still pass it). `budget_stopped` and
      `depth_reached` say a level was dropped, `notes.search.budget` (section 9) what was predicted and cut.
@@ -156,8 +180,44 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
    games), or 0 for an exact, repeatable search. With a budget the depth reached depends on the machine's
    speed and load: **a search is deterministic for a seed only with `budget_ms=0`** (or a budget never
    reached: then the prediction changes nothing).
+8. **Parallel building** (0.7, `threads`, 1..64; default: the machine's threads less one, at most 8). The
+   worlds are independent: each world's positions of a call (history, root and the root's lines in call 1;
+   the positions of ours searched further, with the guard's and the fallback ranking's steps, in the later
+   calls; the root's guard steps when the root is cut) are built by one thread of a pool the player keeps,
+   the worlds handed out in turn, and then put one after the other **in world order**, so each batch is the
+   one a single thread builds, position for position (decision indices, `root_index`, `prev`, `parent`, the
+   arrays), and so are the scores, the notes and the counts. The scorer is still called once per level, on
+   the calling thread (a Python scorer keeps the GIL; the builders are Rust threads that never need it).
+   `threads=1` builds on the calling thread alone. The builders share the CPU with the scorer's own threads
+   (a network on a CPU has its own, e.g. pcsa's 6): they do not run at the same time within a decision (the
+   building of a level, then its call), but other work on the machine (a second game, the controller)
+   competes with both. The budget's prediction (step 7) measures the build as it really ran. Players run
+   side by side in simulation should pass `threads=1` (each player keeps its own pool).
+9. **Transposition cache** (0.7, `cache`, 0 or 1, default 1). Within a decision, per world and per call, a
+   position reached again is not asked again: a later line that reaches it takes the earlier position's
+   decision index, so its value and odds are shared, and when it is a position of ours that is searched
+   further its subtree is built and asked once (the frontier holds it once). Two positions are the same
+   only by exact equality, a hash of the engine State being only the bucket: a position that may be searched
+   further needs the same State, the same view of our seat in full (`views::Views`: our Battle, the request,
+   the emitter, the rows held) and the same draw seed (its search's draws depend on it), compared before it
+   is observed; a position of the last level and a `between` position, whose only use is the scorer's
+   answer, the same arrays bit for bit, compared once they are written (in the bucket of its State's hash;
+   the cache is per world, so two worlds with other builds never share). The scores are those of `cache=0`
+   bit for bit (held
+   by `env/tests/search_speed.rs`); only the positions asked, the steps and the line counts of a shared
+   subtree (`ended`, `capped`) are fewer. A position asked once stands for all the lines that reach it, so
+   its batch fields (`ours`, `theirs`, `our_action`, `their_action`, `after`, `prev`, `parent`) are those of
+   the first line that reached it: **a scorer must read only the arrays** (and its world's history), as
+   MODEL.md's networks do; one that reads the other fields per line should pass `cache=0`. Where it hits:
+   lines that end the same whatever one side chose (a faster side's knock-out before the other moves, a
+   move that fails), and the same replacement after them. `notes.search.cache` (section 9) and the count
+   `scorer_cache_hits` say how often.
 
-Held by `env/tests/scorer_depth.rs`: depth 2 equals a plain recursion written in the test with the material
+Held by `env/tests/search_speed.rs` (0.7): on 2, 3 and 4 threads every batch, score, matrix and count of
+depth 2, 3 and 4 equals one thread's (with and without the cache and `keepswitches`); the cache changes no
+score, kept reply or choice at depth 1 to 4 and asks fewer positions; with the opponent's switches at no
+odds every switch is kept at the pruned root for every kept action, and below it (`keepswitches=0`: pruned
+as moves); `keepourswitches`; the options. Held by `env/tests/scorer_depth.rs`: depth 2 equals a plain recursion written in the test with the material
 scorer (every pair value and score, 70 decisions, 10 at replace requests); calls = levels and the fields
 below relate as stated; the pruning bounds; the guard keeps the built-in worst reply; the fallback ranking
 without our odds; the budget; determinism with `budget_ms=0`. `env/tests/scorer_budget.rs` holds 0.5.1: with
@@ -666,10 +726,12 @@ request's source is `mix_seed(seed, battle.decision)`).
   `positions`; `obs_ms` and `scorer_ms` are summed over the calls, `between`, `replaced`, `capped` and
   `ended` over all levels), `level_expanded` the positions of ours searched one turn further per level (level
   0: the worlds' roots; empty at depth 1), `replies_kept` the replies kept summed over the kept actions of
-  every expanded position and of them `guard_added` those the guard added, `pruned_theirs` the replies left
+  every expanded position and of them `guard_added` those the guard added (0.7: and `switches_added` those
+  `keepswitches` added), `pruned_theirs` the replies left
   out, `pruned_root` the root actions not searched deeper, `pruned_ours` our actions left out below the
-  root, `ours_missing` the positions where our odds were missing (the fallback ranked our actions),
-  `budget_stopped`, and `kept`, per root action whether it was searched to the depth reached (only those can
+  root (0.7: `our_switches_added` our switches `keepourswitches` kept besides), `ours_missing` the positions
+  where our odds were missing (the fallback ranked our actions), `threads` (0.7) the threads that built the
+  positions, `budget_stopped`, and `kept`, per root action whether it was searched to the depth reached (only those can
   be chosen; all true at depth 1, at depth 2 unless the budget pruned level 2, and when nothing was searched
   deeper);
 - `notes.search.budget` (0.5.1, beside `notes.search.scorer`): `ms` the budget (0: none), `predicted_ms` the
@@ -677,6 +739,10 @@ request's source is `mix_seed(seed, battle.decision)`).
   `cut` null, `"pruned_level_2"` or `"dropped_level_N"` (section 2.1 step 7), `scorer_ms_per_position` and
   `scorer_ms_per_call` the scorer's rates as predicted after the decision, `first_over` the first call was
   predicted not to fit;
+- `notes.search.cache` (0.7, beside `budget`): `on` (`cache`), `positions_unique` the positions asked (=
+  `scorer.positions`), `hits` the positions the transposition cache found again in a world and call and
+  did not ask again, `positions_total` their sum (section 2.1 step 9; the lines inside a shared subtree are
+  not counted again);
 - per world from depth 2: `kept`, per action the replies its score was taken over (indices into `theirs`;
   null where the action was not searched deeper). `matrix` then holds the backed-up pair values (depth-1
   values for pairs not searched deeper) and `scores` each action's score as used.
@@ -692,7 +758,8 @@ depth 1. 0.5 appends the team preview's own: `scorer_previews` (previews asked, 
 `scorer_playout_calls`, `scorer_playout_positions`, `scorer_playout_obs_us` and `scorer_playout_us` (building,
 in the scorer), `scorer_playout_capped`, `scorer_playout_cut`, `scorer_playout_budget` (previews the limit
 stopped) and `scorer_playout_ours_missing`; a failed playout call counts in `scorer_preview_errors` and
-`preview_fallback` (section 2.3 step 9).
+`preview_fallback` (section 2.3 step 9). 0.7 appends `scorer_cache_hits` (the turn search's `cache.hits`
+summed).
 
 **The team preview's notes (0.5).** With a scorer the picks reply carries `notes.search` too:
 
@@ -830,11 +897,20 @@ rounds (one preview's: 36x4 18x21 9x49 5x99 3x184 2x347), 617 each for the last 
 last two about 3,260 each; 60 options, 25000: 13,760 playouts. Without our odds the built-in fallback's steps
 cost about 170 to 220 µs a position and halve the playouts.
 
+**0.7 (5 Dec 2026, `bench/results/2026-12-05-search-speed.md`, pcsa's options with 24 worlds, Material made
+0.1 ms per position slower, configurations interleaved decision by decision).** Building on 4 threads takes
+a third to a quarter of one thread's time (depth 3: 1,248 to 385 ms a decision). The transposition cache
+finds 8 to 14% of the positions again (depth 2 7.9%, depth 3 12.1%, depth 4 14.3%), 10 to 22% fewer
+positions asked, its own cost about even with the building it saves. `keepswitches=1` asks about 2.6 times
+the positions at depth 3 (16,671 to 45,005 with the cache) and 3.4 times at depth 4; with a 9000 ms budget
+depth 3 then fits in half of the heavy decisions only (level 3 dropped in 5 of 10), against all 10 with
+`keepswitches=0`.
+
 ## 11. Versions, confirmations, open questions
 
 | Item | Value |
 |---|---|
-| Contract | 0.6, 5 Dec 2026, draft: team preview by playouts (section 2.3), `previewplayouts` and `previewturns`. 0.5.3 (same day): worlds follow the table's counts, `table` and `item_shares` in the notes, `recent` and `since`. 0.5.2 (4 Dec): `previewdraws` at team preview. 0.5.1 (same day): the budget predicts the scorer's time, depth 2 prunes before it drops, `notes.search.budget`. 0.5 (same day): team preview with the scorer (section 2.2), the batch field `preview`. 0.4 (same day): depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
+| Contract | 0.7, 5 Dec 2026, draft: the worlds' positions built in parallel (`threads`), the transposition cache (`cache`), every opposing switch kept at a pruned position (`keepswitches`, default 1) and `keepourswitches` (section 2.1 steps 5, 8, 9). 0.6 (same day): team preview by playouts (section 2.3), `previewplayouts` and `previewturns`. 0.5.3 (same day): worlds follow the table's counts, `table` and `item_shares` in the notes, `recent` and `since`. 0.5.2 (4 Dec): `previewdraws` at team preview. 0.5.1 (same day): the budget predicts the scorer's time, depth 2 prunes before it drops, `notes.search.budget`. 0.5 (same day): team preview with the scorer (section 2.2), the batch field `preview`. 0.4 (same day): depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
 | Observation | `contracts/MODEL.md` 0.7 |
 | Live replies | `contracts/LIVE.md` 0.10 (`notes.search`) |
 
@@ -870,4 +946,7 @@ Known gaps and open questions:
    positions and calls, not inside the scorer's call.
    Depth 5 (about 8 times depth 4 again, some 250,000 positions in its last call with the default worlds)
    is refused.
-9. Positions in different lines that are the same position are asked once each (no transposition table).
+9. The transposition cache (0.7) is per world and per call: a position is never shared across worlds (other
+   builds) nor across levels (a later turn is another position), and a position searched further is shared
+   only with the same draw seed, so the same State reached by two of their choices is asked once at the last
+   level but, at a level searched further, asked and searched once per seed. Its batch fields are the first line's (section 2.1 step 9).

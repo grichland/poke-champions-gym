@@ -1,5 +1,6 @@
-//! What `lookahead` with a scorer costs per decision at depth 1..4 (contracts/SCORER.md 0.4), on one
-//! thread, with the material scorer (`env::scorer::Material`, a plumbing check: these numbers are about cost,
+//! What `lookahead` with a scorer costs per decision at depth 1..4 (contracts/SCORER.md 0.4; 0.7: the
+//! positions built on `threads` threads, `--opts threads=1` for one, and the transposition cache's hits),
+//! with the material scorer (`env::scorer::Material`, a plumbing check: these numbers are about cost,
 //! not strength). Plays `--games` games of `lookahead` against tower on the pool (the shipped one by
 //! default), keeps every request of its seat (for the scorer's history), then for each depth runs the search
 //! on the first `--decisions` searched decisions (`analyse`, a fresh player per depth, every request stored as
@@ -119,6 +120,7 @@ fn main() {
         let mut per_level: Vec<Vec<f64>> = vec![Vec::new(); d as usize];
         let mut exp_level: Vec<Vec<f64>> = vec![Vec::new(); d as usize];
         let (mut pos, mut calls, mut reached, mut steps, mut obs_ms, mut sc_ms, mut total, mut guard, mut missing, mut stopped) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![], 0usize, 0usize);
+        let (mut hits, mut sw_added, mut threads) = (vec![], vec![], 0usize);
         let mut cuts: std::collections::BTreeMap<String, usize> = Default::default();
         let mut by_reached = [0usize; 5];
         let mut n = 0usize;
@@ -148,6 +150,9 @@ fn main() {
             sc_ms.push(sd.scorer_ms);
             total.push(ms);
             guard.push(sd.guard_added as f64);
+            hits.push(sd.cache_hits as f64);
+            sw_added.push(sd.switches_added as f64);
+            threads = sd.threads;
             missing += sd.ours_missing;
             stopped += sd.budget_stopped as usize;
             *cuts.entry(sd.budget.cut.clone().unwrap_or_else(|| "none".into())).or_default() += 1;
@@ -155,6 +160,7 @@ fn main() {
             if let Some(f) = out.as_mut() {
                 let ints = |v: &[usize]| Json::from(v.iter().map(|&x| Json::from(x as i64)).collect::<Vec<_>>());
                 let mut o = Json::obj();
+                o.set("name", name.as_str());
                 o.set("depth", d as i64);
                 o.set("budget_ms", budget as f64);
                 o.set("decision", k as i64);
@@ -170,6 +176,9 @@ fn main() {
                 o.set("scorer_ms", sd.scorer_ms);
                 o.set("total_ms", ms);
                 o.set("guard_added", sd.guard_added as i64);
+                o.set("switches_added", sd.switches_added as i64);
+                o.set("cache_hits", sd.cache_hits as i64);
+                o.set("threads", sd.threads as i64);
                 o.set("ours_missing", sd.ours_missing as i64);
                 o.set("pruned_root", sd.pruned_root as i64);
                 o.set("budget_stopped", sd.budget_stopped);
@@ -191,6 +200,10 @@ fn main() {
         println!("{}", line("  depth reached", &reached));
         println!("{}", line("  engine steps", &steps));
         println!("{}", line("  replies added by the guard", &guard));
+        println!("{}", line("  replies added by keepswitches", &sw_added));
+        let (sp, sh) = (pos.iter().sum::<f64>(), hits.iter().sum::<f64>());
+        println!("{}", line("  cache hits", &hits));
+        println!("  cache hit rate (hits / (positions + hits)) {:.1}%; threads building {}", 100.0 * sh / (sp + sh).max(1.0), threads);
         println!("{}", line("  ms building positions", &obs_ms));
         println!("{}", line("  ms in the scorer (Rust material)", &sc_ms));
         println!("{}", line("  ms total", &total));

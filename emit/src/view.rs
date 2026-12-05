@@ -72,7 +72,7 @@ struct Ph {
 }
 
 /// What the emitter carries from row to row and step to step.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Emitter {
     /// an Illusion user on the field and the slot it shows itself as, per side
     pub disguise: [Option<(u8, u8)>; SIDES],

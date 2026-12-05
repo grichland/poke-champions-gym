@@ -135,16 +135,28 @@ const GOLDEN: &[(u64, usize)] = &[(0xc523b9a8d1732b9e, 207), (0x70d808351e395aea
 
 const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead", 30, 5), ("lookahead@worlds=2,samples=2", 15, 6), ("lookahead@worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
 
+/// The depth-1 digests of `GOLDEN_CASES` as named (contract 0.7: the transposition cache on, so a position
+/// found again in a world is asked once: fewer positions in the batches, the same scores).
+const GOLDEN_NOW: &[(u64, usize)] = &[(0xba7f65bccd468a8d, 207), (0xdc239daa09fd11dd, 108), (0x80c720833ebe4e54, 109)];
+
+/// `name` with options added.
+fn with(name: &str, extra: &str) -> String {
+    format!("{}{}{}", name, if name.contains('@') { "," } else { "@" }, extra)
+}
+
 /// Depth 1 is the search of 0.9.0.dev4 bit for bit (with 0.9.0.dev9's draws of the worlds' builds): every batch (its positions' 0.3 fields and arrays), the
-/// odds, matrices, scores, values, positions and steps, over three configurations' decisions.
+/// odds, matrices, scores, values, positions and steps, over three configurations' decisions; since
+/// contract 0.7 with `cache=0` (on one thread or three), and as named (the cache on) the digests of 0.7.
 #[test]
 fn depth_one_is_unchanged() {
-    let got: Vec<(u64, usize)> = GOLDEN_CASES.iter().map(|(name, games, seed)| golden_digest(name, *games, *seed)).collect();
-    for ((name, _, _), got) in GOLDEN_CASES.iter().zip(&got) {
-        println!("{} -> {:#018x} over {} decisions", name, got.0, got.1);
-    }
-    for (((name, _, _), got), want) in GOLDEN_CASES.iter().zip(&got).zip(GOLDEN) {
-        assert_eq!(got, want, "{}", name);
+    for (extra, want) in [("cache=0,threads=1", GOLDEN), ("cache=0,threads=3", GOLDEN), ("threads=1", GOLDEN_NOW), ("threads=4", GOLDEN_NOW)] {
+        let got: Vec<(u64, usize)> = GOLDEN_CASES.iter().map(|(name, games, seed)| golden_digest(&with(name, extra), *games, *seed)).collect();
+        for ((name, _, _), got) in GOLDEN_CASES.iter().zip(&got) {
+            println!("{} -> {:#018x} over {} decisions", with(name, extra), got.0, got.1);
+        }
+        for (((name, _, _), got), want) in GOLDEN_CASES.iter().zip(&got).zip(want) {
+            assert_eq!(got, want, "{}", with(name, extra));
+        }
     }
 }
 
@@ -503,7 +515,9 @@ fn pruning_bounds_and_our_odds() {
     let bs = golden_battles(8, 13);
     // our odds rise with the action: the highest legal actions are kept
     let (s, seen) = rec(Some(|a| (a + 1) as f32), false, 0);
-    let mut p = mk("lookahead@depth=3,worlds=2,budget_ms=0,rootkeep=2,keepours=2,keeptheirs=2", s);
+    // `keepswitches=0`: the bounds of `keeptheirs` and the guard alone (every opposing switch kept besides:
+    // `search_speed.rs`)
+    let mut p = mk("lookahead@depth=3,worlds=2,budget_ms=0,rootkeep=2,keepours=2,keeptheirs=2,keepswitches=0", s);
     let (mut parents, mut checked, mut guard) = (0usize, 0usize, 0usize);
     for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(40) {
         seen.lock().unwrap().clear();
@@ -575,7 +589,8 @@ fn the_mass_rule() {
 fn the_guard_keeps_the_worst_reply() {
     let bs = golden_battles(3, 17);
     let (s, _seen) = rec(None, true, 0);
-    let mut p = mk("lookahead@depth=3,worlds=1,budget_ms=0", s);
+    // `keepswitches=0`: the guard alone beside the likeliest reply
+    let mut p = mk("lookahead@depth=3,worlds=1,budget_ms=0,keepswitches=0", s);
     let (mut checked, mut added) = (0usize, 0usize);
     for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(40) {
         let seed = 77 + k as u64;
