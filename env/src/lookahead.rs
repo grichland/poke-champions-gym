@@ -218,8 +218,9 @@ pub struct Config {
     /// with a scorer: threads building the positions of the turn search (the worlds side by side), 1..=64;
     /// 0 (the default) the machine's threads less one, at most 8 (`default_threads`)
     pub threads: u8,
-    /// with a scorer: a position reached again in a world within one call of a decision is asked once,
-    /// its subtree shared (default 1; the scores are the same either way)
+    /// with a scorer: a position reached again in a world within one call of a decision (the same line of
+    /// `between` positions and parent) is asked once, its subtree shared (default 0, opt-in: for scorers that
+    /// read only the arrays and the batch's invariants; the scores are the same either way)
     pub cache: bool,
     /// with a scorer, at every pruned position: every switch of the opponent is kept besides the replies
     /// `keeptheirs` and `mass` keep (default 1; 0: pruned as moves are)
@@ -235,7 +236,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, rowsfirst: false, rootkeep: 3, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), threads: 0, cache: true, keepswitches: true, keepourswitches: false, given: Vec::new(), checks: crate::worlds::Checks::default() }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, rowsfirst: false, rootkeep: 3, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), threads: 0, cache: false, keepswitches: true, keepourswitches: false, given: Vec::new(), checks: crate::worlds::Checks::default() }
     }
 }
 
@@ -1285,7 +1286,8 @@ fn state_hash(st: &State) -> u64 {
 /// that may be searched further is the same position only with the same State, the same view in full and
 /// the same seed (what its search depends on: compared before it is observed); a leaf of the last level
 /// and a `between` position, whose only use is the scorer's answer, with the same arrays bit for bit
-/// (compared once observed).
+/// (compared once observed). Either only with the same `between` chain (`prev`) and `parent`: a scorer's
+/// window of the position is then the same too.
 #[derive(Default)]
 struct Cache {
     map: std::collections::HashMap<u64, Vec<u32>>,
@@ -1321,16 +1323,23 @@ impl PlayOn {
     }
 
     /// The row of a leaf kept for a deeper search asked before in this build that is this one (the same
-    /// State, view and seed), if any.
-    fn found_kept(&self, h: u64, st: &State, v: &crate::views::Views, seed: u64) -> Option<usize> {
-        let c = self.cache.as_ref()?;
-        c.map.get(&h)?.iter().map(|&p| p as usize).find(|&p| self.kept.get(p).and_then(|k| k.as_deref()).map_or(false, |k| k.seed == seed && k.st == *st && k.v == *v))
+    /// State, view, seed, `between` chain and parent), if any.
+    /// Row `q` was reached by a line with the same `between` chain (`prev`, its rows themselves shared only
+    /// with the same chain) and the same `parent` as `base`: what a scorer reads beside the arrays (its window).
+    fn same_line(&self, q: usize, base: &crate::scorer::Position) -> bool {
+        self.pos.get(q).map_or(false, |x| x.prev == base.prev && x.parent == base.parent)
     }
 
-    /// The row asked before in this build whose arrays are those just written at row `p` (not yet asked),
-    /// if any: then row `p` is cleared for the next position.
-    fn found_arrays(&mut self, h: u64, p: usize) -> Option<usize> {
-        let q = self.cache.as_ref()?.map.get(&h)?.iter().map(|&q| q as usize).find(|&q| self.kept.get(q).map_or(true, |k| k.is_none()) && crate::scorer::same_entry(&self.obs, q, p))?;
+    fn found_kept(&self, h: u64, st: &State, v: &crate::views::Views, seed: u64, base: &crate::scorer::Position) -> Option<usize> {
+        let c = self.cache.as_ref()?;
+        c.map.get(&h)?.iter().map(|&p| p as usize).find(|&p| self.same_line(p, base) && self.kept.get(p).and_then(|k| k.as_deref()).map_or(false, |k| k.seed == seed && k.st == *st && k.v == *v))
+    }
+
+    /// The row asked before in this build whose arrays are those just written at row `p` (not yet asked)
+    /// and whose line has the same `between` chain and parent, if any: then row `p` is cleared for the next
+    /// position (it is never asked: the batch holds no row for it).
+    fn found_arrays(&mut self, h: u64, p: usize, base: &crate::scorer::Position) -> Option<usize> {
+        let q = self.cache.as_ref()?.map.get(&h)?.iter().map(|&q| q as usize).find(|&q| self.same_line(q, base) && self.kept.get(q).map_or(true, |k| k.is_none()) && crate::scorer::same_entry(&self.obs, q, p))?;
         crate::scorer::clear_entry(&mut self.obs, p);
         Some(q)
     }
@@ -1360,14 +1369,15 @@ impl PlayOn {
             }
             // a leaf searched further depends on the seed that reached it too (compared before it is
             // observed); one of the last level only on its arrays (compared once they are written)
-            let h = self.cache.as_ref().map(|_| mix(state_hash(&st), if self.keep { mix(2, seed) } else { 1 }));
-            if let Some(q) = h.filter(|_| self.keep).and_then(|h| self.found_kept(h, &st, &v, seed)) {
+            let line = mix((base.prev as i64 + 1) as u64, (base.parent as i64 + 1) as u64);
+            let h = self.cache.as_ref().map(|_| mix(mix(state_hash(&st), line), if self.keep { mix(2, seed) } else { 1 }));
+            if let Some(q) = h.filter(|_| self.keep).and_then(|h| self.found_kept(h, &st, &v, seed, &base)) {
                 self.hits += 1;
                 return Ok(Node::Pos(q));
             }
             let p = self.pos.len();
             crate::scorer::observe(&v, &mut self.obs, p)?;
-            if let Some(q) = h.filter(|_| !self.keep).and_then(|h| self.found_arrays(h, p)) {
+            if let Some(q) = h.filter(|_| !self.keep).and_then(|h| self.found_arrays(h, p, &base)) {
                 self.hits += 1;
                 return Ok(Node::Pos(q));
             }
@@ -1390,10 +1400,11 @@ impl PlayOn {
         if ours {
             // our replace request as the environment shows it, before the lines that answer it (asked once
             // per build when the cache finds it again)
-            let h = self.cache.as_ref().map(|_| mix(state_hash(&st), 3));
+            let line = mix((base.prev as i64 + 1) as u64, (base.parent as i64 + 1) as u64);
+            let h = self.cache.as_ref().map(|_| mix(mix(state_hash(&st), line), 3));
             let p = self.pos.len();
             crate::scorer::observe(&v, &mut self.obs, p)?;
-            let p = match h.and_then(|h| self.found_arrays(h, p)) {
+            let p = match h.and_then(|h| self.found_arrays(h, p, &base)) {
                 Some(q) => {
                     self.hits += 1;
                     q

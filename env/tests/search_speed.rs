@@ -138,13 +138,13 @@ fn run(name: &str, bs: &[(Battle, ReqKind, bool)], take: usize) -> (Vec<String>,
 }
 
 /// The worlds built side by side give the very search of one thread: every batch (positions and arrays),
-/// score, matrix, count and step, at depth 2, 3 and 4 with no budget, for 2, 3 and 4 threads (with and
-/// without the cache and `keepswitches`).
+/// score, matrix, count and step, at depth 2, 3 and 4 with no budget, for 2, 3 and 4 threads (as named,
+/// with the cache, and without `keepswitches`).
 #[test]
 fn threads_give_the_same_search() {
     let bs = battles(6, 61);
     for (depth, take) in [(2u8, 10usize), (3, 8), (4, 4)] {
-        for extra in ["", ",cache=0,keepswitches=0"] {
+        for extra in ["", ",cache=1", ",keepswitches=0"] {
             let name = |t: usize| format!("lookahead@depth={},worlds=4,unseen=1,blend=0.5,budget_ms=0,previewscorer=0,threads={}{}", depth, t, extra);
             let one = run(&name(1), &bs, take);
             assert_eq!(one.0.len(), take);
@@ -209,7 +209,7 @@ fn the_cache_changes_only_the_positions() {
     assert!(all_hits > 100);
     // the notes say so
     let (b, kind) = bs.iter().find(|x| x.2 && x.1 == ReqKind::Turn).map(|x| (x.0, x.1)).unwrap();
-    let (mut p, _, _) = player("lookahead@depth=3,worlds=3,budget_ms=0,threads=2", false, None);
+    let (mut p, _, _) = player("lookahead@depth=3,worlds=3,budget_ms=0,threads=2,cache=1", false, None);
     use players::Player;
     p.choose_move(&b, kind, &mut players::Rng::new(3));
     let n = p.search_notes().unwrap();
@@ -348,9 +348,9 @@ fn our_switches_are_kept_when_asked() {
 #[test]
 fn the_options() {
     let d = Config::default();
-    assert_eq!((d.threads, d.cache, d.keepswitches, d.keepourswitches), (0, true, true, false));
-    let c = Config::parse("lookahead@threads=3,cache=0,keepswitches=0,keepourswitches=1").unwrap();
-    assert_eq!((c.threads, c.cache, c.keepswitches, c.keepourswitches), (3, false, false, true));
+    assert_eq!((d.threads, d.cache, d.keepswitches, d.keepourswitches), (0, false, true, false));
+    let c = Config::parse("lookahead@threads=3,cache=1,keepswitches=0,keepourswitches=1").unwrap();
+    assert_eq!((c.threads, c.cache, c.keepswitches, c.keepourswitches), (3, true, false, true));
     for bad in ["threads=0", "threads=65", "cache=2", "keepswitches=x", "keepourswitches=2"] {
         let e = Config::check(&format!("lookahead@{}", bad)).unwrap_err();
         assert!(e.contains(bad.split('=').next().unwrap()), "{}: {}", bad, e);
@@ -361,4 +361,137 @@ fn the_options() {
     assert!((1..=8).contains(&t));
     let p = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Material::default())).unwrap();
     assert_eq!(p.search_threads(), t);
+}
+
+/// What a scorer that reads more than the arrays checks of every batch (the rules of pcsa's
+/// `network/scorer/batch.py`, written again here): one length for the arrays and the positions; each
+/// position's world among the worlds; in call 1 exactly one root per world, a position of one kind (root,
+/// history entry, between or leaf) and each `root_index` its world's root; from call 2 no root or history
+/// entry and each `parent` among the earlier calls' positions; each `prev` an earlier between position of
+/// the same world.
+fn check_batch(b: &Batch) -> Result<(), String> {
+    let n = b.len();
+    let o = &b.obs;
+    let lens = [o.seat.len(), o.kind.len(), o.decision.len(), o.mask.len() / 14, o.opp_prior.len() / 14, o.field.len() / obs::FIELD, o.rows.len() / env::observe::ROWS_LEN];
+    if lens.iter().any(|&l| l != n) || o.mask.len() != n * 14 {
+        return Err(format!("the arrays and positions differ in length: {} {:?}", n, lens));
+    }
+    let p = &b.positions;
+    if p.iter().any(|x| x.world as usize >= b.worlds.len()) {
+        return Err("a position's world is outside the worlds".into());
+    }
+    if b.call == 1 {
+        let mut roots: Vec<u16> = p.iter().filter(|x| x.root).map(|x| x.world).collect();
+        roots.sort();
+        if roots != (0..b.worlds.len() as u16).collect::<Vec<_>>() {
+            return Err("every world needs exactly one root".into());
+        }
+        if p.iter().any(|x| (x.root && x.history) || ((x.root || x.history) && x.between)) {
+            return Err("a position is of one kind".into());
+        }
+        if p.iter().any(|x| (x.root_index as usize) >= n || !p[x.root_index as usize].root || p[x.root_index as usize].world != x.world) {
+            return Err("a root_index is not its world's root".into());
+        }
+    } else {
+        if p.iter().any(|x| x.root || x.history) {
+            return Err(format!("call {} has a root or a history entry", b.call));
+        }
+        if p.iter().any(|x| x.parent < 0 || x.parent as u32 >= b.offset) {
+            return Err(format!("call {} needs each position's parent among the earlier calls", b.call));
+        }
+    }
+    for (i, x) in p.iter().enumerate() {
+        if x.prev < -1 {
+            return Err("a prev below -1".into());
+        }
+        if !x.root && !x.history && x.prev >= 0 {
+            let q = x.prev as usize;
+            if q >= i || !p[q].between || p[q].world != x.world {
+                return Err(format!("row {}: a prev is not an earlier between position of its world", i));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// With `cache=1` every batch keeps the invariants a scorer reading more than the arrays checks (no row
+/// left behind, none out of place), at depth 2, 3 and 4; and a position shared by several lines has the same
+/// window in each (its `between` chain and its parent), so its value is the same whatever the scorer reads
+/// beside the arrays: here a scorer valuing a position by its `prev` and `parent` gives the scores of
+/// `cache=0`.
+#[test]
+fn cached_batches_keep_the_invariants() {
+    let bs = battles(3, 79);
+    for depth in [2u8, 3, 4] {
+        let take = if depth == 4 { 4 } else { 10 };
+        let name = |c: u8| format!("lookahead@depth={},worlds=3,unseen=1,budget_ms=0,threads=2,cache={}", depth, c);
+        let (mut on, _, seen) = player(&name(1), false, None);
+        let (mut off, _, _) = player(&name(0), false, None);
+        let (mut on_w, _, _) = LineScorer::player(&name(1));
+        let (mut off_w, _, _) = LineScorer::player(&name(0));
+        let (mut n, mut batches, mut hits) = (0usize, 0usize, 0usize);
+        for (k, (b, kind, many)) in bs.iter().enumerate() {
+            for p in [&mut on, &mut off, &mut on_w, &mut off_w] {
+                p.record(b, *kind);
+            }
+            if !*many || n >= take {
+                continue;
+            }
+            seen.lock().unwrap().clear();
+            let a = on.analyse(b, *kind, 500 + k as u64).unwrap();
+            hits += a.scored.as_ref().unwrap().cache_hits;
+            for bt in seen.lock().unwrap().iter() {
+                check_batch(bt).unwrap_or_else(|e| panic!("depth {} decision {} call {}: {}", depth, k, bt.call, e));
+                batches += 1;
+            }
+            let c = off.analyse(b, *kind, 500 + k as u64).unwrap();
+            assert_eq!(a.scores.iter().map(|s| s.map(f64::to_bits)).collect::<Vec<_>>(), c.scores.iter().map(|s| s.map(f64::to_bits)).collect::<Vec<_>>());
+            // a scorer that reads the window: the same scores with and without the cache
+            let (x, y) = (on_w.analyse(b, *kind, 500 + k as u64).unwrap(), off_w.analyse(b, *kind, 500 + k as u64).unwrap());
+            assert_eq!(x.scores.iter().map(|s| s.map(f64::to_bits)).collect::<Vec<_>>(), y.scores.iter().map(|s| s.map(f64::to_bits)).collect::<Vec<_>>(), "depth {} decision {}: a window scorer", depth, k);
+            n += 1;
+        }
+        println!("depth {}: {} decisions, {} batches checked, {} cache hits", depth, n, batches, hits);
+        assert!(n == take && hits > 0);
+    }
+}
+
+/// Material plus a term from what a window-reading scorer reads beside the arrays: the arrays of the
+/// position's `between` chain (`prev` followed back) and its parent's value (kept from the decision's
+/// earlier calls).
+struct LineScorer {
+    earlier: Vec<f32>,
+}
+
+impl LineScorer {
+    #[allow(clippy::type_complexity)]
+    fn player(name: &str) -> (LookaheadPlayer, (), ()) {
+        (LookaheadPlayer::with_scorer(Config::parse(name).unwrap(), Box::new(LineScorer { earlier: Vec::new() })).unwrap(), (), ())
+    }
+}
+
+impl Scorer for LineScorer {
+    fn scale(&self) -> (f64, f64) {
+        (-1.0, 1.0)
+    }
+    fn score(&mut self, b: &Batch, values: &mut [f32], odds: &mut [f32]) -> Result<(), String> {
+        Material::default().score(b, values, odds)?;
+        if b.call == 1 {
+            self.earlier.clear();
+        }
+        let f = obs::FIELD;
+        for i in 0..b.len() {
+            let mut chain = 0f32;
+            let mut at = b.positions[i].prev;
+            while at >= 0 {
+                let q = at as usize;
+                chain += b.obs.field[q * f..(q + 1) * f].iter().sum::<f32>() + b.obs.rows[q * env::observe::ROWS_LEN] * 3.0;
+                at = b.positions[q].prev;
+            }
+            let parent = usize::try_from(b.positions[i].parent).ok().and_then(|g| self.earlier.get(g)).copied().unwrap_or(0.0);
+            values[i] = (values[i] + 1e-3 * chain + 0.1 * parent).clamp(-1.0, 1.0);
+        }
+        self.earlier.extend_from_slice(&values[..b.len()]);
+        Ok(())
+    }
 }

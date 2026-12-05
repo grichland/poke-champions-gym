@@ -291,19 +291,23 @@ const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@depth=2,worlds=2,budget_
 /// exponential race of dev6 to dev8 they were 0x091d374a26835313 and 0x56cb7c3583da4a85).
 /// `previewscorer=0`: the digest hashes every scorer call, and 4bd3a0f had no scorer preview. Since
 /// contract 0.7 (the worlds built side by side, the transposition cache, `keepswitches`) these are the
-/// digests with `keepswitches=0,cache=0`, on any number of threads.
+/// digests with `keepswitches=0`, on any number of threads (the cache is off by default).
 const DIGESTS: &[(u64, usize)] = &[(0xb5c82d12d9c1d05f, 12), (0xd19f7924420d2849, 15)];
 
-/// The digests of `DIGEST_CASES` as named (contract 0.7: the cache on, every opposing switch kept at a
-/// pruned position), on one thread and on four. Depth 2 prunes nothing (no budget): only the cache changes
-/// its batches; depth 3 searches other replies.
-const DIGESTS_NOW: &[(u64, usize)] = &[(0x6ba2c0a30db3f26b, 12), (0x263b1b6c7e428faf, 15)];
+/// The digests of `DIGEST_CASES` as named (contract 0.7: every opposing switch kept at a pruned position),
+/// on one thread and on four: the old ones. Depth 2 prunes nothing (no budget); at depth 3 with `unseen=0`
+/// these decisions' pruned positions keep no switch the odds and the guard did not keep already (the
+/// switches' rule is held by `search_speed.rs`, with `unseen=1`).
+const DIGESTS_NOW: &[(u64, usize)] = DIGESTS;
+
+/// With `cache=1` as well, on one thread and on four (fewer positions in the batches, the same scores).
+const DIGESTS_CACHED: &[(u64, usize)] = &[(0x607758b96512cfa2, 12), (0x11b7625208e81195, 15)];
 
 /// With no budget the deeper search is the one before the budget's prediction, bit for bit, on one thread
-/// or several, with `keepswitches=0,cache=0`; as named, on one thread or four, the digests of 0.7.
+/// or several, with `keepswitches=0`; as named and with `cache=1`, on one thread or four, the digests of 0.7.
 #[test]
 fn no_budget_is_unchanged() {
-    for (extra, want, threads) in [(",keepswitches=0,cache=0", DIGESTS, [1, 3]), ("", DIGESTS_NOW, [1, 4])] {
+    for (extra, want, threads) in [(",keepswitches=0", DIGESTS, [1, 3]), ("", DIGESTS_NOW, [1, 4]), (",cache=1", DIGESTS_CACHED, [1, 4])] {
         for t in threads {
             let got: Vec<(u64, usize)> = DIGEST_CASES.iter().map(|(name, games, seed)| budget_zero_digest(&format!("{}{},threads={}", name, extra, t), *games, *seed)).collect();
             for ((name, _, _), got) in DIGEST_CASES.iter().zip(&got) {

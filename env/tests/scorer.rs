@@ -258,9 +258,7 @@ fn a_scripted_scorer_gives_the_scores_by_hand() {
     use env::lookahead::{Config, LookaheadPlayer};
     let bs = battles(30, 7);
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    // `cache=0`: the script values a position by its batch fields, line by line (SCORER.md 0.7 section 2.1
-    // step 9: with the cache a position reached again is asked once, with its first line's fields)
-    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@worlds=5,cache=0").unwrap(), Box::new(Script { seen: seen.clone(), history: 0 })).unwrap();
+    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@worlds=5").unwrap(), Box::new(Script { seen: seen.clone(), history: 0 })).unwrap();
     let (mut decisions, mut uniform, mut dropped, mut ended, mut leaves, mut replace) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
     for (k, (b, kind)) in bs.iter().enumerate() {
         let Ok(an) = p.analyse(b, *kind, k as u64) else { continue };
@@ -548,8 +546,7 @@ struct HistoryRun {
 /// history has min(want, earlier requests of that side) entries, then the root, then lines; between
 /// positions are our replace requests; and every history entry whose world held the same builds at that
 /// request equals, in all its arrays, the root that world had then (so the entries are those requests,
-/// oldest first). The players are made with `cache=0`: every line's positions are checked one by one (a
-/// position the cache shares holds its first line's fields).
+/// oldest first).
 fn history_run(la: &mut env::lookahead::LookaheadPlayer, seen: &std::sync::Arc<std::sync::Mutex<Vec<env::scorer::Batch>>>, want: usize, seed: u64, games: u64, both: bool) -> HistoryRun {
     use env::batch::preview_action;
     use players::Player;
@@ -654,7 +651,7 @@ fn history_and_lines_played_on() {
     use env::lookahead::{Config, LookaheadPlayer};
     let want = 15usize;
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead@cache=0").unwrap(), Box::new(Script { seen: seen.clone(), history: want })).unwrap();
+    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Script { seen: seen.clone(), history: want })).unwrap();
     let r = history_run(&mut la, &seen, want, 67, 30, false);
     println!("a stored request: {} bytes (Battle)", std::mem::size_of::<battle::Battle>() + std::mem::size_of::<ReqKind>());
     println!("{:?}", HistoryRun { digests: vec![], ..r });
@@ -669,17 +666,17 @@ fn history_and_lines_played_on() {
 fn history_store_on_a_rerun_and_both_seats() {
     use env::lookahead::{Config, LookaheadPlayer};
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead@worlds=2,cache=0").unwrap(), Box::new(Script { seen: seen.clone(), history: 6 })).unwrap();
+    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead@worlds=2").unwrap(), Box::new(Script { seen: seen.clone(), history: 6 })).unwrap();
     let a = history_run(&mut la, &seen, 6, 71, 5, false);
     let b = history_run(&mut la, &seen, 6, 71, 5, false);
     assert!(a.searched > 25 && a.digests == b.digests, "{} {}", a.digests.len(), b.digests.len());
-    let mut fresh = LookaheadPlayer::with_scorer(Config::parse("lookahead@worlds=2,cache=0").unwrap(), Box::new(Script { seen: seen.clone(), history: 6 })).unwrap();
+    let mut fresh = LookaheadPlayer::with_scorer(Config::parse("lookahead@worlds=2").unwrap(), Box::new(Script { seen: seen.clone(), history: 6 })).unwrap();
     assert_eq!(history_run(&mut fresh, &seen, 6, 71, 5, false).digests, a.digests, "a fresh player");
     let both = history_run(&mut la, &seen, 6, 73, 3, true);
     assert!(both.searched > 40 && both.matched > 50, "{:?}", HistoryRun { digests: vec![], ..both });
     // a repeat is stored once; a request asked again after a refusal replaces the one it repeats
     let bt = both_battle(73);
-    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead@cache=0").unwrap(), Box::new(Script { seen: seen.clone(), history: 3 })).unwrap();
+    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Script { seen: seen.clone(), history: 3 })).unwrap();
     la.record(&bt, ReqKind::Turn);
     la.record(&bt, ReqKind::Turn);
     assert_eq!(la.requests(&bt), 1);

@@ -135,9 +135,9 @@ const GOLDEN: &[(u64, usize)] = &[(0xc523b9a8d1732b9e, 207), (0x70d808351e395aea
 
 const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead", 30, 5), ("lookahead@worlds=2,samples=2", 15, 6), ("lookahead@worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
 
-/// The depth-1 digests of `GOLDEN_CASES` as named (contract 0.7: the transposition cache on, so a position
-/// found again in a world is asked once: fewer positions in the batches, the same scores).
-const GOLDEN_NOW: &[(u64, usize)] = &[(0xba7f65bccd468a8d, 207), (0xdc239daa09fd11dd, 108), (0x80c720833ebe4e54, 109)];
+/// The depth-1 digests of `GOLDEN_CASES` with `cache=1` (contract 0.7: a position found again in a world,
+/// on the same line of `between` positions, is asked once: fewer positions in the batches, the same scores).
+const GOLDEN_CACHED: &[(u64, usize)] = &[(0xe807cf078afbc222, 207), (0xdc239daa09fd11dd, 108), (0x80c720833ebe4e54, 109)];
 
 /// `name` with options added.
 fn with(name: &str, extra: &str) -> String {
@@ -146,10 +146,11 @@ fn with(name: &str, extra: &str) -> String {
 
 /// Depth 1 is the search of 0.9.0.dev4 bit for bit (with 0.9.0.dev9's draws of the worlds' builds): every batch (its positions' 0.3 fields and arrays), the
 /// odds, matrices, scores, values, positions and steps, over three configurations' decisions; since
-/// contract 0.7 with `cache=0` (on one thread or three), and as named (the cache on) the digests of 0.7.
+/// contract 0.7 on one thread or three (`keepswitches` changes nothing at depth 1), and with `cache=1` the
+/// digests of `GOLDEN_CACHED`.
 #[test]
 fn depth_one_is_unchanged() {
-    for (extra, want) in [("cache=0,threads=1", GOLDEN), ("cache=0,threads=3", GOLDEN), ("threads=1", GOLDEN_NOW), ("threads=4", GOLDEN_NOW)] {
+    for (extra, want) in [("threads=1", GOLDEN), ("threads=3", GOLDEN), ("cache=1,threads=1", GOLDEN_CACHED), ("cache=1,threads=4", GOLDEN_CACHED)] {
         let got: Vec<(u64, usize)> = GOLDEN_CASES.iter().map(|(name, games, seed)| golden_digest(&with(name, extra), *games, *seed)).collect();
         for ((name, _, _), got) in GOLDEN_CASES.iter().zip(&got) {
             println!("{} -> {:#018x} over {} decisions", with(name, extra), got.0, got.1);

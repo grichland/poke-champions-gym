@@ -31,10 +31,12 @@ the notes' `playouts` block and the playout counts (section 9).
 0.7 makes the turn search cheaper and changes its pruning (section 2.1, steps 8 and 9): the worlds' positions
 are **built in parallel** (`threads`, default the machine's threads less one, at most 8; the batches, scores
 and notes are the same on any number of threads); a **transposition cache** within a decision (`cache`,
-default 1) asks a position reached again in a world and call once and searches its subtree once (scores
-unchanged, fewer positions; `notes.search.cache`, the count `scorer_cache_hits`); **`keepswitches`** (default
-1, a change of the search) keeps every switch of the opponent at a pruned position, their moves pruned as
-before; `keepourswitches` (default 0) keeps our switches below the root besides our `keepours` best.
+default 0, opt-in) asks a position reached again in a world and call, on the same line of `between` positions
+and from the same parent, once and searches its subtree once (scores unchanged, fewer positions;
+`notes.search.cache`, the count `scorer_cache_hits`); **`keepswitches`** (default 1, a change of the search)
+keeps every switch of the opponent at a pruned position, their moves pruned as before (it costs about 2.6 to
+2.8 times the positions at depth 3: step 5); `keepourswitches` (default 0) keeps our switches below the root
+besides our `keepours` best.
 
 ## 1. What a scorer is
 
@@ -120,7 +122,11 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
      renormalised over the kept replies, as for every kept reply), so a switch the scorer gives no odds
      enters through the worst-case part of the blend. Counted: `switches_added` (per kept action of ours,
      the switches the odds did not keep). `keepswitches=0` prunes switches as moves (0.6's search, bit for
-     bit).
+     bit). **Cost** (`bench/results/2026-12-05-search-speed.md`, pcsa's options with 24 worlds and
+     `unseen=1`): about 2.6 to 2.8 times the positions at depth 3 and 3.3 to 3.4 times at depth 4; with a scorer at 0.1 ms
+     per position and `budget_ms=9000`, depth 3 reaches 2.5 turns on average (level 3 dropped in half of the
+     heavy decisions) where `keepswitches=0` reaches 3. Too slow: pass `keeptheirs=2` (fewer of their moves
+     kept, to pay for the switches) or `keepswitches=0`.
    - **Worst-reply guard**: per kept action of ours at that position, its reply that is worst for us by the
      built-in position (`lookahead::position`, `share`) one engine step ahead (one draw, the seed of their
      first draw) is kept too when it was not (counted: `guard_added`). Low odds do not make a punishing reply
@@ -193,25 +199,32 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
    building of a level, then its call), but other work on the machine (a second game, the controller)
    competes with both. The budget's prediction (step 7) measures the build as it really ran. Players run
    side by side in simulation should pass `threads=1` (each player keeps its own pool).
-9. **Transposition cache** (0.7, `cache`, 0 or 1, default 1). Within a decision, per world and per call, a
-   position reached again is not asked again: a later line that reaches it takes the earlier position's
-   decision index, so its value and odds are shared, and when it is a position of ours that is searched
-   further its subtree is built and asked once (the frontier holds it once). Two positions are the same
-   only by exact equality, a hash of the engine State being only the bucket: a position that may be searched
-   further needs the same State, the same view of our seat in full (`views::Views`: our Battle, the request,
-   the emitter, the rows held) and the same draw seed (its search's draws depend on it), compared before it
-   is observed; a position of the last level and a `between` position, whose only use is the scorer's
-   answer, the same arrays bit for bit, compared once they are written (in the bucket of its State's hash;
-   the cache is per world, so two worlds with other builds never share). The scores are those of `cache=0`
-   bit for bit (held
-   by `env/tests/search_speed.rs`); only the positions asked, the steps and the line counts of a shared
-   subtree (`ended`, `capped`) are fewer. A position asked once stands for all the lines that reach it, so
-   its batch fields (`ours`, `theirs`, `our_action`, `their_action`, `after`, `prev`, `parent`) are those of
-   the first line that reached it: **a scorer must read only the arrays** (and its world's history), as
-   MODEL.md's networks do; one that reads the other fields per line should pass `cache=0`. Where it hits:
-   lines that end the same whatever one side chose (a faster side's knock-out before the other moves, a
-   move that fails), and the same replacement after them. `notes.search.cache` (section 9) and the count
-   `scorer_cache_hits` say how often.
+9. **Transposition cache** (0.7, `cache`, 0 or 1, **default 0**: opt-in). Within a decision, per world and
+   per call, a position reached again is not asked again: a later line that reaches it takes the earlier
+   position's decision index, so its value and odds are shared, and when it is a position of ours that is
+   searched further its subtree is built and asked once (the frontier holds it once). Two positions are the
+   same only by exact equality, a hash being only the bucket, and only when their lines agree on all a
+   scorer may read beside the arrays: **the same `between` chain** (`prev`, followed back: the between
+   positions are themselves shared only on the same chain, so the same `prev` is the same chain of the same
+   arrays) **and the same `parent`** (in call 1 the same world's root), so the position's window (its
+   world's history and root, the parent's sequence, its between positions) is the same for every line that
+   reaches it. Beside that: a position that may be searched further needs the same State, the same view of
+   our seat in full (`views::Views`: our Battle, the request, the emitter, the rows held) and the same draw
+   seed (its search's draws depend on it), compared before it is observed; a position of the last level and
+   a `between` position, whose only use is the scorer's answer, the same arrays bit for bit, compared once
+   they are written (the cache is per world, so two worlds with other builds never share). A position found
+   again is not in the batch at all: the batch stays compact and keeps every invariant of section 3 (one
+   root per world, `root_index` its world's root, `prev` an earlier between position of the same world,
+   `parent` among the earlier calls; held by `env/tests/search_speed.rs`,
+   `cached_batches_keep_the_invariants`). The scores are those of `cache=0` bit for bit, also for a scorer
+   that reads the chain and the parent; only the positions asked, the steps and the line counts of a shared
+   subtree (`ended`, `capped`) are fewer. What differs between the lines that share a position is its own
+   `ours`, `theirs`, `our_action`, `their_action` and `after`: they are those of the first line. **`cache=1`
+   is for scorers that read only the arrays, the windows (history, `prev`, `parent`) and these
+   invariants**; one that values a position by its per-line fields keeps the default 0. Where it hits:
+   lines from one position that end the same whatever one side chose (a faster side's knock-out before the
+   other moves, a move that fails), and the same replacement after them. `notes.search.cache` (section 9)
+   and the count `scorer_cache_hits` say how often.
 
 Held by `env/tests/search_speed.rs` (0.7): on 2, 3 and 4 threads every batch, score, matrix and count of
 depth 2, 3 and 4 equals one thread's (with and without the cache and `keepswitches`); the cache changes no
@@ -899,12 +912,11 @@ cost about 170 to 220 µs a position and halve the playouts.
 
 **0.7 (5 Dec 2026, `bench/results/2026-12-05-search-speed.md`, pcsa's options with 24 worlds, Material made
 0.1 ms per position slower, configurations interleaved decision by decision).** Building on 4 threads takes
-a third to a quarter of one thread's time (depth 3: 1,248 to 385 ms a decision). The transposition cache
-finds 8 to 14% of the positions again (depth 2 7.9%, depth 3 12.1%, depth 4 14.3%), 10 to 22% fewer
-positions asked, its own cost about even with the building it saves. `keepswitches=1` asks about 2.6 times
-the positions at depth 3 (16,671 to 45,005 with the cache) and 3.4 times at depth 4; with a 9000 ms budget
-depth 3 then fits in half of the heavy decisions only (level 3 dropped in 5 of 10), against all 10 with
-`keepswitches=0`.
+a quarter to a third of one thread's time (depth 3: 2,095 to 566 ms a decision). The transposition cache
+(opt-in) finds 7 to 11% of the positions again (depth 2 7.3%, depth 3 7.3%, depth 4 11.2%), 8 to 19% fewer
+positions asked, its own cost about even with the building it saves. `keepswitches=1` asks about 2.8 times
+the positions at depth 3 (19,707 to 55,552) and 3.3 times at depth 4; with a 9000 ms budget depth 3 then
+reaches 2.5 turns on average (level 3 dropped in 5 of 10 decisions), against 3 with `keepswitches=0`.
 
 ## 11. Versions, confirmations, open questions
 
@@ -946,7 +958,8 @@ Known gaps and open questions:
    positions and calls, not inside the scorer's call.
    Depth 5 (about 8 times depth 4 again, some 250,000 positions in its last call with the default worlds)
    is refused.
-9. The transposition cache (0.7) is per world and per call: a position is never shared across worlds (other
-   builds) nor across levels (a later turn is another position), and a position searched further is shared
+9. The transposition cache (0.7, opt-in) is per world and per call: a position is never shared across worlds
+   (other builds), across levels (a later turn is another position), or across parents and `between`
+   chains (a scorer's window would differ), and a position searched further is shared
    only with the same draw seed, so the same State reached by two of their choices is asked once at the last
    level but, at a level searched further, asked and searched once per seed. Its batch fields are the first line's (section 2.1 step 9).
