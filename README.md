@@ -233,7 +233,15 @@ and `berry=0,sash=0,clause=0` alone contract 0.7's (`cache=1` too): there each c
 the shipped pool they meet: `scorer_budget.rs`'s depth-3 case as named (`keepswitches=1` keeps switches there),
 its `unseen=1` case and the `cache=1` digests take both; the tests pin the options-off values beside the new
 ones. `test_teams_builtin.py`'s digests, the preview digests without a scorer and the playout counts are
-unchanged by the world quality and contract 0.7.
+unchanged by the world quality and contract 0.7 (the `unseen=1` case with every new option off is f1c2fa1's
+own digest: `bench/results/2026-12-05-mg-proof-f1c2fa1.log`).
+
+`lookahead` against tower with everything merged (`players_run`, 1000 games, shipped teams, 4 threads;
+`bench/results/2026-12-05-mg-win.jsonl`): 64.3% at seed 4411 and 66.5% at 4412, `lookahead@rules=1` 64.0% and
+67.7%: the worlds-quality build's games bit for bit (contract 0.7 changes nothing without a scorer); before the
+world quality and the `maxsame` fix (f1c2fa1's games, which the search-speed build plays too) 64.3% and 66.4%,
+`rules=1` 63.7% and 67.3%. With `berry=0,sash=0,clause=0` the merged build plays f1c2fa1's games bit for bit
+(64.3%); on the 874 teams 66.5% (the worlds-quality build's), 66.4% with the options off (0.9.0.dev10's).
 
 ### 0.9.0.dev10
 
