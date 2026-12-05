@@ -166,7 +166,8 @@ fn picker_name(p: Picker) -> String {
 /// A built-in player by name, reading the environment's pool.
 fn pool_player(env: &BatchEnv<Rule>, name: &str) -> Box<dyn Player> {
     let mut p = by_name(name).expect("player");
-    p.use_pool(&env.pool().teams);
+    let pool = env.pool();
+    p.use_pool_dated(&pool.teams, &pool.dates);
     p
 }
 
@@ -342,8 +343,10 @@ impl PyBatchEnv {
     /// game index and the episode), a built-in player's name (its `teampreview`), or "manual" (the game
     /// waits at preview until `pick`); one value for both seats or a pair (seat 0, seat 1). Random and
     /// built-in pickers answer inside the environment, so their games never wait at preview.
+    /// `recent`, `since`: only the N most recent teams by date, or those dated on or after a day
+    /// (`teams::DateFilter`; None both: every accepted team); the others are counted in `team_filtered`.
     #[new]
-    #[pyo3(signature = (teams, games, seed = 0, team_mode = "real", max_steps = 1000, rule = "battle", threads = 1, strict_teams = false, team_weights = None, agent_seat = None, replace_before_rows = false, ruleset = None, picker = None))]
+    #[pyo3(signature = (teams, games, seed = 0, team_mode = "real", max_steps = 1000, rule = "battle", threads = 1, strict_teams = false, team_weights = None, agent_seat = None, replace_before_rows = false, ruleset = None, picker = None, recent = None, since = None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         py: Python<'_>,
@@ -360,8 +363,11 @@ impl PyBatchEnv {
         replace_before_rows: bool,
         ruleset: Option<&str>,
         picker: Option<&Bound<'_, PyAny>>,
+        recent: Option<usize>,
+        since: Option<&str>,
     ) -> PyResult<Self> {
         let pickers = pickers_arg(picker)?;
+        let filter = env::teams::DateFilter::new(recent, since).map_err(PyValueError::new_err)?;
         if games == 0 {
             return Err(err("games must be at least 1"));
         }
@@ -384,6 +390,8 @@ impl PyBatchEnv {
         if strict_teams && !pool.errors.is_empty() {
             return Err(PyValueError::new_err(format!("{}: {}", path, pool.dropped_message())));
         }
+        let mut pool = pool;
+        pool.filter(&filter);
         let mut pool = pool.at_least_two().map_err(err)?;
         match team_weights.as_deref() {
             None => {}
@@ -415,6 +423,18 @@ impl PyBatchEnv {
     #[getter]
     fn team_count(&self) -> usize {
         self.env.pool().teams.len()
+    }
+
+    /// Per pool index, the team's date (an ISO date or date-time; None: undated).
+    #[getter]
+    fn team_dates(&self) -> Vec<Option<String>> {
+        self.env.pool().dates.clone()
+    }
+
+    /// Accepted teams the date filter (`recent`, `since`) left out.
+    #[getter]
+    fn team_filtered(&self) -> usize {
+        self.env.pool().filtered
     }
 
     /// The ruleset the teams were checked against (None: not checked).
@@ -968,20 +988,33 @@ pub(crate) fn ruleset_arg(name: Option<&str>, game: Option<GameType>) -> PyResul
 }
 
 /// Reads a teams file (a path, or the JSON text itself when it starts with `[`) without building an
-/// environment: (teams accepted, [(index in the file, reason) for each team not accepted]). With `ruleset`
-/// (a built-in name or a file path) teams are also checked against it; None (default) only reads them.
+/// environment: (teams accepted, [(index in the file, reason) for each team not accepted], the dates read:
+/// {"dated", "undated", "first", "last", "filtered"} over the accepted teams the filter keeps). With
+/// `ruleset` (a built-in name or a file path) teams are also checked against it; None (default) only reads
+/// them. `recent`, `since`: the date filter (`teams::DateFilter`).
 #[pyfunction(name = "check_teams")]
-#[pyo3(signature = (path_or_text, ruleset = None))]
-fn py_check_teams(py: Python<'_>, path_or_text: &str, ruleset: Option<&str>) -> PyResult<(usize, Vec<(usize, String)>)> {
+#[pyo3(signature = (path_or_text, ruleset = None, recent = None, since = None))]
+#[allow(clippy::type_complexity)]
+fn py_check_teams<'py>(py: Python<'py>, path_or_text: &str, ruleset: Option<&str>, recent: Option<usize>, since: Option<&str>) -> PyResult<(usize, Vec<(usize, String)>, Bound<'py, pyo3::types::PyDict>)> {
     let src = path_or_text.to_string();
     let rs = ruleset_arg(ruleset, None)?;
+    let filter = env::teams::DateFilter::new(recent, since).map_err(PyValueError::new_err)?;
     let p = py
         .detach(move || {
             let text = if src.trim_start().starts_with('[') { src } else { read_file(&src)? };
-            TeamPool::read_under(&text, rs)
+            let mut p = TeamPool::read_under(&text, rs)?;
+            p.filter(&filter);
+            Ok::<_, String>(p)
         })
         .map_err(err)?;
-    Ok((p.teams.len(), p.errors))
+    let i = p.date_info();
+    let d = pyo3::types::PyDict::new(py);
+    d.set_item("dated", i.dated)?;
+    d.set_item("undated", i.undated)?;
+    d.set_item("first", i.first)?;
+    d.set_item("last", i.last)?;
+    d.set_item("filtered", p.filtered)?;
+    Ok((p.teams.len(), p.errors, d))
 }
 
 /// Every problem of each team in a teams file (path or JSON text) under a ruleset, as
@@ -994,6 +1027,7 @@ fn py_team_problems(py: Python<'_>, path_or_text: &str, ruleset: &str) -> PyResu
         let text = if src.trim_start().starts_with('[') { src } else { read_file(&src)? };
         let j = env::teams::Json::parse(&text)?;
         let list = j.as_arr().ok_or("teams: not a list")?;
+        // a dated team object is checked as its sets (`Ruleset::check_team`)
         Ok::<_, String>(list.iter().map(|t| rs.check_team(t).into_iter().map(|p| (p.kind.to_string(), p.msg)).collect()).collect())
     })
     .map_err(err)

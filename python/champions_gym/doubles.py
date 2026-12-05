@@ -94,7 +94,8 @@ class DoublesEnv:
     `ruleset` (default `DEFAULT_DOUBLES_RULESET`, "regmd-doubles"): a ruleset name or file path the teams must
     pass (None: only read); a singles ruleset is refused. Moves whose PP the ruleset changes start with its PP.
     Teams that cannot be read or fail the ruleset are dropped with one `warnings.warn` (`team_errors`;
-    `strict_teams=True` raises instead).
+    `strict_teams=True` raises instead). Teams may be dated objects and `recent`/`since` keep only the most
+    recent, as `BatchEnv` (`team_dates`, `team_filtered`).
     """
 
     def __init__(
@@ -107,10 +108,15 @@ class DoublesEnv:
         strict_teams: bool = False,
         stop_on_unimplemented: bool = True,
         ruleset: Optional[str] = DEFAULT_DOUBLES_RULESET,
+        recent: Optional[int] = None,
+        since: Optional[str] = None,
     ):
         path = str(DOUBLES_TEAMS if teams is None else teams)
         rs = None if ruleset is None else str(ruleset)
-        self._e = _cg.DoublesEnv(path, games, seed, threads, max_steps, strict_teams, bool(stop_on_unimplemented), rs)
+        self._e = _cg.DoublesEnv(
+            path, games, seed, threads, max_steps, strict_teams, bool(stop_on_unimplemented), rs,
+            None if recent is None else int(recent), None if since is None else str(since),
+        )
         self.games = games
         self.seed = seed
         errs = self._e.team_errors
@@ -128,6 +134,16 @@ class DoublesEnv:
     @property
     def team_count(self) -> int:
         return self._e.team_count
+
+    @property
+    def team_dates(self) -> list:
+        """For each pool index, the team's date (None: undated)."""
+        return self._e.team_dates
+
+    @property
+    def team_filtered(self) -> int:
+        """Accepted teams the date filter (`recent`, `since`) left out."""
+        return self._e.team_filtered
 
     @property
     def ruleset(self) -> Optional[str]:

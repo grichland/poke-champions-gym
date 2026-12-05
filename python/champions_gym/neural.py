@@ -1034,7 +1034,8 @@ def evaluate(policy: Any, opponent: str = "tower", games: int = 10000, seed: int
              teams: Optional[str] = None, team_weights: Any = None, team_mode: str = "real", max_steps: int = 1000,
              replace_before_rows: bool = True, mode: str = "argmax", temperature: float = 1.0, fallback: Optional[str] = "tower",
              log_dir: Optional[str] = None, record: bool = False, allow_mismatch: bool = False, time_limit_s: Optional[float] = None,
-             policy_args: Optional[Dict[str, Any]] = None, picker: Any = None) -> EvalResult:  # fmt: skip
+             policy_args: Optional[Dict[str, Any]] = None, picker: Any = None,
+             recent: Optional[int] = None, since: Optional[str] = None) -> EvalResult:  # fmt: skip
     """The policy against built-in player `opponent` over a BatchEnv of `batch` game slots. Slot g plays an
     equal share of `games` (counted games only; the rest of a slot's games are played with its first legal
     action and not counted) in seat g % 2, so seats are balanced and short games are not over-counted.
@@ -1042,13 +1043,15 @@ def evaluate(policy: Any, opponent: str = "tower", games: int = 10000, seed: int
     is not one live decision). `log_dir`: one JSON line per policy decision in one file. `time_limit_s`:
     stop when reached and report the games finished. Team preview is the environment's (`picker`, as in
     `BatchEnv`; default seeded random picks for both seats), never the policy's. `replace_before_rows`
-    defaults to True here: the live order the policy will play in."""
+    defaults to True here: the live order the policy will play in. `recent`, `since`: only the pool's most
+    recent teams (`BatchEnv`)."""
     policy = make_policy(policy, policy_args=policy_args) if isinstance(policy, str) else policy
     shell = Shell(policy, mode, temperature, seed, fallback, None, None, 1, 1 << 30, False, allow_mismatch)
     n = max(1, min(batch, games))
     quota = [games // n + (1 if g < games % n else 0) for g in range(n)]
     seats = [g % 2 for g in range(n)]
-    env = BatchEnv(teams, n, seed, team_mode, max_steps, "battle", threads, False, team_weights, seats, replace_before_rows, picker=picker)
+    env = BatchEnv(teams, n, seed, team_mode, max_steps, "battle", threads, False, team_weights, seats, replace_before_rows, picker=picker,
+                   recent=recent, since=since)
     counted = [0] * n
     episode = [0] * n
     res = {"wins": 0, "losses": 0, "ties": 0, "truncated": 0}

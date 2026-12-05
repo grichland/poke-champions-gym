@@ -1,6 +1,6 @@
 # CG scorer contract
 
-Version 0.5.2, draft, 4 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
+Version 0.5.3, draft, 5 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
 returns, and how `lookahead` plays with it. Written for whoever wraps a trained network as a scorer: the
 network reads only the observation arrays of `contracts/MODEL.md` (0.7).
 
@@ -21,6 +21,9 @@ blend; the batch field `preview` (section 3), the options `previewscorer` and `p
 0.5.1 keeps the budget by predicting the scorer's time from its earlier calls: depth 2 prunes its second
 level before dropping it, and `notes.search.budget` says what the budget did (section 2.1 step 7).
 0.5.2 adds `previewdraws` (section 2.2 step 6a): more independent build draws of their worlds at preview.
+0.5.3 (CG 0.9.0.dev9) draws the worlds' builds so that each Pokémon's build shares across the worlds follow
+the table's counts (section 7, "Draws"), and adds `table` and `item_shares` to `notes.search` (LIVE.md
+section 3); the lookahead options `recent` and `since` keep only the table's most recent teams or sightings.
 
 ## 1. What a scorer is
 
@@ -389,8 +392,8 @@ on the choices), the choices are equally likely (`scorer::reply_odds`).
 ## 7. Worlds through a battle, and the history
 
 **Ids.** A world's id is `c<three>-d<draw>-r<redraws>`, e.g. `c013-d0-r2`: the three preview indices of
-the opponent's team it holds (ascending), its draw number within that three, and the number of better-keyed
-builds now excluded, summed over its three. When `speedfix` repaired a member's nature and Speed points to
+the opponent's team it holds (ascending), its draw number within that three, and the number of builds its
+draws passed over that are now excluded, summed over its three. When `speedfix` repaired a member's nature and Speed points to
 fit the turn order seen, the id ends in `-s` and four hex digits of the repairs (`c013-d0-r2-s3fa1`,
 `World::id`). Worlds are a pure function of the Battle, the battle's key, theplayer's `seed`, the builds table and the bring rates: the same Battle gives the same worlds after a restart
 (with the same table and rates).
@@ -400,15 +403,26 @@ fit the turn order seen, the id ends in `-s` and four hex digits of the repairs 
 - **A repair**: a new turn-order fact of ours can change, add or remove a repair without any reveal; the
   `-s` suffix changes with it, so an id can change while no build was replaced.
 - **A redraw**: when a reveal (a move, item, ability, Mega Stone) excludes one of its builds, that member
-  takes its next passing build and `r` grows; Item Clause can move another member's build at the same time,
+  takes the next build its draw reaches (below) and `r` grows; Item Clause can move another member's build at the same time,
   and in that rare case the sum `r` can stay equal: compare `notes.search.worlds[].three` to be exact.
   A member with no build in the table keeps the fixed rule (revealed moves plus placeholders), which changes
   as moves are revealed without changing the id.
 - **The completions narrow**: when an opposing Pokémon enters, every world whose three lacks it disappears
   (10 possible threes once their lead is out, 4 after a second has entered, 1 after the third). The total
   stays max(`worlds`, threes), so a surviving three can gain draws: new ids `c013-d1`, ... Weights are
-  renormalised.
+  renormalised. From 0.5.3 the draws are then made again over the worlds left (below), so a surviving
+  world can keep its id while a member's build changes: compare `three` to be exact.
 - `worlds=1` (and `sets=`, `oracle=1` without `worlds`): one world with the fixed fill.
+
+**Draws (0.5.3).** Per opposing Pokémon, the worlds holding it are laid one after another on [0, 1), each
+over a length its weight's share (in an order of its own per Pokémon, from the battle's key), and its point
+is the middle of its length, all moved by one offset; its builds are laid on [0, 1) by count, grouped by
+item. A world takes the build under its point; when that build is excluded (a reveal, an evidence check,
+Item Clause), the point's place inside that build's interval is read on [0, 1) again, until a build that
+passes. So each build's share of the worlds' weight is its count share among the builds that pass, within
+about one world's weight (the exponential race of 0.5.2 and before drew each world on its own: 16 worlds gave
+a Glimmora with 55% Focus Sash in the table Focus Sash in 28% of their weight), and a world's build changes
+only when a build on its draw's way is excluded, as before.
 
 **History: CG sends it; the scorer keeps nothing.** A scorer declares how many earlier requests it wants
 (`history`, default 0; a network reading its last 16 decisions asks for 15). At every call, for every

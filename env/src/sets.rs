@@ -11,7 +11,8 @@
 //! with the opponent's true brought sets (`obs::reveal`) and their true stats.
 //!
 //! `BuildTable`: per species, the distinct sets of a pool or of a builds file with how often each appears,
-//! static like the usage table; `lookahead@worlds=N` draws opposing builds from it.
+//! static like the usage table; `lookahead@worlds=N` draws opposing builds from it. A date filter
+//! (`teams::DateFilter`: `recent`, `since`) keeps the most recent teams or sightings only.
 
 use battle::{Battle, ItemState};
 use cg_engine::sim::calc::stat_from_points;
@@ -142,6 +143,90 @@ pub struct BuildTable {
     pub by: Vec<Vec<Cand>>,
     /// what the fill of a complete build takes from the table (`complete::Prior`), made on first use
     prior: OnceLock<crate::complete::Prior>,
+    /// what it was made from
+    pub info: TableInfo,
+}
+
+/// What a build table was made from (the search notes' `table`): teams (a pool, or a builds file that is a
+/// list of teams) or sightings (a builds file of species: a set's `count`, or its `dates`), those kept by
+/// the date filter, how many of them are dated, and the date range.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TableInfo {
+    /// "shipped" (the shipped pool), "pool" (the pool in use) or "builds" (a builds file)
+    pub from: &'static str,
+    /// counted in sightings (a builds file of species) rather than teams
+    pub sightings: bool,
+    /// teams or sightings counted (after the filter)
+    pub n: u64,
+    /// of those, dated
+    pub dated: u64,
+    pub first: Option<String>,
+    pub last: Option<String>,
+    /// the filter applied (`teams::DateFilter`)
+    pub filter: crate::teams::DateFilter,
+}
+
+impl TableInfo {
+    fn of_teams(from: &'static str, dates: &[Option<String>], filter: &crate::teams::DateFilter) -> TableInfo {
+        let d = crate::teams::DateInfo::of(dates);
+        TableInfo { from, sightings: false, n: dates.len() as u64, dated: d.dated as u64, first: d.first, last: d.last, filter: filter.clone() }
+    }
+}
+
+/// One set of a builds file of species: its sightings, as (date, how many) groups (undated: None), and the
+/// count each sighting adds (the set's `count` over its sightings).
+struct Sighted {
+    spec: MonSpec,
+    groups: Vec<(Option<String>, u64)>,
+    per: f64,
+    count: u32,
+}
+
+/// The sightings of one set of a builds file and its count: `dates` (one per sighting; `count`, when given,
+/// spread over them, else one each), or `first` and `last` with `count` (that many sightings spread evenly
+/// over the days from first to last), or neither (`count` undated sightings, default 1).
+fn sightings(set: &crate::teams::Json, what: &str) -> Result<(Vec<(Option<String>, u64)>, f64, u32), String> {
+    use crate::teams::{check_date, civil_from_days, days_from_civil, Json};
+    let count = match set.get("count") {
+        None => None,
+        Some(Json::Num(x)) if *x >= 0.0 && x.fract() == 0.0 && *x <= u32::MAX as f64 => Some(*x as u32),
+        Some(_) => return Err(format!("builds: {}: count is not a whole number", what)),
+    };
+    let date = |j: &Json, k: &str| -> Result<String, String> { j.as_str().ok_or_else(|| format!("builds: {}: {} is not a date", what, k)).and_then(|d| check_date(d).map_err(|e| format!("builds: {}: {}", what, e))) };
+    let (first, last) = (set.get("first"), set.get("last"));
+    match (set.get("dates"), first, last) {
+        (Some(ds), None, None) => {
+            let list = ds.as_arr().filter(|l| !l.is_empty()).ok_or_else(|| format!("builds: {}: dates is not a list of dates", what))?;
+            let groups: Vec<(Option<String>, u64)> = list.iter().map(|d| date(d, "a date").map(|d| (Some(d), 1))).collect::<Result<_, _>>()?;
+            let n = groups.len() as u32;
+            let c = count.unwrap_or(n);
+            Ok((groups, c as f64 / n as f64, c))
+        }
+        (None, Some(f), Some(l)) => {
+            let (f, l) = (date(f, "first")?, date(l, "last")?);
+            if f > l {
+                return Err(format!("builds: {}: first {} is after last {}", what, f, l));
+            }
+            let c = count.unwrap_or(1) as u64;
+            let day = |d: &str| days_from_civil(d[0..4].parse().unwrap(), d[5..7].parse().unwrap(), d[8..10].parse().unwrap());
+            let (d0, d1) = (day(&f), day(&l));
+            let span = (d1 - d0) as u128 + 1;
+            let mut groups = Vec::new();
+            for k in 0..span {
+                let m = ((k + 1) * c as u128 / span - k * c as u128 / span) as u64;
+                if m > 0 {
+                    groups.push((Some(civil_from_days(d0 + k as i64)), m));
+                }
+            }
+            Ok((groups, 1.0, c as u32))
+        }
+        (None, None, None) => {
+            let c = count.unwrap_or(1);
+            Ok((vec![(None, c as u64)], 1.0, c))
+        }
+        (Some(_), _, _) => Err(format!("builds: {}: dates together with first or last", what)),
+        _ => Err(format!("builds: {}: first and last go together", what)),
+    }
 }
 
 /// Two sets are one build when species, item, ability, nature, points and the moves (in any order) agree.
@@ -183,11 +268,32 @@ impl BuildTable {
                 t.add(s, 1);
             }
         }
+        t.info = TableInfo::of_teams("pool", &vec![None; teams.len()], &crate::teams::DateFilter::default());
+        t.sorted()
+    }
+    /// `of` over the teams `filter` keeps (each team's date in `dates`, None undated).
+    pub fn of_dated(teams: &[[MonSpec; 6]], dates: &[Option<String>], filter: &crate::teams::DateFilter) -> BuildTable {
+        let keep: Vec<usize> = if filter.is_none() { (0..teams.len()).collect() } else { filter.select(dates) };
+        let mut t = BuildTable::default();
+        for &i in &keep {
+            for s in &teams[i] {
+                t.add(s, 1);
+            }
+        }
+        let kept: Vec<Option<String>> = keep.iter().map(|&i| dates.get(i).cloned().flatten()).collect();
+        t.info = TableInfo::of_teams("pool", &kept, filter);
         t.sorted()
     }
     /// A builds file: an object of species names, each a list of sets in teams.json's format with an optional
-    /// `count` (default 1; the species may be left out of the set), or a plain teams.json (a list of teams).
+    /// `count` (default 1; the species may be left out of the set) and dates (`sightings`: `dates`, or
+    /// `first` and `last`), or a plain teams.json (a list of teams, dated or not).
     pub fn from_json(text: &str) -> Result<BuildTable, String> {
+        BuildTable::from_json_filtered(text, &crate::teams::DateFilter::default())
+    }
+    /// `from_json` keeping only the teams or sightings `filter` keeps (`teams::DateFilter`; for a file of
+    /// species the N most recent sightings over the whole file, a set's count in proportion to its sightings
+    /// kept, at least 1 when one is). Without a filter every count is as written.
+    pub fn from_json_filtered(text: &str, filter: &crate::teams::DateFilter) -> Result<BuildTable, String> {
         use crate::teams::Json;
         let j = Json::parse(text)?;
         if let Json::Arr(_) = j {
@@ -195,21 +301,19 @@ impl BuildTable {
             if p.teams.is_empty() {
                 return Err(format!("builds: a list but no valid team ({})", crate::teams::first_errors(&p.errors, 3)));
             }
-            return Ok(BuildTable::of(&p.teams));
+            let mut t = BuildTable::of_dated(&p.teams, &p.dates, filter);
+            t.info.from = "builds";
+            return Ok(t);
         }
         let Json::Obj(species) = j else { return Err("builds: need an object of species or a list of teams".into()) };
-        let mut t = BuildTable::default();
+        let mut rows: Vec<Sighted> = Vec::new();
         for (name, list) in &species {
             let sets = list.as_arr().ok_or_else(|| format!("builds: {:?} is not a list of sets", name))?;
             for (k, set) in sets.iter().enumerate() {
                 let Json::Obj(fields) = set else { return Err(format!("builds: {} set {}: not an object", name, k)) };
                 let mut fields = fields.clone();
-                let count = match set.get("count") {
-                    None => 1,
-                    Some(Json::Num(x)) if *x >= 0.0 && x.fract() == 0.0 && *x <= u32::MAX as f64 => *x as u32,
-                    Some(_) => return Err(format!("builds: {} set {}: count is not a whole number", name, k)),
-                };
-                fields.retain(|(f, _)| f != "count");
+                let (groups, per, count) = sightings(set, &format!("{} set {}", name, k))?;
+                fields.retain(|(f, _)| !matches!(f.as_str(), "count" | "dates" | "first" | "last"));
                 if set.get("species").is_none() {
                     fields.push(("species".into(), Json::Str(name.clone())));
                 }
@@ -218,9 +322,63 @@ impl BuildTable {
                     fields.push(("gender".into(), Json::Str("M".into())));
                 }
                 let spec = crate::teams::mon_spec(&Json::Obj(fields)).map_err(|e| format!("builds: {} set {}: {}", name, k, e))?;
-                t.add(&spec, count);
+                rows.push(Sighted { spec, groups, per, count });
             }
         }
+        // the sightings kept, per row and group
+        let mut kept: Vec<Vec<u64>> = rows.iter().map(|r| r.groups.iter().map(|g| g.1).collect()).collect();
+        if !filter.is_none() {
+            let mut all: Vec<(usize, usize)> = Vec::new();
+            for (r, row) in rows.iter().enumerate() {
+                for (g, grp) in row.groups.iter().enumerate() {
+                    if filter.after(grp.0.as_deref()) {
+                        all.push((r, g));
+                    } else {
+                        kept[r][g] = 0;
+                    }
+                }
+            }
+            if let Some(n) = filter.recent {
+                // the latest first; stable, so ties keep file order; undated last
+                all.sort_by(|a, b| rows[b.0].groups[b.1].0.cmp(&rows[a.0].groups[a.1].0));
+                let mut left = n as u64;
+                for (r, g) in all {
+                    let m = kept[r][g].min(left);
+                    kept[r][g] = m;
+                    left -= m;
+                }
+            }
+        }
+        let mut t = BuildTable::default();
+        let mut info = TableInfo { from: "builds", sightings: true, filter: filter.clone(), ..TableInfo::default() };
+        for (r, row) in rows.iter().enumerate() {
+            let m: u64 = kept[r].iter().sum();
+            for (g, grp) in row.groups.iter().enumerate() {
+                if kept[r][g] == 0 {
+                    continue;
+                }
+                info.n += kept[r][g];
+                if let Some(d) = &grp.0 {
+                    info.dated += kept[r][g];
+                    if info.first.as_ref().map_or(true, |f| d < f) {
+                        info.first = Some(d.clone());
+                    }
+                    if info.last.as_ref().map_or(true, |l| d > l) {
+                        info.last = Some(d.clone());
+                    }
+                }
+            }
+            let all_kept = m == row.groups.iter().map(|g| g.1).sum::<u64>();
+            let count = if all_kept {
+                row.count
+            } else if m == 0 || row.count == 0 {
+                0
+            } else {
+                ((m as f64 * row.per).round() as u32).max(1)
+            };
+            t.add(&row.spec, count);
+        }
+        t.info = info;
         Ok(t.sorted())
     }
     /// The table's moves, items, abilities and spreads by count, for the fill (`complete::fill_build`).
@@ -237,10 +395,35 @@ pub fn default_builds() -> Arc<BuildTable> {
     static B: OnceLock<Arc<BuildTable>> = OnceLock::new();
     B.get_or_init(|| {
         let text = include_str!("../../python/champions_gym/data/teams.json");
-        let teams = crate::teams::TeamPool::from_json(text).map(|p| p.teams).unwrap_or_default();
-        Arc::new(BuildTable::of(&teams))
+        let p = crate::teams::TeamPool::from_json(text).unwrap_or_default();
+        let mut t = BuildTable::of_dated(&p.teams, &p.dates, &crate::teams::DateFilter::default());
+        t.info.from = "shipped";
+        Arc::new(t)
     })
     .clone()
+}
+
+/// The shipped pool's build table over the teams `filter` keeps (`default_builds` without one).
+pub fn default_builds_filtered(filter: &crate::teams::DateFilter) -> Arc<BuildTable> {
+    if filter.is_none() {
+        return default_builds();
+    }
+    static C: OnceLock<Mutex<Vec<(crate::teams::DateFilter, Arc<BuildTable>)>>> = OnceLock::new();
+    let c = C.get_or_init(|| Mutex::new(Vec::new()));
+    let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, t)) = c.iter().find(|(k, _)| k == filter) {
+        return t.clone();
+    }
+    let text = include_str!("../../python/champions_gym/data/teams.json");
+    let p = crate::teams::TeamPool::from_json(text).unwrap_or_default();
+    let mut t = BuildTable::of_dated(&p.teams, &p.dates, filter);
+    t.info.from = "shipped";
+    let t = Arc::new(t);
+    if c.len() >= 16 {
+        c.remove(0);
+    }
+    c.push((filter.clone(), t.clone()));
+    t
 }
 
 /// One build table per pool (keyed as `usage_for`).
@@ -261,20 +444,48 @@ pub fn builds_for(teams: &[[MonSpec; 6]]) -> Arc<BuildTable> {
     u
 }
 
-/// A builds file's table, read once per path.
-pub fn builds_file(path: &str) -> Result<Arc<BuildTable>, String> {
-    static C: OnceLock<Mutex<Vec<(String, Arc<BuildTable>)>>> = OnceLock::new();
+/// `builds_for` with the pool's dates (None: undated) over the teams `filter` keeps; `builds_for` itself
+/// when no team is dated and there is no filter.
+pub fn builds_for_dated(teams: &[[MonSpec; 6]], dates: &[Option<String>], filter: &crate::teams::DateFilter) -> Arc<BuildTable> {
+    if filter.is_none() && dates.iter().all(|d| d.is_none()) {
+        return builds_for(teams);
+    }
+    type Key = (usize, usize, Option<MonSpec>, Option<MonSpec>, crate::teams::DateFilter, Option<String>, Option<String>);
+    static C: OnceLock<Mutex<Vec<(Key, Arc<BuildTable>)>>> = OnceLock::new();
+    let key: Key = (teams.as_ptr() as usize, teams.len(), teams.first().map(|t| t[0]), teams.last().map(|t| t[5]), filter.clone(), dates.first().cloned().flatten(), dates.last().cloned().flatten());
     let c = C.get_or_init(|| Mutex::new(Vec::new()));
     let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((_, t)) = c.iter().find(|(k, _)| k == path) {
+    if let Some((_, u)) = c.iter().find(|(k, _)| *k == key) {
+        return u.clone();
+    }
+    let u = Arc::new(BuildTable::of_dated(teams, dates, filter));
+    if c.len() >= 16 {
+        c.remove(0);
+    }
+    c.push((key, u.clone()));
+    u
+}
+
+/// A builds file's table, read once per path.
+pub fn builds_file(path: &str) -> Result<Arc<BuildTable>, String> {
+    builds_file_filtered(path, &crate::teams::DateFilter::default())
+}
+
+/// A builds file's table over the teams or sightings `filter` keeps (`BuildTable::from_json_filtered`), read
+/// once per path and filter. A table with no build is refused.
+pub fn builds_file_filtered(path: &str, filter: &crate::teams::DateFilter) -> Result<Arc<BuildTable>, String> {
+    static C: OnceLock<Mutex<Vec<((String, crate::teams::DateFilter), Arc<BuildTable>)>>> = OnceLock::new();
+    let c = C.get_or_init(|| Mutex::new(Vec::new()));
+    let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, t)) = c.iter().find(|(k, _)| k.0 == path && &k.1 == filter) {
         return Ok(t.clone());
     }
     let text = crate::teams::read_file(path)?;
-    let t = Arc::new(BuildTable::from_json(&text).map_err(|e| format!("{}: {}", path, e))?);
+    let t = Arc::new(BuildTable::from_json_filtered(&text, filter).map_err(|e| format!("{}: {}", path, e))?);
     if t.by.iter().all(|v| v.is_empty()) {
-        return Err(format!("{}: no build in the file", path));
+        return Err(if filter.is_none() { format!("{}: no build in the file", path) } else { format!("{}: no build left after {}", path, filter.describe()) });
     }
-    c.push((path.to_string(), t.clone()));
+    c.push(((path.to_string(), filter.clone()), t.clone()));
     Ok(t)
 }
 
@@ -438,6 +649,12 @@ impl players::Player for Derived {
             self.usage = usage_for(teams);
         }
         self.inner.use_pool(teams);
+    }
+    fn use_pool_dated(&mut self, teams: &[[MonSpec; 6]], dates: &[Option<String>]) {
+        if !teams.is_empty() {
+            self.usage = usage_for(teams);
+        }
+        self.inner.use_pool_dated(teams, dates);
     }
     fn wants_truth(&self) -> bool {
         self.oracle

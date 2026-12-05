@@ -284,16 +284,20 @@ fn budget_zero_digest(name: &str, games: u64, seed: u64) -> (u64, usize) {
 
 const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@depth=2,worlds=2,budget_ms=0,previewscorer=0", 2, 51), ("lookahead@depth=3,worlds=3,budget_ms=0,previewscorer=0", 2, 53)];
 
-/// What 0.9.0.dev6 (commit 4bd3a0f, before the budget's prediction) gives for `DIGEST_CASES`.
+/// What 0.9.0.dev6 (commit 4bd3a0f, before the budget's prediction) gives for `DIGEST_CASES`, with
+/// 0.9.0.dev9's draws of the worlds' builds (the stratified draw, `worlds::Strata`, pcsa request M; with the
+/// exponential race of dev6 to dev8 they were 0x091d374a26835313 and 0x56cb7c3583da4a85).
 /// `previewscorer=0`: the digest hashes every scorer call, and 4bd3a0f had no scorer preview.
-const DIGESTS: &[(u64, usize)] = &[(0x091d374a26835313, 12), (0x56cb7c3583da4a85, 15)];
+const DIGESTS: &[(u64, usize)] = &[(0xb5c82d12d9c1d05f, 12), (0xd19f7924420d2849, 15)];
 
 /// With no budget the deeper search is the one before the budget's prediction, bit for bit.
 #[test]
 fn no_budget_is_unchanged() {
-    for ((name, games, seed), want) in DIGEST_CASES.iter().zip(DIGESTS) {
-        let got = budget_zero_digest(name, *games, *seed);
+    let got: Vec<(u64, usize)> = DIGEST_CASES.iter().map(|(name, games, seed)| budget_zero_digest(name, *games, *seed)).collect();
+    for ((name, _, _), got) in DIGEST_CASES.iter().zip(&got) {
         println!("{} -> {:#018x} over {} decisions", name, got.0, got.1);
-        assert_eq!(got, *want, "{}", name);
+    }
+    for (((name, _, _), got), want) in DIGEST_CASES.iter().zip(&got).zip(DIGESTS) {
+        assert_eq!(got, want, "{}", name);
     }
 }

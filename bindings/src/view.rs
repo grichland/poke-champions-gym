@@ -351,7 +351,7 @@ impl PyRustPlayer {
     fn teampreview(&mut self, battle: &PyBattle) -> (u8, u8, u8) {
         let pl = self.p.get_mut().unwrap_or_else(|e| e.into_inner());
         if let Some(pool) = &battle.pool {
-            pl.use_pool(&pool.teams);
+            pl.use_pool_dated(&pool.teams, &pool.dates);
         }
         let p = pl.teampreview(&battle.b, &mut self.rng);
         (p[0], p[1], p[2])
@@ -360,14 +360,14 @@ impl PyRustPlayer {
     fn choose_move(&mut self, battle: &PyBattle) -> usize {
         let p = self.p.get_mut().unwrap_or_else(|e| e.into_inner());
         if let Some(pool) = &battle.pool {
-            p.use_pool(&pool.teams);
+            p.use_pool_dated(&pool.teams, &pool.dates);
         }
         env::builtin::choose(p.as_mut(), &battle.b, battle.truth, battle.req(), &mut self.rng)
     }
     /// The team pool a run draws from (a teams.json path), for players that read it (`sets=pool`).
     fn use_teams(&mut self, path: &str) -> PyResult<()> {
         let pool = env::teams::TeamPool::from_file(path).map_err(super::err)?;
-        self.p.get_mut().unwrap_or_else(|e| e.into_inner()).use_pool(&pool.teams);
+        self.p.get_mut().unwrap_or_else(|e| e.into_inner()).use_pool_dated(&pool.teams, &pool.dates);
         Ok(())
     }
 }

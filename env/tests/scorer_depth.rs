@@ -125,22 +125,26 @@ use env::teams::mix;
 use env::views::Views;
 use std::sync::{Arc, Mutex};
 
-/// The depth-1 digests the code of 0.9.0.dev4 (commit aa150c6) gives for `GOLDEN_CASES` (computed there with
-/// this file's `golden_digest`); the third (one world) is 0.9.0.dev6's: complete builds replaced the fixed
-/// fill of one world (an item, an ability, a nature and points, four moves; dev4's was 0x56eb986301539311).
-/// The two cases with worlds, whose builds were already complete, keep dev4's digests.
-const GOLDEN: &[(u64, usize)] = &[(0xef7c7623a21e4952, 207), (0x27928db83346f780, 108), (0x5172ee5b9bb7b83b, 109)];
+/// The depth-1 digests for `GOLDEN_CASES`. The third (one world) is 0.9.0.dev6's: complete builds replaced
+/// the fixed fill of one world (an item, an ability, a nature and points, four moves; dev4's, commit aa150c6,
+/// was 0x56eb986301539311). The two cases with worlds are 0.9.0.dev9's: the worlds' builds are drawn by the
+/// stratified draw (`worlds::Strata`, pcsa request M) in place of the exponential race, so other builds are
+/// searched (dev4 to dev8 gave 0xef7c7623a21e4952 and 0x27928db83346f780); the search itself is unchanged
+/// (the one-world case, which draws no build, keeps its digest).
+const GOLDEN: &[(u64, usize)] = &[(0xc523b9a8d1732b9e, 207), (0x70d808351e395aea, 108), (0x5172ee5b9bb7b83b, 109)];
 
 const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead", 30, 5), ("lookahead@worlds=2,samples=2", 15, 6), ("lookahead@worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
 
-/// Depth 1 is the search of 0.9.0.dev4 bit for bit: every batch (its positions' 0.3 fields and arrays), the
+/// Depth 1 is the search of 0.9.0.dev4 bit for bit (with 0.9.0.dev9's draws of the worlds' builds): every batch (its positions' 0.3 fields and arrays), the
 /// odds, matrices, scores, values, positions and steps, over three configurations' decisions.
 #[test]
 fn depth_one_is_unchanged() {
-    for ((name, games, seed), want) in GOLDEN_CASES.iter().zip(GOLDEN) {
-        let got = golden_digest(name, *games, *seed);
+    let got: Vec<(u64, usize)> = GOLDEN_CASES.iter().map(|(name, games, seed)| golden_digest(name, *games, *seed)).collect();
+    for ((name, _, _), got) in GOLDEN_CASES.iter().zip(&got) {
         println!("{} -> {:#018x} over {} decisions", name, got.0, got.1);
-        assert_eq!(got, *want, "{}", name);
+    }
+    for (((name, _, _), got), want) in GOLDEN_CASES.iter().zip(&got).zip(GOLDEN) {
+        assert_eq!(got, want, "{}", name);
     }
 }
 

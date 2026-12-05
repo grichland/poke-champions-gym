@@ -149,7 +149,8 @@ def main() -> int:
     rs = Ruleset(a.ruleset, Path(a.ids))
     failed_any = False
     for f in a.files:
-        teams = load(Path(f))
+        # a dated team object {"date", "source", "id", "team"} is checked as its sets
+        teams = [t.get("team") if isinstance(t, dict) else t for t in load(Path(f))]
         kinds, examples, bad = Counter(), {}, 0
         for i, team in enumerate(teams):
             problems = rs.check_team(team)

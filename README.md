@@ -59,15 +59,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev8-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev9-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev8-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev9-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+tells builds apart (0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
 with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
 restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
@@ -85,6 +85,33 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
+
+### 0.9.0.dev9
+
+`lookahead`'s worlds follow the build table's counts (pcsa's request M): with a few worlds the former draw
+(an exponential race, one build per world, each on its own) could leave a build's share across the worlds far
+from its count share; live, a Glimmora whose table held Focus Sash in 55% of its builds got it in 28% of the
+16 worlds' weight, and held a Sash. Now each Pokémon's builds are drawn stratified over the worlds holding it
+(its worlds laid on [0, 1) by weight, its builds by count grouped by item, each world the build under its
+point; an excluded build hands its point on inside its own interval), so a build's share of the worlds'
+weight is its count share among the builds that pass the reveals and checks, within about one world's weight,
+for every place worlds are drawn (turns, team preview, `builds=`, `brings=`, matched and generated builds).
+Over 400 games' decisions (`bench/results/2026-12-05-world-shares.md`) the mean error of a member's item
+shares at 16 worlds falls from 0.130 to 0.079 and the 90th percentile from 0.32 to 0.19. A world still keeps
+its builds until one on its draw's way is excluded; when an opposing Pokémon enters, the draws are made again
+over the worlds left (ids keep their form). The search notes gain `item_shares` (per opposing Pokémon, its
+item shares across the worlds next to the table's) and `table` (what the table was made from).
+`contracts/SCORER.md` 0.5.3; digests of the searches with worlds change (`env/tests/scorer_depth.rs`,
+`env/tests/scorer_budget.rs`). A `builds=` file's counts are followed as written, large ones included: a
+separate weight for live builds is not needed.
+
+Dated teams and a filter to the most recent (pcsa's request N): a team in a teams file may be an object
+`{"date": "2026-12-05", "source": "pcsa-ladder", "id": "...", "team": [six sets]}` and a set in a builds file
+may carry `dates` (one per sighting) or `first`/`last` with `count` (section "Dated teams and builds").
+`recent=N` and `since=YYYY-MM-DD` keep the N most recent teams or sightings, or those on or after a day:
+lookahead options (its build table: `builds=`, the pool in use or the shipped pool), `BatchEnv`, `DoublesEnv`,
+`play_games` and `neural.evaluate` arguments, and `check_teams` (which reports the dates it read with
+`dates=True`). Without a filter every pool and file reads as before. The shipped pool stays undated.
 
 ### 0.9.0.dev8
 
@@ -327,7 +354,8 @@ on turn screens only), and its rows are applied before its next turn request (`c
 section 1). `players_run` plays in the live order unless given `--replace-after-rows`.
 
 Teams that cannot be read are dropped with one warning and listed in `env.team_errors`
-(`strict_teams=True` raises instead). `team_weights` has one weight per team in the file, for both seats,
+(`strict_teams=True` raises instead). `BatchEnv(..., recent=500)` keeps only the 500 most recent teams by
+date and `since="2026-12-01"` those dated on or after that day ("Dated teams and builds" below). `team_weights` has one weight per team in the file, for both seats,
 or two sequences: the learner's seat (`agent_seat`, per game) and the other. Each `act` still asks one seat
 per game: with `opponent`, the games waiting on the learner's seat take its action and the others the
 built-in player's, so the learner only needs the rows where `seat == agent_seat`.
@@ -340,6 +368,62 @@ of `names[player[g]]` (-1 skips it) in one pass, as one `games=` call per name w
 nothing between decisions, so a game left out of a call is as if that call had not happened; `act(...,
 opponent=)` computes only the games waiting on the opponent seat. Timings:
 `bench/results/2026-11-22-builtin-subset.txt`.
+
+### Dated teams and builds
+
+A teams file (teams.json) is a list of teams. A team is a list of six sets, or an object holding them under
+`team` with where it came from:
+
+```json
+[
+ [{"species": "Garchomp", ...}, ... six sets],
+ {"date": "2026-12-05", "source": "pcsa-ladder", "id": "20261205T013408-5104eb96", "team": [... six sets]}
+]
+```
+
+`date` is an ISO date (`2026-12-05`) or date-time (`2026-12-05T01:34:08`, a space for the `T`, seconds,
+fractions and a zone allowed; compared as written, the day first); `source` and `id` are free text. A team
+written as a plain list is undated and counts as the oldest. Every reader of a pool takes both (`BatchEnv`,
+`DoublesEnv`, `check_teams`, `team_problems`, the rulesets, `players_run --teams`, a `builds=` file that is a
+list of teams); a bad date makes that team not accepted, with the reason. The shipped pool stays undated: its
+874 teams entered CG in two commits (2026-11-18 and 2026-12-02), dates of entry that are not when the teams
+were played (the 343 ladder teams are from Reg M-C games of 8 Nov to 1 Dec 2026, undated one by one), and
+tools reading it as a list of lists keep working.
+
+A builds file (`lookahead@builds=FILE`) of species may date each set's sightings:
+
+```json
+{"Glimmora": [
+  {"item": "Focus Sash", ..., "dates": ["2026-12-03", "2026-12-04T20:11:05"]},
+  {"item": "Glimmoranite", ..., "count": 10, "dates": ["2026-12-05"]},
+  {"item": "Air Balloon", ..., "count": 6, "first": "2026-11-01", "last": "2026-11-30"},
+  {"item": "Focus Sash", ..., "count": 47}
+]}
+```
+
+`dates` has one date per sighting; `count` then defaults to their number, and a `count` given is spread over
+them (above, one sighting worth 10). `first` and `last` with `count`: that many sightings spread evenly over
+the days from first to last. A set with neither has `count` undated sightings (default 1), as before.
+
+`recent=N` keeps the N most recent teams (by date, the latest first; ties in file order; undated last) or,
+in a builds file of species, the N most recent sightings over the whole file, a set's count in proportion to
+its sightings kept (at least 1 when one is). `since="YYYY-MM-DD"` keeps the teams or sightings dated on or
+after that day (undated ones are left out); both: `since`, then the N most recent of those. They are
+arguments of `BatchEnv`, `DoublesEnv`, `play_games`, `neural.evaluate` and `check_teams`, and lookahead options
+(`lookahead@recent=500`, with `builds=` too):
+
+```python
+import champions_gym as cg
+
+n, errors, dates = cg.check_teams("my_teams.json", dates=True)
+# dates: {"dated": 812, "undated": 874, "first": "2026-12-02", "last": "2026-12-05T01:34:08", "filtered": 0}
+env = cg.BatchEnv("my_teams.json", 256, seed=1, recent=500)  # the 500 most recent teams
+print(env.team_count, env.team_filtered, env.team_dates[:3])
+```
+
+Pool indices number the teams kept (`team_file_index` gives each one's index in the file) and
+`team_weights` stay one per team in the file. A filter that leaves fewer than two teams is refused. Without
+`recent` and `since` every pool and file is read as before.
 
 ### Oracle observation and `opp_sets`
 
@@ -512,9 +596,11 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `share` | 0..1 (0.25) | part of the standing value lost only at the faint (1: 10 per Pokémon standing, whatever its HP); with a scorer used only by the pruning's guard and fallback ranking (depth 3 and up) |
 | `discount` | above 0 to 1 (0.9) | factor per turn on gains; 1 scores the last position less the first |
 | `onehit` | 0, 1 (1) | the strongest next hit taken at the end of each line |
-| `worlds` | 1..64 (5) | 1: one world, every build the caller does not give made by the fill above, the unseen brought Pokémon the lowest unseen preview indices and no opposing switch to one it has not shown; N: the search runs in max(N, possible threes) worlds, at least one per possible three (those entered plus a choice of unseen preview members: 10 once only the lead is out, 4 after a second, 1 after the third), the rest shared by the threes' weights (`brings`); in each world a build for each opposing Pokémon whose build is unknown, from the builds that agree with what it revealed (moves, item, ability, Mega), in proportion to count, no item another of theirs holds or was drawn; when none agrees with the revealed moves, those that agree by function (`movefix`); a species with none gets the fill's complete build. The opponent switches only to those that have entered (`unseen`). Action scores are the worlds' weighted mean. A world keeps its builds through a battle (drawn from the battle's key, see below) until a reveal excludes one |
+| `worlds` | 1..64 (5) | 1: one world, every build the caller does not give made by the fill above, the unseen brought Pokémon the lowest unseen preview indices and no opposing switch to one it has not shown; N: the search runs in max(N, possible threes) worlds, at least one per possible three (those entered plus a choice of unseen preview members: 10 once only the lead is out, 4 after a second, 1 after the third), the rest shared by the threes' weights (`brings`); in each world a build for each opposing Pokémon whose build is unknown, from the builds that agree with what it revealed (moves, item, ability, Mega), in proportion to count and stratified over the worlds (a build's share of the worlds' weight is its count share within about one world's weight), no item another of theirs holds or was drawn; when none agrees with the revealed moves, those that agree by function (`movefix`); a species with none gets the fill's complete build. The opponent switches only to those that have entered (`unseen`). Action scores are the worlds' weighted mean. A world keeps its builds through a battle (drawn from the battle's key, see below) until a reveal or check excludes one, or an opposing Pokémon enters (the draws are made again over the worlds left). The search notes give each opposing Pokémon's item shares across the worlds next to the table's (`item_shares`) |
 | `brings` | a file path without commas (none) | bring rates weighting the possible threes: a JSON object of species id to a rate 0..1 (`{"garchomp": 0.8, "rotomwash": 0.35}`); a three weighs the product of rate for its unseen members and 1 - rate for the unseen ones left out, normalised; a species missing from the file has 0.5. Without it all threes weigh the same. Needs `worlds` 2 or more |
-| `builds` | a file path without commas (none) | the table `worlds` draws from: a JSON object of species names, each a list of sets in teams.json's format with an optional `count` (`{"Garchomp": [{"count": 12, "item": "Choice Scarf", "ability": "Rough Skin", "moves": [...], "nature": "Jolly", "evs": {...}}]}`), or a plain teams.json (each distinct set counted by how often it appears). Without it: the pool in use (`players_run --teams`, `BatchEnv`, `play_games(teams=)`), else the shipped pool (a live Session). Needs `worlds` 2 or more |
+| `builds` | a file path without commas (none) | the table `worlds` draws from: a JSON object of species names, each a list of sets in teams.json's format with an optional `count` (`{"Garchomp": [{"count": 12, "item": "Choice Scarf", "ability": "Rough Skin", "moves": [...], "nature": "Jolly", "evs": {...}}]}`) and dates (`dates`, or `first` and `last`: "Dated teams and builds" below), or a plain teams.json (each distinct set counted by how often it appears). Counts are followed as written, large ones included. Without it: the pool in use (`players_run --teams`, `BatchEnv`, `play_games(teams=)`), else the shipped pool (a live Session). Needs `worlds` 2 or more |
+| `recent` | 1..100000000 (none) | the table keeps only the N most recent teams (the pool in use, the shipped pool, a builds file that is a list of teams) or sightings (a builds file of species, over the whole file), by date, the latest first, ties in file order, undated last; a set's count in proportion to its sightings kept |
+| `since` | `YYYY-MM-DD` (none) | the table keeps only the teams or sightings dated on or after that day (undated ones are left out); with `recent`, the N most recent of those. A builds file left with no build is refused; the notes' `table` says what was kept |
 | `unseen` | 0, 1 (0) | with `worlds` 2 or more: 0, the opponent in the search switches only to those that have entered (its forced replacement still offers the unseen ones when nothing else is left, as with one world); 1, to any member of its world. Why 0: with the built-in reward replies are judged by the worst ones, and an unseen full-HP switch-in in every world made the player 3 to 4 points weaker against three built-in opponents; `unseen=1` remains for callers whose scoring weighs replies by likelihood |
 | `onemega` | 0, 1 (0) | team preview: only threes with exactly one Mega Stone holder (our set's item is a Mega Stone of its species) are compared, when our team has one and such a three exists; with no opposing preview shown, max damage's picks are adjusted the same way |
 | `lead` | species ids joined by `+` (none) | team preview: the first listed species (as brought, so a Mega by its base species) that is among the three chosen leads; the three are unchanged. An unknown id is refused |
@@ -553,12 +639,15 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `nowasted` | 0, 1 (0) | closes recovery at full HP, setup whose every raised stat is at +6, Belly Drum at half HP or less, Substitute behind a Substitute or at a quarter HP or less |
 | `mirrors` | species joined by `+` (none) | when our active and theirs show the same listed form, our status moves are closed; an unknown species is refused |
 
-The table is static (no belief updated from play). The draws are stable instead of remembered: each candidate
-build gets a fixed number from a hash of the battle's key (`Battle.key`, from the `battle` tag of
-`battle_start`, so a live battle restarted from its messages keeps it; in training the tag carries the game's
-seed), the `seed` option, the three, the draw number, the Pokémon and the build, and a world takes the
-best-numbered build that passes the checks (an exponential race, so a build wins in proportion to its count).
-A world's id is `c<three preview indices>-d<draw>-r<builds passed over>` (then `-s` and four hex digits after a
+The table is static (no belief updated from play). The draws are stable instead of remembered: they are a
+function of the battle's key (`Battle.key`, from the `battle` tag of `battle_start`, so a live battle
+restarted from its messages keeps it; in training the tag carries the game's seed), the `seed` option, the
+worlds (their threes and draw numbers) and the table. Per opposing Pokémon its worlds are laid on [0, 1) by
+weight (in an order of their own) and its builds by count, grouped by item; a world takes the build under the
+middle of its length, and when that build fails a check, the place inside that build's interval is read on
+[0, 1) again, until one passes. So a build's share of the worlds' weight is its count share among the builds
+that pass, within about one world's weight (0.9.0.dev8 and before ran an exponential race per world, whose
+shares could stray far with a few worlds). A world's id is `c<three preview indices>-d<draw>-r<builds passed over>` (then `-s` and four hex digits after a
 speed repair, `-m` and four after a function match): it changes exactly when a reveal
 replaces one of its builds. In a live Session each reply `lookahead` answers carries its search in
 `notes.search` (worlds with their builds and weights, the opponent's choices, the one-turn matrix, the scores;

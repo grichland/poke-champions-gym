@@ -57,6 +57,11 @@ for a build the caller supplied. Only fields were added; nothing the controller 
 Version 0.10, as CG 0.9.0.dev7 writes it, adds `notes.search` to the **picks** reply of `lookahead` with a
 scorer (section 3, "Search notes", and contracts/SCORER.md 0.5 section 2.2): the team preview is chosen by the
 scorer and its reply says how. Only a field was added; nothing the controller sends changes.
+Version 0.10, as CG 0.9.0.dev9 writes it, adds `table` (what the build table was made from: teams or
+sightings, how many are dated, the date range, the date filter) and `item_shares` (per opposing Pokémon, its
+item shares across the worlds next to the table's) to `notes.search` (section 3, "Search notes"). The worlds'
+builds are drawn so that their shares follow the table's counts (stratified over the worlds); world ids keep
+their form and meaning. Only fields were added; nothing the controller sends changes.
 Changes bump the version; both sides record the version they speak.
 
 ## 1. Rules
@@ -321,7 +326,12 @@ State, or a repeated or replayed reply):
                                      "speed": 0, "item_clause": 0},
                          "dropped": []}, ...],
               "theirs": [{"kind":"move","move":"flamethrower","mega":false}, {"kind":"switch","mon":"rotomwash"}, ...],
-              "matrix": [[1.5, -4.0, ...], ...], "scores": [3.1, null, ...]}, ...]}}
+              "matrix": [[1.5, -4.0, ...], ...], "scores": [3.1, null, ...]}, ...],
+  "table": {"from": "builds", "sightings": 5919, "dated": 410, "first": "2026-12-02", "last": "2026-12-05",
+            "filter": "recent=500"},
+  "item_shares": [{"mon": "glimmora", "slot": 0,
+                   "items": [["focussash", 0.55, 0.547], ["glimmoranite", 0.36, 0.36], ["airballoon", 0.09, 0.093]]},
+                  ...]}}
 ```
 `ms` is the time the decision took, `steps` the engine steps the search took, `depth` its depth and
 `world_count` the number of worlds. `actions` are our legal actions searched, each with its order as CG
@@ -365,6 +375,17 @@ the swaps (after the `-s` part when both). `theirs` are the opponent's choices i
 the one-turn score of our action `actions[i]` against `theirs[j]` (null where the step failed) and `scores`
 the world's final score per action. `closed` lists the actions a rule mask closed at this request, each
 `{"action": 2, "rule": "null_move"}` (an empty list with the rules off); closed actions are not in `actions`.
+`table` (CG 0.9.0.dev9) says what the build table the worlds draw from was made from: `from` is `builds` (the
+`builds=` file), `pool` (the pool in use) or `shipped` (the shipped pool); `teams` (a pool, or a builds file
+that is a list of teams) or `sightings` (a builds file of species: each set's `count`, or its `dates`) counts
+what was read after the date filter, `dated` how many of those carry a date, `first` and `last` the date range
+(null when none is dated), and `filter` the lookahead options `recent`/`since` when given. `item_shares` (CG
+0.9.0.dev9, with `worlds` 2 or more) lists each opposing Pokémon whose builds were drawn (`mon`, its preview
+`slot`): per item `[item, share across the worlds, share in the table]`, the worlds' share weighted by the
+worlds' weights over the worlds holding it, the table's by count among the builds that pass its reveals,
+evidence checks and Item Clause against items another of theirs showed (`""` is no item); items by the table's
+share, largest first. The draws keep each build's share across the worlds within about one world's weight of
+its count share (other members' items, Item Clause within a world, can move a few draws).
 Numbers are finite; no NaN is written.
 
 **Team preview's search notes (CG 0.9.0.dev7).** With a scorer (`player: "lookahead@..."`,

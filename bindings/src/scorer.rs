@@ -182,7 +182,7 @@ impl PyScoredLookahead {
     fn teampreview(&mut self, battle: &PyBattle) -> PyResult<(u8, u8, u8)> {
         let p = self.p.get_mut().unwrap_or_else(|e| e.into_inner());
         if let Some(pool) = &battle.pool {
-            p.use_pool(&pool.teams);
+            p.use_pool_dated(&pool.teams, &pool.dates);
         }
         let mut rng = Rng::new(mix(self.seed, battle.decision as u64));
         let k = crate::guarded(|| Ok(p.teampreview(&battle.b, &mut rng))).map_err(crate::err)?;
@@ -204,7 +204,7 @@ impl PyScoredLookahead {
     fn choose_move(&mut self, battle: &PyBattle) -> PyResult<usize> {
         let p = self.p.get_mut().unwrap_or_else(|e| e.into_inner());
         if let Some(pool) = &battle.pool {
-            p.use_pool(&pool.teams);
+            p.use_pool_dated(&pool.teams, &pool.dates);
         }
         let kind = battle.req();
         let mut rng = Rng::new(mix(self.seed, battle.decision as u64));

@@ -54,6 +54,11 @@ pub trait Player: Send {
     /// The team pool the run draws from, for players that read it (the style pilots' usage table). Others
     /// ignore it.
     fn use_pool(&mut self, _teams: &[[MonSpec; 6]]) {}
+    /// `use_pool` with each team's date (ISO; None undated), for players that keep only recent teams
+    /// (`lookahead@recent=N`). Default: `use_pool`.
+    fn use_pool_dated(&mut self, teams: &[[MonSpec; 6]], _dates: &[Option<String>]) {
+        self.use_pool(teams)
+    }
     /// Reads the opponent's true sets where the caller has them (`choose_move_truth`). Default: no.
     fn wants_truth(&self) -> bool {
         false

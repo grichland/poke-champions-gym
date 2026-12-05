@@ -1041,6 +1041,19 @@ fn search_notes_are_valid_json() {
             assert_eq!(x.get("order").unwrap().to_string(), want);
         }
         assert!(j.get("ms").and_then(|x| x.as_f64()).unwrap() >= 0.0 && j.get("steps").and_then(|x| x.as_f64()).unwrap() > 0.0);
+        // the table it drew from, and per opposing Pokemon its item shares across the worlds and in the table
+        let t = j.get("table").unwrap();
+        assert_eq!(t.get("from").and_then(|x| x.as_str()), Some("shipped"));
+        assert_eq!(t.get("teams").and_then(|x| x.as_f64()), Some(874.0));
+        assert!(t.get("first").unwrap().to_string() == "null" && t.get("filter").is_none());
+        let shares = j.get("item_shares").and_then(|x| x.as_arr()).unwrap();
+        assert!(!shares.is_empty());
+        for s in shares {
+            let items = s.get("items").and_then(|x| x.as_arr()).unwrap();
+            let col = |k: usize| items.iter().map(|r| r.as_arr().unwrap()[k].as_f64().unwrap()).sum::<f64>();
+            assert!((col(1) - 1.0).abs() < 0.01 && (col(2) - 1.0).abs() < 0.01, "{}", s.to_string());
+            assert!(s.get("mon").and_then(|x| x.as_str()).is_some() && s.get("slot").and_then(|x| x.as_i64()).is_some());
+        }
         searched += 1;
     }
     assert!(searched > 20, "{}", searched);

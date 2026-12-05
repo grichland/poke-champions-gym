@@ -11,21 +11,26 @@
 //!   remainder) among the completions with a build to draw. A world weighs its completion's weight over
 //!   its completion's number of worlds.
 //! - Builds: a pure function of the Battle and a per-battle key (`Battle::key` mixed with the player's
-//!   seed), so nothing is kept between decisions. For world (completion, draw j) and each Pokemon whose
-//!   build is not given, every candidate build of the table gets a fixed number u from a hash of (key,
-//!   completion, j, preview index, the build's content); its race key is -ln(u) / count (the smallest wins,
-//!   so a build wins in proportion to its count). The world takes the best-keyed build that passes
-//!   `excluded` and Item Clause (no item another of theirs is known to hold or drawn before in this world,
-//!   in ascending preview index; ignored when it leaves nothing). When no build of the table agrees with the
-//!   reveals and `Checks::movefix` is on, the candidates are those that agree by function with the revealed
-//!   moves put in (`complete::match_moves`, keyed by the table build's content; `Member::movefix`, the id
-//!   gains `-m`), the table's builds counted as passed over first. A Pokemon with no candidate left gets the
-//!   fill's complete build (`complete::fill_build`, Item Clause in the same order); a build short of
-//!   something is topped up by it (`Member::topped`). A reveal that excludes the build moves the
-//!   world to the next best passing build and changes nothing else in it (unless Item Clause then frees or
-//!   takes an item another member's draw depends on).
+//!   seed), so nothing is kept between decisions. Stratified over the worlds (`Strata`, pcsa request M of
+//!   5 Dec 2026): per preview index whose build is not given, the worlds holding it are laid one after
+//!   another on [0, 1), each over a length its weight's share, in an order of their own (a permutation from
+//!   the key and the preview index), and each gets the middle of its length, all moved by one offset from the
+//!   key; the table's candidates are laid on [0, 1) by count, grouped by item (items by summed count). A
+//!   world takes the candidate under its point; while that one is excluded (by `excluded`, the speed facts,
+//!   Item Clause against an item another of theirs is known to hold, unless that leaves nothing, or against
+//!   one drawn before in this world, in ascending preview index, unless that leaves nothing), the point's
+//!   place inside that candidate's interval is read on [0, 1) again. So a candidate's share of the worlds'
+//!   weight is its count share among those that pass, within about one world's weight, and a world's build
+//!   changes only when a candidate on its way is excluded (the exponential race before it drew each world on
+//!   its own: with a few worlds a build's share could be far from its count). When no build of the table
+//!   agrees with the reveals and `Checks::movefix` is on, the candidates are those that agree by function
+//!   with the revealed moves put in (`complete::match_moves`, at the table build's count; `Member::movefix`,
+//!   the id gains `-m`), the table's builds counted as passed over first. A Pokemon with no candidate left
+//!   gets the fill's complete build (`complete::fill_build`, Item Clause in the same order); a build short of
+//!   something is topped up by it (`Member::topped`). `item_shares` compares the worlds' item shares with
+//!   the table's (the search notes).
 //! - A world's id: completion (its three preview indices, ascending), draw number and redraw count (the
-//!   candidates with a better key excluded now, over its three), as `c013-d0-r2`.
+//!   candidates its draws passed over, excluded now, over its three), as `c013-d0-r2`.
 //! - Evidence (`Checks`): the facts the Battle recorded about a Pokemon without a reveal
 //!   (`battle::facts`) exclude builds too, each kind only when its check is on. When no candidate that
 //!   passes the reveals passes every fact, facts are dropped one at a time in fact-bit order (`choice_lock`,
@@ -33,8 +38,8 @@
 //!   them.
 //! - Speed (`Checks::speed`, `battle::speed`, `speedfix`): a build whose speed interval contradicts a turn's
 //!   order is excluded. When every candidate passing the other checks fails it: with `speedfix`, each world
-//!   takes the first candidate in its own order that passes the other checks (and Item Clause, then without)
-//!   and can be repaired, with the nearest nature and Speed points that fit every speed fact
+//!   draws among the candidates that pass the other checks (and Item Clause, then without) and can be
+//!   repaired, with the nearest nature and Speed points that fit every speed fact
 //!   (`Member::repaired`; the id gains `-s`); else, or when none can be repaired, the speed facts are
 //!   dropped (`Member::speed_dropped`).
 //!
@@ -451,7 +456,7 @@ pub struct Member {
     pub guess: OppGuess,
     /// the build was not drawn: the caller gave it, or no build of the table passes (the fill made it)
     pub given: bool,
-    /// candidates with a better key that are excluded now
+    /// candidates its draw passed over that are excluded now (`Strata::draw`)
     pub passed_over: u32,
     /// those by kind, in `EXCLUSIONS` order
     pub reasons: [u32; N_EXCLUSIONS],
@@ -512,26 +517,127 @@ impl World {
     }
 }
 
-/// A build's content, for its fixed number: species, item, ability, nature, points and the moves in any
-/// order.
-fn content_hash(s: &MonSpec) -> u64 {
-    let mut mv: Vec<u16> = s.moves[..(s.nmoves as usize).min(4)].iter().map(|m| m.0).collect();
-    mv.sort();
-    let mut h = mix(s.species.0 as u64, ((s.item.0 as u64) << 16) | s.ability.0 as u64);
-    h = mix(h, s.nature as u64);
-    for (i, e) in s.evs.iter().enumerate() {
-        h = mix(h, ((i as u64) << 8) | *e as u64);
-    }
-    for m in mv {
-        h = mix(h, 0x1_0000 | m as u64);
-    }
-    h
+/// A fixed number in [0, 1) from a hash.
+fn unit(h: u64) -> f64 {
+    (h >> 11) as f64 / (1u64 << 53) as f64
 }
 
-/// The race key of a candidate (smaller wins): -ln(u) / count, u in (0, 1) from the hash.
-fn race_key(h: u64, count: u32) -> f64 {
-    let u = ((h >> 11) as f64 + 0.5) / (1u64 << 53) as f64;
-    -u.ln() / count.max(1) as f64
+/// One preview index's draws over the worlds holding it: every candidate in strata order, their cumulative
+/// count shares, and per world (by its number in `worlds`' order) its point in [0, 1) and its hash.
+struct Strata {
+    /// candidate indices: grouped by item (items by their summed count, largest first; ties: the item first
+    /// in the table), then the table's order (count, largest first)
+    order: Vec<usize>,
+    /// the end of each one's interval, cumulative count over the total; the last is 1
+    ends: Vec<f64>,
+    /// per world number: its point, None when the world does not hold this preview index
+    point: Vec<Option<f64>>,
+    /// per world number: its hash (completion mask, draw number), for a point made afresh
+    hash: Vec<u64>,
+}
+
+/// Most steps of a draw's chain before the candidates that pass share its last point by count.
+const CHAIN: usize = 64;
+
+impl Strata {
+    /// `holds`: per world number, (whether it holds this preview index, its weight, its hash: (completion
+    /// mask, draw number)); `key` the draws' key.
+    fn new(cs: &[Cand], holds: &[(bool, f64, u64)], key: u64, slot: u8) -> Strata {
+        let mut by_item: Vec<(ItemId, u64, usize)> = Vec::new();
+        for (k, c) in cs.iter().enumerate() {
+            match by_item.iter_mut().find(|x| x.0 == c.spec.item) {
+                Some(x) => x.1 += c.count.max(1) as u64,
+                None => by_item.push((c.spec.item, c.count.max(1) as u64, k)),
+            }
+        }
+        let rank = |it: ItemId| by_item.iter().find(|x| x.0 == it).map_or((0, 0), |x| (x.1, x.2));
+        let mut order: Vec<usize> = (0..cs.len()).collect();
+        order.sort_by(|&a, &b| {
+            let (ra, rb) = (rank(cs[a].spec.item), rank(cs[b].spec.item));
+            rb.0.cmp(&ra.0).then(ra.1.cmp(&rb.1)).then(a.cmp(&b))
+        });
+        let total: f64 = order.iter().map(|&k| cs[k].count.max(1) as f64).sum();
+        let mut run = 0.0;
+        let mut ends: Vec<f64> = order
+            .iter()
+            .map(|&k| {
+                run += cs[k].count.max(1) as f64;
+                run / total
+            })
+            .collect();
+        if let Some(e) = ends.last_mut() {
+            *e = 1.0;
+        }
+        // the worlds holding it, in an order of their own (a permutation per preview index, so that two
+        // Pokemon's draws are not paired by their places in the strata), one after another on [0, 1), each
+        // over a length its weight's share; its point the middle of its length, all moved by one offset
+        let mut mine: Vec<(u64, usize)> = holds.iter().enumerate().filter(|(_, h)| h.0).map(|(g, h)| (mix(mix(key, 0x5_7a7a ^ slot as u64), h.2), g)).collect();
+        mine.sort();
+        let wsum: f64 = mine.iter().map(|&(_, g)| holds[g].1.max(0.0)).sum();
+        let w = |g: usize| if wsum > 0.0 { holds[g].1.max(0.0) / wsum } else { 1.0 / mine.len() as f64 };
+        let offset = unit(mix(mix(key, 0x0ff5_e7ab), slot as u64));
+        let mut point = vec![None; holds.len()];
+        let mut at = 0.0;
+        for &(_, g) in &mine {
+            let x = at + w(g) / 2.0 + offset;
+            point[g] = Some(x - x.floor());
+            at += w(g);
+        }
+        let hash = holds.iter().map(|h| mix(mix(key, slot as u64), h.2)).collect();
+        Strata { order, ends, point, hash }
+    }
+
+    /// The place in `order` whose interval holds `p`.
+    fn place(&self, p: f64) -> usize {
+        self.ends.partition_point(|&e| e <= p).min(self.order.len() - 1)
+    }
+
+    /// World `g`'s draw: the candidate whose interval holds its point; while that one is `bad`, the point's
+    /// place inside that interval, read on the whole order again (a fresh point from the world's hash when
+    /// the intervals read so far leave too few bits of it). Each candidate thus takes a share of the worlds
+    /// in proportion to its count among those that pass, and a world changes only when a candidate on its
+    /// chain does. After `CHAIN` steps the candidates that pass share the last point by count. (the
+    /// candidate, those passed over in order, each once); None when the world does not hold this index or
+    /// none passes.
+    fn draw(&self, g: usize, cs: &[Cand], bad: &dyn Fn(usize) -> bool) -> Option<(usize, Vec<usize>)> {
+        let mut p = self.point.get(g).copied().flatten()?;
+        if self.order.is_empty() || self.order.iter().all(|&k| bad(k)) {
+            return None;
+        }
+        let mut passed: Vec<usize> = Vec::new();
+        let mut zoom = 1.0f64;
+        for step in 0..CHAIN {
+            let q = self.place(p);
+            let k = self.order[q];
+            if !bad(k) {
+                return Some((k, passed));
+            }
+            if !passed.contains(&k) {
+                passed.push(k);
+            }
+            let lo = if q == 0 { 0.0 } else { self.ends[q - 1] };
+            let len = self.ends[q] - lo;
+            zoom *= len;
+            p = if zoom > 1e-9 && len > 0.0 {
+                ((p - lo) / len).clamp(0.0, 1.0 - f64::EPSILON)
+            } else {
+                zoom = 1.0;
+                unit(mix(self.hash[g], step as u64 + 1))
+            };
+        }
+        let ok: Vec<usize> = self.order.iter().copied().filter(|&k| !bad(k)).collect();
+        let total: f64 = ok.iter().map(|&k| cs[k].count.max(1) as f64).sum();
+        let mut run = 0.0;
+        let k = ok
+            .iter()
+            .copied()
+            .find(|&k| {
+                run += cs[k].count.max(1) as f64;
+                run / total > p
+            })
+            .unwrap_or(*ok.last().unwrap());
+        Some((k, passed))
+    }
 }
 
 /// The items the opposing Pokemon other than preview index `slot` are known to hold (Item Clause).
@@ -546,12 +652,11 @@ pub fn known_items(b: &Battle, slot: u8) -> Vec<ItemId> {
 }
 
 /// One preview index's candidates: the table's (`exact`), or, when none agrees with the reveals and
-/// `movefix` is on, those that agree by function with the revealed moves put in (`matched`); per candidate
-/// the hash its race key uses (the table build's content, so a build keeps its key once matched) and its
-/// swaps; for matched candidates the table's builds passed over first, by kind.
+/// `movefix` is on, those that agree by function with the revealed moves put in (`matched`), each at its
+/// table build's count; per candidate its swaps; for matched candidates the table's builds passed over
+/// first, by kind.
 struct SlotCands<'a> {
     cands: std::borrow::Cow<'a, [Cand]>,
-    hashes: Vec<u64>,
     swaps: Vec<Vec<(MoveId, MoveId)>>,
     matched: bool,
     pre_passed: u32,
@@ -560,12 +665,12 @@ struct SlotCands<'a> {
 
 impl<'a> SlotCands<'a> {
     fn new(m: &MonState, all: &'a [Cand], free: bool, movefix: bool) -> SlotCands<'a> {
-        let exact = SlotCands { cands: std::borrow::Cow::Borrowed(all), hashes: all.iter().map(|c| content_hash(&c.spec)).collect(), swaps: vec![Vec::new(); all.len()], matched: false, pre_passed: 0, pre_reasons: [0; N_EXCLUSIONS] };
+        let exact = SlotCands { cands: std::borrow::Cow::Borrowed(all), swaps: vec![Vec::new(); all.len()], matched: false, pre_passed: 0, pre_reasons: [0; N_EXCLUSIONS] };
         if all.is_empty() || !movefix || all.iter().any(|c| excluded(m, 0, &c.spec, free).is_none()) {
             return exact;
         }
         let rev = revealed_moves(m);
-        let (mut cands, mut hashes, mut swaps) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut cands, mut swaps) = (Vec::new(), Vec::new());
         let mut pre_reasons = [0u32; N_EXCLUSIONS];
         for c in all {
             if let Some(e) = excluded(m, 0, &c.spec, free) {
@@ -574,7 +679,6 @@ impl<'a> SlotCands<'a> {
             if let Some((s, sw)) = match_moves(&rev, &c.spec) {
                 if excluded(m, 0, &s, free).is_none() {
                     cands.push(Cand { spec: s, count: c.count });
-                    hashes.push(content_hash(&c.spec));
                     swaps.push(sw);
                 }
             }
@@ -582,21 +686,23 @@ impl<'a> SlotCands<'a> {
         if cands.is_empty() {
             return exact;
         }
-        SlotCands { cands: std::borrow::Cow::Owned(cands), hashes, swaps, matched: true, pre_passed: all.len() as u32, pre_reasons }
+        SlotCands { cands: std::borrow::Cow::Owned(cands), swaps, matched: true, pre_passed: all.len() as u32, pre_reasons }
     }
 }
 
-/// The worlds of Battle `b` (see the header). `fill`: the `fill` option (placeholders) for builds the fill
-/// makes (`complete::fill_build`); `given`: the caller gives its build (`players::view::opp_build`), kept
-/// as `lookahead::base_guess` has it (completed when short of something); `checks`: the evidence used and
-/// `movefix`. Every member's build is complete (`complete::problems`; asserted in debug builds).
-#[allow(clippy::too_many_arguments)]
-pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, key: u64, fill: u8, given: &dyn Fn(u8) -> bool, checks: Checks) -> Vec<World> {
+/// What every world of a Battle shares, per preview index: its candidates, the evidence facts used (and
+/// dropped), the speed facts' use, and why each candidate fails a check other than Item Clause (None: it
+/// passes them all; the same in every world).
+struct Prep<'a> {
+    slots: Vec<SlotCands<'a>>,
+    facts: Vec<(u32, u32)>,
+    speed: Vec<SpeedUse>,
+    why_static: Vec<Vec<Option<Exclusion>>>,
+}
+
+fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, checks: Checks, free: bool) -> Prep<'a> {
     let opp = &b.sides[1];
-    let free = items_may_move(b);
-    let comps = completions(b, rates);
-    let prior = table.prior();
-    // candidates per preview index, best key first is drawn per world; none: the fill
+    // candidates per preview index; none: the fill
     let slots: Vec<SlotCands> = (0..6u8)
         .map(|i| {
             let m = &opp.team[i as usize];
@@ -611,21 +717,108 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
     // the facts used per preview index, and those dropped
     let facts: Vec<(u32, u32)> = (0..6usize).map(|i| usable_facts(&opp.team[i], b.facts.mons[i] & checks.mask(), cands[i], free)).collect();
     let speed: Vec<SpeedUse> = (0..6usize).map(|i| speed_use(b, i, cands[i], facts[i].0, checks, free)).collect();
-    let drawable = |i: u8| {
-        let (u, cs) = (&speed[i as usize], cands[i as usize]);
-        match &u.repairs {
-            Some(r) => r.iter().any(|x| x.is_some()),
-            None => cs.iter().any(|c| excluded_with(&opp.team[i as usize], facts[i as usize].0, &u.facts, &c.spec, free).is_none()),
+    // repairing: a candidate passing the other checks counts when it can be repaired
+    let why_static: Vec<Vec<Option<Exclusion>>> = (0..6usize)
+        .map(|i| {
+            let (u, cs, m) = (&speed[i], cands[i], &opp.team[i]);
+            let mut why: Vec<Option<Exclusion>> = (0..cs.len())
+                .map(|k| {
+                    excluded(m, facts[i].0, &cs[k].spec, free).or_else(|| match &u.repairs {
+                        Some(r) => r[k].is_none().then_some(Exclusion::Speed),
+                        None => speed_excluded(&u.facts, &cs[k].spec, free).map(|_| Exclusion::Speed),
+                    })
+                })
+                .collect();
+            // Item Clause against the items another of theirs is known to hold, unless it leaves nothing
+            let taken = known_items(b, i as u8);
+            let held = |k: usize| !cs[k].spec.item.is_none() && taken.contains(&cs[k].spec.item);
+            if (0..cs.len()).any(|k| why[k].is_none() && !held(k)) {
+                for k in 0..cs.len() {
+                    if why[k].is_none() && held(k) {
+                        why[k] = Some(Exclusion::ItemClause);
+                    }
+                }
+            }
+            why
+        })
+        .collect();
+    Prep { slots, facts, speed, why_static }
+}
+
+/// Per opposing Pokemon of worlds `ws` (each a weight and its members; of Battle `b`, drawn from `table`
+/// with `checks`; `given` as `worlds`) that has candidates passing every check but Item Clause: its preview index and per item (item,
+/// its weight share over the worlds holding it, its count share among those candidates), items by table
+/// share then world share, largest first (ties: the table's order). An item no world drew has world share
+/// 0; one only the fill or Item Clause brought has table share 0.
+pub fn item_shares(b: &Battle, table: &BuildTable, ws: &[(f64, &[Member])], given: &dyn Fn(u8) -> bool, checks: Checks) -> Vec<(u8, Vec<(ItemId, f64, f64)>)> {
+    let free = items_may_move(b);
+    let p = prep(b, table, given, checks, free);
+    let mut out = Vec::new();
+    for i in 0..6u8 {
+        let cs = &p.slots[i as usize].cands;
+        let pass: Vec<usize> = (0..cs.len()).filter(|&k| p.why_static[i as usize][k].is_none()).collect();
+        if pass.is_empty() {
+            continue;
         }
-    };
+        let mut rows: Vec<(ItemId, f64, f64)> = Vec::new();
+        let total: f64 = pass.iter().map(|&k| cs[k].count.max(1) as f64).sum();
+        for &k in &pass {
+            let it = cs[k].spec.item;
+            let x = cs[k].count.max(1) as f64 / total;
+            match rows.iter_mut().find(|r| r.0 == it) {
+                Some(r) => r.2 += x,
+                None => rows.push((it, 0.0, x)),
+            }
+        }
+        let held: Vec<(f64, ItemId)> = ws.iter().filter_map(|(w, ms)| ms.iter().find(|m| m.slot == i).map(|m| (*w, m.guess.item.unwrap_or(ItemId::NONE)))).collect();
+        let wsum: f64 = held.iter().map(|h| h.0).sum();
+        if held.is_empty() {
+            continue;
+        }
+        for (w, it) in held {
+            let x = if wsum > 0.0 { w / wsum } else { 0.0 };
+            match rows.iter_mut().find(|r| r.0 == it) {
+                Some(r) => r.1 += x,
+                None => rows.push((it, x, 0.0)),
+            }
+        }
+        // stable: ties keep the table's order
+        rows.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap().then(b.1.partial_cmp(&a.1).unwrap()));
+        out.push((i, rows));
+    }
+    out
+}
+
+/// The worlds of Battle `b` (see the header). `fill`: the `fill` option (placeholders) for builds the fill
+/// makes (`complete::fill_build`); `given`: the caller gives its build (`players::view::opp_build`), kept
+/// as `lookahead::base_guess` has it (completed when short of something); `checks`: the evidence used and
+/// `movefix`. Every member's build is complete (`complete::problems`; asserted in debug builds).
+#[allow(clippy::too_many_arguments)]
+pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, key: u64, fill: u8, given: &dyn Fn(u8) -> bool, checks: Checks) -> Vec<World> {
+    let opp = &b.sides[1];
+    let free = items_may_move(b);
+    let comps = completions(b, rates);
+    let prior = table.prior();
+    let Prep { slots, facts, speed, why_static } = prep(b, table, given, checks, free);
+    let cands: Vec<&[Cand]> = slots.iter().map(|s| &s.cands[..]).collect();
+    let drawable = |i: u8| why_static[i as usize].iter().any(|w| w.is_none());
     let open: Vec<bool> = comps.iter().map(|c| c.slots.iter().any(|&i| drawable(i))).collect();
     let weights: Vec<f64> = comps.iter().map(|c| c.weight).collect();
     let per = allocate(&weights, &open, n.max(comps.len()));
     // the speed facts the fill reads (all of them: it repairs or drops them itself)
     let speed_facts: Vec<Vec<SpeedFact>> = (0..6usize).map(|i| if checks.speed && !free { b.speed.of(i).copied().collect() } else { Vec::new() }).collect();
+    // the worlds by number: (completion, draw)
+    let seq: Vec<(usize, usize)> = per.iter().enumerate().flat_map(|(ci, &k)| (0..k).map(move |j| (ci, j))).collect();
+    // per preview index, the strata its worlds draw from
+    let strata: Vec<Strata> = (0..6u8)
+        .map(|i| {
+            let holds: Vec<(bool, f64, u64)> = seq.iter().map(|&(ci, j)| (comps[ci].slots.contains(&i), comps[ci].weight / per[ci] as f64, mix(comps[ci].mask(), j as u64))).collect();
+            Strata::new(cands[i as usize], &holds, key, i)
+        })
+        .collect();
     let mut out = Vec::with_capacity(per.iter().sum());
+    let mut g = 0usize;
     for (ci, comp) in comps.iter().enumerate() {
-        let mask = comp.mask();
         let mut by_index = comp.slots.clone();
         by_index.sort();
         for j in 0..per[ci] {
@@ -644,30 +837,28 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                 let cs = cands[slot as usize];
                 let mut picked = false;
                 if !cs.is_empty() {
-                    let mut order: Vec<(f64, usize)> = cs.iter().enumerate().map(|(k, c)| (race_key(mix(mix(mix(key, mask), j as u64), mix(slot as u64, sc.hashes[k])), c.count), k)).collect();
-                    order.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)));
-                    // repairing: a candidate passing the other checks counts when it can be repaired
-                    let speed_why = |k: usize| -> Option<Exclusion> {
-                        match &su.repairs {
-                            Some(r) => r[k].is_none().then_some(Exclusion::Speed),
-                            None => speed_excluded(&su.facts, &cs[k].spec, free).map(|_| Exclusion::Speed),
-                        }
-                    };
-                    let why_k = |k: usize, clause: bool| -> Option<Exclusion> {
-                        let c = &cs[k];
-                        excluded(m, used, &c.spec, free).or_else(|| speed_why(k)).or_else(|| (clause && !c.spec.item.is_none() && (taken.contains(&c.spec.item) || drawn.contains(&c.spec.item))).then_some(Exclusion::ItemClause))
-                    };
-                    let pick = order.iter().position(|&(_, k)| why_k(k, true).is_none()).map(|p| (p, true)).or_else(|| order.iter().position(|&(_, k)| why_k(k, false).is_none()).map(|p| (p, false)));
-                    let (upto, clause) = pick.unwrap_or((order.len(), false));
+                    // the stratified draw (`Strata::draw`): a candidate fails a check, or holds an item a build
+                    // drawn before in this world holds (Item Clause, unless no candidate that passes the
+                    // checks would be left)
+                    let why = &why_static[slot as usize];
+                    let clause = |k: usize| !cs[k].spec.item.is_none() && drawn.contains(&cs[k].spec.item);
+                    let use_clause = (0..cs.len()).any(|k| why[k].is_none() && !clause(k));
+                    let bad = |k: usize| why[k].is_some() || (use_clause && clause(k));
+                    let pick = strata[slot as usize].draw(g, cs, &bad);
                     mem.reasons = sc.pre_reasons;
-                    for &(_, k) in &order[..upto] {
-                        if let Some(e) = why_k(k, clause) {
-                            mem.reasons[EXCLUSIONS.iter().position(|x| x.0 == e).unwrap()] += 1;
-                        }
+                    let mut passed = sc.pre_passed;
+                    let over: Vec<usize> = match &pick {
+                        Some((_, over)) => over.clone(),
+                        // none passes: every candidate passed over
+                        None => (0..cs.len()).collect(),
+                    };
+                    for &k in &over {
+                        let e = why[k].unwrap_or(Exclusion::ItemClause);
+                        mem.reasons[EXCLUSIONS.iter().position(|x| x.0 == e).unwrap()] += 1;
+                        passed += 1;
                     }
-                    mem.passed_over = sc.pre_passed + upto as u32;
-                    if let Some((p, _)) = pick {
-                        let k = order[p].1;
+                    mem.passed_over = passed;
+                    if let Some((k, _)) = pick {
                         let fix = su.repairs.as_ref().and_then(|r| r[k]);
                         let s = match &fix {
                             Some(r) => repaired(&cs[k].spec, r),
@@ -704,6 +895,7 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
             // the State's team order
             members.sort_by_key(|x| comp.slots.iter().position(|&s| s == x.slot));
             out.push(World { completion: ci, three: comp.digits(), draw: j as u32, weight: comp.weight / per[ci] as f64, members });
+            g += 1;
         }
     }
     out

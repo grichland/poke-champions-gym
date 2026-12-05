@@ -395,9 +395,12 @@ impl Ruleset {
         }
     }
 
-    /// Every problem of one team (a list of Showdown sets), as tools/data/check_team.py finds them.
+    /// Every problem of one team (a list of Showdown sets, or a dated team object holding one), as
+    /// tools/data/check_team.py finds them.
     pub fn check_team(&self, team: &Json) -> Vec<Problem> {
         let mut out = Vec::new();
+        // a dated team object: its sets
+        let team = crate::teams::team_sets(team).unwrap_or(team);
         let Some(sets) = team.as_arr() else {
             out.push(Problem { kind: "team", msg: "not a list".into() });
             return out;

@@ -59,18 +59,21 @@ def play_games(
     team_mode: str = "real",
     max_steps: int = 1000,
     rule: str = "battle",
+    recent: Optional[int] = None,
+    since: Optional[str] = None,
 ) -> MatchResult:
     """`p0` plays seat 0 and `p1` seat 1 in `n_games` games, `batch` at a time. A Player may be given by
     the name of a built-in one (`BUILTIN_PLAYERS`). Each batch slot plays one game; slots that
     finished early are stepped with their first legal action until the batch is done. `teams`: a teams.json
-    path, or None for the pool shipped with the package. Team preview: each Player's `teampreview` (a
+    path, or None for the pool shipped with the package; `recent`, `since`: only its most recent teams
+    (`BatchEnv`). Team preview: each Player's `teampreview` (a
     built-in one's in Rust), or seeded random picks for a Player without one."""
     players = (_player(p0, mix_seed(seed, 100)), _player(p1, mix_seed(seed, 101)))
     out = MatchResult()
     rnd = 0
     while len(out.games) < n_games:
         b = min(batch, n_games - len(out.games))
-        env = BatchEnv(teams, b, mix_seed(seed, rnd), team_mode, max_steps, rule, picker=(_picker(players[0]), _picker(players[1])))
+        env = BatchEnv(teams, b, mix_seed(seed, rnd), team_mode, max_steps, rule, picker=(_picker(players[0]), _picker(players[1])), recent=recent, since=since)
         rnd += 1
         finished = [False] * b
         left = b

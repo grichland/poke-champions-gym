@@ -1,6 +1,8 @@
 //! The team pool: a list of six-Pokémon teams in Showdown's set format (python/champions_gym/data/teams.json;
 //! the rig pins its first 430 teams, before their spread repair, in tools/rig/data/teams.json), read with a small
-//! JSON reader of our own.
+//! JSON reader of our own. A team is a list of six sets, or an object `{"date", "source", "id", "team"}` with
+//! the six under `team` (`team_meta`); a list is undated. `DateFilter` keeps the most recent (`recent`) or
+//! those on or after a day (`since`).
 
 use crate::ruleset::Ruleset;
 use cg_engine::sim::data::{self as d, abilities, to_id, AbilityId, ItemId, MoveId, Overrides, SpeciesId, NO_OVERRIDES, STAGE3_MOVES};
@@ -285,9 +287,199 @@ pub fn mon_spec(set: &Json) -> Result<MonSpec, String> {
 
 pub type Team = [MonSpec; 6];
 
-/// One team's sets, or why it cannot be used ("set 2 (Gyarados): unknown move ...").
+/// A team's sets: the team itself when it is a list, its `team` when it is an object
+/// (`{"date", "source", "id", "team"}`); None otherwise.
+pub fn team_sets(t: &Json) -> Option<&Json> {
+    match t {
+        Json::Arr(_) => Some(t),
+        Json::Obj(_) => t.get("team").filter(|x| matches!(x, Json::Arr(_))),
+        _ => None,
+    }
+}
+
+/// Where a team in a teams file came from: its date (an ISO date, or a date-time, as `check_date` gives
+/// it), source and id; all None for a team written as a plain list (undated: oldest).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TeamMeta {
+    pub date: Option<String>,
+    pub source: Option<String>,
+    pub id: Option<String>,
+}
+
+/// A team object's date, source and id (none for a list); an error for a date that is not an ISO date or
+/// date-time, or a source or id that is not text.
+pub fn team_meta(t: &Json) -> Result<TeamMeta, String> {
+    if !matches!(t, Json::Obj(_)) {
+        return Ok(TeamMeta::default());
+    }
+    let text = |k: &str| -> Result<Option<String>, String> {
+        match t.get(k) {
+            None | Some(Json::Null) => Ok(None),
+            Some(Json::Str(s)) => Ok(Some(s.clone())),
+            Some(_) => Err(format!("{} is not a string", k)),
+        }
+    };
+    let date = text("date")?.map(|d| check_date(&d)).transpose()?;
+    Ok(TeamMeta { date, source: text("source")?, id: text("id")? })
+}
+
+/// Days from 1970-01-01 of a proleptic Gregorian date.
+pub fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = (m as i64 + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+/// The date (YYYY-MM-DD) `days` from 1970-01-01.
+pub fn civil_from_days(days: i64) -> String {
+    let z = days + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + (m <= 2) as i64;
+    format!("{:04}-{:02}-{:02}", y, m, d)
+}
+
+/// An ISO date (`2026-12-05`) or date-time (`2026-12-05T01:34:08`, a space for the `T`, seconds,
+/// fractions and a zone `Z` or `+01:00` allowed), as kept: the `T` form. Dates compare as written (the day
+/// first, then the time).
+pub fn check_date(s: &str) -> Result<String, String> {
+    let bad = || format!("date {:?}: need an ISO date (YYYY-MM-DD) or date-time (YYYY-MM-DDTHH:MM[:SS])", s);
+    let s = s.trim();
+    let b = s.as_bytes();
+    if b.len() < 10 || b[4] != b'-' || b[7] != b'-' || ![0, 1, 2, 3, 5, 6, 8, 9].iter().all(|&i| b[i].is_ascii_digit()) {
+        return Err(bad());
+    }
+    let (y, m, d): (i64, u32, u32) = (s[0..4].parse().unwrap(), s[5..7].parse().unwrap(), s[8..10].parse().unwrap());
+    if !(1..=12).contains(&m) || d == 0 || civil_from_days(days_from_civil(y, m, d)) != s[0..10] {
+        return Err(bad());
+    }
+    if b.len() == 10 {
+        return Ok(s.to_string());
+    }
+    let rest = &s[11..];
+    let r = rest.as_bytes();
+    let time_ok = (b[10] == b'T' || b[10] == b' ')
+        && r.len() >= 5
+        && r[0].is_ascii_digit()
+        && r[1].is_ascii_digit()
+        && r[2] == b':'
+        && r[3].is_ascii_digit()
+        && r[4].is_ascii_digit()
+        && rest[0..2].parse::<u32>().map_or(false, |h| h < 24)
+        && rest[3..5].parse::<u32>().map_or(false, |x| x < 60)
+        && rest[5..].bytes().all(|c| c.is_ascii_digit() || matches!(c, b':' | b'.' | b'+' | b'-' | b'Z'));
+    if !time_ok {
+        return Err(bad());
+    }
+    Ok(format!("{}T{}", &s[0..10], rest))
+}
+
+/// A filter on dated teams or sightings: `recent` N keeps the N most recent (by date, the latest first;
+/// ties keep file order; undated last), `since` a day keeps those dated on or after it (undated ones are
+/// left out). Both: `since` first, then the N most recent of those.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct DateFilter {
+    pub recent: Option<usize>,
+    pub since: Option<String>,
+}
+
+impl DateFilter {
+    pub fn is_none(&self) -> bool {
+        self.recent.is_none() && self.since.is_none()
+    }
+    /// `recent` (a whole number, at least 1) and `since` (an ISO date) as given by a caller.
+    pub fn new(recent: Option<usize>, since: Option<&str>) -> Result<DateFilter, String> {
+        if recent == Some(0) {
+            return Err("recent: need a whole number, at least 1".into());
+        }
+        let since = match since {
+            None => None,
+            Some(s) => {
+                let d = check_date(s).map_err(|e| format!("since: {}", e))?;
+                if d.len() != 10 {
+                    return Err(format!("since: {:?}: need a day (YYYY-MM-DD)", s));
+                }
+                Some(d)
+            }
+        };
+        Ok(DateFilter { recent, since })
+    }
+    /// Whether a date passes `since`.
+    pub fn after(&self, date: Option<&str>) -> bool {
+        match (&self.since, date) {
+            (None, _) => true,
+            (Some(_), None) => false,
+            (Some(s), Some(d)) => &d[..10] >= s.as_str(),
+        }
+    }
+    /// The indices of `dates` kept, ascending.
+    pub fn select(&self, dates: &[Option<String>]) -> Vec<usize> {
+        let mut keep: Vec<usize> = (0..dates.len()).filter(|&i| self.after(dates[i].as_deref())).collect();
+        if let Some(n) = self.recent {
+            // the latest first; stable, so ties keep file order; undated (None) last
+            keep.sort_by(|&a, &b| dates[b].cmp(&dates[a]));
+            keep.truncate(n);
+            keep.sort();
+        }
+        keep
+    }
+    /// "recent=500,since=2026-12-01" for notes and messages; "" when none.
+    pub fn describe(&self) -> String {
+        let mut v = Vec::new();
+        if let Some(n) = self.recent {
+            v.push(format!("recent={}", n));
+        }
+        if let Some(s) = &self.since {
+            v.push(format!("since={}", s));
+        }
+        v.join(",")
+    }
+}
+
+/// How many of `dates` are dated and undated, and the first and last date.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DateInfo {
+    pub dated: usize,
+    pub undated: usize,
+    pub first: Option<String>,
+    pub last: Option<String>,
+}
+
+impl DateInfo {
+    pub fn of(dates: &[Option<String>]) -> DateInfo {
+        let mut i = DateInfo::default();
+        for d in dates {
+            match d {
+                None => i.undated += 1,
+                Some(d) => {
+                    i.dated += 1;
+                    if i.first.as_ref().map_or(true, |f| d < f) {
+                        i.first = Some(d.clone());
+                    }
+                    if i.last.as_ref().map_or(true, |l| d > l) {
+                        i.last = Some(d.clone());
+                    }
+                }
+            }
+        }
+        i
+    }
+}
+
+/// One team's sets, or why it cannot be used ("set 2 (Gyarados): unknown move ..."). A team is a list of
+/// six sets, or an object with them under `team` (and `date`, `source`, `id`: `team_meta`).
 pub fn read_team(t: &Json) -> Result<Team, String> {
-    let sets = t.as_arr().ok_or("not a list of sets")?;
+    team_meta(t)?;
+    let sets = team_sets(t).and_then(Json::as_arr).ok_or("not a list of sets (or an object with one under \"team\")")?;
     if sets.len() != 6 {
         return Err(format!("{} sets, need 6", sets.len()));
     }
@@ -366,6 +558,12 @@ pub struct TeamPool {
     weights: Option<[DrawTable; 2]>,
     /// the ruleset the teams were checked against (None: only read)
     pub ruleset: Option<Arc<Ruleset>>,
+    /// per accepted team, its date (None: undated, a plain list or an object without one)
+    pub dates: Vec<Option<String>>,
+    /// teams accepted but left out by a date filter (`filter`)
+    pub filtered: usize,
+    /// the date filter applied (none: every accepted team)
+    pub date_filter: DateFilter,
     /// accepted teams with a warning of the ruleset check: (index in the file, warning)
     pub warnings: Vec<(usize, String)>,
 }
@@ -398,6 +596,7 @@ impl TeamPool {
                     continue;
                 }
             };
+            let date = team_meta(t).ok().and_then(|m| m.date);
             if let Some(r) = &ruleset {
                 let problems = r.check_team(t);
                 let (warn, bad): (Vec<_>, Vec<_>) = problems.iter().partition(|x| x.is_warning());
@@ -410,9 +609,29 @@ impl TeamPool {
             }
             p.teams.push(team);
             p.file_index.push(i);
+            p.dates.push(date);
         }
         p.ruleset = ruleset;
         Ok(p)
+    }
+
+    /// Keeps only the accepted teams `f` keeps (`DateFilter`; file order kept), the others counted in
+    /// `filtered`. Before `set_weights` (weights stay one per team in the file).
+    pub fn filter(&mut self, f: &DateFilter) {
+        if f.is_none() {
+            return;
+        }
+        let keep = f.select(&self.dates);
+        self.filtered += self.teams.len() - keep.len();
+        self.date_filter = f.clone();
+        self.teams = keep.iter().map(|&i| self.teams[i]).collect();
+        self.file_index = keep.iter().map(|&i| self.file_index[i]).collect();
+        self.dates = keep.iter().map(|&i| self.dates[i].clone()).collect();
+    }
+
+    /// The accepted teams' dates: how many are dated and the range.
+    pub fn date_info(&self) -> DateInfo {
+        DateInfo::of(&self.dates)
     }
 
     /// The table overrides battles from this pool start under.
@@ -439,6 +658,9 @@ impl TeamPool {
     pub fn at_least_two(self) -> Result<TeamPool, String> {
         if self.teams.len() < 2 {
             let why = if self.errors.is_empty() { String::new() } else { format!(" ({})", first_errors(&self.errors, 3)) };
+            if self.filtered > 0 {
+                return Err(format!("teams: need at least two teams, {} kept by {} of {} accepted ({} in the file){}", self.teams.len(), self.date_filter.describe(), self.teams.len() + self.filtered, self.file_count, why));
+            }
             return Err(format!("teams: need at least two valid teams, {} of {} accepted{}", self.teams.len(), self.file_count, why));
         }
         Ok(self)

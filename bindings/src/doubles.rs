@@ -151,18 +151,21 @@ impl PyDoublesEnv {
 #[pymethods]
 impl PyDoublesEnv {
     #[new]
-    #[pyo3(signature = (teams, games, seed = 0, threads = 1, max_steps = 1000, strict_teams = false, stop_on_unimplemented = true, ruleset = Some(DEFAULT_DOUBLES)))]
+    #[pyo3(signature = (teams, games, seed = 0, threads = 1, max_steps = 1000, strict_teams = false, stop_on_unimplemented = true, ruleset = Some(DEFAULT_DOUBLES), recent = None, since = None))]
     #[allow(clippy::too_many_arguments)]
-    fn new(py: Python<'_>, teams: &str, games: usize, seed: u64, threads: usize, max_steps: u32, strict_teams: bool, stop_on_unimplemented: bool, ruleset: Option<&str>) -> PyResult<Self> {
+    fn new(py: Python<'_>, teams: &str, games: usize, seed: u64, threads: usize, max_steps: u32, strict_teams: bool, stop_on_unimplemented: bool, ruleset: Option<&str>, recent: Option<usize>, since: Option<&str>) -> PyResult<Self> {
         if games == 0 {
             return Err(err("games must be at least 1"));
         }
+        let filter = env::teams::DateFilter::new(recent, since).map_err(PyValueError::new_err)?;
         let path = teams.to_string();
         let rs = ruleset_arg(ruleset, Some(GameType::Doubles))?;
         let pool = py.detach(|| guarded(|| TeamPool::read_under(&read_file(&path)?, rs))).map_err(err)?;
         if strict_teams && !pool.errors.is_empty() {
             return Err(PyValueError::new_err(format!("{}: {}", path, pool.dropped_message())));
         }
+        let mut pool = pool;
+        pool.filter(&filter);
         let pool = Arc::new(pool.at_least_two().map_err(err)?);
         let env = py
             .detach(move || {
@@ -174,6 +177,18 @@ impl PyDoublesEnv {
             })
             .map_err(err)?;
         Ok(PyDoublesEnv { env, acts: vec![0; games], ints: Vec::with_capacity(games), broken: None })
+    }
+
+    /// Per pool index, the team's date (None: undated).
+    #[getter]
+    fn team_dates(&self) -> Vec<Option<String>> {
+        self.env.pool().dates.clone()
+    }
+
+    /// Accepted teams the date filter (`recent`, `since`) left out.
+    #[getter]
+    fn team_filtered(&self) -> usize {
+        self.env.pool().filtered
     }
 
     #[getter]

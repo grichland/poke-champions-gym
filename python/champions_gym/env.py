@@ -368,11 +368,28 @@ RULESETS: list = list(_cg.RULESETS)
 DEFAULT_SINGLES_RULESET: str = _cg.DEFAULT_SINGLES_RULESET
 
 
-def check_teams(path_or_text: str, ruleset: Optional[str] = None) -> Tuple[int, list]:
+def check_teams(
+    path_or_text: str,
+    ruleset: Optional[str] = None,
+    recent: Optional[int] = None,
+    since: Optional[str] = None,
+    dates: bool = False,
+) -> tuple:
     """Reads a teams file without building an environment: ``(accepted, [(index in the file, reason), ...])``.
     `path_or_text` is a path, or the JSON text itself when it starts with ``[``. `ruleset` (a name in
-    `RULESETS` or a ruleset file's path) also checks each team against it; None (default) only reads them."""
-    return _cg.check_teams(str(path_or_text), None if ruleset is None else str(ruleset))
+    `RULESETS` or a ruleset file's path) also checks each team against it; None (default) only reads them.
+    A team is a list of six sets or an object ``{"date", "source", "id", "team"}`` (README, "Dated teams");
+    `recent` (the N most recent teams by date) and `since` ("YYYY-MM-DD") keep only those, as `BatchEnv`
+    does (`accepted` counts the teams kept). ``dates=True`` adds a third item, the dates read over the teams
+    kept: ``{"dated", "undated", "first", "last", "filtered"}`` (`first`/`last` None when none is dated,
+    `filtered` the accepted teams the filter left out)."""
+    n, errs, info = _cg.check_teams(
+        str(path_or_text),
+        None if ruleset is None else str(ruleset),
+        None if recent is None else int(recent),
+        None if since is None else str(since),
+    )
+    return (n, errs, dict(info)) if dates else (n, errs)
 
 
 def team_problems(path_or_text: str, ruleset: str) -> list:
@@ -453,6 +470,14 @@ class BatchEnv:
     Pool indices (`team_ids`) number the accepted teams 0..team_count-1; `team_file_index[i]` is pool
     team i's index in the file.
 
+    A team in the file is a list of six sets, or an object ``{"date": "2026-12-05", "source": ...,
+    "id": ..., "team": [six sets]}`` (`date` an ISO date or date-time; a list is undated, oldest).
+    `recent=N` keeps only the N most recent accepted teams (latest date first, ties in file order, undated
+    last) and `since="YYYY-MM-DD"` those dated on or after that day (both: `since`, then the N most recent);
+    the teams left out are counted in `team_filtered`, and `team_dates` gives each pool team's date. Pool
+    indices number the teams kept; `team_weights` stay one per team in the file. Without them the pool is
+    read as before.
+
     `team_weights`: None draws both teams of a game uniformly (two different teams). Otherwise one
     sequence of non-negative weights, one per team in the file (weights of dropped teams are ignored),
     for both seats; or two sequences ``(w_agent, w_other)``: each game's agent seat (`agent_seat`) draws
@@ -506,6 +531,8 @@ class BatchEnv:
         replace_before_rows: bool = False,
         ruleset: Optional[str] = None,
         picker: Any = None,
+        recent: Optional[int] = None,
+        since: Optional[str] = None,
     ):
         path = str(TEAMS if teams is None else teams)
         seats = [int(x) for x in agent_seat] if _is_seq(agent_seat) else [int(agent_seat)] * games
@@ -524,6 +551,8 @@ class BatchEnv:
             bool(replace_before_rows),
             None if ruleset is None else str(ruleset),
             names,
+            None if recent is None else int(recent),
+            None if since is None else str(since),
         )
         self.games = games
         self.rule = rule
@@ -594,8 +623,18 @@ class BatchEnv:
 
     @property
     def team_count(self) -> int:
-        """Teams accepted; pool indices are 0..team_count-1."""
+        """Teams accepted (and kept by `recent`/`since`); pool indices are 0..team_count-1."""
         return self._e.team_count
+
+    @property
+    def team_dates(self) -> list:
+        """For each pool index, the team's date (an ISO date or date-time string; None: undated)."""
+        return self._e.team_dates
+
+    @property
+    def team_filtered(self) -> int:
+        """Accepted teams the date filter (`recent`, `since`) left out (0 without one)."""
+        return self._e.team_filtered
 
     @property
     def ruleset(self) -> Optional[str]:
