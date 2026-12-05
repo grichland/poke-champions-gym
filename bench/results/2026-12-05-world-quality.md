@@ -35,6 +35,12 @@ source tools/build/env.sh
 CG_PCSA_RUNS=C:/Users/grich/Code/pcsa/output/runs CG_PCSA_BUILDS=C:/Users/grich/Code/pcsa/assets/sets/lookahead_builds.json cargo test --offline --release -p env --test world_quality -- --ignored audit_pcsa_runs --nocapture
 ```
 
+pcsa's folder grows while it plays: after the third commit (no member noted `replaced` when its item stays;
+an item another member of the world showed counts as drawn there) it held 150 battles and the audit gave
+1,317 turn decisions, 0 Item Clause broken, 0 States offering a second Mega (12,552 worlds after theirs), 0
+turn orders contradicted, 120 members with an item replaced, 462 / 32 same-priority turns recorded / silent,
+87 Sitrus Berry and 32 Focus Sash facts, none contradicted later.
+
 It prints one map of counts (the table's rows) and fails if a member holds an item a teammate is known to
 have had or a world's State offers a second Mega Evolution. The live runs' own settings differed (4 Dec: 5
 worlds over CG's shipped pool; 5 Dec: 24 over pcsa's builds file); the audit uses 24 worlds over the file

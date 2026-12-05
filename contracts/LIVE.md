@@ -371,8 +371,8 @@ announcement), `leftovers`, `life_orb`, `life_orb_sf` (the Life Orb fact after a
 `rocky_helmet`, `sitrus_berry`, `focus_sash`, and `speed` once when any of its turn-order facts was set aside (no build passes it and none
 can be repaired); usually empty. From CG 0.9.0.dev11: `replaced`,
 `{"item": "focussash", "why": "item_clause"}`, when the build drawn held an item another of theirs had (while
-items cannot have changed hands and no Illusion is possible) or a teammate drew in the same world, and no
-build left kept to Item Clause, so its item was replaced (option `clause`); and
+items cannot have changed hands) or a teammate drew in the same world, and no build left kept to Item
+Clause, so its item was replaced by another (option `clause`; never noted when the item stays); and
 `can_mega` on a build holding its own Mega Stone that has not Mega Evolved: false once another of theirs
 has (it keeps the stone, in its base form). The id is
 `c<the three preview indices>-d<draw>-r<builds passed over in all three>`: a world keeps its id from one reply

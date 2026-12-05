@@ -57,9 +57,10 @@ fn slot(b: &Battle, sp: &str) -> u8 {
     (0..6u8).find(|&i| b.sides[1].team[i as usize].species.or(b.sides[1].team[i as usize].preview) == Some(id)).unwrap()
 }
 
-/// 24 worlds over the shipped pool's table. The live runs differed: those of 4 Dec (20261204-*) searched 5
-/// worlds over CG's shipped pool (no `builds=`), run 20261205-014827 searched 24 over pcsa's builds file
-/// (`builds=`); the shipped pool reproduces each case here, or a test gives a small table of its own.
+/// 24 worlds over the shipped pool's table. The live runs differed: those of 4 Dec searched 5 worlds, some
+/// over CG's shipped pool (20261204-151740 and -180742, the Meganium, Regidrago and Scolipede cases) and
+/// some over pcsa's builds file (20261204-142900 gave `builds=`); run 20261205-014827 searched 24 over pcsa's
+/// builds file. The shipped pool reproduces each case here, or a test gives a small table of its own.
 fn worlds(b: &Battle, checks: Checks) -> Vec<World> {
     let table = env::sets::default_builds();
     let w = env::lookahead::opponent_worlds_with(b, 2, &table, 24, None, b.key, checks);
@@ -432,25 +433,43 @@ fn shown_then_garchomp(preview: [&str; 6], lead: &str, shown: &str) -> Battle {
 
 const GARCHOMP_SCARF: &str = r#"{"count":5,"item":"Choice Scarf","ability":"Rough Skin","moves":["Earthquake","Dragon Claw","Stone Edge","Fire Fang"],"nature":"Jolly","evs":{"hp":2,"atk":32,"spe":32}}"#;
 
-/// While an Illusion is possible on their side an item shown may be the disguise's: Item Clause against it
-/// is dropped when it leaves nothing, as before 0.9.0.dev11; without a possible Illusion it is kept and the
-/// item replaced.
+/// Rotom-Wash showed Leftovers; Corviknight's and Rotom-Wash's every build holds Leftovers. With or without a
+/// possible Illusion (a Zoroark-Hisui in their preview), a world gives Rotom-Wash its Leftovers (the battle's
+/// word), so Corviknight's is replaced in every world, whatever the draw order (Corviknight first in preview
+/// order here), no world holds Leftovers twice, and no member is noted `replaced` while it kept its item.
+/// Without the possible Illusion, Item Clause against the shown item is also hard (`worlds::hard_clause`).
 #[test]
-fn an_item_shown_under_a_possible_illusion_is_not_held_against_teammates() {
-    let path = builds_file(&format!(r#"{{"Garchomp":[{}],"Corviknight":[{{"count":3,"item":"Leftovers","ability":"Pressure","moves":["Brave Bird","Roost","U-turn","Iron Defense"],"nature":"Impish","evs":{{"hp":32,"def":32,"spd":2}}}}]}}"#, GARCHOMP_SCARF));
-    let table = env::sets::builds_file(&path).unwrap();
-    let corv = |preview: [&str; 6]| {
+fn an_item_shown_is_its_holders_in_every_world() {
+    let corv = r#"{"count":3,"item":"Leftovers","ability":"Pressure","moves":["Brave Bird","Roost","U-turn","Iron Defense"],"nature":"Impish","evs":{"hp":32,"def":32,"spd":2}}"#;
+    let rotom = r#"{"count":3,"item":"Leftovers","ability":"Levitate","moves":["Hydro Pump","Volt Switch","Will-O-Wisp","Pain Split"],"nature":"Bold","evs":{"hp":32,"def":32,"spd":2}}"#;
+    let table = env::sets::builds_file(&builds_file(&format!(r#"{{"Garchomp":[{}],"Corviknight":[{}],"Rotom-Wash":[{}]}}"#, GARCHOMP_SCARF, corv, rotom))).unwrap();
+    let left = ItemId::from_id("leftovers").unwrap();
+    for (zoroark, preview) in [(true, ["corviknight", "garchomp", "rotomwash", "zoroarkhisui", "dragonite", "gyarados"]), (false, ["corviknight", "garchomp", "rotomwash", "gengar", "dragonite", "gyarados"])] {
         let b = shown_then_garchomp(preview, "rotomwash", "leftovers");
-        let c = slot(&b, "corviknight");
+        assert_eq!(battle::speed::illusion_possible(&b), zoroark);
+        assert_eq!(env::worlds::hard_clause(&b, Checks::default(), false), !zoroark);
+        let (c, r) = (slot(&b, "corviknight"), slot(&b, "rotomwash"));
         let ws = env::lookahead::opponent_worlds_with(&b, 2, &table, 24, None, b.key, Checks::default());
-        let ms: Vec<Member> = ws.iter().flat_map(|w| w.members.iter()).filter(|m| m.slot == c).cloned().collect();
-        assert!(!ms.is_empty());
-        ms
-    };
-    let disguised = corv(["rotomwash", "garchomp", "corviknight", "zoroarkhisui", "dragonite", "gyarados"]);
-    assert!(disguised.iter().all(|m| m.replaced.is_none() && m.guess.item.map(|i| i.id()) == Some("leftovers")));
-    let plain = corv(["rotomwash", "garchomp", "corviknight", "gengar", "dragonite", "gyarados"]);
-    assert!(plain.iter().all(|m| m.replaced.map(|r| r.0.id()) == Some("leftovers") && m.guess.item.map(|i| i.id()) != Some("leftovers")));
+        let mut corv_seen = 0;
+        for w in &ws {
+            assert!(env::lookahead::world_problems(&b, w).is_empty());
+            let items: Vec<ItemId> = w.members.iter().map(|m| m.guess.item.unwrap()).collect();
+            for (x, it) in items.iter().enumerate() {
+                assert!(!items[..x].contains(it), "zoroark {}: {} holds {} twice", zoroark, w.id(), it.id());
+            }
+            for m in &w.members {
+                assert!(m.replaced.map_or(true, |(from, _)| Some(from) != m.guess.item), "a replacement that kept its item: {:?}", m.guess);
+                if m.slot == r {
+                    assert_eq!((m.guess.item, m.replaced), (Some(left), None));
+                }
+                if m.slot == c {
+                    corv_seen += 1;
+                    assert_eq!(m.replaced.map(|x| x.0), Some(left));
+                }
+            }
+        }
+        assert!(corv_seen > 0);
+    }
 }
 
 /// Garchomp moved before our 210-Speed Gholdengo: only its Choice Scarf builds fit, and Rotom-Wash showed a

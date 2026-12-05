@@ -499,7 +499,7 @@ pub fn fill_build(m: &MonState, seed: &OppGuess, taken: &[ItemId], cx: &Ctx) -> 
 /// Assault Vest only with four damaging moves) that is not in `hard` (never) nor in `soft` (drawn before in
 /// its world) and agrees with the reveals, the evidence facts in use and its speed facts (`cx.speed`; only
 /// among the species' and the generic items); then without the speed facts, then without the evidence
-/// facts, then without `soft`; then any that agrees with the reveals; else `c` unchanged. The ability is
+/// facts, then without `soft` (any item that agrees with the reveals); else `c` unchanged. The ability is
 /// kept when the species has it (not a Mega form's own), else the one shown, else the species' in the table
 /// by count, then its own in order; moves, nature and points are kept (the caller repairs them to the speed
 /// facts, or drops those).
@@ -535,16 +535,8 @@ pub fn rehome(m: &MonState, c: &MonSpec, hard: &[ItemId], soft: &[ItemId], cx: &
             }
         }
     }
-    // unreachable while the order holds every legal item: the first that agrees with the reveals, else
-    // the build as it was (the battle's word first)
-    for &it in items.iter().filter(|i| !hard.contains(i)) {
-        for &ab in &abilities {
-            let s = MonSpec { item: it, ability: ab, ..*c };
-            if excluded(m, 0, &s, cx.free).is_none() {
-                return s;
-            }
-        }
-    }
+    // no item but `hard` agrees with the reveals (the last pass asks only them): the build as it was, the
+    // battle's word first; the caller sees the item unchanged and records no replacement
     *c
 }
 

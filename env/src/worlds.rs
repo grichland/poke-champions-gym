@@ -21,8 +21,9 @@
 //!   before in this world, in ascending preview index), the point's place inside that candidate's interval
 //!   is read on [0, 1) again. When Item Clause would leave nothing, the candidates are drawn as they are and
 //!   the one drawn has its item replaced by the fill's next choice (`complete::rehome`, `Member::replaced`;
-//!   its speed repair made again, or its speed facts dropped; 0.9.0.dev11, `Checks::clause`, against items
-//!   shown only while `hard_clause`; with it off the rule is dropped, as before). Mega Stones are not
+//!   its speed repair made again, or its speed facts dropped; 0.9.0.dev11, `Checks::clause`; an item another
+//!   member of the world showed counts as drawn while items cannot have changed hands; with the option off
+//!   the rule is dropped, as before). Mega Stones are not
 //!   limited: the engine lets one Mega Evolve per side (`State::mega_spent`, set from the Battle). So a candidate's share of the worlds'
 //!   weight is its count share among those that pass, within about one world's weight, and a world's build
 //!   changes only when a candidate on its way is excluded (the exponential race before it drew each world on
@@ -140,11 +141,11 @@ pub struct Checks {
     /// no build agrees with the revealed moves: the builds that agree by function (`complete::match_moves`,
     /// option `movefix`); not an evidence check: `NONE` and `ALL` both keep it on, `checks=0` leaves it
     pub movefix: bool,
-    /// Item Clause without exception: no member holds an item another of theirs holds or had (shown, used
-    /// up or lost; while `hard_clause`: items cannot have changed hands, no Illusion possible), nor one a
-    /// teammate drew before in its world (always, unless that item is one shown on another of theirs while
-    /// not `hard_clause`); when every build left holds one, its item is replaced (`complete::rehome`) where
-    /// before the rule was dropped. 0: the rule of 0.9.0.dev9 (dropped when it leaves nothing); a rule, not
+    /// Item Clause without exception, in every world: no member holds an item another of theirs holds or had
+    /// (shown, used up or lost) while items cannot have changed hands (passed over before the draw under
+    /// `hard_clause`; with an Illusion possible, the holder's build holds it in the world, which counts it as
+    /// drawn), nor one a teammate drew in its world (always); when every build left holds one, its item is
+    /// replaced (`complete::rehome`) where before the rule was dropped. 0: the rule of 0.9.0.dev9 (dropped when it leaves nothing); a rule, not
     /// evidence: `checks` leaves it (0.9.0.dev11)
     pub clause: bool,
 }
@@ -748,10 +749,12 @@ struct Prep<'a> {
     kinds: Vec<u32>,
 }
 
-/// Whether Item Clause against the items another of theirs is known to have had is never dropped: with
-/// `Checks::clause`, while items cannot have changed hands (an item received by Trick is not one of theirs)
-/// and no Illusion is possible on their side (an item shown under a disguise is another's); else it is
-/// dropped when it leaves nothing, as in 0.9.0.dev9.
+/// Whether the builds holding an item another of theirs is known to have had are passed over before the
+/// draw, or drawn with that item replaced when nothing else is left: with `Checks::clause`, while items
+/// cannot have changed hands (an item received by Trick is not one of theirs) and no Illusion is possible on
+/// their side (an item shown under a disguise may be another's). Else the rule of 0.9.0.dev9 (dropped when it
+/// leaves nothing), and in each world, while items cannot have changed hands, the item counts as its
+/// holder's draw (`worlds`), so no world holds it twice either way.
 pub fn hard_clause(b: &Battle, checks: Checks, free: bool) -> bool {
     checks.clause && !free && !battle::speed::illusion_possible(b)
 }
@@ -879,6 +882,7 @@ pub fn item_shares(b: &Battle, table: &BuildTable, ws: &[(f64, &[Member])], give
 pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, key: u64, fill: u8, given: &dyn Fn(u8) -> bool, checks: Checks) -> Vec<World> {
     let opp = &b.sides[1];
     let free = items_may_move(b);
+    let hard = hard_clause(b, checks, free);
     let comps = completions(b, rates);
     let prior = table.prior();
     let Prep { slots, facts, speed, why_static, rehome: rehome_static, kinds } = prep(b, table, given, checks, free);
@@ -908,13 +912,24 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
             let mut members: Vec<Member> = Vec::with_capacity(3);
             for &slot in &by_index {
                 let m = &opp.team[slot as usize];
+                // the items another member of this world showed, when its build must hold them (items cannot
+                // have changed hands): this world gives them to it, so Item Clause in the world counts them
+                // as drawn whatever the order (`clause`; under `hard_clause` they are passed over already)
+                let reserved: Vec<ItemId> = if checks.clause && !free && !hard {
+                    by_index.iter().filter(|&&o| o != slot).filter_map(|&o| match opp.team[o as usize].item {
+                        ItemState::Held(x) | ItemState::Gone(Some(x)) if !x.is_none() => Some(x),
+                        _ => None,
+                    }).collect()
+                } else {
+                    Vec::new()
+                };
                 let shown = comp.slots.iter().position(|&s| s == slot).map_or(false, |p| p < comp.entered);
                 let (used, dropped) = facts[slot as usize];
                 let su = &speed[slot as usize];
                 let sc = &slots[slot as usize];
                 let taken = known_items(b, slot);
-                let hard = hard_items(b, slot, checks, free);
-                let cx = Ctx { prior, fill, facts: used, speed: &speed_facts[slot as usize], speedfix: checks.speedfix, free, hard: &hard };
+                let hard_list = hard_items(b, slot, checks, free);
+                let cx = Ctx { prior, fill, facts: used, speed: &speed_facts[slot as usize], speedfix: checks.speedfix, free, hard: &hard_list };
                 let is_given = given(slot);
                 let mut mem = Member { slot, shown, guess: crate::lookahead::base_guess(b, slot, fill), given: true, passed_over: 0, reasons: [0; N_EXCLUSIONS], dropped, repaired: None, speed_dropped: su.dropped, build: if is_given { BuildKind::Given } else { BuildKind::Generated }, movefix: Vec::new(), topped: false, replaced: None, kinds: kinds[slot as usize] };
                 let cs = cands[slot as usize];
@@ -924,7 +939,7 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                     // drawn before in this world holds (Item Clause, unless no candidate that passes the
                     // checks would be left)
                     let why = &why_static[slot as usize];
-                    let clause = |k: usize| !cs[k].spec.item.is_none() && drawn.contains(&cs[k].spec.item);
+                    let clause = |k: usize| !cs[k].spec.item.is_none() && (drawn.contains(&cs[k].spec.item) || reserved.contains(&cs[k].spec.item));
                     let use_clause = (0..cs.len()).any(|k| why[k].is_none() && !clause(k));
                     let bad = |k: usize| why[k].is_some() || (use_clause && clause(k));
                     let pick = strata[slot as usize].draw(g, cs, &bad);
@@ -950,16 +965,16 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                         // Item Clause left no candidate that keeps it: the table's build with its item replaced
                         // (`complete::rehome`, an item that fits the speed facts first); a speed repair made for
                         // the old item is made again for the new one, and when none fits, the speed facts are
-                        // dropped as for any build that cannot be repaired. Against a teammate's draw in this
-                        // world the rule holds even when items may have changed hands or an Illusion is possible
-                        // (the draws are the team as brought), unless the item is one shown on another of
-                        // theirs: then, as against the shown item itself, only under `hard_clause`
-                        let in_world = hard_clause(b, checks, free) || !taken.contains(&cs[k].spec.item);
-                        let why_re = rehome_static[slot as usize][k].or_else(|| (checks.clause && !use_clause && clause(k) && in_world).then_some(Exclusion::ItemClause));
+                        // dropped as for any build that cannot be repaired. Against the items of the other members
+                        // of this world (drawn, or shown and so theirs here) the rule holds whatever else:
+                        // two holders of one item are true under no guess
+                        let why_re = rehome_static[slot as usize][k].or_else(|| (checks.clause && !use_clause && clause(k)).then_some(Exclusion::ItemClause));
                         if let Some(e) = why_re {
                             let rx = Ctx { speed: &su.facts, ..cx };
                             let from = cs[k].spec.item;
-                            s = rehome(m, &cs[k].spec, &hard, &drawn, &rx);
+                            let mut soft = drawn.clone();
+                            soft.extend(reserved.iter().copied());
+                            s = rehome(m, &cs[k].spec, &hard_list, &soft, &rx);
                             fix = None;
                             if !su.facts.is_empty() && speed_excluded(&su.facts, &s, free).is_some() {
                                 match repair(&s, &su.facts).filter(|_| checks.speedfix) {
@@ -970,7 +985,10 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                                     None => mem.speed_dropped = mem.speed_dropped.max(su.facts.len() as u8),
                                 }
                             }
-                            mem.replaced = Some((from, e));
+                            // only an item that changed is a replacement (the battle's word can force it back)
+                            if s.item != from {
+                                mem.replaced = Some((from, e));
+                            }
                         }
                         mem.repaired = fix;
                         mem.given = false;
