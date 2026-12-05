@@ -59,15 +59,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev7-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev8-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev7-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev8-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+tells builds apart (0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
 with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
 restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
@@ -85,6 +85,13 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
+
+### 0.9.0.dev8
+
+Team preview with a scorer gains `previewdraws=N` (1..8, default 1, today's preview): their worlds' builds
+are drawn N times independently, each draw at 1/N of its weight, so one unlucky draw of a three's builds weighs
+less (pcsa's request K). It applies to the preview only; the turn search's `worlds` are unchanged. Positions grow
+N-fold (3,600 per draw by default). `contracts/SCORER.md` 0.5.2.
 
 ### 0.9.0.dev7
 
@@ -531,6 +538,7 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `budget_ms` | 0..3600000 (7000) | with a scorer: a decision's time limit, kept by predicting the scorer's time from its earlier calls (per position and per call) with a margin (a tenth, at least 100 ms, at most half): a turn predicted not to fit is not searched (depth 2 first prunes its second turn as depth 3 does), the first call is always made, and `notes.search.budget` says what was cut (SCORER.md 0.5.1 section 2.1 step 7); 7000 is for live play: pass 50 to 200 in training and simulation; 0 no limit, the only setting that makes a deeper search repeatable for a seed (with a budget the depth reached depends on the machine) |
 | `previewscorer` | 0, 1 (1) | with a scorer: 1, team preview by the scorer (every three and lead of ours against every three and lead of theirs at our first turn request, one call, the `blend` rule; SCORER.md section 2.2); 0, the matchup preview, as without a scorer |
 | `previewms` | 0..3600000 (5000) | with a scorer at team preview: past this many ms building the positions, no further world is added (the heaviest are built first) and the scorer is asked about those built; 0 no limit (the only setting that makes the preview repeatable whatever the machine's speed). Live, keep it below the controller's preview deadline less the scorer's time on 3,600 positions |
+| `previewdraws` | 1..8 (1) | with a scorer and `worlds` 2 or more, at team preview: independent build draws of their worlds, each at 1/N of its weight (positions grow N-fold; turns are not affected; SCORER.md section 2.2 step 6a) |
 | `rowsfirst` | 0, 1 (0) | with a scorer: the order in which the environment shows a replace request, for the replace requests inside a searched line: 0 before its turn's rows (the live order, `BatchEnv(replace_before_rows=True)`, `players_run`), 1 after them (`BatchEnv`'s default `replace_before_rows=False`, so also `play_games`) |
 | `rules` | 0, 1 (0) | 1: every rule mask below, the limits at 3 and `mirrors=primarina`; a single rule's option overrides it, in any order (`lookahead@rules=1,maxsame=4`) |
 | `maxsame` | 0..255 (0) | the same move of the same Pokémon used this many turns in a row is closed while another move is open (0: no limit) |

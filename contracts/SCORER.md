@@ -1,6 +1,6 @@
 # CG scorer contract
 
-Version 0.5.1, draft, 4 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
+Version 0.5.2, draft, 4 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
 returns, and how `lookahead` plays with it. Written for whoever wraps a trained network as a scorer: the
 network reads only the observation arrays of `contracts/MODEL.md` (0.7).
 
@@ -20,6 +20,7 @@ blend; the batch field `preview` (section 3), the options `previewscorer` and `p
 `notes.search` and counts (section 9).
 0.5.1 keeps the budget by predicting the scorer's time from its earlier calls: depth 2 prunes its second
 level before dropping it, and `notes.search.budget` says what the budget did (section 2.1 step 7).
+0.5.2 adds `previewdraws` (section 2.2 step 6a): more independent build draws of their worlds at preview.
 
 ## 1. What a scorer is
 
@@ -200,6 +201,11 @@ preview of the README, as without a scorer, which stays exactly as it was: held 
    built (notes `budget_stopped`, `worlds_used` below `worlds_available`): the worlds kept are the heaviest.
    The call itself is not cut, so the answer can pass the budget by the scorer's time. Deterministic only
    with `previewms=0` or a budget not reached (held by `a_preview_without_a_budget_is_deterministic`).
+6a. **Build draws** `previewdraws` N (1..8, default **1**; with `worlds` 2 or more): their worlds are
+   drawn N times independently (draw 0 is the draw of `previewdraws=1`, so 1 is unchanged), each world at 1/N
+   of its weight; a later draw's worlds are numbered after the earlier ones of the same three (`d` in the id),
+   so ids stay distinct; positions grow N-fold. The turn search's worlds are not affected. With `worlds` 1 the
+   fill is fixed, so there is one draw whatever N. The scorer block of the notes gives `previewdraws`.
 7. **Failure**: the call fails (an error or a panic in the scorer or the preview), or no position could be
    built (fewer than three of ours, no opposing preview): the matchup preview answers, counted as
    `preview_fallback` (not in `fallback`), a failed call also as `scorer_preview_errors`; the reply's
@@ -669,7 +675,7 @@ its level 2 in 19 of 60 and 72 of 100 decisions instead of overrunning.
 
 | Item | Value |
 |---|---|
-| Contract | 0.5.1, 4 Dec 2026, draft: the budget predicts the scorer's time, depth 2 prunes before it drops, `notes.search.budget`. 0.5 (same day): team preview with the scorer (section 2.2), the batch field `preview`. 0.4 (same day): depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
+| Contract | 0.5.2, 4 Dec 2026, draft: `previewdraws` at team preview. 0.5.1 (same day): the budget predicts the scorer's time, depth 2 prunes before it drops, `notes.search.budget`. 0.5 (same day): team preview with the scorer (section 2.2), the batch field `preview`. 0.4 (same day): depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
 | Observation | `contracts/MODEL.md` 0.7 |
 | Live replies | `contracts/LIVE.md` 0.10 (`notes.search`) |
 

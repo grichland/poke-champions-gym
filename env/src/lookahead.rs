@@ -73,7 +73,9 @@
 //!   Battle at our first turn request (`scorer::turn_one`), all in one call (`Batch::preview`); an option's
 //!   score `blend` x its weighted mean value + (1 - `blend`) x its worst; the best wins, an exact tie going to
 //!   the matchup preview's pick. `previewms` (default 5000, 0 none): past it while building, no further world
-//!   is added. A failed call or nothing built: the matchup preview, counted (`preview_fallback`).
+//!   is added. `previewdraws` N (default 1; with `worlds` 2 or more): N independent draws of their worlds'
+//!   builds, each at 1/N of its weight (the turn search is not affected; with `worlds` 1 the fill is fixed, so
+//!   one). A failed call or nothing built: the matchup preview, counted (`preview_fallback`).
 //! - Scorer (`with_scorer`, contracts/SCORER.md, `scorer.rs`): a caller's scorer in place of the reward,
 //!   depth 1: per world the earlier requests of ours it wants (re-observed with the world's builds), its
 //!   root and every (our action, their choice, draw) line, pending replacements played on to our next turn
@@ -191,6 +193,9 @@ pub struct Config {
     /// with a scorer at team preview: past this many milliseconds building the positions, no further world
     /// is added (0: no limit; default 5000)
     pub previewms: u64,
+    /// with a scorer and `worlds` 2 or more, at team preview: independent build draws of their worlds, each
+    /// at 1/N of its weight (default 1); the turn search is not affected
+    pub previewdraws: u8,
     /// the option keys the name gave
     pub given: Vec<String>,
     /// evidence checks used with worlds, and `movefix` (`worlds::Checks`)
@@ -199,12 +204,12 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, rowsfirst: false, rootkeep: 3, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, given: Vec::new(), checks: crate::worlds::Checks::default() }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, rowsfirst: false, rootkeep: 3, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, given: Vec::new(), checks: crate::worlds::Checks::default() }
     }
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, speed 0|1, speedfix 0|1, movefix 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1 and previewms 0..3600000 (with a scorer); and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, speed 0|1, speedfix 0|1, movefix 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000 and previewdraws 1..8 (with a scorer); and sets, oracle";
 
 /// Deepest search with a scorer.
 pub const MAX_SCORER_DEPTH: u8 = 4;
@@ -220,7 +225,7 @@ impl Config {
     /// read here), `megaonly`, `unseen`, `onemega`, `lead` (species ids joined by `+`); `checks` (every
     /// evidence check), then `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `speed` and
     /// `speedfix` (each, whatever their order); `movefix` (not touched by `checks`); with a scorer `blend`,
-    /// `rowsfirst`, `rootkeep`, `keeptheirs`, `mass`, `keepours`, `budget_ms`, `previewscorer` and `previewms`;
+    /// `rowsfirst`, `rootkeep`, `keeptheirs`, `mass`, `keepours`, `budget_ms`, `previewscorer`, `previewms` and `previewdraws`;
     /// the rule masks (`masks::KEYS`,
     /// `masks::Rules::from_options`).
     pub fn check(name: &str) -> Result<Config, String> {
@@ -272,6 +277,7 @@ impl Config {
                 "budget_ms" => c.budget_ms = int(0, 3_600_000)?,
                 "previewscorer" => c.previewscorer = int(0, 1)? == 1,
                 "previewms" => c.previewms = int(0, 3_600_000)?,
+                "previewdraws" => c.previewdraws = int(1, 8)? as u8,
                 "lead" => {
                     let ids: Option<Vec<SpeciesId>> = v.split('+').map(|x| SpeciesId::from_id(x.trim())).collect();
                     c.lead = ids.filter(|l| !l.is_empty()).ok_or_else(|| bad("species ids joined by +"))?;
@@ -2478,7 +2484,31 @@ impl LookaheadPlayer {
         let table = self.table();
         let ws: Vec<World> = if self.cfg.worlds >= 2 {
             let key = mix(b.key, self.cfg.seed);
-            opponent_worlds_with(b, self.cfg.fill, &table, self.cfg.worlds as usize, self.rates.as_deref(), key, self.cfg.checks)
+            let n = self.cfg.previewdraws.max(1) as usize;
+            let mut ws = opponent_worlds_with(b, self.cfg.fill, &table, self.cfg.worlds as usize, self.rates.as_deref(), key, self.cfg.checks);
+            // `previewdraws` N: N independent draws of the same worlds (draw 0 is the one above, so N = 1 is
+            // unchanged), each at 1/N of its weight; a later draw's worlds are numbered after the earlier
+            // ones of the same three, so world ids stay distinct
+            if n > 1 {
+                let mut next: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+                for w in &ws {
+                    let e = next.entry(w.three.clone()).or_insert(0);
+                    *e = (*e).max(w.draw + 1);
+                }
+                for d in 1..n {
+                    let more = opponent_worlds_with(b, self.cfg.fill, &table, self.cfg.worlds as usize, self.rates.as_deref(), mix(key, 0x9d00 + d as u64), self.cfg.checks);
+                    for mut w in more {
+                        let e = next.entry(w.three.clone()).or_insert(0);
+                        w.draw = *e;
+                        *e += 1;
+                        ws.push(w);
+                    }
+                }
+                for w in &mut ws {
+                    w.weight /= n as f64;
+                }
+            }
+            ws
         } else {
             crate::worlds::completions(b, None)
                 .iter()
@@ -2650,6 +2680,7 @@ impl LookaheadPlayer {
         x.set("worlds_used", used as i64);
         x.set("worlds_available", worlds.len() as i64);
         x.set("previewms", budget as i64);
+        x.set("previewdraws", if self.cfg.worlds >= 2 { self.cfg.previewdraws.max(1) as i64 } else { 1 });
         x.set("budget_stopped", budget_stopped);
         x.set("obs_ms", (obs_ms * 100.0).round() / 100.0);
         x.set("scorer_ms", (scorer_ms * 100.0).round() / 100.0);

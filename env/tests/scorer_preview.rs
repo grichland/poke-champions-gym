@@ -478,3 +478,35 @@ fn a_preview_without_a_budget_is_deterministic() {
         assert_eq!(x, y);
     }
 }
+
+/// `previewdraws=N`: N independent build draws of their worlds at preview, each at 1/N of its weight; ids
+/// stay distinct, N = 1 is today's preview, and the turn search is not touched.
+#[test]
+fn previewdraws_draws_more_builds_per_three() {
+    let ps = previews(6, 21, Arc::new(shipped_pool()), false);
+    let (mut p1, s1) = player("lookahead@previewms=0", zero);
+    let (mut d1, t1) = player("lookahead@previewms=0,previewdraws=1", zero);
+    let (mut p3, s3) = player("lookahead@previewms=0,previewdraws=3", zero);
+    for (k, pv) in ps.iter().enumerate() {
+        let a = p1.teampreview(&pv.b, &mut players::Rng::new(k as u64));
+        let na = notes(&mut p1);
+        let b = d1.teampreview(&pv.b, &mut players::Rng::new(k as u64));
+        let nb = notes(&mut d1);
+        assert_eq!(a, b);
+        assert_eq!(na.get("chosen").and_then(|x| x.as_f64()), nb.get("chosen").and_then(|x| x.as_f64()), "previewdraws=1 is today's preview");
+        assert_eq!(s1.lock().unwrap().last().unwrap().worlds, t1.lock().unwrap().last().unwrap().worlds);
+        let _ = p3.teampreview(&pv.b, &mut players::Rng::new(k as u64));
+        let n3 = notes(&mut p3);
+        let w1 = arr(&na, "worlds");
+        let w3 = arr(&n3, "worlds");
+        assert_eq!(w3.len(), 3 * w1.len(), "three draws per world");
+        assert_eq!(int(&n3.get("scorer").unwrap().clone(), "previewdraws"), 3);
+        let ids: std::collections::BTreeSet<String> = w3.iter().map(|w| w.get("id").unwrap().as_str().unwrap().to_string()).collect();
+        assert_eq!(ids.len(), w3.len(), "distinct world ids");
+        let sum = |ws: &[Json]| ws.iter().map(|w| w.get("weight").unwrap().as_f64().unwrap()).sum::<f64>();
+        assert!((sum(&w1) - sum(&w3)).abs() < 1e-3, "{} vs {}", sum(&w1), sum(&w3));
+        let bt = s3.lock().unwrap().last().unwrap().clone();
+        assert_eq!(bt.len(), arr(&n3, "options").len() * w3.len());
+    }
+    assert_eq!(fired(&p3)["builds_incomplete"], 0);
+}
