@@ -1,0 +1,124 @@
+[
+ {
+  "a": "lookahead@depth=3,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3,budget_ms=1500,previewplayouts=0,previewms=1500",
+  "b": "tower",
+  "a_spec": "pcsa",
+  "b_spec": "tower",
+  "budget": 1500,
+  "games": 2,
+  "pairs": 1,
+  "score": 1.0,
+  "ci": [
+   NaN,
+   NaN
+  ],
+  "wilson": [
+   0.34237195288961925,
+   1.0
+  ],
+  "pair_sd": NaN,
+  "wins": 2,
+  "losses": 0,
+  "ties": 0,
+  "turns": 6.5,
+  "wall_s": 7.550000000000001,
+  "truncated": 0,
+  "side_a": {
+   "decisions": 13,
+   "ms_per_decision": 722.0153846153846,
+   "ms_max": 1451.7,
+   "over_budget": 0,
+   "late": 0,
+   "fallback": 0,
+   "preview_ms": 1273.5,
+   "depth_mean": 2.230769230769231,
+   "depth": {
+    "2": 10,
+    "3": 3
+   },
+   "cut_share": 0.7692307692307693,
+   "cut": {
+    "dropped_level_3": 10,
+    "none": 3
+   },
+   "answered_by": {
+    "scorer": 13
+   }
+  },
+  "side_b": {
+   "decisions": 17,
+   "ms_per_decision": 0.017647058823529415,
+   "ms_max": 0.1,
+   "over_budget": 0,
+   "late": 0,
+   "fallback": 0,
+   "preview_ms": 0.0,
+   "depth_mean": null,
+   "depth": {},
+   "cut_share": null,
+   "cut": {},
+   "answered_by": {}
+  }
+ },
+ {
+  "a": "lookahead@depth=3,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3,budget_ms=4000,previewplayouts=0,previewms=1500",
+  "b": "tower",
+  "a_spec": "pcsa",
+  "b_spec": "tower",
+  "budget": 4000,
+  "games": 2,
+  "pairs": 1,
+  "score": 1.0,
+  "ci": [
+   NaN,
+   NaN
+  ],
+  "wilson": [
+   0.34237195288961925,
+   1.0
+  ],
+  "pair_sd": NaN,
+  "wins": 2,
+  "losses": 0,
+  "ties": 0,
+  "turns": 6.5,
+  "wall_s": 14.23,
+  "truncated": 0,
+  "side_a": {
+   "decisions": 13,
+   "ms_per_decision": 1975.7461538461537,
+   "ms_max": 4516.1,
+   "over_budget": 3,
+   "late": 0,
+   "fallback": 0,
+   "preview_ms": 1320.15,
+   "depth_mean": 2.6923076923076925,
+   "depth": {
+    "2": 4,
+    "3": 9
+   },
+   "cut_share": 0.3076923076923077,
+   "cut": {
+    "none": 9,
+    "dropped_level_3": 4
+   },
+   "answered_by": {
+    "scorer": 13
+   }
+  },
+  "side_b": {
+   "decisions": 17,
+   "ms_per_decision": 0.017647058823529415,
+   "ms_max": 0.0,
+   "over_budget": 0,
+   "late": 0,
+   "fallback": 0,
+   "preview_ms": 0.0,
+   "depth_mean": null,
+   "depth": {},
+   "cut_share": null,
+   "cut": {},
+   "answered_by": {}
+  }
+ }
+]

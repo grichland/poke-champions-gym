@@ -917,6 +917,33 @@ Measured on 18 Nov 2026 on an Intel i9-14900HX with 4,096 games in one `BatchEnv
 | 1 | 81,000 | 41,000 |
 | 24 | 484,000 | 353,000 |
 
+## Tuning lookahead with a scorer
+
+`bench/python/tune_lookahead.py` plays `lookahead` option strings against each other in simulation with one
+scorer for both (by default pcsa's network, read from a pcsa checkout), so `depth`, `blend`, `rootkeep`,
+`keeptheirs`, `mass`, `keepours`, `worlds` and `budget_ms` can be chosen by measured strength. Each team pair is
+played twice, seats and teams swapped, with one battle seed; every config of a sweep plays the same pairs. One
+JSON line per game is appended to `--out` (a rerun skips finished games), and a summary table (A's score with a
+95% interval over the pairs, ms per decision per side, decisions past the scaled live timeout, fallbacks, the
+depth reached and the budget's cuts) goes to `<out>.summary.md` and `.summary.json`:
+
+```
+PY=/c/Users/grich/Code/pcsa/.venv/Scripts/python.exe        # torch; used read-only
+bash tools/build/python-ext.sh $PY                          # this repo's extension for that interpreter
+export PYTHONPATH="python;C:/Users/grich/Code/pcsa/src"
+$PY bench/python/tune_lookahead.py compare --a pcsa+depth=2 --b pcsa --anchors --pairs 200 --budgets 4000 --out bench/results/d2.jsonl
+$PY bench/python/tune_lookahead.py sweep --grid "blend=0.2,0.8;keeptheirs=2,4" --baseline pcsa --pairs 200 --budgets 4000 --out bench/results/sweep.jsonl
+$PY bench/python/tune_lookahead.py summary --out bench/results/sweep.jsonl
+```
+
+`pcsa` is pcsa's live player with the harness's `budget_ms` (`--budgets`, a list plays each budget),
+`previewplayouts=0` and `previewms` (`--previewms`, 1500); `pcsa+K=V,...` changes options; `tower`, `plain`
+(lookahead without a scorer) and `builtin:NAME` are anchors. `--teams pcsa` uses pcsa's teams file,
+`--pcsa-files` pcsa's `builds=`/`brings=` files, `--scorer material` CG's toy scorer (no torch). It runs
+`--workers` processes (default 2) of `--torch-threads` (default 1) at below-normal priority: running it while
+pcsa plays live slows pcsa down. A small budget reaches less depth than live play (results may not transfer);
+the measured cost and the tuning plan are in bench/results/2026-12-05-tuning.md.
+
 ## Live play
 
 `champions_gym.live.Session` plays a live battle for a phone controller (`contracts/LIVE.md`): it takes the
