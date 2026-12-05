@@ -260,6 +260,7 @@ fn a_scripted_scorer_gives_the_scores_by_hand() {
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@worlds=5").unwrap(), Box::new(Script { seen: seen.clone(), history: 0 })).unwrap();
     let (mut decisions, mut uniform, mut dropped, mut ended, mut leaves, mut replace) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
+    let (mut exact, mut played_on) = (0usize, 0usize);
     for (k, (b, kind)) in bs.iter().enumerate() {
         let Ok(an) = p.analyse(b, *kind, k as u64) else { continue };
         decisions += 1;
@@ -289,15 +290,35 @@ fn a_scripted_scorer_gives_the_scores_by_hand() {
                 assert!((a - b).abs() < 1e-9, "world {}: odds {:?}, want {:?}", w, r.odds, want);
             }
             assert_eq!(r.value, Some(0.5));
-            // the leaves: their place, our action and theirs, their value
+            // the leaves: their place, our action and theirs, their value. A line with no replacement after its
+            // step is one position: the matrix holds its value. A line with replacements played on is our best
+            // replacement over their blended ones (`Node::value`), whose branches may be positions or finished
+            // games (-1, 0, 1); our replace requests inside it (`between`) are sent but not read back: such a
+            // pair's value lies within its positions' values and the finished games'.
             let mut found = vec![vec![false; r.theirs.len()]; an.actions.len()];
+            let mut lines: std::collections::BTreeMap<(usize, usize), Vec<f64>> = Default::default();
             for p in batch.positions.iter().filter(|p| !p.root && p.world == w as u16) {
                 leaves += 1;
                 assert_eq!(p.root_index as usize, root);
                 let (i, j) = (p.ours as usize, p.theirs as usize);
                 assert_eq!((p.our_action as usize, p.their_action), (an.actions[i], r.opp_actions[j]));
-                assert!((r.matrix[i][j] - script_value(p) as f64).abs() < 1e-9);
                 found[i][j] = true;
+                if p.between {
+                    continue;
+                }
+                if p.after == 0 {
+                    assert!((r.matrix[i][j] - script_value(p) as f64).abs() < 1e-9);
+                    exact += 1;
+                } else {
+                    lines.entry((i, j)).or_default().push(script_value(p) as f64);
+                }
+            }
+            for ((i, j), vs) in lines {
+                let lo = vs.iter().copied().fold(-1.0f64, f64::min);
+                let hi = vs.iter().copied().fold(1.0f64, f64::max);
+                let x = r.matrix[i][j];
+                assert!(x.is_nan() || (lo - 1e-9..=hi + 1e-9).contains(&x), "{} outside {:?}", x, vs);
+                played_on += 1;
             }
             for i in 0..an.actions.len() {
                 for j in 0..r.theirs.len() {
@@ -325,8 +346,8 @@ fn a_scripted_scorer_gives_the_scores_by_hand() {
         }
         assert!((sd.value.unwrap() - wsum.0 / wsum.1).abs() < 1e-9);
     }
-    println!("decisions {} ({} replace), worlds with odds dropped {} / all equal {}, leaves asked {}, not asked (game over) {}", decisions, replace, dropped, uniform, leaves, ended);
-    assert!(decisions > 200 && replace > 10 && uniform > 50 && dropped > 100 && ended > 0);
+    println!("decisions {} ({} replace), worlds with odds dropped {} / all equal {}, leaves asked {} ({} one position, {} lines played on), not asked (game over) {}", decisions, replace, dropped, uniform, leaves, exact, played_on, ended);
+    assert!(decisions > 200 && replace > 10 && uniform > 50 && dropped > 100 && ended > 0 && exact > 10000 && played_on > 1000);
     // the reply's notes carry each world's odds, lined up with its choices, and the scorer's summary
     let (b, kind) = bs.iter().find(|(b, k)| *k == ReqKind::Turn && battle::legal(b, *k).count() > 2).unwrap();
     use players::Player;

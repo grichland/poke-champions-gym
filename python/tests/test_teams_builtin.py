@@ -165,14 +165,16 @@ def test_dropped_teams_have_reasons():
 # 14-wide masks, team preview answered by the default random picker); an agent seat without weights and the
 # thread count change nothing. Re-pinned 2 Dec 2026 for Reg M-D (Rock Slide 95% / flinch 20%, the M-D engine
 # rules; the same values before and after the rig fixes); re-pinned for the final 874-team pool of 0.9.0.dev1;
-# re-pinned for the 1018-team pool of 0.9.0.dev11 (144 dated ladder teams added: games draw from 1018 teams).
+# re-pinned for the 1018-team pool of 0.9.0.dev11 (144 dated ladder teams of pcsa bebd4a0 added: games draw
+# from 1018 teams; with pcsa's 1bfb9a1 export of them 49c18afb..., fe9c4567..., ff9e10e8...; live b5097186...,
+# b8bb314e..., 095aae1f...).
 # The 874 teams alone (a copy of that file) still give dev1's values: 36ffd2e9... (seed 7), 3cbb022a... (123),
 # 92a6e3ed... (stage3); live order 6c07566e..., 2f41065d..., d8944d5f...
 GOLDEN = {
-    (7, 1, "real"): "49c18afbf5f3136d521d77d1abdb0909a0742d1e538a6b5ab1704757b8b3ede1",
-    (7, 4, "real"): "49c18afbf5f3136d521d77d1abdb0909a0742d1e538a6b5ab1704757b8b3ede1",
-    (123, 1, "real"): "fe9c45671add97ed7095e3b6717a8672481d2d42662bb16a85c68140715748d0",
-    (5, 1, "stage3"): "ff9e10e8e893df219b81762f4139190075e4cb3db42cfadfa59c909c4aaa5fe3",
+    (7, 1, "real"): "7f0209a13aae07294d51982b32e86ecbb24e011082cd24dd1e3c273a35a18ade",
+    (7, 4, "real"): "7f0209a13aae07294d51982b32e86ecbb24e011082cd24dd1e3c273a35a18ade",
+    (123, 1, "real"): "501499cf994552a0852f0b56902974aed7dbe96ebdc98e56dc699b3a1316cee2",
+    (5, 1, "stage3"): "68bc6dd814e93bf2c0a75f5c4a37eb4129cc3424c5f9110840a3417e5e74f46d",
 }
 
 
@@ -198,10 +200,10 @@ def _digest(seed, threads, team_mode, **kw):
 
 # the same in the live order (a replace request before the rows of its turn)
 GOLDEN_LIVE = {
-    (7, 1, "real"): "b50971864c96e0b0b635f762a5ac6133b3efc99bb0dd7a6a9e87651d3a500a58",
-    (7, 4, "real"): "b50971864c96e0b0b635f762a5ac6133b3efc99bb0dd7a6a9e87651d3a500a58",
-    (123, 1, "real"): "b8bb314e077559c16ca8b3a4cc8eab3f9a1a5e3c71bbfc92691cb17afb5d81a0",
-    (5, 1, "stage3"): "095aae1f59e39ef50b59290367943fcc4b9a678ab472fed75a4ce326e9ddf384",
+    (7, 1, "real"): "c9805859a335d893077104891d7796f6f81a8b5b8dd6a7ffa5384dd162dfccb9",
+    (7, 4, "real"): "c9805859a335d893077104891d7796f6f81a8b5b8dd6a7ffa5384dd162dfccb9",
+    (123, 1, "real"): "080dd9467c342ae1a3064852ebab7049ece10c7f422303705fea55de427ee343",
+    (5, 1, "stage3"): "96c57f5638240ee3e41d6fd0fa1eb9b91e49ecf28bd6b815464619de37052ca2",
 }
 
 

@@ -85,6 +85,8 @@ struct Playout {
     last: Option<f64>,
     end: End,
     positions: u32,
+    /// replace requests where our Battle's choice was refused and the engine's first stood in (`step`)
+    replace_fixed: u32,
 }
 
 impl Playout {
@@ -97,19 +99,16 @@ impl Playout {
 
     /// One step from the playout's seed and step count. Our choice comes from our Battle, which at a replace
     /// request (the live order: the request before the turn's rows) has not read the turn yet: when a Pokemon
-    /// that switched in during the turn (dragged in or ejected) fainted, it can offer one the engine refuses.
-    /// The game refuses such a choice and asks again; here the first choice the engine allows stands in.
+    /// that switched in during the turn (dragged in or ejected) fainted, it can offer a replacement the engine
+    /// refuses. The game refuses such a choice and asks again; here the first replacement the engine allows
+    /// stands in (counted: `replace_fixed`). Anything else the engine refuses still fails the playout.
     fn step(&mut self, mut ch: [Option<Choice>; 2], rows: &mut Vec<Row>) {
         let o = self.st.options()[0];
-        if let (Kind::Turn | Kind::Replace, Some(c)) = (o.kind, ch[0]) {
-            let c = match c {
-                // as the engine reads it: a move position when only Struggle is left means Struggle
-                Choice::Move { index: 0, .. } if o.struggle => Choice::Move { index: cg_engine::sim::battle::STRUGGLE, mega: false },
-                c => c,
-            };
+        if let (Kind::Replace, Some(c)) = (o.kind, ch[0]) {
             if !o.allows(c) {
                 if let Some(alt) = side_choices(&self.st, 0, None).into_iter().flatten().next() {
                     ch[0] = Some(alt);
+                    self.replace_fixed += 1;
                 }
             }
         }
@@ -309,7 +308,7 @@ impl LookaheadPlayer {
         let mut left: Vec<usize> = (0..n).collect();
         let mut rounds: Vec<RoundNote> = Vec::new();
         let (mut calls, mut positions, mut started, mut finished_pos, mut finished) = (0usize, 0usize, 0usize, 0usize, 0usize);
-        let (mut ended, mut capped, mut cut, mut failed, mut ours_missing) = (0usize, 0usize, 0usize, 0usize, 0usize);
+        let (mut ended, mut capped, mut cut, mut failed, mut ours_missing, mut replace_fixed) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
         let (mut obs_ms, mut scorer_ms) = (0.0f64, 0.0f64);
         let mut most_calls: Option<usize> = None;
         let mut budget_stopped = false;
@@ -368,7 +367,7 @@ impl LookaheadPlayer {
                     match turn_one(b, options[o], &rd.team, rd.picks, seeds[s]) {
                         Ok((tb, st)) => {
                             let v = root_views_in(&tb, ReqKind::Turn, &st, &rd.team, rd.picks, self.cfg.rowsfirst);
-                            ps.push(Playout { opt: o, world: w, turn0: st.turn, st, v, seed: seeds[s], steps: 0, last: None, end: End::Live, positions: 0 });
+                            ps.push(Playout { opt: o, world: w, turn0: st.turn, st, v, seed: seeds[s], steps: 0, last: None, end: End::Live, positions: 0, replace_fixed: 0 });
                         }
                         Err(_) => failed += 1,
                     }
@@ -540,6 +539,7 @@ impl LookaheadPlayer {
                 trace_end = t;
             }
             for p in &ps {
+                replace_fixed += p.replace_fixed as usize;
                 match p.end {
                     End::Ended(_) => ended += 1,
                     End::Capped(_) => capped += 1,
@@ -581,6 +581,7 @@ impl LookaheadPlayer {
         c[S_PLAYOUT_CUT] += cut as u64;
         c[S_PLAYOUT_BUDGET] += budget_stopped as u64;
         c[S_PLAYOUT_OURS_MISSING] += ours_missing as u64;
+        c[S_PLAYOUT_REPLACE_FIXED] += replace_fixed as u64;
         // the choice
         let (chosen, by, why): (usize, &str, Option<String>) = match (&failure, choose(&left, &res, &scores_one, blend)) {
             (Some(e), _) => (chosen_one, "turn_one", Some(e.clone())),
@@ -635,6 +636,7 @@ impl LookaheadPlayer {
         x.set("turn_cap_hits", capped as i64);
         x.set("cut", cut as i64);
         x.set("failed", failed as i64);
+        x.set("replace_fixed", replace_fixed as i64);
         x.set("positions", positions as i64);
         x.set("calls", calls as i64);
         x.set("ours_missing", ours_missing as i64);

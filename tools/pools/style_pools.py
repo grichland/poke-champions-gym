@@ -46,7 +46,8 @@ def main():
     with open(os.path.join(ROOT, "tools", "rig", "data", "teams.json")) as f:
         teams = json.load(f)
     for style, rule in RULES.items():
-        picked = [t for t in teams if rule(t)]
+        # a team is a list of sets or a dated object holding them under "team" (kept as written)
+        picked = [t for t in teams if rule(t["team"] if isinstance(t, dict) else t)]
         out = os.path.join(ROOT, "bench", "data", "pools", "pilot_%s.json" % style)
         with open(out, "w", newline="\n") as f:
             json.dump(picked, f, indent=1)

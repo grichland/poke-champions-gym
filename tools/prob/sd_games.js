@@ -9,7 +9,8 @@ const crypto = require('crypto');
 const oracle = require(path.join(__dirname, '..', 'showdown-oracle', 'oracle.js'));
 
 const [teamsPath, firstArg, gamesArg, out, capArg] = process.argv.slice(2);
-const teams = JSON.parse(fs.readFileSync(teamsPath, 'utf8')).filter(t => t.length === 6);
+// a team is a list of six sets or a dated object holding them under "team" (as prob_check reads it)
+const teams = JSON.parse(fs.readFileSync(teamsPath, 'utf8')).map(t => (Array.isArray(t) ? t : t && t.team)).filter(t => Array.isArray(t) && t.length === 6);
 const first = Number(firstArg), games = Number(gamesArg), cap = Number(capArg || 570);
 
 // choices from a seeded xorshift128+ (independent of the battle's PRNG)

@@ -220,9 +220,10 @@ fn without_playouts_the_preview_is_unchanged() {
 }
 
 /// The digest of `without_playouts_the_preview_is_unchanged` at 0.9.0.dev8 (53f0b10) was 0x82b8_d675_53f6_670f;
-/// re-pinned for the shipped pool of 0.9.0.dev11 (874 teams and 144 dated ladder teams: other previews,
-/// another build table), whose 874 teams alone still give the dev8 digest.
-const DIGEST_DEV11: u64 = 0xf06d_8613_77f8_fdf1;
+/// re-pinned for the shipped pool of 0.9.0.dev11 (874 teams and 144 dated ladder teams of pcsa bebd4a0: other
+/// previews, another build table), whose 874 teams alone still give the dev8 digest (with pcsa's 1bfb9a1
+/// export of the same teams: 0xf06d_8613_77f8_fdf1).
+const DIGEST_DEV11: u64 = 0xb95d_bca1_752d_236d;
 
 /// With the material scorer (uniform odds, no `ours`: our side the built-in one-turn worst case) and
 /// `previewturns=200`, the playouts reach the game's end; every playout is accounted for.
@@ -230,12 +231,14 @@ const DIGEST_DEV11: u64 = 0xf06d_8613_77f8_fdf1;
 fn playouts_reach_the_end_of_the_game() {
     let ps = previews(2, 43);
     let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@previewplayouts=1,previewms=0,previewturns=200,onemega=1").unwrap(), Box::new(env::scorer::Material::default())).unwrap();
+    let mut fixed = Vec::new();
     for (k, b) in ps.iter().enumerate() {
         let picks = p.teampreview(b, &mut players::Rng::new(k as u64));
         let n = notes(&mut p);
         let x = n.get("playouts").unwrap();
         let (all, ended, capped, cut, failed) = (int(x, "playouts"), int(x, "ended"), int(x, "turn_cap_hits"), int(x, "cut"), int(x, "failed"));
-        println!("preview {}: {} playouts, ended {}, capped {}, cut {}, failed {}, positions {}, calls {}, ours missing {}, {} ms", k, all, ended, capped, cut, failed, int(x, "positions"), int(x, "calls"), int(x, "ours_missing"), num(&n, "ms"));
+        fixed.push(int(x, "replace_fixed"));
+        println!("preview {}: {} playouts, ended {}, capped {}, cut {}, failed {}, replace fixed {}, positions {}, calls {}, ours missing {}, {} ms", k, all, ended, capped, cut, failed, fixed[k], int(x, "positions"), int(x, "calls"), int(x, "ours_missing"), num(&n, "ms"));
         assert_eq!(ended + capped + cut + failed, all);
         assert_eq!((cut, failed), (0, 0));
         assert!(ended as f64 >= 0.9 * all as f64, "most playouts end the game");
@@ -254,7 +257,15 @@ fn playouts_reach_the_end_of_the_game() {
     let f = fired(&p);
     assert_eq!((f["scorer_playout_previews"], f["scorer_playout_cut"], f["scorer_playout_budget"], f["preview_fallback"]), (2, 0, 0, 0));
     assert!(f["scorer_playout_ours_missing"] > 0 && f["scorer_playouts"] > 0 && f["scorer_playout_calls"] > 0);
+    // replace requests where our Battle offered a replacement the engine refused (it had not read the turn's
+    // rows yet): the engine's first stood in, counted in the notes and the counts
+    assert_eq!(f["scorer_playout_replace_fixed"], fixed.iter().sum::<i64>() as u64);
+    assert_eq!(fixed, FIXED_REPLACES.to_vec());
 }
+
+/// `replace_fixed` of the two previews above with the shipped pool of 0.9.0.dev11 (preview 0: the 3 playouts
+/// that failed before the fix)
+const FIXED_REPLACES: [i64; 2] = [3, 0];
 
 /// Both sides follow the scorer's odds: in the first playout, each of our choices is the action our odds
 /// favoured at that position and each of theirs the action their odds favoured whenever it was one of their

@@ -127,7 +127,8 @@ fn the_budget_is_kept() {
         assert!(n >= 25 && deeper > n / 2, "{} {}", n, deeper);
         if depth == 2 {
             // the full level 2 (thousands of positions) does not fit in 600 ms: it is pruned more often than
-            // dropped (the shipped pool of 0.9.0.dev11: pruned 12 to 15 of 30, dropped 7)
+            // dropped (pruned 16 of 30 and dropped 6 with the 874 teams; 14 and 7 with the shipped pool of
+            // 0.9.0.dev11)
             assert!(pruned > n / 3 && pruned > dropped, "{} of {}, {} dropped", pruned, n, dropped);
         } else {
             assert!(dropped > n / 2, "{} of {}", dropped, n);
@@ -289,9 +290,11 @@ const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@depth=2,worlds=2,budget_
 /// 0.9.0.dev9's draws of the worlds' builds (the stratified draw, `worlds::Strata`, pcsa request M; with the
 /// exponential race of dev6 to dev8 they were 0x091d374a26835313 and 0x56cb7c3583da4a85).
 /// `previewscorer=0`: the digest hashes every scorer call, and 4bd3a0f had no scorer preview. Re-pinned for
-/// the shipped pool of 0.9.0.dev11 (874 teams and 144 dated ladder teams: other games, another build table);
-/// with its 874 teams alone they stay 0xb5c82d12d9c1d05f over 12 decisions and 0xd19f7924420d2849 over 15.
-const DIGESTS: &[(u64, usize)] = &[(0x55852e2ce08f1ca6, 12), (0xebf7acb8766b5c04, 9)];
+/// the shipped pool of 0.9.0.dev11 (874 teams and 144 dated ladder teams of pcsa bebd4a0: other games, another
+/// build table); with its 874 teams alone they stay 0xb5c82d12d9c1d05f over 12 decisions and
+/// 0xd19f7924420d2849 over 15 (with pcsa's 1bfb9a1 export of the same teams: 0x55852e2ce08f1ca6 over 12,
+/// 0xebf7acb8766b5c04 over 9).
+const DIGESTS: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0xd2b86932bbea1af2, 16)];
 
 /// With no budget the deeper search is the one before the budget's prediction, bit for bit.
 #[test]

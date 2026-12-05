@@ -379,7 +379,8 @@ def test_repeated_and_errors():
     import itertools
 
     with open(cg.TEAMS, encoding="utf-8") as f:
-        teams = json.load(f)
+        # a team is a list of sets or a dated object holding them under "team"
+        teams = [t["team"] if isinstance(t, dict) else t for t in json.load(f)]
     b = src.battle(g)
     opp = teams[src.team_file_index[src.team_ids().tolist()[g][1 - b.seat]]]
     live_game = None
@@ -419,7 +420,8 @@ def test_hidden_information_does_not_show(games=30):
     nature, stat points, move order), snapshotted at the same point and restored with the same seed into
     environments of their own pools, give seat 0 the same observation at every decision."""
     with open(cg.TEAMS, encoding="utf-8") as f:
-        teams = json.load(f)
+        # a team is a list of sets or a dated object holding them under "team"
+        teams = [t["team"] if isinstance(t, dict) else t for t in json.load(f)]
     natures = ["Hardy", "Bold", "Timid", "Modest", "Jolly", "Calm"]
     points = 0
     with tempfile.TemporaryDirectory() as d:

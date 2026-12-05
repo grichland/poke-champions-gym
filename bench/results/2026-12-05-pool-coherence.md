@@ -60,12 +60,13 @@ attacking points, or Modest with 32 Sp. Atk; 2 of them, Calm, in the ladder team
 Punch under a lowered Attack, a mixed set's minority move that the check leaves alone. No other species has
 Leftovers with Sucker Punch or Volt Switch and no attacking investment under an attacking nature.
 
-**pcsa's dated files of 4 and 5 December, reviewed** (pcsa commit 1bfb9a1, exports/cg-pool, read only;
+**pcsa's dated files of 4 and 5 December, reviewed** (pcsa commit bebd4a0, exports/cg-pool, read only;
 `tools/pools/check_export.py`): 144 teams, all accepted, no warning, none a duplicate of a shipped team. They
 joined the shipped pool unchanged in 0.9.0.dev11 as dated objects (`source` `pcsa-ladder`), teams 874 to 1017,
 and add no warning: the audit of the 874 teams alone lists the same 113 sets. (pcsa's first export of these
 days, 131 teams, had 37 rejected for the Item Clause and 24 warnings in 16 teams; pcsa reviewed the builds and
-exported again.)
+exported again at 1bfb9a1, then corrected that export at bebd4a0: its Mega rule, fixed evidence cards and a
+consistency pass. The 1bfb9a1 teams, shipped first, also added no warning.)
 
 ## (species, kind) pairs: all 18
 

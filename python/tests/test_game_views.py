@@ -184,7 +184,8 @@ def test_hidden_information_does_not_show(games=40):
     """T-3: two games that differ only in what seat 0 cannot see (the opponent's three Pokémon not
     brought: nature, stat points, move order) give seat 0 the same Game.tensors at every decision."""
     with open(cg.TEAMS, encoding="utf-8") as f:
-        teams = json.load(f)
+        # a team is a list of sets or a dated object holding them under "team"
+        teams = [t["team"] if isinstance(t, dict) else t for t in json.load(f)]
     natures = ["Hardy", "Bold", "Timid", "Modest", "Jolly", "Calm"]
     points = 0
     with tempfile.TemporaryDirectory() as d:

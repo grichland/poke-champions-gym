@@ -335,8 +335,9 @@ fn every_build_is_complete_and_legal() {
     // pool's (other builds: matched and generated ones)
     let rig = rig_pool();
     let tables = [("shipped", (*env::sets::default_builds()).clone()), ("none", BuildTable::default()), ("rig", BuildTable::of(&rig.teams))];
-    // games on the shipped pool, then on the rig pool
-    let mut bs = battles(60, 91);
+    // games on the shipped pool, then on the rig pool (100 and 60 games: the rig table matches a few builds
+    // by function in the shipped pool's games, 5 in 100 with pcsa's bebd4a0 ladder teams; 60 gave 5 before)
+    let mut bs = battles(100, 91);
     bs.extend(battles_in(rig_pool(), 60, 92));
     for (name, t) in &tables {
         let mut kinds = [0u64; 4];

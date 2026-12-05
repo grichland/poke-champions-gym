@@ -52,7 +52,8 @@ def main():
     ap.add_argument("--transcript", default="", help="write every request and A's reply here (JSON lines)")
     args = ap.parse_args()
     with open(driver.TEAMS, encoding="utf-8") as f:
-        pool = json.load(f)
+        # a team is a list of sets or a dated object holding them under "team"
+        pool = [t["team"] if isinstance(t, dict) else t for t in json.load(f)]
     with open(driver.STAGE4, encoding="utf-8") as f:
         stage4 = json.load(f)
     with open(driver.STAGE5, encoding="utf-8") as f:

@@ -131,9 +131,11 @@ use std::sync::{Arc, Mutex};
 /// stratified draw (`worlds::Strata`, pcsa request M) in place of the exponential race, so other builds are
 /// searched (dev4 to dev8 gave 0xef7c7623a21e4952 and 0x27928db83346f780); the search itself is unchanged
 /// (the one-world case, which draws no build, keeps its digest). Re-pinned for the shipped pool of
-/// 0.9.0.dev11 (874 teams and 144 dated ladder teams: other games, another build table); with its 874 teams
-/// alone they stay (0xc523b9a8d1732b9e, 207), (0x70d808351e395aea, 108) and (0x5172ee5b9bb7b83b, 109).
-const GOLDEN: &[(u64, usize)] = &[(0x9a432d56cd2c4801, 227), (0x1df332a7a6b83501, 113), (0xabf4aec917a2f1a4, 107)];
+/// 0.9.0.dev11 (874 teams and 144 dated ladder teams of pcsa bebd4a0: other games, another build table); with
+/// its 874 teams alone they stay (0xc523b9a8d1732b9e, 207), (0x70d808351e395aea, 108) and
+/// (0x5172ee5b9bb7b83b, 109); with pcsa's 1bfb9a1 export of the same teams they were (0x9a432d56cd2c4801,
+/// 227), (0x1df332a7a6b83501, 113) and (0xabf4aec917a2f1a4, 107).
+const GOLDEN: &[(u64, usize)] = &[(0xb3672cb831f7a9ad, 227), (0x753bc1280cf4cb2f, 104), (0xb5ede91d8ef078ab, 104)];
 
 const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead", 30, 5), ("lookahead@worlds=2,samples=2", 15, 6), ("lookahead@worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
 
@@ -490,9 +492,9 @@ fn one_call_per_level() {
             full += (sd.calls == depth as usize) as usize;
         }
         println!("depth {}: {} decisions, {} with {} calls", depth, decisions, full, depth);
-        // most decisions search every level (a line that ends the game ends early; with the shipped pool of
-        // 0.9.0.dev11 21 of 25 at depth 3)
-        assert!(decisions >= 20 && full * 4 >= decisions * 3, "{} {}", decisions, full);
+        // most decisions search every level (a line that ends the game ends early): 23 of 25 at depths 3 and
+        // 4 with the 874 teams, 21 of 25 with the shipped pool of 0.9.0.dev11
+        assert!(decisions >= 20 && full * 5 >= decisions * 4, "{} {}", decisions, full);
         let f: std::collections::BTreeMap<_, _> = players::Player::fired(&p).into_iter().collect();
         assert!(f["scorer_levels"] >= f["scorer_calls"]);
         assert!(f["scorer_calls"] >= f["scorer_decisions"] && f["scorer_calls"] <= depth as u64 * f["scorer_decisions"]);
@@ -577,8 +579,9 @@ fn the_mass_rule() {
 /// ahead.
 #[test]
 fn the_guard_keeps_the_worst_reply() {
-    // 5 games, 60 decisions (3 and 40 before the 144 dated ladder teams of 0.9.0.dev11, which left 45 kept
-    // actions checked, 9 of them with the guard's reply not the likeliest; now 73 and 19)
+    // 5 games, 60 decisions (3 and 40 before the 144 dated ladder teams of 0.9.0.dev11: 57 kept actions
+    // checked, 26 with the guard's reply not the likeliest, on the 874 teams; 45 and 9 with pcsa's 1bfb9a1
+    // export of the ladder teams; 76 and 28 now, with its bebd4a0 export)
     let bs = golden_battles(5, 17);
     let (s, _seen) = rec(None, true, 0);
     let mut p = mk("lookahead@depth=3,worlds=1,budget_ms=0", s);

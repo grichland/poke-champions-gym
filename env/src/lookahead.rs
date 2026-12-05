@@ -740,7 +740,7 @@ pub struct LookaheadPlayer {
 /// and in the scorer, playouts cut at `previewturns`, playouts cut by the time limit (valued at their last
 /// position), previews the time limit stopped, positions where our odds were missing (the built-in one-turn
 /// worst case chose our action).
-pub const SCORER_COUNTS: &[&str] = &["scorer_decisions", "scorer_calls", "scorer_positions", "scorer_ended", "scorer_obs_us", "scorer_us", "scorer_errors", "scorer_history", "scorer_replaced", "scorer_capped", "scorer_levels", "scorer_expanded", "scorer_guard", "scorer_ours_missing", "scorer_budget", "scorer_previews", "scorer_preview_positions", "scorer_preview_obs_us", "scorer_preview_us", "scorer_preview_errors", "scorer_preview_budget", "scorer_playout_previews", "scorer_playouts", "scorer_playout_calls", "scorer_playout_positions", "scorer_playout_obs_us", "scorer_playout_us", "scorer_playout_capped", "scorer_playout_cut", "scorer_playout_budget", "scorer_playout_ours_missing"];
+pub const SCORER_COUNTS: &[&str] = &["scorer_decisions", "scorer_calls", "scorer_positions", "scorer_ended", "scorer_obs_us", "scorer_us", "scorer_errors", "scorer_history", "scorer_replaced", "scorer_capped", "scorer_levels", "scorer_expanded", "scorer_guard", "scorer_ours_missing", "scorer_budget", "scorer_previews", "scorer_preview_positions", "scorer_preview_obs_us", "scorer_preview_us", "scorer_preview_errors", "scorer_preview_budget", "scorer_playout_previews", "scorer_playouts", "scorer_playout_calls", "scorer_playout_positions", "scorer_playout_obs_us", "scorer_playout_us", "scorer_playout_capped", "scorer_playout_cut", "scorer_playout_budget", "scorer_playout_ours_missing", "scorer_playout_replace_fixed"];
 const S_DECISIONS: usize = 0;
 const S_CALLS: usize = 1;
 const S_POSITIONS: usize = 2;
@@ -772,6 +772,7 @@ const S_PLAYOUT_CAPPED: usize = 27;
 const S_PLAYOUT_CUT: usize = 28;
 const S_PLAYOUT_BUDGET: usize = 29;
 const S_PLAYOUT_OURS_MISSING: usize = 30;
+const S_PLAYOUT_REPLACE_FIXED: usize = 31;
 
 impl LookaheadPlayer {
     pub fn new(cfg: Config) -> LookaheadPlayer {

@@ -80,8 +80,8 @@ fn bound(ws: &[World], slot: u8) -> f64 {
 }
 
 /// The live case: the shipped pool, 16 worlds at turn 1 with Glimmora leading. The pool's Focus Sash share
-/// is 50 / 91 (55%; 47 / 86 before the 144 dated ladder teams of 0.9.0.dev11, which hold 3 more Glimmora with
-/// Focus Sash and 2 with Air Balloon); the worlds' share is within one world's weight of it for every key, and near it on
+/// is 52 / 91 (57%; 47 / 86 before the 144 dated ladder teams of 0.9.0.dev11, which hold 5 more Glimmora, all
+/// with Focus Sash); the worlds' share is within one world's weight of it for every key, and near it on
 /// average.
 #[test]
 fn glimmora_holds_focus_sash_as_often_as_the_pool() {
@@ -90,7 +90,7 @@ fn glimmora_holds_focus_sash_as_often_as_the_pool() {
     let count = |it: &str| cs.iter().filter(|c| c.spec.item == item(it)).map(|c| c.count).sum::<u32>() as f64;
     let total: f64 = cs.iter().map(|c| c.count as f64).sum();
     let (sash, stone, balloon) = (count("focussash") / total, count("glimmoranite") / total, count("airballoon") / total);
-    assert!((sash - 50.0 / 91.0).abs() < 1e-9 && (balloon - 10.0 / 91.0).abs() < 1e-9, "the shipped pool's Glimmora: {} {} {}", sash, stone, balloon);
+    assert!((sash - 52.0 / 91.0).abs() < 1e-9 && (balloon - 8.0 / 91.0).abs() < 1e-9, "the shipped pool's Glimmora: {} {} {}", sash, stone, balloon);
     let b = glimmora_leads();
     let (mut mean, keys) = (0.0, 64u64);
     for key in 0..keys {
@@ -213,6 +213,7 @@ fn item_shares_follow_the_table_in_played_games() {
     let mean = sum / members.max(1) as f64;
     println!("{} member-decisions, {} checked against the bound; mean error {:.4}, worst {:.3}", members, bounded, mean, worst);
     assert!(members > 500 && bounded > members / 4, "{} {}", members, bounded);
-    // 0.0701 on the shipped pool's 874 teams, 0.0835 with its 144 dated ladder teams (0.9.0.dev11)
-    assert!(mean < 0.09, "{}", mean);
+    // 0.0701 on the shipped pool's 874 teams, 0.0769 with its 144 dated ladder teams of pcsa bebd4a0 (0.0835
+    // with pcsa's first export of them, 1bfb9a1)
+    assert!(mean < 0.08, "{}", mean);
 }

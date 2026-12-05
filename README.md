@@ -102,8 +102,10 @@ was 25; `DOUBLES_TEAMS`: 33, was none). The rules and what is deliberately not f
 builds"), `tools/pools/pool_coherence.py` audits a pool.
 
 The shipped pool gains 144 reviewed ladder teams (the owner's decision of 5 Dec): pcsa's
-`exports/cg-pool/2026-12-04.json` (52 teams) and `2026-12-05.json` (92) at pcsa commit 1bfb9a1, Reg M-D ladder
-teams pcsa met, each member the reviewed build of pcsa's builds table, appended unchanged and in file order
+`exports/cg-pool/2026-12-04.json` (52 teams) and `2026-12-05.json` (92) at pcsa commit bebd4a0 (the corrected export:
+pcsa's Mega rule, several Mega Stones in a team and one Mega Evolution per battle, its fixed evidence cards and
+a consistency pass over its builds store; it replaces the 1bfb9a1 export first ingested), Reg M-D ladder teams
+pcsa met, each member the reviewed build of pcsa's builds table, appended unchanged and in file order
 after the 874 teams as dated objects (`source` `pcsa-ladder`, `id` the battle's; `check_export.py`: all
 accepted, no warning, none a duplicate of a shipped team). `TEAMS` holds 1018 teams; the audit's warnings are
 the 874 teams' (113 sets, none in the ladder teams). Per member provenance, as pcsa wrote it:
@@ -111,25 +113,31 @@ the 874 teams' (113 sets, none in the ladder teams). Per member provenance, as p
 lists (the 874, undated) and dated objects**: a tool reading it itself takes a team's sets as
 `t["team"] if isinstance(t, dict) else t` ("Dated teams and builds"). CG's readers all take both;
 `tools/data/check_team.py`'s `Ruleset.check_team`, `tools/pools/repair_spreads.py`, `showdown_sheets.py
---append-to`, `tools/rig/driver.py --teams`, `tools/rig/doubles_record.py --teams` and the `sim_play` and
-`prob_check` benches took only lists and now take both. What changes: games drawn from the shipped pool (a draw
+--append-to`, `tools/pools/style_pools.py`, `tools/rig/driver.py --teams`, `tools/rig/doubles_record.py
+--teams`, `tools/rig/oracle_same.py`, `tools/prob/sd_games.js` (which dropped a dated team, so its games and
+`prob_check --games`' drew from different lists) and the `sim_play` and `prob_check` benches took only lists
+and now take both. What changes: games drawn from the shipped pool (a draw
 over 1018 teams: `python/tests/test_teams_builtin.py`'s digests and the scorer tests' digests are re-pinned; the
 874 teams alone still give the former values); the shipped build table, which `lookahead` draws its worlds from
 when it is given no pool (a live Session; `players_run --teams`, `BatchEnv` and `play_games` use the pool in
-use), gains the ladder builds (1297 builds of 196 species before, 1518 of 209 now; for example Heatran 6 to 15,
-Latios 4 to 10, Gliscor 4 to 10, Rhyperior none to 1), and `lookahead@recent=144` (or `since=2026-12-04`) builds
+use), and the shipped usage table (`sets::default_usage`: the style pilots' and `<name>@sets=pool`'s unknowns
+when they are given no pool) gain the ladder teams' builds (1297 builds of 196 species before, 1512 of 209
+now; for example Heatran 6 to 15, Latios 4 to 9, Primarina 40 to 55, Rhyperior none to 1), and `lookahead@recent=144` (or `since=2026-12-04`) builds
 its table from the 144 ladder teams alone (`notes.search.table`: 144 teams, 144 dated, 2026-12-04 to
 2026-12-05). The live cases of 4 Dec that the fill answered (Rhyperior with no build; Torkoal with Scorching
 Sands; Mega Charizard Y with Air Slash, Ancient Power and Heat Wave) now find a table build. `lookahead`
-against tower (`players_run`, 1000 games, seed 4411): on the shipped teams 66.4% before (874 teams) and 66.6%
-after (1018); on the 874 teams alone and on the rig's teams this build plays the same games bit for bit as
-9e7cd8d (66.4%, 64.0%); `lookahead@recent=144` on the shipped teams 63.2%
+against tower (`players_run`, 1000 games, seed 4411): on the shipped teams 66.4% before (874 teams), 66.6% with
+the 1bfb9a1 ladder teams and 64.3% with the bebd4a0 ones (seed 4412: 65.3% and 66.4%: the games drawn differ,
+the play does not); on the 874 teams alone and on the rig's teams this build plays the same games bit for bit
+as 9e7cd8d (66.4%, 64.0%); `lookahead@recent=144` on the shipped teams 63.1%
 (`bench/results/2026-12-05-ingest-pcsa-ladder.md`).
 
 Team preview by playouts: a playout no longer fails when our Battle, at a replace request before the turn's rows
 (the live order), offers a Pokémon the engine refuses (one that came in during the turn, by a drag or an eject,
 and fainted): the first choice the engine allows stands in, as the game would refuse and ask again. 3 of 1040
-playouts of one test preview failed so with the new pool; nothing else changes.
+playouts of one test preview failed so with the ladder teams; only a replacement is put in so (any other
+refused choice still fails the playout), and each is counted: `replace_fixed` in `notes.search.playouts`,
+`scorer_playout_replace_fixed` in the counts (`contracts/SCORER.md` section 2.3).
 
 ### 0.9.0.dev10
 

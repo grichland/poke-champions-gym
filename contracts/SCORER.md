@@ -273,7 +273,10 @@ configurations digest as 0.9.0.dev8's). `previewscorer=0` keeps the matchup prev
    playout that has played `previewturns` turns (1..200, default 40) is cut there and takes the scorer's
    value of its position (`turn_cap_hits`); one the time limit stops takes the value of its last position
    asked (`cut`); a playout with nothing valued (a failed step; a value not finite and none before) has no
-   result (`failed`).
+   result (`failed`). At a replace request our Battle, which in the live order has not read the turn's rows
+   yet, can offer a replacement the engine refuses (one that came in during the turn and fainted): the game
+   would refuse it and ask again, so the engine's first replacement stands in (CG 0.9.0.dev11; counted in
+   `replace_fixed`); any other choice the engine refuses fails the playout.
 4. **Batched**: one call per playout turn holding every playout in flight in the round (all its options,
    all its world draws). The batch: `preview` true, `call` 2 and up (the preview's call number, section
    2.2's being 1; 255 from the 255th on), `offset` the positions of the preview's earlier calls, `worlds`
@@ -691,7 +694,7 @@ depth 1. 0.5 appends the team preview's own: `scorer_previews` (previews asked, 
 `scorer_playout_previews` (previews that played out), `scorer_playouts` (playouts started),
 `scorer_playout_calls`, `scorer_playout_positions`, `scorer_playout_obs_us` and `scorer_playout_us` (building,
 in the scorer), `scorer_playout_capped`, `scorer_playout_cut`, `scorer_playout_budget` (previews the limit
-stopped) and `scorer_playout_ours_missing`; a failed playout call counts in `scorer_preview_errors` and
+stopped) and `scorer_playout_ours_missing`, then (CG 0.9.0.dev11) `scorer_playout_replace_fixed`; a failed playout call counts in `scorer_preview_errors` and
 `preview_fallback` (section 2.3 step 9).
 
 **The team preview's notes (0.5).** With a scorer the picks reply carries `notes.search` too:
@@ -741,7 +744,8 @@ its predicted ms (null without a limit) and whether the limit stopped it; `optio
 `notes.search.options`: its playouts started, those with a result, and its mean, worst world and score
 (null without a result); `left` the options left (the last round's); the playouts started and how they
 ended (`ended` the game finished, `turn_cap_hits` cut at `previewturns`, `cut` by the limit, `failed` no
-result); `positions` and `calls` of the playouts (section 2.2's are in `scorer`); `ours_missing` our
+result), `replace_fixed` (CG 0.9.0.dev11) the replace requests where the engine's first replacement stood in
+for ours (step 2); `positions` and `calls` of the playouts (section 2.2's are in `scorer`); `ours_missing` our
 decisions the built-in fallback chose; `obs_ms` building (steps, choices, arrays) and `scorer_ms` in the
 scorer; `budget_stopped`; `stop` why the rounds ended: "final_round", "budget" (a round stopped or not
 started), "no_result", "one_option", "no_world", "scorer_error"; `turn_one_chosen` section 2.2's choice,
