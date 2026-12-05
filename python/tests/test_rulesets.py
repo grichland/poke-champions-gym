@@ -133,10 +133,12 @@ def _broken(pool, ruleset):
 
 
 def test_pools_agree():
-    for path, n in zip(SINGLES, (874, 430)):
+    # warned: 25 teams with a Mega's ability Showdown rewrites, and the teams with a set coherence warning
+    # (env/src/coherence.rs; bench/results/2026-12-05-pool-coherence.md for the shipped pool)
+    for path, n, warned in zip(SINGLES, (874, 430), (132, 131)):
         teams = _load(path)
         assert len(teams) == n
-        assert _compare(teams, "regmd-singles") == (0, 25), path
+        assert _compare(teams, "regmd-singles") == (0, warned), path
         assert cg.check_teams(str(path), ruleset="regmd-singles") == (n, [])
     # the shipped pool is the rig's 430 teams, in order, with natures and stat points repaired
     # (tools/pools/repair_spreads.py), item names spelled out and members of fewer than four moves (not Ditto)
@@ -154,12 +156,15 @@ def test_pools_agree():
 
 
 def test_md_pools():
-    """The rig's generated coverage teams pass both checkers with no warning, and hold every Pokémon, item and Mega
-    stone M-D added in several teams; the doubles file has Commander teams (Dondozo with a Commander Tatsugiri)."""
+    """The rig's generated coverage teams pass both checkers, with no warning but set coherence ones (their natures,
+    points and items are drawn at random), and hold every Pokémon, item and Mega stone M-D added in several teams;
+    the doubles file has Commander teams (Dondozo with a Commander Tatsugiri)."""
     for path, rs, n in ((SINGLES_MD, "regmd-singles", 430), (DOUBLES_MD, "regmd-doubles", 300)):
         teams = _load(path)
         assert len(teams) == n
-        assert _compare(teams, rs) == (0, 0), path
+        assert _compare(teams, rs)[0] == 0, path
+        kinds = {k for t in cg.team_problems(str(path), rs) for k, _ in t}
+        assert kinds <= set(CT.COHERENCE_KINDS), (path, kinds)
         assert cg.check_teams(str(path), ruleset=rs) == (n, [])
         species = [{CT.to_id(s["species"]) for s in t} for t in teams]
         for x in MD_SPECIES:
@@ -226,7 +231,8 @@ def test_environments_take_a_ruleset():
     env = cg.BatchEnv(None, 2)
     assert env.ruleset is None and env.team_count == 874 and env.team_warnings == []
     env = cg.BatchEnv(None, 2, ruleset="regmd-singles")
-    assert env.ruleset == "regmd-singles" and env.team_count == 874 and len(env.team_warnings) == 25
+    # one warning per warned team: 25 with a Mega's ability Showdown rewrites, the others set coherence warnings
+    assert env.ruleset == "regmd-singles" and env.team_count == 874 and len(env.team_warnings) == 132
     msg = _raises(ValueError, cg.BatchEnv, None, 2, ruleset="regmd-doubles")
     assert "doubles" in msg and "singles" in msg, msg
     d = cg.DoublesEnv(None, 2)
@@ -330,3 +336,35 @@ if __name__ == "__main__":
             print("FAIL", name, type(e).__name__, e)
     print("%d passed, %d failed" % (len(tests) - failed, failed))
     sys.exit(1 if failed else 0)
+
+
+def test_set_coherence_warnings():
+    """team_problems reports the set coherence warnings (env/src/coherence.rs) as warnings: the team is accepted,
+    by check_teams, BatchEnv (team_warnings) and both checkers alike."""
+    pool = _load(SINGLES[0])
+    # pcsa's Bellibolt (team 18): Modest with no Sp. Atk points on a bulky spread, Leftovers, Sucker Punch and Volt
+    # Switch; an Umbreon with Attack points and Foul Play (team 542), given a Choice Scarf with its status moves
+    belli = next(s for s in pool[18] if s["species"] == "Bellibolt")
+    umb = dict(next(s for s in pool[542] if s["species"] == "Umbreon"), item="Choice Scarf")
+    held = {CT.to_id(x["item"]) for x in (belli, umb)}
+    probs = cg.team_problems(json.dumps(pool), "regmd-singles")
+    base = next(t for t, p in zip(pool, probs) if not p and not held & {CT.to_id(s["item"]) for s in t[2:]}
+                and not {"bellibolt", "umbreon"} & {CT.to_id(s["species"]) for s in t[2:]})
+    clean = cg.team_problems(json.dumps([base]), "regmd-singles")
+    assert clean == [[]], clean
+    team = [belli, umb] + copy.deepcopy(base[2:])
+    got = cg.team_problems(json.dumps([team]), "regmd-singles")[0]
+    kinds = sorted(k for k, _ in got)
+    assert kinds == sorted([CT.K_RAISES_NO_POINTS, CT.K_CHOICE_STATUS, CT.K_POINTS_UNUSED]), got
+    assert all(k.startswith("warning") for k in kinds)
+    assert dict(got)[CT.K_RAISES_NO_POINTS].startswith("bellibolt Modest")
+    assert dict(got)[CT.K_POINTS_UNUSED].startswith("umbreon atk=32")
+    assert Counter(k for k, _ in _py_ruleset("regmd-singles").check_team(team)) == Counter(kinds)
+    # warnings do not reject: the team is accepted, and an environment keeps it with one warning
+    path = _write([team, base])
+    try:
+        assert cg.check_teams(path, ruleset="regmd-singles") == (2, [])
+        env = cg.BatchEnv(path, 2, ruleset="regmd-singles", strict_teams=True)
+        assert env.team_count == 2 and [i for i, _ in env.team_warnings] == [0], env.team_warnings
+    finally:
+        os.remove(path)

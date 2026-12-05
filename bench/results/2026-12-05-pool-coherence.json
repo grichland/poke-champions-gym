@@ -1,0 +1,1260 @@
+{
+ "pool": "the shipped singles pool (python/champions_gym/data/teams.json)",
+ "ruleset": "regmd-singles",
+ "teams": 874,
+ "sets": 5244,
+ "kinds": {
+  "warning: Choice item with status moves": 70,
+  "warning: Assault Vest with status moves": 0,
+  "warning: nature raises an attacking stat no move uses": 2,
+  "warning: nature raises an attacking stat with no points": 5,
+  "warning: nature lowers the only attacking stat": 1,
+  "warning: points in an attacking stat no move uses": 34,
+  "warning: attacks with no investment": 1
+ },
+ "warned": [
+  {
+   "team": 13,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 18,
+   "set": 0,
+   "species": "Bellibolt",
+   "kinds": [
+    "warning: nature raises an attacking stat with no points"
+   ],
+   "what": [
+    "bellibolt Modest: spa=0, atk=0, hp+def+spd=66"
+   ]
+  },
+  {
+   "team": 25,
+   "set": 4,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 36,
+   "set": 1,
+   "species": "Musharna",
+   "kinds": [
+    "warning: nature raises an attacking stat no move uses"
+   ],
+   "what": [
+    "musharna Brave: no physical move (yawn,trickroom,expandingforce,psychicterrain)"
+   ]
+  },
+  {
+   "team": 40,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 43,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 51,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 55,
+   "set": 5,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 65,
+   "set": 3,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 67,
+   "set": 0,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 67,
+   "set": 4,
+   "species": "Musharna",
+   "kinds": [
+    "warning: nature raises an attacking stat no move uses"
+   ],
+   "what": [
+    "musharna Brave: no physical move (yawn,trickroom,expandingforce,psychicterrain)"
+   ]
+  },
+  {
+   "team": 71,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 72,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 75,
+   "set": 5,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 77,
+   "set": 5,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 78,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 79,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 80,
+   "set": 4,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 84,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 87,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 89,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: swordsdance"
+   ]
+  },
+  {
+   "team": 92,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 94,
+   "set": 4,
+   "species": "Espeon",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "espeon choicescarf: yawn,wish"
+   ]
+  },
+  {
+   "team": 103,
+   "set": 1,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 104,
+   "set": 4,
+   "species": "Espeon",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "espeon choicescarf: yawn,wish"
+   ]
+  },
+  {
+   "team": 110,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 117,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 126,
+   "set": 1,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 132,
+   "set": 3,
+   "species": "Espeon",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "espeon choicescarf: yawn,wish"
+   ]
+  },
+  {
+   "team": 141,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 142,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 143,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 145,
+   "set": 5,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 153,
+   "set": 5,
+   "species": "Rotom-Heat",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "rotomheat choicescarf: willowisp"
+   ]
+  },
+  {
+   "team": 156,
+   "set": 5,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 159,
+   "set": 0,
+   "species": "Rotom-Heat",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "rotomheat choicescarf: willowisp"
+   ]
+  },
+  {
+   "team": 163,
+   "set": 5,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 166,
+   "set": 4,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 175,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 177,
+   "set": 3,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 190,
+   "set": 5,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 191,
+   "set": 4,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: swordsdance"
+   ]
+  },
+  {
+   "team": 209,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 215,
+   "set": 4,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 229,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 234,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 245,
+   "set": 3,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 259,
+   "set": 3,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 267,
+   "set": 1,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 272,
+   "set": 3,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 277,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: swordsdance"
+   ]
+  },
+  {
+   "team": 286,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: swordsdance"
+   ]
+  },
+  {
+   "team": 295,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 296,
+   "set": 5,
+   "species": "Rotom-Heat",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "rotomheat choicescarf: willowisp"
+   ]
+  },
+  {
+   "team": 299,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 303,
+   "set": 5,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 318,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: swordsdance"
+   ]
+  },
+  {
+   "team": 327,
+   "set": 5,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 354,
+   "set": 4,
+   "species": "Bellibolt",
+   "kinds": [
+    "warning: nature raises an attacking stat with no points"
+   ],
+   "what": [
+    "bellibolt Modest: spa=0, atk=0, hp+def+spd=66"
+   ]
+  },
+  {
+   "team": 369,
+   "set": 2,
+   "species": "Bellibolt",
+   "kinds": [
+    "warning: nature raises an attacking stat with no points"
+   ],
+   "what": [
+    "bellibolt Modest: spa=0, atk=0, hp+def+spd=66"
+   ]
+  },
+  {
+   "team": 369,
+   "set": 5,
+   "species": "Espeon",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "espeon choicescarf: yawn,wish"
+   ]
+  },
+  {
+   "team": 377,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 387,
+   "set": 1,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 390,
+   "set": 4,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 400,
+   "set": 4,
+   "species": "Scolipede",
+   "kinds": [
+    "warning: nature lowers the only attacking stat"
+   ],
+   "what": [
+    "scolipede Bold: lowers atk (rockslide,toxic,protect,toxicspikes)"
+   ]
+  },
+  {
+   "team": 402,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 405,
+   "set": 2,
+   "species": "Bellibolt",
+   "kinds": [
+    "warning: nature raises an attacking stat with no points"
+   ],
+   "what": [
+    "bellibolt Modest: spa=0, atk=0, hp+def+spd=66"
+   ]
+  },
+  {
+   "team": 408,
+   "set": 3,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 409,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 429,
+   "set": 4,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: protect"
+   ]
+  },
+  {
+   "team": 490,
+   "set": 5,
+   "species": "Staraptor",
+   "kinds": [
+    "warning: attacks with no investment"
+   ],
+   "what": [
+    "staraptor Jolly: atk=7, hp+def+spd=27"
+   ]
+  },
+  {
+   "team": 542,
+   "set": 5,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (foulplay,protect,toxic,wish)"
+   ]
+  },
+  {
+   "team": 543,
+   "set": 3,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (foulplay,protect,wish,yawn)"
+   ]
+  },
+  {
+   "team": 544,
+   "set": 3,
+   "species": "Beedrill",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "beedrill atk=32: no move uses it (endeavor,stringshot,toxic,toxicspikes)"
+   ]
+  },
+  {
+   "team": 550,
+   "set": 4,
+   "species": "Toxapex",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "toxapex atk=32: no move uses it (banefulbunker,lightscreen,recover,toxic)"
+   ]
+  },
+  {
+   "team": 552,
+   "set": 1,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (foulplay,moonlight,protect,yawn)"
+   ]
+  },
+  {
+   "team": 559,
+   "set": 1,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (foulplay,protect,toxic,wish)"
+   ]
+  },
+  {
+   "team": 569,
+   "set": 5,
+   "species": "Hippowdon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "hippowdon atk=32: no move uses it (protect,stealthrock,whirlwind,yawn)"
+   ]
+  },
+  {
+   "team": 589,
+   "set": 2,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (foulplay,moonlight,protect,yawn)"
+   ]
+  },
+  {
+   "team": 591,
+   "set": 2,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (foulplay,moonlight,protect,yawn)"
+   ]
+  },
+  {
+   "team": 594,
+   "set": 1,
+   "species": "Toxapex",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "toxapex atk=32: no move uses it (banefulbunker,lightscreen,recover,toxic)"
+   ]
+  },
+  {
+   "team": 594,
+   "set": 2,
+   "species": "Grimmsnarl",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "grimmsnarl atk=32: no move uses it (foulplay,lightscreen,reflect,taunt)"
+   ]
+  },
+  {
+   "team": 598,
+   "set": 2,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (foulplay,protect,toxic,wish)"
+   ]
+  },
+  {
+   "team": 609,
+   "set": 5,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (foulplay,moonlight,protect,yawn)"
+   ]
+  },
+  {
+   "team": 614,
+   "set": 4,
+   "species": "Skarmory",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "skarmory atk=32: no move uses it (roost,stealthrock,taunt,whirlwind)"
+   ]
+  },
+  {
+   "team": 620,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 646,
+   "set": 3,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (foulplay,protect,toxic,wish)"
+   ]
+  },
+  {
+   "team": 653,
+   "set": 5,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (foulplay,protect,toxic,wish)"
+   ]
+  },
+  {
+   "team": 657,
+   "set": 3,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 659,
+   "set": 5,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 669,
+   "set": 1,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (foulplay,protect,toxic,wish)"
+   ]
+  },
+  {
+   "team": 670,
+   "set": 1,
+   "species": "Hippowdon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "hippowdon atk=32: no move uses it (protect,stealthrock,whirlwind,yawn)"
+   ]
+  },
+  {
+   "team": 671,
+   "set": 1,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (batonpass,calmmind,foulplay,lightscreen)"
+   ]
+  },
+  {
+   "team": 692,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 701,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 701,
+   "set": 2,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (batonpass,calmmind,foulplay,lightscreen)"
+   ]
+  },
+  {
+   "team": 702,
+   "set": 0,
+   "species": "Grimmsnarl",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "grimmsnarl atk=32: no move uses it (foulplay,lightscreen,partingshot,reflect)"
+   ]
+  },
+  {
+   "team": 702,
+   "set": 4,
+   "species": "Audino",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "audino spa=32: no move uses it (healingwish,protect,wish,yawn)"
+   ]
+  },
+  {
+   "team": 733,
+   "set": 3,
+   "species": "Bellibolt",
+   "kinds": [
+    "warning: nature raises an attacking stat with no points"
+   ],
+   "what": [
+    "bellibolt Modest: spa=0, atk=0, hp+def+spd=66"
+   ]
+  },
+  {
+   "team": 735,
+   "set": 0,
+   "species": "Orthworm",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "orthworm atk=32: no move uses it (bodypress,irondefense,shedtail,stealthrock)"
+   ]
+  },
+  {
+   "team": 737,
+   "set": 5,
+   "species": "Sableye",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "sableye atk=32: no move uses it (encore,foulplay,recover,willowisp)"
+   ]
+  },
+  {
+   "team": 748,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 759,
+   "set": 2,
+   "species": "Skarmory",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "skarmory atk=32: no move uses it (roost,stealthrock,taunt,whirlwind)"
+   ]
+  },
+  {
+   "team": 764,
+   "set": 4,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (batonpass,calmmind,foulplay,lightscreen)"
+   ]
+  },
+  {
+   "team": 778,
+   "set": 3,
+   "species": "Sableye",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "sableye atk=32: no move uses it (encore,foulplay,metalburst,recover)"
+   ]
+  },
+  {
+   "team": 779,
+   "set": 3,
+   "species": "Sableye",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "sableye atk=32: no move uses it (encore,foulplay,metalburst,willowisp)"
+   ]
+  },
+  {
+   "team": 787,
+   "set": 3,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (foulplay,moonlight,protect,yawn)"
+   ]
+  },
+  {
+   "team": 802,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 817,
+   "set": 0,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (detect,foulplay,wish,yawn)"
+   ]
+  },
+  {
+   "team": 827,
+   "set": 5,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (foulplay,protect,wish,yawn)"
+   ]
+  },
+  {
+   "team": 835,
+   "set": 4,
+   "species": "Grimmsnarl",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "grimmsnarl atk=32: no move uses it (lightscreen,partingshot,reflect,swagger)"
+   ]
+  },
+  {
+   "team": 851,
+   "set": 5,
+   "species": "Scovillain",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "scovillain atk=32: no move uses it (leechseed,protect,substitute,superfang)"
+   ]
+  },
+  {
+   "team": 855,
+   "set": 4,
+   "species": "Umbreon",
+   "kinds": [
+    "warning: points in an attacking stat no move uses"
+   ],
+   "what": [
+    "umbreon atk=32: no move uses it (foulplay,moonlight,protect,yawn)"
+   ]
+  }
+ ]
+}

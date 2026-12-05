@@ -2,6 +2,10 @@
 and natures from data/). A team file is a list of teams, each a list of Showdown sets (species, item, ability,
 moves, nature, evs, ...). Standard library only.
 
+Set coherence (warnings, the team is not rejected): a nature, stat points or item that contradict the set's
+moves, read against the move tables of engine/src/sim/data/generated.rs. The rules, and the cases deliberately
+not flagged, are those of env/src/coherence.rs (`set_warnings` here follows it rule by rule).
+
 usage: python tools/data/check_team.py <teams.json> [more files] --ruleset regmd-singles [--show 10]
 Exit status 1 when a team fails."""
 
@@ -14,7 +18,28 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data"
+GENERATED = ROOT / "engine" / "src" / "sim" / "data" / "generated.rs"
 STATS = ("hp", "atk", "def", "spa", "spd", "spe")
+
+# set coherence: env/src/coherence.rs
+K_RAISES_UNUSED = "warning: nature raises an attacking stat no move uses"
+K_RAISES_NO_POINTS = "warning: nature raises an attacking stat with no points"
+K_LOWERS_ONLY = "warning: nature lowers the only attacking stat"
+K_POINTS_UNUSED = "warning: points in an attacking stat no move uses"
+K_NO_INVESTMENT = "warning: attacks with no investment"
+K_CHOICE_STATUS = "warning: Choice item with status moves"
+K_VEST_STATUS = "warning: Assault Vest with status moves"
+COHERENCE_KINDS = (K_CHOICE_STATUS, K_VEST_STATUS, K_RAISES_UNUSED, K_RAISES_NO_POINTS, K_LOWERS_ONLY,
+                   K_POINTS_UNUSED, K_NO_INVESTMENT)
+INVESTED, BULKY, NO_BULK, REAL_ATTACK_BP = 16, 60, 32, 60
+NO_OWN_STAT = {"foulplay", "seismictoss", "nightshade", "superfang", "ruination", "endeavor", "finalgambit",
+               "counter", "mirrorcoat", "metalburst", "comeuppance", "naturesmadness", "psywave", "bide",
+               "guardianofalola", "dragonrage", "sonicboom"}
+EITHER_STAT = {"photongeyser", "shellsidearm", "lightthatburnsthesky"}
+SETUP_EXTRA = {"bellydrum": ("atk",), "filletaway": ("atk", "spa"), "curse": ("atk", "def"), "stockpile": ("def",)}
+CHOICE_ITEMS = {"choiceband", "choicespecs", "choicescarf"}
+CHOICE_OK = {"trick", "switcheroo", "healingwish", "lunardance", "memento", "partingshot", "transform"}
+BOOST_INDEX = {"atk": 0, "def": 1, "spa": 2}  # in a move's boosts (atk, def, spa, spd, spe, accuracy, evasion)
 
 
 def to_id(s) -> str:
@@ -25,8 +50,110 @@ def load(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def read_moves(generated: Path) -> dict:
+    """Per move id, what the coherence rules read from the engine tables: category, base power, the stat it
+    uses ("atk", "spa", "def", "either" or None) and the stats a setup use of it raises."""
+    def boosts(x):
+        return [int(v) for v in x[len("Some(["):-2].split(",")] if x != "None" else None
+
+    out = {}
+    for line in generated.read_text(encoding="utf-8").splitlines():
+        m = re.match(r'\s*MoveData \{ id: "([a-z0-9]+)"', line)
+        if not m:
+            continue
+        mid = m.group(1)
+
+        def g(p):
+            return re.search(p, line).group(1)
+        cat = g(r"category: Category::(\w+)")
+        own = cat != "Status" and mid not in NO_OWN_STAT and g(r"damage: FixedDamage::(\w+)") == "None" \
+            and g(r"ohko: Ohko::(\w+)") == "No" and g(r"offensive_pokemon_target: (\w+)") == "false"
+        if not own:
+            use = None
+        elif mid in EITHER_STAT:
+            use = "either"
+        elif g(r"override_offensive_stat: (None|Some\(Stat::\w+\))") == "Some(Stat::Def)":
+            use = "def"
+        else:
+            use = "atk" if cat == "Physical" else "spa"
+        self_boost = boosts(g(r"self_boost: (None|Some\(\[[^\]]*\]\)), boosts: "))
+        move_boosts = boosts(g(r"self_boost: (?:None|Some\(\[[^\]]*\]\)), boosts: (None|Some\(\[[^\]]*\]\))"))
+        self_target = g(r"no_pp_boosts: \w+, target: Target::(\w+)") == "Self_"
+        setup = set(SETUP_EXTRA.get(mid, ()))
+        for b in ((move_boosts if cat == "Status" and self_target else None), self_boost):
+            if b:
+                setup |= {k for k, i in BOOST_INDEX.items() if b[i] > 0}
+        out[mid] = {"cat": cat, "bp": int(g(r"base_power: (\d+)")), "use": use, "setup": setup}
+    return out
+
+
+def set_warnings(moves_data: dict, natures: dict, s: dict, max_moves: int) -> list:
+    """The coherence warnings of one set, as (kind, message): env/src/coherence.rs `set_warnings`."""
+    sp = to_id(s.get("species"))
+    item = to_id(s.get("item"))
+    moves = [to_id(m) for m in (s.get("moves") or []) if to_id(m)]
+    known = [m for m in moves if m in moves_data]
+    out = []
+    status = [m for m in known if moves_data[m]["cat"] == "Status"]
+    bad = [m for m in status if m not in CHOICE_OK]
+    if item in CHOICE_ITEMS and bad:
+        out.append((K_CHOICE_STATUS, f"{sp} {item}: {','.join(bad)}"))
+    if item == "assaultvest" and status:
+        out.append((K_VEST_STATUS, f"{sp} {item}: {','.join(status)}"))
+    if "transform" in known or to_id(s.get("ability")) == "imposter":
+        return out
+    complete = len(moves) >= max_moves and len(known) == len(moves)
+    used = [moves_data[m]["use"] for m in known if moves_data[m]["use"]]
+    either = "either" in used
+
+    def uses_stat(x):
+        return either or x in used
+
+    def setup(x):
+        return any(x in moves_data[m]["setup"] for m in known)
+
+    raw = s.get("evs")
+    has_evs = isinstance(raw, dict)
+    ev = {k: (raw.get(k) if has_evs and isinstance(raw.get(k), (int, float)) and not isinstance(raw.get(k), bool)
+              and raw.get(k) >= 0 and raw.get(k) == int(raw.get(k)) else 0) for k in STATS}
+    bulk = ev["hp"] + ev["def"] + ev["spd"]
+    nat = natures.get(to_id(s.get("nature")))
+
+    def num(v):
+        return f"{v:g}"
+    if nat and nat["plus"] in ("atk", "spa"):
+        x = nat["plus"]
+        other = "spa" if x == "atk" else "atk"
+        trick_room = nat["minus"] == "spe" and ev["spe"] == 0
+        if complete and not uses_stat(x):
+            cat = "physical" if x == "atk" else "special"
+            out.append((K_RAISES_UNUSED, f"{sp} {nat['name']}: no {cat} move ({','.join(known)})"))
+        elif has_evs and ev[x] == 0 and (ev[other] >= INVESTED or bulk >= BULKY) and not trick_room and not setup(x):
+            out.append((K_RAISES_NO_POINTS, f"{sp} {nat['name']}: {x}=0, {other}={num(ev[other])}, "
+                                            f"hp+def+spd={num(bulk)}"))
+    if nat and complete:
+        only = [x for x in ("atk", "spa", "def") if x in used]
+        real = any(moves_data[m]["use"] in ("atk", "spa", "def")
+                   and (moves_data[m]["bp"] == 0 or moves_data[m]["bp"] >= REAL_ATTACK_BP) for m in known)
+        if not either and len(only) == 1 and nat["minus"] == only[0] and real:
+            out.append((K_LOWERS_ONLY, f"{sp} {nat['name']}: lowers {only[0]} ({','.join(known)})"))
+    if has_evs and complete:
+        for x in ("atk", "spa"):
+            if ev[x] >= INVESTED and not uses_stat(x):
+                out.append((K_POINTS_UNUSED, f"{sp} {x}={num(ev[x])}: no move uses it ({','.join(known)})"))
+    if has_evs and complete and used:
+        stats = [x for x in ("atk", "spa", "def") if x in used] or ["atk", "spa"]
+
+        def idle(x):
+            return ev[x] < INVESTED and not (nat and nat["plus"] == x) and not setup(x)
+        if all(idle(x) for x in stats) and bulk < NO_BULK:
+            pts = " ".join(f"{x}={num(ev[x])}" for x in stats)
+            out.append((K_NO_INVESTMENT, f"{sp} {nat['name'] if nat else 'no nature'}: {pts}, hp+def+spd={num(bulk)}"))
+    return out
+
+
 class Ruleset:
-    def __init__(self, name: str, ids_path: Path):
+    def __init__(self, name: str, ids_path: Path, generated: Path = GENERATED):
         p = Path(name)
         self.path = p if p.is_file() else DATA / "rulesets" / f"{name}.json"
         r = load(self.path)
@@ -43,6 +170,7 @@ class Ruleset:
         self.required_item = {int(s): set(i) for s, i in r.get("required_item", {}).items()}
         self.species_data = load(DATA / "species.json")
         self.natures = load(DATA / "natures.json")
+        self.moves_data = read_moves(Path(generated))
 
     def check_set(self, s, problems: list):
         """Appends (kind, message) for one set; returns the species id or None."""
@@ -116,6 +244,7 @@ class Ruleset:
         lvr = self.r["level"]
         if lv is not None and not (isinstance(lv, int) and lvr["min"] <= lv <= lvr["max"]):
             problems.append(("level", f"{sp} {lv}"))
+        problems += set_warnings(self.moves_data, self.natures, s, self.r["team"]["max_moves"])
         return sp
 
     def check_team(self, team) -> list:
@@ -144,9 +273,10 @@ def main() -> int:
     ap.add_argument("files", nargs="+")
     ap.add_argument("--ruleset", required=True, help="name under data/rulesets/ or a path")
     ap.add_argument("--ids", default=str(DATA / "ids.json"))
+    ap.add_argument("--generated", default=str(GENERATED), help="engine move tables, for the coherence warnings")
     ap.add_argument("--show", type=int, default=10, help="examples to print per kind")
     a = ap.parse_args()
-    rs = Ruleset(a.ruleset, Path(a.ids))
+    rs = Ruleset(a.ruleset, Path(a.ids), Path(a.generated))
     failed_any = False
     for f in a.files:
         # a dated team object {"date", "source", "id", "team"} is checked as its sets

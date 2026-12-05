@@ -4,6 +4,7 @@
 
 pub mod batch;
 pub mod builtin;
+pub mod coherence;
 pub mod complete;
 pub mod doubles;
 pub mod enumerate;

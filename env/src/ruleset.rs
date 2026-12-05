@@ -517,7 +517,7 @@ impl Ruleset {
         }
         let nature = id_at(s, "nature");
         if !nature.is_empty() && d::nature_from_id(&nature).is_none() {
-            p("nature unknown", nature);
+            p("nature unknown", nature.clone());
         }
         if let Some(Json::Obj(evs)) = s.get("evs") {
             let mut total = 0.0;
@@ -553,6 +553,14 @@ impl Ruleset {
                     p("level", format!("{} {}", sp, show(x)));
                 }
             }
+        }
+        // set coherence (warnings): nature, stat points and item against the moves
+        let evs = match s.get("evs") {
+            Some(Json::Obj(evs)) => Some(STATS.map(|k| evs.iter().find(|x| x.0 == k).and_then(|x| whole(&x.1)).filter(|v| *v >= 0.0).unwrap_or(0.0))),
+            _ => None,
+        };
+        for (kind, msg) in crate::coherence::set_warnings(&sp, &item, &ab, &moves, d::nature_from_id(&nature), evs, self.max_moves) {
+            p(kind, msg);
         }
         Some(sid)
     }
@@ -730,10 +738,20 @@ mod tests {
         assert_eq!(kinds(&t), ["duplicate move", "stat points per stat", "stat points per stat", "stat points total", "species clause"]);
         t = ok.to_vec();
         t[2] = set("Primarina", "Choice Scarf", "Levitate", r#""Spore""#, "");
-        assert_eq!(kinds(&t), ["ability not of species", "move not learnable", "item clause"]);
+        // Spore is a status move under a Choice Scarf: a coherence warning besides the errors
+        assert_eq!(kinds(&t), ["ability not of species", "move not learnable", crate::coherence::K_CHOICE_STATUS, "item clause"]);
         t = ok.to_vec();
         t[3] = set("Meloetta-Pirouette", "Leftovers", "Serene Grace", r#""Notamove""#, "");
         assert_eq!(kinds(&t), ["species not legal", "move unknown", "item clause"]);
         assert_eq!(kinds(&ok[..5]), ["team size"]);
+        // coherence warnings (crate::coherence) come with the set's problems and do not reject the team
+        t = ok.to_vec();
+        t[0] = set("Garchomp", "Choice Scarf", "Rough Skin", r#""Earthquake","Dragon Claw","Stealth Rock","Stone Edge""#, r#""atk":32,"spe":32,"hp":2"#);
+        t[1] = set("Gholdengo", "Leftovers", "Good as Gold", r#""Make It Rain","Shadow Ball","Nasty Plot","Recover""#, r#""spa":32,"spe":32,"hp":2"#);
+        // an Adamant Gholdengo with special moves only: Attack raised for nothing, Sp. Atk lowered
+        assert_eq!(kinds(&t), [crate::coherence::K_CHOICE_STATUS, crate::coherence::K_RAISES_UNUSED, crate::coherence::K_LOWERS_ONLY]);
+        assert!(r.check_team(&team(&t)).iter().all(Problem::is_warning));
+        assert_eq!(r.team_error(&team(&t)), None);
+        assert!(r.check_team(&team(&t))[0].msg.starts_with("garchomp "));
     }
 }

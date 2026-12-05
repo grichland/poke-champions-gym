@@ -59,15 +59,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev10-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev11-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev10-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev11-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev10: see "0.9.0.dev10" below; 0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+tells builds apart (0.9.0.dev11: see "0.9.0.dev11" below; 0.9.0.dev10: see "0.9.0.dev10" below; 0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
 with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
 restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
@@ -85,6 +85,21 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
+
+### 0.9.0.dev11
+
+Set coherence warnings (pcsa's report of incoherent sets in the shipped pool, 5 Dec): the team check
+(`team_problems`, `check_teams`, environments with a ruleset, `tools/data/check_team.py`) warns of a set whose
+nature, stat points or item contradict its moves: a nature raising an attacking stat no move uses, or one with 0
+points beside an invested attacking stat or a bulky spread; a nature lowering the only attacking stat of a real
+attack; 16+ points in an attacking stat no move uses; attacks with no investment and no defensive one; a Choice
+item or Assault Vest with status moves. Body Press counts as Defence, Foul Play and fixed damage as no stat of the
+set. They are warnings (kinds starting with "warning"): no team is rejected, so every pool reads as before, but
+`team_problems` lists more and `team_warnings` grows (the shipped pool with `ruleset="regmd-singles"`: 132 teams,
+was 25; `DOUBLES_TEAMS`: 33, was none). The rules and what is deliberately not flagged: `env/src/coherence.rs`; the shipped pool's audit:
+`bench/results/2026-12-05-pool-coherence.md` (113 sets in 108 teams, nothing repaired). New tools:
+`tools/pools/check_export.py` checks pcsa's dated pool files before they join the pool ("Dated teams and
+builds"), `tools/pools/pool_coherence.py` audits a pool.
 
 ### 0.9.0.dev10
 
@@ -451,6 +466,16 @@ print(env.team_count, env.team_filtered, env.team_dates[:3])
 Pool indices number the teams kept (`team_file_index` gives each one's index in the file) and
 `team_weights` stay one per team in the file. A filter that leaves fewer than two teams is refused. Without
 `recent` and `since` every pool and file is read as before.
+
+Checking a dated file before it joins the pool (pcsa's `exports/cg-pool/YYYY-MM-DD.json`):
+`PYTHONPATH=python python tools/pools/check_export.py FILE... [--json summary.json]` reads each file (plain
+or dated teams), changes nothing, and reports the teams accepted and rejected with their reasons
+(`check_teams(ruleset="regmd-singles", dates=True)` and the errors of `team_problems`), the warnings by kind
+with team and set (the set coherence warnings of `env/src/coherence.rs` among them), the duplicates of the
+shipped pool (a team with the same six sets in any order; the sets already in it, compared by species, item,
+ability, nature, stat points and moves in any order) and teams repeated across the files, and the date range
+and sources. Exit status 1 when a team is rejected. The 4 and 5 December files: 131 teams, 37 rejected, all
+for the Item Clause, none a duplicate (`bench/results/2026-12-05-pool-coherence.md`).
 
 ### Oracle observation and `opp_sets`
 
