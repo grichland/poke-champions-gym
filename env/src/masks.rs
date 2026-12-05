@@ -30,8 +30,9 @@
 //!   evasion stays open.
 //! - `maxboosts` N / `maxheals` N: the same Pokemon used setup moves / recovery moves (`track::is_recovery`:
 //!   a status move that heals or drains) N turns in a row: those moves are closed.
-//! - `maxsame` N: the same Pokemon used the same move N turns in a row: that move is closed while another
-//!   move stays open.
+//! - `maxsame` N: the same Pokemon used the same move N turns in a row against the same opposing active: that
+//!   move is closed while another move stays open. A KO, a switch or a drag on their side (their active is no
+//!   longer the run's target) ends the run (pcsa's live loss, 5 Dec 2026).
 //! - `maxswitches` N: our active left the field by our own choice or effect N turns in a row: switching is
 //!   closed while a move stays open. Counted (`battle::track::SideTrack::leave_run`): a switch by choice; a
 //!   move that switched the user out (any move with `self_switch` that took it out; in Reg M-D U-turn, Volt
@@ -517,7 +518,10 @@ pub fn closed(rules: &Rules, b: &Battle, kind: ReqKind) -> Vec<(usize, Rule)> {
     if rules.max_heals > 0 && mine && tr.heal_run >= rules.max_heals {
         m.close_slots(per_slot(&battle::track::is_recovery), Rule::Heals, false);
     }
-    if rules.max_same > 0 && mine && tr.same_run >= rules.max_same {
+    // the same move against the same target only: a KO, switch or drag on their side since the run's last move
+    // (their active is not the run's target) ends it
+    let same_target = tr.run_target == b.sides[1].active.slot;
+    if rules.max_same > 0 && mine && same_target && tr.same_run >= rules.max_same {
         if let Some(run) = tr.run_move {
             m.close_slots(per_slot(&|mv| mv == run), Rule::SameMove, true);
         }
