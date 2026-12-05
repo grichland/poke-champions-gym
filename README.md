@@ -59,15 +59,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev9-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev10-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev9-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev10-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+tells builds apart (0.9.0.dev10: see "0.9.0.dev10" below; 0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
 with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
 restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
@@ -85,6 +85,16 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
+
+### 0.9.0.dev10
+
+The rule mask `maxswitches` (pcsa's request, 5 Dec) counts every way our active leaves the field by our own
+choice or effect, not only a plain switch: a move that switched the user out (in Reg M-D U-turn, Volt Switch,
+Flip Turn, Parting Shot, Chilly Reception, Shed Tail, Baton Pass), Emergency Exit and Wimp Out, and Eject Button
+and Eject Pack (our own item takes us out and we choose the replacement, so they count as the same kind). A drag
+(Roar, Whirlwind, Dragon Tail, Circle Throw, Red Card) or a faint's replacement is not counted; a turn our active
+stays in ends the run, as before. The count is `battle::track::SideTrack::leave_run`; `switch_run` (switches by
+choice alone, read by the built-in players) is unchanged, so no built-in player changes.
 
 ### 0.9.0.dev9
 
@@ -647,7 +657,7 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `rowsfirst` | 0, 1 (0) | with a scorer: the order in which the environment shows a replace request, for the replace requests inside a searched line: 0 before its turn's rows (the live order, `BatchEnv(replace_before_rows=True)`, `players_run`), 1 after them (`BatchEnv`'s default `replace_before_rows=False`, so also `play_games`) |
 | `rules` | 0, 1 (0) | 1: every rule mask below, the limits at 3 and `mirrors=primarina`; a single rule's option overrides it, in any order (`lookahead@rules=1,maxsame=4`) |
 | `maxsame` | 0..255 (0) | the same move of the same Pokémon used this many turns in a row is closed while another move is open (0: no limit) |
-| `maxswitches` | 0..255 (0) | after this many switches by choice in a row, switching is closed while a move is open |
+| `maxswitches` | 0..255 (0) | after our active has left the field by our own choice or effect this many turns in a row, switching is closed while a move is open: a switch by choice, a move that switched the user out (in Reg M-D U-turn, Volt Switch, Flip Turn, Parting Shot, Chilly Reception, Shed Tail, Baton Pass), Emergency Exit or Wimp Out, Eject Button or Eject Pack; a drag or a faint's replacement is not counted (`track.leave_run`) |
 | `maxboosts` | 0..255 (0) | after this many setup moves by the same Pokémon in a row, its setup moves are closed |
 | `maxheals` | 0..255 (0) | after this many recovery moves (a status move that heals or drains) by the same Pokémon in a row, they are closed |
 | `nonull` | 0, 1 (0) | closes damaging moves that do nothing to their active: no damage by the estimate (type chart, shown ability, known item), a Ground move into a Levitate that is shown or the form's only ability, an Air Balloon or Magnet Rise, a priority move into Psychic Terrain on a grounded foe |
@@ -711,7 +721,7 @@ its actions only while another action stays open (`maxsame`: another move); a mo
 together. The rules read the player's own Battle and keep nothing: the runs (`maxsame`, `maxboosts`,
 `maxheals`) are counters in the Battle's `track`, kept by the builder from the turns' records (a move by a
 Pokémon counts, a switch by choice ends them, a turn our side did not act in and a replacement after a faint
-leave them), and `maxswitches` reads `track.switch_run`, so they are the same in training, live and after a
+leave them), and `maxswitches` reads `track.leave_run`, so they are the same in training, live and after a
 restart. Each rule counts the decisions it closed something at in the player's rule counts (`mask_same_move`,
 `mask_null_move`, ...), and `notes.search` lists the closed actions (`closed`: `{action, rule}`).
 `cg.rule_mask(battle, kind=None, options="rules=1")` gives the open actions and the closed ones for any

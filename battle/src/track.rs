@@ -43,6 +43,16 @@ pub struct SideTrack {
     pub stall_streak: u8,
     /// consecutive completed turns in which this side switched by choice (not a pivot move or a drag)
     pub switch_run: u8,
+    /// consecutive completed turns in which this side's active left the field by its own side's choice or
+    /// effect: a switch by choice, a move that switched the user out (`Act::Pivot`, any move with
+    /// `self_switch` that took it out; in Reg M-D U-turn, Volt Switch, Flip Turn, Parting Shot, Chilly
+    /// Reception, Shed Tail, Baton Pass), Emergency Exit or Wimp Out, Eject Button or Eject Pack; a faint and its replacement,
+    /// or a drag (Roar, Whirlwind, Dragon Tail, Circle Throw, Red Card), is not counted. A turn the active
+    /// stays in ends the run, as `switch_run`. Read by the rule mask `maxswitches` (`env::masks`).
+    pub leave_run: u8,
+    /// this turn our active left the field by its own ability or item (Emergency Exit, Wimp Out, Eject
+    /// Button, Eject Pack); set by the builder, cleared when the turn ends
+    pub left_now: bool,
     /// the Pokemon (team index) whose move the runs below count, and that move
     pub run_mon: Option<u8>,
     pub run_move: Option<MoveId>,
@@ -181,6 +191,9 @@ fn rollover(b: &mut Battle, done: u16) {
         let stalled = moving(&r) && r.mon == active && r.mv.map_or(false, |m| m.data().stalling_move) && !r.failed;
         t.stall_streak = if stalled { t.stall_streak.saturating_add(1) } else { 0 };
         t.switch_run = if done >= 1 && r.act == Act::Switch { t.switch_run.saturating_add(1) } else { 0 };
+        let left = matches!(r.act, Act::Switch | Act::Pivot) || t.left_now;
+        t.leave_run = if done >= 1 && left { t.leave_run.saturating_add(1) } else { 0 };
+        t.left_now = false;
         if done >= 1 {
             runs(t, &r);
         }

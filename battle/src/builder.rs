@@ -954,6 +954,7 @@ impl Builder {
                 withdrawn = Some((old.slot, true));
             } else if by_ability {
                 withdrawn = Some((old.slot, false));
+                self.battle.track.sides[side.idx()].left_now = true;
             } else if !forced {
                 self.anomaly(format!("{} enter without withdraw", side.id()));
             }
@@ -2207,6 +2208,7 @@ impl Builder {
             ItemWhat::Used => {
                 self.reveal_item(w, ItemState::Gone(Some(it)));
                 if matches!(it.id(), "ejectbutton" | "ejectpack") && self.is_active(w) {
+                    self.battle.track.sides[w.side.idx()].left_now = true;
                     self.leave(w);
                     self.battle.ctx.withdrawn[w.side.idx()] = Some((w.slot, false));
                 }

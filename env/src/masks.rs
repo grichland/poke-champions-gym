@@ -32,7 +32,14 @@
 //!   a status move that heals or drains) N turns in a row: those moves are closed.
 //! - `maxsame` N: the same Pokemon used the same move N turns in a row: that move is closed while another
 //!   move stays open.
-//! - `maxswitches` N: N switches by choice in a row: switching is closed while a move stays open.
+//! - `maxswitches` N: our active left the field by our own choice or effect N turns in a row: switching is
+//!   closed while a move stays open. Counted (`battle::track::SideTrack::leave_run`): a switch by choice; a
+//!   move that switched the user out (any move with `self_switch` that took it out; in Reg M-D U-turn, Volt
+//!   Switch, Flip Turn, Parting Shot, Chilly Reception, Shed Tail, Baton Pass; Teleport is not in the dex,
+//!   and Revival Blessing never takes its user out); Emergency Exit and Wimp Out; Eject Button and Eject
+//!   Pack. Not counted and not ending a run: a faint's replacement. Not counted
+//!   and ending a run: a drag (Roar, Whirlwind, Dragon Tail, Circle Throw, Red Card), a turn the active
+//!   stays in and acts or cannot act.
 //! - `mirrors` SPECIES: our active and theirs have the same form (a Transform not followed) and it is
 //!   listed: our status moves.
 //!
@@ -515,7 +522,7 @@ pub fn closed(rules: &Rules, b: &Battle, kind: ReqKind) -> Vec<(usize, Rule)> {
             m.close_slots(per_slot(&|mv| mv == run), Rule::SameMove, true);
         }
     }
-    if rules.max_switches > 0 && b.track.sides[0].switch_run >= rules.max_switches && m.open[..8].iter().any(|x| *x) {
+    if rules.max_switches > 0 && b.track.sides[0].leave_run >= rules.max_switches && m.open[..8].iter().any(|x| *x) {
         for a in 8..N_ACTIONS {
             if m.open[a] {
                 m.open[a] = false;

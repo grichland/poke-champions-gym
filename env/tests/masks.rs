@@ -419,3 +419,79 @@ fn no_closed_action_is_played() {
         assert!(per_rule[rule as usize] > 0, "{:?} never closed anything", rule);
     }
 }
+
+/// Our three for the leave runs: two that pivot, Golisopod with Emergency Exit, Snorlax with an Eject Button.
+fn leavers() -> Vec<SetMsg> {
+    vec![
+        set("corviknight", None, "pressure", &["uturn", "bravebird", "roost", "bodypress"]),
+        set("golisopod", None, "emergencyexit", &["uturn", "liquidation", "knockoff", "firstimpression"]),
+        set("snorlax", Some("ejectbutton"), "thickfat", &["bodyslam", "crunch", "protect", "rest"]),
+    ]
+}
+
+fn pivot(t: &mut T, from: &str, to: &str) {
+    t.e(&mv("own", from, "uturn"));
+    t.e(&format!(r#"{{"k":"withdraw","side":"own","mon":"{}","pivot":true}}"#, from));
+    t.e(&format!(r#"{{"k":"enter","side":"own","mon":"{}"}}"#, to));
+}
+
+/// `maxswitches` counts every way our active leaves by our own choice or effect: U-turn, U-turn, then a
+/// switch is the third in a row and closes switching at 3.
+#[test]
+fn pivots_count_towards_the_switch_limit() {
+    let mut t = T::new(leavers(), &PV);
+    pivot(&mut t, "corviknight", "golisopod");
+    t.turn(2);
+    pivot(&mut t, "golisopod", "corviknight");
+    t.turn(3);
+    assert_eq!(t.bt().track.sides[0].leave_run, 2);
+    assert!(shut(&t, "maxswitches=3").is_empty());
+    assert!(!acts(&shut(&t, "maxswitches=2"), Rule::Switches).is_empty(), "two U-turns are two in a row");
+    t.switch("own", "corviknight", "snorlax");
+    t.turn(4);
+    let tr = t.bt().track.sides[0];
+    assert_eq!((tr.leave_run, tr.switch_run), (3, 1), "the switch_run the players read counts switches alone");
+    let open: Vec<usize> = (8..11).filter(|&a| t.legal().mask[a]).collect();
+    assert!(!open.is_empty());
+    assert_eq!(acts(&shut(&t, "maxswitches=3"), Rule::Switches), open);
+    assert!(shut(&t, "maxswitches=4").is_empty());
+    // a turn the active stays in and moves ends the run
+    t.e(&mv("own", "snorlax", "bodyslam"));
+    t.turn(5);
+    assert_eq!(t.bt().track.sides[0].leave_run, 0);
+    assert!(shut(&t, "maxswitches=1").is_empty());
+}
+
+/// An Emergency Exit in the middle of a run counts, and so does an Eject Button; a faint's replacement
+/// neither counts nor ends the run.
+#[test]
+fn emergency_exit_and_eject_button_count() {
+    let mut t = T::new(leavers(), &PV);
+    t.switch("own", "corviknight", "golisopod");
+    t.turn(2);
+    // turn 2: Golisopod attacks, is hit below half and leaves by Emergency Exit
+    t.e(&mv("own", "golisopod", "liquidation"));
+    t.e(&mv("opp", "snorlax", "bodyslam"));
+    t.e(&hp_own("golisopod", 150, 60));
+    t.e(r#"{"k":"enter","side":"own","mon":"corviknight"}"#);
+    t.turn(3);
+    let tr = t.bt().track.sides[0];
+    assert_eq!((tr.leave_run, tr.switch_run), (2, 0), "the Emergency Exit counts");
+    assert!(!acts(&shut(&t, "maxswitches=2"), Rule::Switches).is_empty());
+    // turn 3: a switch to Snorlax, which then leaves by its Eject Button
+    t.switch("own", "corviknight", "snorlax");
+    t.turn(4);
+    t.e(&mv("opp", "snorlax", "bodyslam"));
+    t.e(&hp_own("snorlax", 220, 180));
+    t.e(r#"{"k":"item","side":"own","mon":"snorlax","item":"ejectbutton","what":"used"}"#);
+    t.e(r#"{"k":"enter","side":"own","mon":"golisopod"}"#);
+    t.turn(5);
+    assert_eq!(t.bt().track.sides[0].leave_run, 4, "the Eject Button counts");
+    assert!(!acts(&shut(&t, "maxswitches=4"), Rule::Switches).is_empty());
+    // a faint and its replacement leave the run as it is
+    t.e(&mv("opp", "snorlax", "bodyslam"));
+    t.e(r#"{"k":"faint","side":"own","mon":"golisopod"}"#);
+    t.e(r#"{"k":"enter","side":"own","mon":"corviknight"}"#);
+    t.turn(6);
+    assert_eq!(t.bt().track.sides[0].leave_run, 0, "a turn our active did not leave by choice ends the run");
+}
