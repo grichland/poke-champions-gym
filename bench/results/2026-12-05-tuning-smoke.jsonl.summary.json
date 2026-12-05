@@ -1,0 +1,136 @@
+[
+ {
+  "a": "lookahead@depth=3,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3,budget_ms=300,previewplayouts=0,previewms=1500",
+  "b": "tower",
+  "a_spec": "pcsa",
+  "b_spec": "tower",
+  "budget": 300,
+  "games": 2,
+  "pairs": 1,
+  "score": 1.0,
+  "ci": [
+   NaN,
+   NaN
+  ],
+  "wilson": [
+   0.34237195288961925,
+   1.0
+  ],
+  "pair_sd": NaN,
+  "wins": 2,
+  "losses": 0,
+  "ties": 0,
+  "turns": 9.0,
+  "wall_s": 4.85,
+  "truncated": 0,
+  "side_a": {
+   "decisions": 18,
+   "ms_per_decision": 221.86111111111111,
+   "ms_max": 582.4,
+   "over_budget": 2,
+   "late": 1,
+   "fallback": 0,
+   "preview_ms": 1250.25,
+   "depth_mean": 1.2777777777777777,
+   "depth": {
+    "1": 14,
+    "2": 3,
+    "3": 1
+   },
+   "cut_share": 0.9444444444444444,
+   "cut": {
+    "dropped_level_2": 14,
+    "dropped_level_3": 3,
+    "none": 1
+   },
+   "answered_by": {
+    "scorer": 18
+   }
+  },
+  "side_b": {
+   "decisions": 20,
+   "ms_per_decision": 0.02,
+   "ms_max": 0.1,
+   "over_budget": 0,
+   "late": 0,
+   "fallback": 0,
+   "preview_ms": 0.0,
+   "depth_mean": null,
+   "depth": {},
+   "cut_share": null,
+   "cut": {},
+   "answered_by": {}
+  }
+ },
+ {
+  "a": "lookahead@depth=3,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3,budget_ms=300,previewplayouts=0,previewms=1500",
+  "b": "lookahead@depth=3,worlds=24,blend=0.8,rules=1,onemega=1,unseen=1,previewdraws=3,budget_ms=300,previewplayouts=0,previewms=1500",
+  "a_spec": "pcsa",
+  "b_spec": "pcsa+blend=0.8",
+  "budget": 300,
+  "games": 2,
+  "pairs": 1,
+  "score": 0.5,
+  "ci": [
+   NaN,
+   NaN
+  ],
+  "wilson": [
+   0.09452865480086614,
+   0.9054713451991339
+  ],
+  "pair_sd": NaN,
+  "wins": 1,
+  "losses": 1,
+  "ties": 0,
+  "turns": 6.5,
+  "wall_s": 5.9350000000000005,
+  "truncated": 0,
+  "side_a": {
+   "decisions": 16,
+   "ms_per_decision": 204.34375,
+   "ms_max": 364.1,
+   "over_budget": 3,
+   "late": 0,
+   "fallback": 0,
+   "preview_ms": 1292.8000000000002,
+   "depth_mean": 1.1333333333333333,
+   "depth": {
+    "1": 13,
+    "2": 2
+   },
+   "cut_share": 1.0,
+   "cut": {
+    "dropped_level_2": 13,
+    "dropped_level_3": 2
+   },
+   "answered_by": {
+    "scorer": 15,
+    "single": 1
+   }
+  },
+  "side_b": {
+   "decisions": 17,
+   "ms_per_decision": 195.52941176470588,
+   "ms_max": 383.9,
+   "over_budget": 4,
+   "late": 0,
+   "fallback": 0,
+   "preview_ms": 1294.4499999999998,
+   "depth_mean": 1.1333333333333333,
+   "depth": {
+    "1": 13,
+    "2": 2
+   },
+   "cut_share": 1.0,
+   "cut": {
+    "dropped_level_2": 13,
+    "dropped_level_3": 2
+   },
+   "answered_by": {
+    "scorer": 15,
+    "single": 2
+   }
+  }
+ }
+]

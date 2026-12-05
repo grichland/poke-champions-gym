@@ -215,6 +215,14 @@ search two turns). If that is too slow: `keeptheirs=2` (fewer of their moves kep
 or `keepswitches=0`. `keepourswitches` (default 0) keeps our switches below the root besides our `keepours` best, for
 tuning. Cost and gains: `bench/results/2026-12-05-search-speed.md`.
 
+Tuning (`bench/python/tune_lookahead.py`, "Tuning lookahead with a scorer" below): a harness that plays
+`lookahead` option strings against each other in simulation with pcsa's network as both sides' scorer, every
+team pair twice with seats and teams swapped, resumable, with a summary of A's score and its interval, the
+decision times, the depth reached and the budget's cuts; every scorer player it builds has `threads=1`. Its
+measured cost and the tuning plan (to be run on this build: the screening includes `keepswitches=0` and
+`keeptheirs=2`, which decide `keepswitches`): `bench/results/2026-12-05-tuning.md`. No tuning games have been
+played yet.
+
 Reference values: the scorer tests' digests (`env/tests/scorer_depth.rs`, `scorer_budget.rs`,
 `scorer_playouts.rs`) move with the ladder teams, the world quality and `keepswitches`, and each comes back
 from its parts (`bench/results/2026-12-05-mg-proof-shipped.log`, `-874.log`, every case under every
@@ -1082,6 +1090,35 @@ Measured on 18 Nov 2026 on an Intel i9-14900HX with 4,096 games in one `BatchEnv
 |---|---|---|
 | 1 | 81,000 | 41,000 |
 | 24 | 484,000 | 353,000 |
+
+## Tuning lookahead with a scorer
+
+`bench/python/tune_lookahead.py` plays `lookahead` option strings against each other in simulation with one
+scorer for both (by default pcsa's network, read from a pcsa checkout), so `depth`, `blend`, `rootkeep`,
+`keeptheirs`, `mass`, `keepours`, `keepswitches`, `worlds` and `budget_ms` can be chosen by measured strength. Each team pair is
+played twice, seats and teams swapped, with one battle seed; every config of a sweep plays the same pairs. One
+JSON line per game is appended to `--out` (a rerun skips finished games), and a summary table (A's score with a
+95% interval over the pairs, ms per decision per side, decisions past the scaled live timeout, fallbacks, the
+depth reached and the budget's cuts) goes to `<out>.summary.md` and `.summary.json`:
+
+```
+PY=/c/Users/grich/Code/pcsa/.venv/Scripts/python.exe        # torch; used read-only
+bash tools/build/python-ext.sh $PY                          # this repo's extension for that interpreter
+export PYTHONPATH="python;C:/Users/grich/Code/pcsa/src"
+$PY bench/python/tune_lookahead.py compare --a pcsa+depth=2 --b pcsa --anchors --pairs 200 --budgets 4000 --out bench/results/d2.jsonl
+$PY bench/python/tune_lookahead.py sweep --grid "blend=0.2,0.8;keeptheirs=2,4" --baseline pcsa --pairs 200 --budgets 4000 --out bench/results/sweep.jsonl
+$PY bench/python/tune_lookahead.py summary --out bench/results/sweep.jsonl
+```
+
+`pcsa` is pcsa's live player with the harness's `budget_ms` (`--budgets`, a list plays each budget),
+`previewplayouts=0` and `previewms` (`--previewms`, 1500); `pcsa+K=V,...` changes options; `tower`, `plain`
+(lookahead without a scorer) and `builtin:NAME` are anchors. `--teams pcsa` uses pcsa's teams file,
+`--pcsa-files` pcsa's `builds=`/`brings=` files, `--scorer material` CG's toy scorer (no torch). It runs
+`--workers` processes (default 2) of `--torch-threads` (default 1) at below-normal priority: running it while
+pcsa plays live slows pcsa down. Every scorer player it builds gets `threads=1` (and the workers
+`CG_LOOKAHEAD_THREADS=1`): players run side by side must not build their positions on several threads each
+(`contracts/SCORER.md` 0.7). A small budget reaches less depth than live play (results may not transfer);
+the measured cost and the tuning plan are in bench/results/2026-12-05-tuning.md.
 
 ## Live play
 
