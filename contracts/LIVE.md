@@ -49,7 +49,9 @@ replacement, applied to a provisional copy of the Battle that answers the replac
 the event list, and dropped when the turn's log rows come (rules 9 and 18).
 Version 0.10, as CG 0.9.0.dev4 writes it, adds fields to `notes.search` (section 3, "Search notes"): the
 evidence kinds `leftovers`, `life_orb`, `rocky_helmet` and `speed` in `reasons`, their facts in `dropped`, and
-`repaired`. Only fields were added; nothing the controller sends changes.
+`repaired`. Only fields were added; nothing the controller sends changes. CG 0.9.0.dev11 adds the evidence
+kinds `sitrus_berry` and `focus_sash` (in `reasons` and `dropped`) and the member fields `replaced` and
+`can_mega`; again only fields.
 Version 0.10, as CG 0.9.0.dev6 writes it, adds to each world member of `notes.search` `build` (how its build
 was made), `movefix` (the moves a function match swapped) and `topped`, and the world id's `-m` part (section 3,
 "Search notes"); every member's build is now complete, so `item`, `ability`, `nature` and `points` are null only
@@ -323,7 +325,7 @@ State, or a repeated or replayed reply):
                          "given": false, "build": "exact", "passed_over": 0,
                          "reasons": {"move": 0, "item": 0, "mega_stone": 0, "ability": 0, "choice_lock": 0,
                                      "entry": 0, "leftovers": 0, "life_orb": 0, "rocky_helmet": 0,
-                                     "speed": 0, "item_clause": 0},
+                                     "sitrus_berry": 0, "focus_sash": 0, "speed": 0, "item_clause": 0},
                          "dropped": []}, ...],
               "theirs": [{"kind":"move","move":"flamethrower","mega":false}, {"kind":"switch","mon":"rotomwash"}, ...],
               "matrix": [[1.5, -4.0, ...], ...], "scores": [3.1, null, ...]}, ...],
@@ -355,20 +357,22 @@ checks: `choice_lock` (it chose two different moves in one stay: no Choice item)
 the announcement that build's ability or item makes on entry, such as Intimidate, a weather or terrain setter,
 Pressure or Air Balloon), `leftovers` (it ended a turn on the field below full HP with no Leftovers row),
 `life_orb` (its damaging move took HP and no Life Orb row came; after a move with secondary effects a Sheer
-Force build passes), `rocky_helmet` (our contact move took HP from it and no Rocky Helmet row came) and `speed`
+Force build passes), `rocky_helmet` (our contact move took HP from it and no Rocky Helmet row came),
+`sitrus_berry` (it was on the field at 48% HP or less with no Sitrus Berry row), `focus_sash` (our move's
+first hit took it from surely full HP to 0 with no Focus Sash row) and `speed`
 (its place in a turn's order against our known speed, where every speed the build can have there is on the
 other side of ours). They are recorded only while the battle has had no gap, `unread` row or anomaly: from the
 first one on, nothing for the rest of the battle, since an unread row may hide a Magic Room or Gravity
-(lookahead options `checks`, `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `speed`). Readers
+(lookahead options `checks`, `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `berry`, `sash`,
+`speed`). Readers
 take `reasons` as an object whose keys may grow. `dropped` names the evidence facts set aside for that Pokémon
 because no build that agrees with its reveals passed them all: `choice_lock`, `entry:intimidate` (one per
 announcement), `leftovers`, `life_orb`, `life_orb_sf` (the Life Orb fact after a move with secondary effects),
-`rocky_helmet`, and `speed` once when any of its turn-order facts was set aside (no build passes it and none
-can be repaired); usually empty. From CG 0.9.0.dev11: two more evidence kinds, `sitrus_berry` (on the
-field at 48% HP or less with no Sitrus Berry row) and `focus_sash` (our move's first hit took it from full HP
-to 0 with no Focus Sash row), in `reasons` and `dropped` (options `berry`, `sash`); `replaced`,
-`{"item": "focussash", "why": "item_clause"}`, when the build drawn held an item another of theirs had or a
-teammate drew and no build left kept to Item Clause, so its item was replaced (option `clause`); and
+`rocky_helmet`, `sitrus_berry`, `focus_sash`, and `speed` once when any of its turn-order facts was set aside (no build passes it and none
+can be repaired); usually empty. From CG 0.9.0.dev11: `replaced`,
+`{"item": "focussash", "why": "item_clause"}`, when the build drawn held an item another of theirs had (while
+items cannot have changed hands and no Illusion is possible) or a teammate drew in the same world, and no
+build left kept to Item Clause, so its item was replaced (option `clause`); and
 `can_mega` on a build holding its own Mega Stone that has not Mega Evolved: false once another of theirs
 has (it keeps the stone, in its base form). The id is
 `c<the three preview indices>-d<draw>-r<builds passed over in all three>`: a world keeps its id from one reply

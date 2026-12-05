@@ -19,13 +19,26 @@ and its preview picks).
 | | before | after |
 |---|---|---|
 | member-worlds holding an item a teammate was known to have had | 36 | 0 |
-| member-worlds with an item replaced | | 128 |
+| member-worlds with an item replaced | | 120 (128 before the review fixes of the second commit: Illusion and items shown under it) |
+| worlds' States offering a second Mega Evolution, of 12,336 worlds after theirs | | 0 |
 | worlds contradicting a turn order seen (all facts, the four kept and older ones) | 0 | 0 |
 | same-priority move turns: speed fact recorded / silent | 454 / 32 | 454 / 32 |
 | Sitrus Berry facts / Focus Sash facts (Pokemon-battles) | | 86 / 30 |
 | of those, the item later shown as that item (a false fact) | | 0 (14 and 1 showed another item) |
 
 The 32 silent turns: an Illusion possible (Zoroark in their preview), an anomaly, an unread row, Encore.
+
+To run the audit again (the test `audit_pcsa_runs`, ignored by default and skipped without `CG_PCSA_RUNS`):
+
+```
+source tools/build/env.sh
+CG_PCSA_RUNS=C:/Users/grich/Code/pcsa/output/runs CG_PCSA_BUILDS=C:/Users/grich/Code/pcsa/assets/sets/lookahead_builds.json cargo test --offline --release -p env --test world_quality -- --ignored audit_pcsa_runs --nocapture
+```
+
+It prints one map of counts (the table's rows) and fails if a member holds an item a teammate is known to
+have had or a world's State offers a second Mega Evolution. The live runs' own settings differed (4 Dec: 5
+worlds over CG's shipped pool; 5 Dec: 24 over pcsa's builds file); the audit uses 24 worlds over the file
+it is given.
 
 ## Evidence gate (`evidence_gate`, seed 9101, 4 threads), true builds excluded by any fact: 0
 
@@ -40,7 +53,10 @@ The 32 silent turns: an Illusion possible (Zoroark in their preview), an anomaly
 | rare | pilot_stall vs tower | 8000 | 9197 / 46819 / 0.016 | 5458 / 25512 / 0.003 |
 | rare | lookahead vs tower | 1000 | 1084 / 4899 / 0.012 | 914 / 4383 / 0.005 |
 
-Lines in `2026-12-05-wq-gate.jsonl`.
+Lines in `2026-12-05-wq-gate.jsonl`. After the second commit (no Sitrus Berry fact for the rest of a stay in
+which the berry was blocked while the holder was low) the tower and random pairings were run again
+(`2026-12-05-wq-gate-fix.jsonl`): still 0 deleted, Sitrus Berry facts 14784, 17514, 16290 and 16114 where
+they were 14790, 17562, 16339 and 16356.
 
 ## Against tower: `players_run --b tower --games 1000 --seed 4411 --threads 4`
 
@@ -49,7 +65,7 @@ Lines in `2026-12-05-wq-gate.jsonl`.
 | `lookahead` | shipped | 66.4% | 66.5% | 66.4% (same games, steps and rows as before) |
 | `lookahead@builds=` shipped pool | rig | 64.5% | 64.5% | 64.5% (same) |
 
-Per searched decision (7,977 and 8,002), opposing Pokemon whose candidates the rule excluded or replaced:
+No detectable change in win rate (within about ±1.5 points, the run's margin). The same after the second commit, to the game (`2026-12-05-wq-winrates-fix.jsonl`). Per searched decision (7,977 and 8,002), opposing Pokemon whose candidates the rule excluded or replaced:
 Sitrus Berry 0.049 / 0.049, Focus Sash 0.068 / 0.074, Item Clause against a known item 0.45 / 0.49
 (counted before too, as passes over), an item replaced 0.018 / 0.014. `builds_incomplete` 0. Lines in
 `2026-12-05-wq-winrates.jsonl`.

@@ -107,10 +107,12 @@ the reported battles from pcsa's logs, `env/tests/data/live_*.jsonl`):
   held a Focus Sash in every world after Grafaiai's Sash was spent: a spent item did count, but Item Clause
   was dropped whenever every build that passed the other tests held the item, and every Scolipede build with
   the Protect and Iron Defense it showed holds a Sash. Now no member is given an item another of theirs
-  holds or had (shown, used up, knocked off, its Mega Stone) while items cannot have changed hands, nor one a
-  teammate drew before in the world: when nothing else is left the drawn build keeps its moves, ability,
-  nature and points and its item is replaced by the fill's next choice that agrees with the evidence and
-  speed facts (`complete::rehome`; notes `replaced`). `clause=0` gives the old rule.
+  holds or had (shown, used up, knocked off, its Mega Stone) while items cannot have changed hands and no
+  Illusion is possible on their side, nor, always, one a teammate drew before in the world (the draws are the
+  team as brought): when nothing else is left the drawn build keeps its moves, ability, nature and points
+  and its item is replaced by the fill's next choice that agrees with the evidence and speed facts
+  (`complete::rehome`; notes `replaced`; a speed repair is made again for the new item, and when none fits
+  the speed facts are dropped). `clause=0` gives the old rule.
 - **Mega Stones.** A team may carry any number of stones and the worlds keep them all; the engine lets one
   Mega Evolve per side, and a State built from a Battle in which theirs has Mega Evolved has the side's Mega
   spent, so no other member evolves in the search: a teammate keeps its stone (still under Item Clause) in its
@@ -126,7 +128,8 @@ the reported battles from pcsa's logs, `env/tests/data/live_*.jsonl`):
   bounded at 122: the builds drawn are repaired).
 - **Items that would have shown** (options `berry` and `sash`, default 1, inside `checks`; facts
   `sitrus_berry` and `focus_sash`, exclusion kinds of the same names in the notes' `reasons`): a Pokemon on the
-  field from one action row to the next at 48% HP or less with no Sitrus Berry row holds none; one our move's
+  field from one action row to the next at 48% HP or less with no Sitrus Berry row holds none (nothing more is
+  read in a stay where it was that low while the berry could not be eaten); one our move's
   first hit took from surely full HP to 0 with no Focus Sash row held none (silences in the options table).
   The evidence gate (`bench/src/evidence_gate.rs`) found no true build excluded by either. Live, a Primarina
   that ate nothing at 29% kept a Sitrus Berry in 96% of its worlds.
@@ -135,7 +138,7 @@ the reported battles from pcsa's logs, `env/tests/data/live_*.jsonl`):
   seed 4411): shipped teams 66.5% (66.4% before), rig teams with `builds=` the shipped pool 64.5% (64.5%);
   per searched decision 0.049 and 0.049 Pokemon with a Sitrus Berry build excluded, 0.068 and 0.074 a Focus
   Sash build, 0.45 and 0.49 Item Clause against a known item, 0.018 and 0.014 an item replaced; no build
-  incomplete. Time per decision within the noise of the machine (single thread, best of 5: 23.8 ms against 21.4
+  incomplete; no detectable change in win rate (within about 1.5 points). Time per decision within the noise of the machine (single thread, best of 5: 23.8 ms against 21.4
   ms with the new options off, runs varying by about 20%). With `berry=0,sash=0,clause=0` the games and the scorer digests are those of
   0.9.0.dev10 bit for bit; the digests with them on changed (`env/tests/scorer_depth.rs`,
   `env/tests/scorer_budget.rs`). Results: `bench/results/2026-12-05-world-quality.md`.
@@ -289,13 +292,14 @@ with worlds 2 or more, the default included). The builder records small facts in
 (`battle/src/facts.rs`, `facts_items.rs`, `speed.rs`), for training and live play alike, and a build that
 contradicts one is excluded like one that lacks a revealed move: `choice_lock` (two different moves chosen in
 one stay), `entry` (no announcement on entry where its ability or item would write one), `leftovers`,
-`life_orb`, `rocky_helmet` (no row where the item would write one) and `speed` (the turn's order against our
-known speed). Nothing is recorded after the battle's first gap, unread row or anomaly (an unread row may hide a
+`life_orb`, `rocky_helmet` (no row where the item would write one), from 0.9.0.dev11 `berry` and `sash` (no
+Sitrus Berry eaten at 48% HP or less, no Focus Sash row on a one-hit KO from full HP; see 0.9.0.dev11) and
+`speed` (the turn's order against our known speed). Nothing is recorded after the battle's first gap, unread row or anomaly (an unread row may hide a
 Magic Room or Gravity that later turns would be read under; facts recorded before stay), a fact that would
 leave a Pokémon no build is dropped and named in `notes.search` (`dropped`), and `speedfix` repairs the drawn
 build's nature and Speed points when no known build fits the speed facts (`repaired` in the notes). All are on
-by default and each has its option (table below); `checks=0` turns every one off and plays exactly as
-0.9.0.dev3. Each kind is on only because it excluded the opponent's true build zero times in simulation
+by default and each has its option (table below); `checks=0` turns every one off and played exactly as
+0.9.0.dev3 until the item rule `clause` (0.9.0.dev11, not touched by `checks`). Each kind is on only because it excluded the opponent's true build zero times in simulation
 (`bench/src/evidence_gate.rs`; `bench/results/2026-12-04-lookahead-checks.md`, `-items.md`, `-speed.md`),
 also on a pool built to reach rare mechanics (`bench/data/gate_rare.json`). Against tower the default plays
 65.3% over seeds 4411 to 4413 and `checks=0` 64.9% (3000 games each, margin 0.9): in simulation the pool
@@ -709,7 +713,7 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `speed` | 0, 1 (1) | turn order against speed: it moved first while every speed the build can have there is below ours, or second while every one is above (`battle/src/speed.rs`); a tie never excludes; recorded only when both sides' first action is a plain move of the same priority, and never under Trick Room, Encore that turn, a Quick Claw or Quick Draw row, Transform, a possible Illusion, after Speed Swap, with an order-changing ability or item on our side, or after any gap, unread row or anomaly in the battle; overrides `checks` |
 | `speedfix` | 0, 1 (1) | with `speed`: when every build that passes the other tests fails the speed facts, the build drawn gets the nearest nature and Speed points that fit them (item, ability and moves kept; points taken from stats its moves do not use), marked `repaired` in `notes.search`; when nothing fits, the speed facts are dropped and named in `dropped`; overrides `checks` |
 | `movefix` | 0, 1 (1) | when no build of the table agrees with the revealed moves: 1, the builds that agree by function (a damaging move for a damaging move of its type, a non-damaging move for a non-damaging one; each revealed move in its own slot of that function, the rest kept; item, ability and Mega must agree), marked `build: "matched"` with the swaps in `movefix` in `notes.search`; 0, the fill's complete build instead (never an incomplete one). Not touched by `checks` |
-| `clause` | 0, 1 (1) | Item Clause without exception: no member holds an item another of theirs holds or had (shown, used up, knocked off, its Mega Stone) while items cannot have changed hands, nor one a teammate drew before in its world; when every build that passes the checks breaks it, the build drawn keeps its moves, ability (unless only its Mega form has it), nature and points and its item is replaced by the fill's next choice that agrees with the evidence and speed facts (`notes.search` member `replaced`); 0, the rule of 0.9.0.dev9 to dev10 (dropped when it leaves nothing). Not touched by `checks` (0.9.0.dev11) |
+| `clause` | 0, 1 (1) | Item Clause without exception: no member holds an item another of theirs holds or had (shown, used up, knocked off, its Mega Stone) while items cannot have changed hands and no Illusion is possible on their side (else, as before, that part is dropped when it leaves nothing), nor, always, one a teammate drew before in its world (the draws are the team as brought); when every build that passes the checks breaks it, the build drawn keeps its moves, ability (unless only its Mega form has it), nature and points and its item is replaced by the fill's next choice that agrees with the evidence and speed facts (a speed repair is made again for the new item; when none fits, the speed facts are dropped) (`notes.search` member `replaced`); 0, the rule of 0.9.0.dev9 to dev10 (dropped when it leaves nothing). Not touched by `checks` (0.9.0.dev11) |
 | `blend` | 0..1 (0.8) | with a scorer: the share of an action's score taken from its values weighted by the opponent's odds; the rest is its worst value |
 | `rootkeep` | 1..11 (3) | with a scorer at depth 3 and up: the root actions searched deeper, the best by their one-turn score; only they can be chosen (the others keep their one-turn score in `notes.search`) |
 | `keeptheirs` | 1..14 (3) | with a scorer at depth 3 and up: at most this many opposing choices kept at each position searched further, likeliest first by that position's odds ... |

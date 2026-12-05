@@ -57,7 +57,9 @@ fn slot(b: &Battle, sp: &str) -> u8 {
     (0..6u8).find(|&i| b.sides[1].team[i as usize].species.or(b.sides[1].team[i as usize].preview) == Some(id)).unwrap()
 }
 
-/// pcsa's live worlds then: 24 (the shipped pool's table: these runs gave no `builds=`).
+/// 24 worlds over the shipped pool's table. The live runs differed: those of 4 Dec (20261204-*) searched 5
+/// worlds over CG's shipped pool (no `builds=`), run 20261205-014827 searched 24 over pcsa's builds file
+/// (`builds=`); the shipped pool reproduces each case here, or a test gives a small table of its own.
 fn worlds(b: &Battle, checks: Checks) -> Vec<World> {
     let table = env::sets::default_builds();
     let w = env::lookahead::opponent_worlds_with(b, 2, &table, 24, None, b.key, checks);
@@ -167,7 +169,13 @@ fn a_teammate_keeps_its_stone_after_a_mega_and_cannot_evolve() {
 
 /// A builds file in a fresh temporary directory.
 fn builds_file(text: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("cg-world-quality-{}-{}", std::process::id(), text.len()));
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut h);
+    // a file per call: tests on other threads write theirs at the same time
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("cg-world-quality-{}-{:016x}-{}", std::process::id(), h.finish(), n));
     std::fs::create_dir_all(&dir).unwrap();
     let p = dir.join("builds.json");
     std::fs::write(&p, text).unwrap();
@@ -267,24 +275,349 @@ fn primarina_ate_no_sitrus_at_29_percent() {
     assert!(checked >= 1);
 }
 
+/// A table whose Latios mostly holds a Focus Sash (the live run's own table, pcsa's builds file, gave it one
+/// in 8% of its worlds; the shipped pool's Latios holds none).
+fn latios_table() -> std::sync::Arc<env::sets::BuildTable> {
+    env::sets::builds_file(&latios_path()).unwrap()
+}
+
 /// Live, 5 Dec (pcsa run 20261205-014827, battle 18): Latios came in at full HP and our Moonblast took it to
 /// 0 in one hit with no Focus Sash row; the worlds still gave it a Focus Sash in 8% of their weight (which
-/// also kept the Sash from its teammates there).
+/// also kept the Sash from its teammates there). With a table where Latios holds a Sash in 3 builds of 4:
+/// `sash=0` gives it one in some worlds, the default in none.
 #[test]
 fn latios_fell_from_full_without_a_sash() {
     let file = "live_latios_sash.jsonl";
     let sash = ItemId::from_id("focussash").unwrap();
+    let table = latios_table();
     let mut checked = 0;
     for seq in turn_seqs(file) {
         let b = replay(file, Some(seq));
         let l = slot(&b, "latios");
         if !b.sides[1].team[l as usize].fainted {
+            assert_eq!(b.facts.mons[l as usize] & battle::facts_items::F_SASH, 0);
             continue;
         }
         assert_ne!(b.facts.mons[l as usize] & battle::facts_items::F_SASH, 0, "turn {}", b.turn);
-        let held = |c: Checks| worlds(&b, c).iter().flat_map(|w| w.members.iter()).filter(|m| m.slot == l && m.guess.item == Some(sash)).count();
-        assert_eq!(held(Checks::default()), 0);
+        let held = |c: Checks| env::lookahead::opponent_worlds_with(&b, 2, &table, 24, None, b.key, c).iter().flat_map(|w| w.members.iter()).filter(|m| m.slot == l && m.guess.item == Some(sash)).count();
+        assert!(held(Checks { sash: false, ..Checks::default() }) > 0, "turn {}", b.turn);
+        assert_eq!(held(Checks::default()), 0, "turn {}", b.turn);
         checked += 1;
     }
     assert!(checked >= 3);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The notes and the rule counts
+
+/// Every opposing member of every world in a decision's notes.
+fn note_members(n: &Json) -> Vec<Json> {
+    n.get("worlds").and_then(|w| w.as_arr()).into_iter().flatten().flat_map(|w| w.get("three").and_then(|t| t.as_arr()).cloned().unwrap_or_default()).collect()
+}
+
+/// A depth-1 lookahead's decision at `seq` of `file`: its notes and rule counts.
+fn decide(file: &str, seq: i64, opts: &str) -> (Json, Vec<(&'static str, u64)>) {
+    use players::Player;
+    let b = replay(file, Some(seq));
+    let mut p = env::lookahead::LookaheadPlayer::new(env::lookahead::Config::check(&format!("lookahead@depth=1,worlds=24{}", opts)).unwrap());
+    p.choose_move(&b, ReqKind::Turn, &mut players::Rng::new(3));
+    (p.search_notes().expect("notes"), p.fired())
+}
+
+fn count(f: &[(&'static str, u64)], k: &str) -> u64 {
+    f.iter().find(|x| x.0 == k).map_or_else(|| panic!("no count {}", k), |x| x.1)
+}
+
+#[test]
+fn notes_name_replaced_items_and_counts_follow() {
+    // Scolipede's Focus Sash replaced (Item Clause against Grafaiai's spent one)
+    let file = "live_grafaiai_scolipede.jsonl";
+    let seq = *turn_seqs(file).last().unwrap();
+    let (n, f) = decide(file, seq, "");
+    let ms = note_members(&n);
+    let rep: Vec<&Json> = ms.iter().filter_map(|m| m.get("replaced")).collect();
+    assert!(!rep.is_empty(), "{}", n.to_string());
+    for r in &rep {
+        assert_eq!(r.get("why").and_then(|x| x.as_str()), Some("item_clause"));
+        assert!(r.get("item").and_then(|x| x.as_str()).is_some());
+    }
+    assert!(ms.iter().any(|m| m.get("mon").and_then(|x| x.as_str()) == Some("scolipede") && m.get("replaced").and_then(|r| r.get("item")).and_then(|x| x.as_str()) == Some("focussash")));
+    assert!(ms.iter().all(|m| m.get("reasons").map_or(false, |r| r.get("sitrus_berry").is_some() && r.get("focus_sash").is_some())));
+    assert!(count(&f, "items_replaced") >= 1 && count(&f, "excl_item_clause") >= 1, "{:?}", f);
+    let (_, f0) = decide(file, seq, ",clause=0");
+    assert_eq!(count(&f0, "items_replaced"), 0);
+    // the Sitrus Berry and Focus Sash checks
+    let file = "live_primarina_sitrus.jsonl";
+    let seq = turn_seqs(file).into_iter().find(|&q| replay(file, Some(q)).turn == 6).unwrap();
+    let (n, f) = decide(file, seq, "");
+    assert_eq!(count(&f, "excl_sitrus_berry"), 1);
+    assert!(note_members(&n).iter().any(|m| m.get("mon").and_then(|x| x.as_str()) == Some("primarina") && m.get("reasons").and_then(|r| r.get("sitrus_berry")).is_some()));
+    assert_eq!(count(&decide(file, seq, ",berry=0").1, "excl_sitrus_berry"), 0);
+    let file = "live_latios_sash.jsonl";
+    let path = latios_path();
+    let seq = *turn_seqs(file).last().unwrap();
+    let (_, f) = decide(file, seq, &format!(",builds={}", path));
+    assert_eq!(count(&f, "excl_focus_sash"), 1);
+    assert_eq!(count(&decide(file, seq, &format!(",builds={},sash=0", path)).1, "excl_focus_sash"), 0);
+}
+
+/// The Latios table's file.
+fn latios_path() -> String {
+    builds_file(r#"{"Latios":[{"count":3,"item":"Focus Sash","ability":"Levitate","moves":["Draco Meteor","Psyshock","Calm Mind","Recover"],"nature":"Timid","evs":{"hp":2,"spa":32,"spe":32}},
+        {"count":1,"item":"Life Orb","ability":"Levitate","moves":["Draco Meteor","Psyshock","Calm Mind","Recover"],"nature":"Timid","evs":{"hp":2,"spa":32,"spe":32}}]}"#)
+}
+
+#[test]
+fn notes_say_whether_a_stone_holder_can_still_evolve() {
+    let file = "live_meganium_greninja.jsonl";
+    let path = builds_file(r#"{"Greninja":[{"count":3,"item":"Greninjite","ability":"Protean","moves":["Sludge Wave","Dark Pulse","Hydro Pump","Ice Beam"],"nature":"Timid","evs":{"hp":2,"spa":32,"spe":32}}],
+        "Meganium":[{"count":3,"item":"Meganiumite","ability":"Overgrow","moves":["Solar Beam","Giga Drain","Earth Power","Synthesis"],"nature":"Modest","evs":{"hp":2,"spa":32,"spe":32}}]}"#);
+    let can = |n: &Json, mon: &str| -> Vec<Option<bool>> { note_members(n).iter().filter(|m| m.get("mon").and_then(|x| x.as_str()) == Some(mon)).map(|m| m.get("can_mega").map(|x| matches!(x, Json::Bool(true)))).collect() };
+    // before their Mega: every stone holder may evolve
+    let (n, _) = decide(file, 2, &format!(",builds={}", path));
+    assert!(!can(&n, "meganium").is_empty() && can(&n, "meganium").iter().all(|x| *x == Some(true)));
+    assert!(can(&n, "greninja").iter().all(|x| *x == Some(true)) && !can(&n, "greninja").is_empty());
+    // after Meganium's: Greninja keeps its stone and may not; the Mega itself carries no key
+    let (n, _) = decide(file, *turn_seqs(file).last().unwrap(), &format!(",builds={}", path));
+    assert!(!can(&n, "greninja").is_empty() && can(&n, "greninja").iter().all(|x| *x == Some(false)));
+    assert!(can(&n, "meganium").iter().all(|x| x.is_none()));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Hand-made battles: Illusion and Item Clause, a replaced item against the speed facts
+
+fn own_set(species: &str, item: &str, ability: &str, moves: [&str; 4], spe: i32) -> SetMsg {
+    SetMsg { species: species.into(), item: Some(item.into()), ability: ability.into(), moves: moves.iter().map(|m| m.to_string()).collect(), nature: None, points: None, stats: [160, 100, 100, 100, 100, spe] }
+}
+
+fn msg(body: Body) -> Input {
+    Input::Msg(Message { v: CONTRACT_VERSION.into(), battle: "b-world-quality".into(), body })
+}
+
+fn ev(b: &mut Builder, list: &[&str]) {
+    let events = list.iter().map(|j| Event::from_json(&Json::parse(j).unwrap()).unwrap()).collect();
+    b.apply(&msg(Body::Events { events, fallback: None }));
+}
+
+fn turn_request(b: &mut Builder, seq: i64) {
+    b.apply(&msg(Body::DecisionRequest { seq, kind: ReqKind::Turn, deadline_ms: None, refused: None, retry: false, screen_offer: None }));
+}
+
+/// Our Gholdengo (Choice Scarf, Speed 140: 210) against their lead `lead`, whose item row shows `shown`;
+/// then `lead` gives way to Garchomp, which moves before our Gholdengo the next turn.
+fn shown_then_garchomp(preview: [&str; 6], lead: &str, shown: &str) -> Battle {
+    let mut b = Builder::new();
+    let own = vec![
+        own_set("gholdengo", "choicescarf", "goodasgold", ["makeitrain", "shadowball", "nastyplot", "recover"], 140),
+        own_set("primarina", "leftovers", "torrent", ["moonblast", "hypervoice", "hyperbeam", "surf"], 100),
+        own_set("mamoswine", "leftovers", "thickfat", ["earthquake", "iceshard", "iciclecrash", "rest"], 100),
+    ];
+    b.apply(&msg(Body::BattleStart { own_team: own, opp_preview: preview.iter().map(|s| Some(s.to_string())).collect() }));
+    b.apply(&Input::Picks(Picks { picks: vec![0, 1, 2] }));
+    ev(&mut b, &[r#"{"k":"turn","n":1}"#, &format!(r#"{{"k":"enter","side":"opp","mon":"{}"}}"#, lead), r#"{"k":"enter","side":"own","mon":"gholdengo"}"#]);
+    turn_request(&mut b, 1);
+    ev(&mut b, &[
+        &format!(r#"{{"k":"item","side":"opp","mon":"{}","item":"{}","what":"activated"}}"#, lead, shown),
+        &format!(r#"{{"k":"withdraw","side":"opp","mon":"{}"}}"#, lead),
+        r#"{"k":"enter","side":"opp","mon":"garchomp"}"#,
+        r#"{"k":"move","side":"own","mon":"gholdengo","move":"nastyplot"}"#,
+        r#"{"k":"turn","n":2}"#,
+    ]);
+    turn_request(&mut b, 2);
+    ev(&mut b, &[r#"{"k":"move","side":"opp","mon":"garchomp","move":"earthquake"}"#, r#"{"k":"move","side":"own","mon":"gholdengo","move":"nastyplot"}"#, r#"{"k":"turn","n":3}"#]);
+    turn_request(&mut b, 3);
+    assert!(b.anomalies.is_empty(), "{:?}", b.anomalies);
+    b.battle
+}
+
+const GARCHOMP_SCARF: &str = r#"{"count":5,"item":"Choice Scarf","ability":"Rough Skin","moves":["Earthquake","Dragon Claw","Stone Edge","Fire Fang"],"nature":"Jolly","evs":{"hp":2,"atk":32,"spe":32}}"#;
+
+/// While an Illusion is possible on their side an item shown may be the disguise's: Item Clause against it
+/// is dropped when it leaves nothing, as before 0.9.0.dev11; without a possible Illusion it is kept and the
+/// item replaced.
+#[test]
+fn an_item_shown_under_a_possible_illusion_is_not_held_against_teammates() {
+    let path = builds_file(&format!(r#"{{"Garchomp":[{}],"Corviknight":[{{"count":3,"item":"Leftovers","ability":"Pressure","moves":["Brave Bird","Roost","U-turn","Iron Defense"],"nature":"Impish","evs":{{"hp":32,"def":32,"spd":2}}}}]}}"#, GARCHOMP_SCARF));
+    let table = env::sets::builds_file(&path).unwrap();
+    let corv = |preview: [&str; 6]| {
+        let b = shown_then_garchomp(preview, "rotomwash", "leftovers");
+        let c = slot(&b, "corviknight");
+        let ws = env::lookahead::opponent_worlds_with(&b, 2, &table, 24, None, b.key, Checks::default());
+        let ms: Vec<Member> = ws.iter().flat_map(|w| w.members.iter()).filter(|m| m.slot == c).cloned().collect();
+        assert!(!ms.is_empty());
+        ms
+    };
+    let disguised = corv(["rotomwash", "garchomp", "corviknight", "zoroarkhisui", "dragonite", "gyarados"]);
+    assert!(disguised.iter().all(|m| m.replaced.is_none() && m.guess.item.map(|i| i.id()) == Some("leftovers")));
+    let plain = corv(["rotomwash", "garchomp", "corviknight", "gengar", "dragonite", "gyarados"]);
+    assert!(plain.iter().all(|m| m.replaced.map(|r| r.0.id()) == Some("leftovers") && m.guess.item.map(|i| i.id()) != Some("leftovers")));
+}
+
+/// Garchomp moved before our 210-Speed Gholdengo: only its Choice Scarf builds fit, and Rotom-Wash showed a
+/// Choice Scarf. Its item is replaced; no other item fits the order and no nature or points reach 211, so
+/// the speed facts are dropped (named in the notes) instead of a world keeping a contradiction.
+#[test]
+fn a_replaced_item_meets_the_speed_facts() {
+    let b = shown_then_garchomp(["rotomwash", "garchomp", "corviknight", "gengar", "dragonite", "gyarados"], "rotomwash", "choicescarf");
+    let g = slot(&b, "garchomp") as usize;
+    let f: Vec<_> = b.speed.of(g).copied().collect();
+    assert_eq!(f.len(), 1);
+    assert!(f[0].first && f[0].ours == 210);
+    let table = env::sets::builds_file(&builds_file(&format!(r#"{{"Garchomp":[{}]}}"#, GARCHOMP_SCARF))).unwrap();
+    let ws = env::lookahead::opponent_worlds_with(&b, 2, &table, 24, None, b.key, Checks::default());
+    let gs: Vec<&Member> = ws.iter().flat_map(|w| w.members.iter()).filter(|m| m.slot as usize == g).collect();
+    assert!(!gs.is_empty());
+    let spec = |m: &Member| cg_engine::sim::MonSpec { species: SpeciesId::from_id("garchomp").unwrap(), item: m.guess.item.unwrap(), ability: m.guess.ability.unwrap(), nature: m.guess.nature.unwrap(), evs: m.guess.points.unwrap(), ..Default::default() };
+    for m in &gs {
+        assert_eq!(m.replaced.map(|r| (r.0.id(), r.1)), Some(("choicescarf", Exclusion::ItemClause)));
+        assert!(m.guess.item.map(|i| i.id()) != Some("choicescarf"));
+        let contradicts = env::speedfix::speed_excluded(&f, &spec(m), false).is_some();
+        assert!(!contradicts || m.speed_dropped > 0, "a world keeps a contradiction: {:?}", m.guess);
+        assert!(m.speed_dropped > 0 && m.repaired.is_none(), "{:?} {:?} {:?}", m.guess, m.repaired, m.speed_dropped);
+    }
+    // the speed check off: nothing to drop
+    let ws = env::lookahead::opponent_worlds_with(&b, 2, &table, 24, None, b.key, Checks { speed: false, speedfix: false, ..Checks::default() });
+    assert!(ws.iter().flat_map(|w| w.members.iter()).filter(|m| m.slot as usize == g).all(|m| m.speed_dropped == 0));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The audit of pcsa's live battles (bench/results/2026-12-05-world-quality.md)
+
+/// Every turn decision of every pcsa battle under `CG_PCSA_RUNS` (pcsa's `output/runs` folder; each
+/// `<run>/battle-<n>/cg-messages.jsonl` is read), 24 worlds over `CG_PCSA_BUILDS` (a builds file; else the
+/// shipped pool): Item Clause broken, items replaced, worlds contradicting any turn order seen (also those
+/// older than the four kept), same-priority move turns recorded or silent, Sitrus Berry and Focus Sash facts
+/// and those an item shown later contradicts, and States offering a second Mega Evolution. Skipped when
+/// `CG_PCSA_RUNS` is unset. Run: `CG_PCSA_RUNS=C:/Users/.../pcsa/output/runs
+/// CG_PCSA_BUILDS=C:/Users/.../pcsa/assets/sets/lookahead_builds.json cargo test --release -p env --test
+/// world_quality -- --ignored audit_pcsa_runs --nocapture`.
+#[test]
+#[ignore]
+fn audit_pcsa_runs() {
+    use battle::speed::{First, SpeedFact};
+    let Ok(root) = std::env::var("CG_PCSA_RUNS") else {
+        println!("CG_PCSA_RUNS not set: nothing audited");
+        return;
+    };
+    let table = match std::env::var("CG_PCSA_BUILDS") {
+        Ok(p) => env::sets::builds_file(&p).unwrap(),
+        Err(_) => env::sets::default_builds(),
+    };
+    let mut files: Vec<std::path::PathBuf> = Vec::new();
+    for run in std::fs::read_dir(&root).unwrap().flatten() {
+        for bat in std::fs::read_dir(run.path()).into_iter().flatten().flatten() {
+            let f = bat.path().join("cg-messages.jsonl");
+            if bat.file_name().to_string_lossy().starts_with("battle-") && f.exists() {
+                files.push(f);
+            }
+        }
+    }
+    files.sort();
+    let mut c: std::collections::BTreeMap<&str, u64> = Default::default();
+    for path in &files {
+        let mut bld = Builder::new();
+        let mut all: Vec<Vec<SpeedFact>> = vec![Vec::new(); 6];
+        let mut first_fact: [[bool; 6]; 2] = [[false; 6]; 2];
+        for line in std::fs::read_to_string(path).unwrap().lines() {
+            let Ok(e) = Json::parse(line) else { continue };
+            let Some(m) = e.get("message") else { continue };
+            match e.get("dir").and_then(|d| d.as_str()) {
+                Some("received") => {
+                    if let Some(p) = m.get("picks") {
+                        let mut o = Json::obj();
+                        o.set("picks", p.clone());
+                        if let Ok(p) = Picks::from_json(&o) {
+                            bld.apply(&Input::Picks(p));
+                        }
+                    }
+                    continue;
+                }
+                Some("sent") => {}
+                _ => continue,
+            }
+            let Ok(msg) = Message::from_json(m) else { continue };
+            let is_turn = matches!(msg.body, Body::DecisionRequest { kind: ReqKind::Turn, .. });
+            if let Body::Events { events, fallback: None } = &msg.body {
+                for e in events {
+                    if matches!(e, Event::Turn { .. }) {
+                        let p = bld.battle.speed.pend;
+                        if let [First::Move(a, pa), First::Move(o, po)] = p.first {
+                            let pr = |m: MoveId, p: Option<i32>| p.unwrap_or(m.data().priority as i32);
+                            if pr(a, pa) == pr(o, po) {
+                                *c.entry(if p.snap.is_some() && !p.dead { "same_priority_turns_recorded" } else { "same_priority_turns_silent" }).or_default() += 1;
+                            }
+                        }
+                    }
+                    bld.apply_event(e);
+                }
+            } else {
+                bld.apply(&Input::Msg(msg));
+            }
+            for i in 0..6 {
+                for f in bld.battle.speed.of(i) {
+                    if !all[i].iter().any(|x| x.turn == f.turn) {
+                        all[i].push(*f);
+                    }
+                }
+                for (k, bit) in [battle::facts_items::F_SITRUS, battle::facts_items::F_SASH].into_iter().enumerate() {
+                    first_fact[k][i] |= bld.battle.facts.mons[i] & bit != 0;
+                }
+            }
+            if !is_turn {
+                continue;
+            }
+            let b = &bld.battle;
+            let free = env::from_battle::items_may_move(b);
+            *c.entry("turn_decisions").or_default() += 1;
+            for w in env::lookahead::opponent_worlds_with(b, 2, &table, 24, None, b.key, Checks::default()) {
+                *c.entry("worlds").or_default() += 1;
+                if b.sides[1].mega_used {
+                    let st = env::from_battle::state_from_battle(b, ReqKind::Turn, 0, &w.guesses(), &[None; 6], 1).unwrap().0;
+                    *c.entry("worlds_after_their_mega").or_default() += 1;
+                    if st.options()[1].mega || st.sides[1].mons.iter().any(|m| m.can_mega.is_some()) {
+                        *c.entry("states_offering_a_second_mega").or_default() += 1;
+                    }
+                }
+                for m in &w.members {
+                    let it = m.guess.item.unwrap_or(ItemId::NONE);
+                    if !it.is_none() && env::worlds::hard_items(b, m.slot, Checks::default(), free).contains(&it) {
+                        *c.entry("members_holding_an_item_a_teammate_had").or_default() += 1;
+                    }
+                    if m.replaced.is_some() {
+                        *c.entry("members_with_an_item_replaced").or_default() += 1;
+                    }
+                    if (it == ItemId::from_id("sitrusberry").unwrap() && first_fact[0][m.slot as usize]) || (it == ItemId::from_id("focussash").unwrap() && first_fact[1][m.slot as usize]) {
+                        *c.entry("members_holding_an_item_against_its_fact").or_default() += 1;
+                    }
+                    let t = &b.sides[1].team[m.slot as usize];
+                    let g = &m.guess;
+                    if let (Some(sp), false) = (t.species.or(t.preview), all[m.slot as usize].is_empty() || m.speed_dropped > 0) {
+                        let spec = cg_engine::sim::MonSpec { species: sp, item: it, ability: g.ability.unwrap_or(AbilityId::NONE), nature: g.nature.unwrap_or(0), evs: g.points.unwrap_or([0; 6]), ..Default::default() };
+                        if env::speedfix::speed_excluded(&all[m.slot as usize], &spec, free).is_some() {
+                            *c.entry("members_contradicting_a_turn_order").or_default() += 1;
+                        }
+                    }
+                }
+            }
+        }
+        *c.entry("battles").or_default() += 1;
+        for i in 0..6 {
+            let shown = match bld.battle.sides[1].team[i].item {
+                ItemState::Held(x) | ItemState::Gone(Some(x)) => Some(x),
+                _ => None,
+            };
+            for (k, (name, it)) in [("sitrus_berry", "sitrusberry"), ("focus_sash", "focussash")].into_iter().enumerate() {
+                if first_fact[k][i] {
+                    *c.entry(if k == 0 { "facts_sitrus_berry" } else { "facts_focus_sash" }).or_default() += 1;
+                    if shown == ItemId::from_id(it) {
+                        *c.entry(if k == 0 { "false_facts_sitrus_berry" } else { "false_facts_focus_sash" }).or_default() += 1;
+                        println!("a false {} fact: {} slot {}", name, path.display(), i);
+                    }
+                }
+            }
+        }
+    }
+    println!("{:?}", c);
+    assert_eq!(c.get("members_holding_an_item_a_teammate_had").copied().unwrap_or(0), 0);
+    assert_eq!(c.get("states_offering_a_second_mega").copied().unwrap_or(0), 0);
 }

@@ -23,7 +23,9 @@
 //!   row: after the move's other rows, before a pivot's withdrawal), and 48% leaves a margin for the
 //!   percent's rounding. Not from: a Pokemon that left, fainted or entered in that span, our Unnerve or As
 //!   One on the field at any point of it (`onFoeTryEatItem`), Heal Block or Embargo on it or Magic Room
-//!   (the berry's `TryHeal`, an item that does not act), an ability change or Transform in its stay.
+//!   (the berry's `TryHeal`, an item that does not act), an ability change or Transform in its stay; nor
+//!   for the rest of a stay in which it was at 48% or less (or its HP not known) while one of those held:
+//!   whether the game eats the berry as soon as the block ends is not verified.
 //! - `F_SASH` (0.9.0.dev11): our damaging move (not a called move, Struggle or a future move) took an
 //!   opposing Pokemon that was surely at full HP (no HP lost row of it in the battle so far) to 0 with its
 //!   first row, it fainted, and no Focus Sash row came (`onDamage`: the holder at full HP survives a move's
@@ -119,6 +121,9 @@ pub struct ItemFacts {
     pub sash: Option<SashHit>,
     /// per opposing preview index: an HP lost row of it came in the battle (not surely at full HP)
     pub hurt: [bool; 6],
+    /// per opposing preview index: in this stay it was at half HP or less while its berry could not be
+    /// eaten (our Unnerve, Heal Block, Embargo, Magic Room, ...): no Sitrus Berry fact until it enters again
+    pub stale: [bool; 6],
 }
 
 fn who_of(b: &Battle, m: &Mon) -> Option<Who> {
@@ -233,11 +238,19 @@ fn pinch_watch(b: &Battle) -> Option<Pinch> {
 fn pinch_close(b: &mut Battle) {
     let Some(p) = b.facts.items.pinch.take() else { return };
     let w = Who { side: Side::Opp, slot: p.slot };
-    if p.off || b.active(Side::Opp) != Some(w) || b.mon(w).fainted || blocked(b, w) || has_vol(b, w, conds::HEALBLOCK) || embargoed(b, w) || our_unnerve(b) {
+    let i = p.slot as usize;
+    let m = b.mon(w);
+    let low = m.hp > 0.0 && m.hp <= SITRUS_PCT;
+    let known = b.facts.items.hp_known[i] && !m.hp_estimated;
+    if p.off || b.active(Side::Opp) != Some(w) || m.fainted || blocked(b, w) || has_vol(b, w, conds::HEALBLOCK) || embargoed(b, w) || our_unnerve(b) {
+        // at half HP or less (or not known) while the berry could not be eaten: whether the game eats it as
+        // soon as it can is not verified, so nothing more is read in this stay
+        if low || !known {
+            b.facts.items.stale[i] = true;
+        }
         return;
     }
-    let m = b.mon(w);
-    if b.facts.items.hp_known[p.slot as usize] && !m.hp_estimated && m.hp > 0.0 && m.hp <= SITRUS_PCT {
+    if known && low && !b.facts.items.stale[i] {
         pend(b, p.slot, F_SITRUS);
     }
 }
@@ -349,6 +362,7 @@ pub fn after_event(b: &mut Battle, e: &Event) {
             if let Some(w) = who_of(b, who) {
                 // the first entry is at full HP; a return may have healed silently (Regenerator)
                 b.facts.items.hp_known[w.slot as usize] = b.mon(w).entries <= 1;
+                b.facts.items.stale[w.slot as usize] = false;
             }
             b.facts.items.res = watch(b, false);
         }

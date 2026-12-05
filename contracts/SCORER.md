@@ -523,11 +523,14 @@ only when a build on its draw's way is excluded, as before.
 
 **Item rules and two more checks (CG 0.9.0.dev11).** Item Clause holds without exception against an item
 another of theirs is known to have had (shown, used up such as a spent Focus Sash or an eaten Berry, knocked
-off, or its Mega Stone): before, it was dropped when every build that passed the other tests held that item.
+off, or its Mega Stone) while items cannot have changed hands and no Illusion is possible on their side:
+before, it was dropped when every build that passed the other tests held that item.
 Now that build is still drawn, keeps its moves, ability (unless only its Mega form has it), nature and
 points, and its item is replaced by the fill's next choice (the species' items in the table by count, then
-the fill's generic ones, never a Mega Stone), one that agrees with the evidence and speed facts; the same
-replaces an item a teammate drew before in the world when nothing else is left (`notes.search` member
+the fill's generic ones, never a Mega Stone), one that agrees with the evidence and speed facts (a speed
+repair is made again for the new item; when none fits, the member's speed facts are dropped); the same
+replaces an item a teammate drew before in the world when nothing else is left, always (the draws are the
+team as brought) (`notes.search` member
 `replaced: {"item", "why"}`; `clause=0` restores the old rule). Mega Stones are not limited: a world may hold
 any number of stone holders, the engine lets one Mega Evolve per side, and once one of theirs has, the
 others keep their stones in their base forms and every world's State has the side's Mega spent (members

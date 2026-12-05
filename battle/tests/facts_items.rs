@@ -323,6 +323,37 @@ fn sitrus_silence_cases_record_nothing() {
     t.assert_clean();
 }
 
+#[test]
+fn sitrus_after_the_block_ends_records_nothing_in_that_stay() {
+    // our Unnerve leaves while it is at 30%: whether the game eats the berry then is not verified
+    let mut team = team();
+    team[0] = set("tyranitar", Some("leftovers"), "unnerve", ["crunch", "stoneedge", "earthquake", "protect"], 175);
+    let mut t = T::from_team(team, [0, 1, 2], "tyranitar", "corviknight");
+    t.turn(1);
+    t.es(&[&mv("own", "tyranitar", "stoneedge"), &hp_opp("corviknight", 100, 30), &mv("opp", "corviknight", "swordsdance")]);
+    t.turn(2);
+    t.es(&[&withdraw("own", "tyranitar"), &enter("own", "garchomp"), &mv("opp", "corviknight", "swordsdance")]);
+    t.turn(3);
+    t.es(&[&mv("own", "garchomp", "swordsdance"), &mv("opp", "corviknight", "swordsdance")]);
+    t.turn(4);
+    assert_eq!(facts(&t, CORV) & F_SITRUS, 0);
+    t.assert_clean();
+    // Magic Room ends while it is at 30%
+    let mut t = T::new("gholdengo", "corviknight");
+    t.turn(1);
+    t.es(&[r#"{"k":"field","effect":"magicroom","what":"start"}"#, &mv("own", "gholdengo", "makeitrain"), &hp_opp("corviknight", 100, 30), &mv("opp", "corviknight", "swordsdance"), r#"{"k":"field","effect":"magicroom","what":"end"}"#]);
+    t.turn(2);
+    t.es(&[&mv("own", "gholdengo", "nastyplot"), &mv("opp", "corviknight", "swordsdance")]);
+    t.turn(3);
+    assert_eq!(facts(&t, CORV) & F_SITRUS, 0);
+    // a new stay reads again: out and back, then brought low with nothing in the way
+    t.es(&[&withdraw("opp", "corviknight"), &enter("opp", "rotomwash"), &mv("own", "gholdengo", "nastyplot")]);
+    t.turn(4);
+    t.es(&[&withdraw("opp", "rotomwash"), &enter("opp", "corviknight"), &mv("own", "gholdengo", "makeitrain"), &hp_opp("corviknight", 30, 20), &mv("opp", "corviknight", "swordsdance")]);
+    t.turn(5);
+    assert_eq!(facts(&t, CORV) & F_SITRUS, F_SITRUS);
+}
+
 // ---------------------------------------------------------------------------------------------- Focus Sash
 
 #[test]

@@ -21,7 +21,8 @@
 //!   before in this world, in ascending preview index), the point's place inside that candidate's interval
 //!   is read on [0, 1) again. When Item Clause would leave nothing, the candidates are drawn as they are and
 //!   the one drawn has its item replaced by the fill's next choice (`complete::rehome`, `Member::replaced`;
-//!   0.9.0.dev11, `Checks::clause`; with it off the rule is dropped, as before). Mega Stones are not
+//!   its speed repair made again, or its speed facts dropped; 0.9.0.dev11, `Checks::clause`, against items
+//!   shown only while `hard_clause`; with it off the rule is dropped, as before). Mega Stones are not
 //!   limited: the engine lets one Mega Evolve per side (`State::mega_spent`, set from the Battle). So a candidate's share of the worlds'
 //!   weight is its count share among those that pass, within about one world's weight, and a world's build
 //!   changes only when a candidate on its way is excluded (the exponential race before it drew each world on
@@ -140,9 +141,11 @@ pub struct Checks {
     /// option `movefix`); not an evidence check: `NONE` and `ALL` both keep it on, `checks=0` leaves it
     pub movefix: bool,
     /// Item Clause without exception: no member holds an item another of theirs holds or had (shown, used
-    /// up or lost), nor one drawn before in its world; when every build left holds one, its item is
-    /// replaced (`complete::rehome`) where before the rule was dropped. 0: the rule of 0.9.0.dev9 (dropped
-    /// when it leaves nothing); a rule, not evidence: `checks` leaves it (0.9.0.dev11)
+    /// up or lost; while `hard_clause`: items cannot have changed hands, no Illusion possible), nor one a
+    /// teammate drew before in its world (always, unless that item is one shown on another of theirs while
+    /// not `hard_clause`); when every build left holds one, its item is replaced (`complete::rehome`) where
+    /// before the rule was dropped. 0: the rule of 0.9.0.dev9 (dropped when it leaves nothing); a rule, not
+    /// evidence: `checks` leaves it (0.9.0.dev11)
     pub clause: bool,
 }
 
@@ -745,11 +748,18 @@ struct Prep<'a> {
     kinds: Vec<u32>,
 }
 
+/// Whether Item Clause against the items another of theirs is known to have had is never dropped: with
+/// `Checks::clause`, while items cannot have changed hands (an item received by Trick is not one of theirs)
+/// and no Illusion is possible on their side (an item shown under a disguise is another's); else it is
+/// dropped when it leaves nothing, as in 0.9.0.dev9.
+pub fn hard_clause(b: &Battle, checks: Checks, free: bool) -> bool {
+    checks.clause && !free && !battle::speed::illusion_possible(b)
+}
+
 /// The items no member other than preview index `slot` may be given: those another of theirs is known to
-/// have had, with `Checks::clause` while items cannot have changed hands (an item received by Trick is not
-/// one of theirs), else none (the rule of 0.9.0.dev9: dropped when it leaves nothing).
+/// have had when `hard_clause`, else none.
 pub fn hard_items(b: &Battle, slot: u8, checks: Checks, free: bool) -> Vec<ItemId> {
-    if checks.clause && !free {
+    if hard_clause(b, checks, free) {
         known_items(b, slot)
     } else {
         Vec::new()
@@ -802,7 +812,7 @@ fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, check
                         why[k] = Some(Exclusion::ItemClause);
                     }
                 }
-            } else if checks.clause && !free {
+            } else if hard_clause(b, checks, free) {
                 for k in 0..cs.len() {
                     if why[k].is_none() && held(k) {
                         re[k] = Some(Exclusion::ItemClause);
@@ -932,17 +942,34 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                     }
                     mem.passed_over = passed;
                     if let Some((k, _)) = pick {
-                        let fix = su.repairs.as_ref().and_then(|r| r[k]);
+                        let mut fix = su.repairs.as_ref().and_then(|r| r[k]);
                         let mut s = match &fix {
                             Some(r) => repaired(&cs[k].spec, r),
                             None => cs[k].spec,
                         };
-                        // an item rule left no candidate that keeps it: the item replaced (`complete::rehome`)
-                        let why_re = rehome_static[slot as usize][k].or_else(|| (checks.clause && !use_clause && clause(k)).then_some(Exclusion::ItemClause));
+                        // Item Clause left no candidate that keeps it: the table's build with its item replaced
+                        // (`complete::rehome`, an item that fits the speed facts first); a speed repair made for
+                        // the old item is made again for the new one, and when none fits, the speed facts are
+                        // dropped as for any build that cannot be repaired. Against a teammate's draw in this
+                        // world the rule holds even when items may have changed hands or an Illusion is possible
+                        // (the draws are the team as brought), unless the item is one shown on another of
+                        // theirs: then, as against the shown item itself, only under `hard_clause`
+                        let in_world = hard_clause(b, checks, free) || !taken.contains(&cs[k].spec.item);
+                        let why_re = rehome_static[slot as usize][k].or_else(|| (checks.clause && !use_clause && clause(k) && in_world).then_some(Exclusion::ItemClause));
                         if let Some(e) = why_re {
                             let rx = Ctx { speed: &su.facts, ..cx };
-                            let from = s.item;
-                            s = rehome(m, &s, &hard, &drawn, &rx);
+                            let from = cs[k].spec.item;
+                            s = rehome(m, &cs[k].spec, &hard, &drawn, &rx);
+                            fix = None;
+                            if !su.facts.is_empty() && speed_excluded(&su.facts, &s, free).is_some() {
+                                match repair(&s, &su.facts).filter(|_| checks.speedfix) {
+                                    Some(r) => {
+                                        s = repaired(&s, &r);
+                                        fix = Some(r);
+                                    }
+                                    None => mem.speed_dropped = mem.speed_dropped.max(su.facts.len() as u8),
+                                }
+                            }
                             mem.replaced = Some((from, e));
                         }
                         mem.repaired = fix;

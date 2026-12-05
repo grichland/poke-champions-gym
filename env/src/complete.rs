@@ -350,6 +350,11 @@ fn fill_moves(sp: SpeciesId, mv: &mut Vec<MoveId>, want: usize, cx: &Ctx) {
 
 /// The items the fill tries, in order (see the header).
 fn item_order(sp: SpeciesId, moves: &[MoveId], prior: Option<&SpeciesPrior>) -> Vec<ItemId> {
+    item_order_split(sp, moves, prior).0
+}
+
+/// `item_order`, and how many of its first items are the species' in the table or the generic ones.
+fn item_order_split(sp: SpeciesId, moves: &[MoveId], prior: Option<&SpeciesPrior>) -> (Vec<ItemId>, usize) {
     let all_damaging = moves.len() >= 4 && moves.iter().all(|m| function(*m).is_some());
     let generic: &[ItemId] = match role(sp, moves) {
         Role::Support => &[items::LEFTOVERS, items::SITRUSBERRY, items::ROCKYHELMET, items::FOCUSSASH],
@@ -361,14 +366,18 @@ fn item_order(sp: SpeciesId, moves: &[MoveId], prior: Option<&SpeciesPrior>) -> 
     let none: &[ItemId] = &[];
     let own = prior.map_or(none, |p| &p.items[..]);
     let mut v: Vec<ItemId> = Vec::new();
-    for x in own.iter().chain(generic).chain(rest).copied() {
+    let mut preferred = 0;
+    for (k, x) in own.iter().chain(generic).chain(rest).copied().enumerate() {
         let d = x.data();
         if v.contains(&x) || !item_legal(sp, x) || !d.mega_stone.is_empty() || ((d.is_choice || x == items::ASSAULTVEST) && !all_damaging) {
             continue;
         }
         v.push(x);
+        if k < own.len() + generic.len() {
+            preferred = v.len();
+        }
     }
-    v
+    (v, preferred)
 }
 
 /// The ability opposing Pokemon `m` showed, as `worlds::excluded` reads it (not a Mega form's own).
@@ -485,17 +494,19 @@ pub fn fill_build(m: &MonState, seed: &OppGuess, taken: &[ItemId], cx: &Ctx) -> 
 
 /// Build `c` of opposing Pokemon `m` with its item replaced (0.9.0.dev11, `worlds::Checks::clause`): every
 /// build of the table that passes the checks holds an item it may not hold (another of theirs had it, or a
-/// teammate drew it before in the world). The item: the first of the fill's
-/// order (the species' items in the table by count, then the generic ones, then every legal item; never a
-/// Mega Stone, a Choice item or Assault Vest only with four damaging moves) that is not in `hard` (never)
-/// nor in `soft` (drawn before in its world) and agrees with the reveals, the evidence facts in use and its
-/// speed facts (`cx.speed`); then without the speed facts, then without the evidence facts, then without
-/// `soft`. The ability is kept when the species has it (not a Mega form's own), else the one shown, else the
-/// species' in the table by count, then its own in order; moves, nature and points are kept.
+/// teammate drew it before in the world). The item: the first of the fill's order (the species' items in
+/// the table by count, then the generic ones, then every legal item; never a Mega Stone, a Choice item or
+/// Assault Vest only with four damaging moves) that is not in `hard` (never) nor in `soft` (drawn before in
+/// its world) and agrees with the reveals, the evidence facts in use and its speed facts (`cx.speed`; only
+/// among the species' and the generic items); then without the speed facts, then without the evidence
+/// facts, then without `soft`; then any that agrees with the reveals; else `c` unchanged. The ability is
+/// kept when the species has it (not a Mega form's own), else the one shown, else the species' in the table
+/// by count, then its own in order; moves, nature and points are kept (the caller repairs them to the speed
+/// facts, or drops those).
 pub fn rehome(m: &MonState, c: &MonSpec, hard: &[ItemId], soft: &[ItemId], cx: &Ctx) -> MonSpec {
     let sp = c.species;
     let prior = cx.prior.species(sp).filter(|p| !p.moves.is_empty());
-    let items = item_order(sp, &c.moves[..(c.nmoves as usize).min(4)], prior);
+    let (items, preferred) = item_order_split(sp, &c.moves[..(c.nmoves as usize).min(4)], prior);
     let own: Vec<AbilityId> = sp.data().abilities.iter().copied().filter(|a| a.0 != 0).collect();
     let mut abilities: Vec<AbilityId> = Vec::new();
     let firsts = [Some(c.ability), shown_ability(m)];
@@ -508,8 +519,11 @@ pub fn rehome(m: &MonState, c: &MonSpec, hard: &[ItemId], soft: &[ItemId], cx: &
     if abilities.is_empty() {
         abilities.push(c.ability);
     }
+    // the speed facts are asked of the species' and the generic items only: an item far down the list (a
+    // Quick Claw, which no turn order contradicts) is no better a guess for passing them; the caller repairs
+    // the nature and points or drops the speed facts instead
     for (facts, speed, keep_soft) in [(cx.facts, true, true), (cx.facts, false, true), (0, false, true), (cx.facts, true, false), (0, false, false)] {
-        for &it in &items {
+        for &it in items.iter().take(if speed { preferred } else { items.len() }) {
             if hard.contains(&it) || (keep_soft && soft.contains(&it)) {
                 continue;
             }
@@ -521,7 +535,17 @@ pub fn rehome(m: &MonState, c: &MonSpec, hard: &[ItemId], soft: &[ItemId], cx: &
             }
         }
     }
-    MonSpec { item: items.iter().copied().find(|i| !hard.contains(i)).unwrap_or(items::LEFTOVERS), ability: abilities[0], ..*c }
+    // unreachable while the order holds every legal item: the first that agrees with the reveals, else
+    // the build as it was (the battle's word first)
+    for &it in items.iter().filter(|i| !hard.contains(i)) {
+        for &ab in &abilities {
+            let s = MonSpec { item: it, ability: ab, ..*c };
+            if excluded(m, 0, &s, cx.free).is_none() {
+                return s;
+            }
+        }
+    }
+    *c
 }
 
 /// What keeps the build guess `g` of opposing Pokemon `m` from being complete, as the engine will play it
