@@ -86,6 +86,25 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
 
+### Team preview by playouts (after 0.9.0.dev8)
+
+`lookahead` with a scorer gains `previewplayouts=1` (default 0: the preview of 0.9.0.dev8, bit for bit; pcsa's
+request L; `contracts/SCORER.md` 0.6, section 2.3). After the one-call preview (section 2.2), our options (every
+three `onemega` and `lead=` allow, each with each lead) are **played out** against their worlds (their threes
+and leads weighted by `brings`, `previewdraws` build draws) from our first turn request to the end of the game,
+by the scorer's odds on both sides without search: our action the best of its `ours` odds (without them the
+built-in one-turn worst case of `keepours`), theirs the best of its `odds`; one batched call per playout turn
+for every playout in flight. A win is the top of the scale, a loss the bottom, a tie the middle; a playout
+reaching `previewturns` turns (default 40) takes the scorer's value there. Successive halving: every option
+against K world draws by weight, the better half kept after each round with more draws per option in the next,
+until the last two options have played or the time is up. `previewms` then bounds the whole preview, the
+scorer's time included, predicted from its earlier calls as `budget_ms` is at turns: the default stays 5000;
+**pcsa should pass `previewms=25000`** with it (the game gives about 90 s at team preview). The choice is the
+turns' blend over the playouts' results; a tie or no result keeps the one-call pick, which also answers when a
+playout call fails (counted `preview_fallback`). `notes.search.playouts` gives the rounds, playouts per option,
+results, times and the reason of the choice. Cost with the material scorer and 0.1 ms per position in
+`bench/results/2026-12-05-preview-playouts.md` (`bench/src/preview_playouts.rs`).
+
 ### 0.9.0.dev8
 
 Team preview with a scorer gains `previewdraws=N` (1..8, default 1, today's preview): their worlds' builds
@@ -537,8 +556,10 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `keepours` | 1..11 (2) | with a scorer at depth 3 and up: our actions kept at each position below the root, the best by the scorer's odds of our actions (`ours`); without them, by the built-in one-turn worst case |
 | `budget_ms` | 0..3600000 (7000) | with a scorer: a decision's time limit, kept by predicting the scorer's time from its earlier calls (per position and per call) with a margin (a tenth, at least 100 ms, at most half): a turn predicted not to fit is not searched (depth 2 first prunes its second turn as depth 3 does), the first call is always made, and `notes.search.budget` says what was cut (SCORER.md 0.5.1 section 2.1 step 7); 7000 is for live play: pass 50 to 200 in training and simulation; 0 no limit, the only setting that makes a deeper search repeatable for a seed (with a budget the depth reached depends on the machine) |
 | `previewscorer` | 0, 1 (1) | with a scorer: 1, team preview by the scorer (every three and lead of ours against every three and lead of theirs at our first turn request, one call, the `blend` rule; SCORER.md section 2.2); 0, the matchup preview, as without a scorer |
-| `previewms` | 0..3600000 (5000) | with a scorer at team preview: past this many ms building the positions, no further world is added (the heaviest are built first) and the scorer is asked about those built; 0 no limit (the only setting that makes the preview repeatable whatever the machine's speed). Live, keep it below the controller's preview deadline less the scorer's time on 3,600 positions |
+| `previewms` | 0..3600000 (5000) | with a scorer at team preview: past this many ms building the positions, no further world is added (the heaviest are built first) and the scorer is asked about those built; 0 no limit (the only setting that makes the preview repeatable whatever the machine's speed). Live, keep it below the controller's preview deadline less the scorer's time on 3,600 positions. With `previewplayouts=1` it bounds the whole preview, the scorer's time included (SCORER.md section 2.3 step 6; pcsa: 25000) |
 | `previewdraws` | 1..8 (1) | with a scorer and `worlds` 2 or more, at team preview: independent build draws of their worlds, each at 1/N of its weight (positions grow N-fold; turns are not affected; SCORER.md section 2.2 step 6a) |
+| `previewplayouts` | 0, 1 (0) | with a scorer at team preview: 1, after the one-call preview our options are played out against their worlds by the scorer's odds on both sides (no search; one call per playout turn for every playout in flight), with successive halving of our options within `previewms`, and chosen by the `blend` rule over the results (SCORER.md section 2.3); 0, the one-call preview alone |
+| `previewturns` | 1..200 (40) | with `previewplayouts=1`: a playout is cut after this many turns and takes the scorer's value of its position |
 | `rowsfirst` | 0, 1 (0) | with a scorer: the order in which the environment shows a replace request, for the replace requests inside a searched line: 0 before its turn's rows (the live order, `BatchEnv(replace_before_rows=True)`, `players_run`), 1 after them (`BatchEnv`'s default `replace_before_rows=False`, so also `play_games`) |
 | `rules` | 0, 1 (0) | 1: every rule mask below, the limits at 3 and `mirrors=primarina`; a single rule's option overrides it, in any order (`lookahead@rules=1,maxsame=4`) |
 | `maxsame` | 0..255 (0) | the same move of the same Pokémon used this many turns in a row is closed while another move is open (0: no limit) |
@@ -591,7 +612,9 @@ worst-reply guard and `keepours` (with the scorer's optional odds of our own act
 is the scorer's too (0.9.0.dev7, SCORER.md section 2.2): every three and lead of ours against every three and
 lead of theirs (weighted by `brings`, builds as the search draws them), each pairing our first turn request,
 one call, the same `blend`; `previewms` bounds its building, `previewscorer=0` keeps the matchup preview, and
-its reply carries `notes.search` with `"preview": true`.
+its reply carries `notes.search` with `"preview": true`. `previewplayouts=1` then plays the options out to the
+end of the game with the scorer as both sides' policy and keeps the better half round by round within
+`previewms` (SCORER.md section 2.3).
 
 Rule masks (`rules=1` and the single rules above, `env/src/masks.rs`; all off by default): at a turn request
 the actions they close are not searched and cannot be chosen; when the search fails and the fallback (max

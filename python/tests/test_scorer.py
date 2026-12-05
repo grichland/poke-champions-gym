@@ -178,6 +178,92 @@ def test_the_preview_asks_the_scorer_once():
     assert st["previews"] == len(got) and st["preview_fallback"] == 0 and st["preview_errors"] == 0
 
 
+class PlayoutRec:
+    """At team preview: section 2.2's call valued by our option; in the playouts (calls 2 and up) our odds 1
+    on the highest legal action (a dict with "ours"), their odds 1 on 0..3, values 0. `fail`: the playouts'
+    calls raise."""
+
+    scale = (-1.0, 1.0)
+
+    def __init__(self, fail=False):
+        self.batches = []
+        self.fail = fail
+
+    def score(self, b):
+        self.batches.append((b.call, b.offset, b.n, bool(b.preview)))
+        if b.preview and b.call >= 2 and self.fail:
+            raise RuntimeError("scripted playout failure")
+        values = [0.01 * int(b.ours[i]) if b.preview and b.call == 1 else 0.0 for i in range(b.n)]
+        ours = []
+        for i in range(b.n):
+            legal = [k for k in range(14) if b.mask[i][k]]
+            ours.append([1.0 if legal and k == legal[-1] else 0.0 for k in range(14)])
+        return {"values": values, "odds": [[1.0] * 4 + [0.0] * 10 for _ in range(b.n)], "ours": ours}
+
+
+def _previews(p, games, seed):
+    got = []
+    orig = p.teampreview
+
+    def tp(battle):
+        k = orig(battle)
+        got.append((list(k), p.search_notes()))
+        return k
+
+    p.teampreview = tp
+    cg.play_games(p, "tower", games, seed=seed, batch=1)
+    return got
+
+
+def test_preview_by_playouts():
+    """contracts/SCORER.md section 2.3: with `previewplayouts=1` section 2.2's call comes first, then one
+    call per playout turn (`preview` true, `call` 2 and up, `offset` following on), every playout of a round
+    in its first call; our odds given, so none missing; the notes say the rounds and the choice."""
+    sc = PlayoutRec()
+    p = ScorerPlayer("lookahead@previewplayouts=1,previewms=0,previewturns=6,onemega=1", scorer=sc)
+    got = _previews(p, 1, 12)
+    assert got
+    # the first preview: its batches up to the next preview's section 2.2 call
+    k, n = got[0]
+    x = n["playouts"]
+    pv = [b for b in sc.batches if b[3]]
+    assert pv[0][0] == 1 and pv[0][2] == n["scorer"]["positions"]
+    pv = pv[: 1 + next((i for i, b in enumerate(pv[1:]) if b[0] == 1), len(pv) - 1)]
+    rest = pv[1:]
+    assert len(rest) == x["calls"] and sum(b[2] for b in rest) == x["positions"] > 0
+    off = pv[0][2]
+    for c, b in enumerate(rest):
+        assert b[0] == min(c + 2, 255) and b[1] == off, (b, c, off)
+        off += b[2]
+    r0 = x["rounds"][0]
+    assert rest[0][2] == r0["playouts"] == r0["options"] * r0["worlds_per_option"]
+    assert x["ours_missing"] == 0 and x["failed"] == 0 and x["previewturns"] == 6
+    assert x["turn_cap_hits"] + x["ended"] + x["cut"] == x["playouts"]
+    assert n["answered_by"] == "scorer" and n["picks"] == k and n["chosen"] == x["chosen"]
+    assert x["chosen"] in x["left"]
+    assert len(x["options"]) == len(n["options"])
+    c = p.counts()
+    assert c["scorer_playout_previews"] == len(got) and c["scorer_playout_calls"] == sum(g[1]["playouts"]["calls"] for g in got)
+    assert c["scorer_playout_positions"] == sum(g[1]["playouts"]["positions"] for g in got)
+    assert c["preview_fallback"] == 0 and not p.errors
+
+
+def test_preview_playouts_that_fail_keep_section_2_2s_pick():
+    """A scorer that raises in the playouts: section 2.2's pick answers, counted as a preview fallback with
+    its cause."""
+    q = ScorerPlayer("lookahead@previewms=0,onemega=1", scorer=PlayoutRec())
+    want = _previews(q, 1, 12)
+    p = ScorerPlayer("lookahead@previewplayouts=1,previewms=0,onemega=1", scorer=PlayoutRec(fail=True))
+    got = _previews(p, 1, 12)
+    assert got and [g[0] for g in got] == [w[0] for w in want]
+    for _, n in got:
+        assert n["answered_by"] == "fallback" and n["reason"].startswith("preview: playouts: scorer: RuntimeError: scripted playout failure"), n["reason"]
+        assert n["playouts"]["stop"] == "scorer_error" and n["chosen"] == n["playouts"]["turn_one_chosen"]
+    c = p.counts()
+    assert c["preview_fallback"] == c["scorer_preview_errors"] == len(got) and p.error_count == c["fallback"] + len(got)
+    assert any(e.startswith("preview: playouts: scorer:") for e in p.errors)
+
+
 def test_material_plays_games():
     p = ScorerPlayer("lookahead", scorer=Material(history=15))
     r = cg.play_games(p, "tower", 30, seed=5, batch=10)

@@ -77,3 +77,7 @@ path = "src/scorer_depth.rs"
 [[bin]]
 name = "preview_cost"
 path = "src/preview_cost.rs"
+
+[[bin]]
+name = "preview_playouts"
+path = "src/preview_playouts.rs"

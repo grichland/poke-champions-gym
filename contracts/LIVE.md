@@ -378,6 +378,11 @@ It takes up to `previewms` (lookahead option, default 5000 ms) to build plus the
 deadline of its own, so the controller waits up to its own preview deadline. A preview the scorer could not
 answer is answered by the matchup preview with `{"answered_by": "fallback", "reason": "preview: ..."}`.
 Without a scorer a picks reply has no `notes.search`, as before.
+With `previewplayouts=1` (contracts/SCORER.md 0.6, section 2.3) the preview then plays our options out to
+the end of the game with the scorer as both sides' policy, and its notes gain `playouts`: the rounds, playouts
+per option, each option's results, the options left, positions, calls and times, and why it chose (SCORER.md
+section 9); `chosen` and `picks` are then the playouts' answer, and `previewms` bounds the whole preview, the
+scorer's time included (pcsa: 25000).
 
 ## 4. Events
 
