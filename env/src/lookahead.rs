@@ -124,6 +124,8 @@ use players::view::{Fighter, FieldView};
 use players::{MaxDamagePlayer, Player, Rng};
 use std::sync::{Arc, OnceLock};
 
+mod playouts;
+
 /// Deepest search `depth` allows (width 3 at depth 5 already takes about a second per decision).
 pub const MAX_DEPTH: u8 = 6;
 /// Most worlds `worlds` allows.
@@ -206,6 +208,13 @@ pub struct Config {
     /// the build table's date filter (`recent`, `since`; `teams::DateFilter`): only the most recent teams
     /// or sightings of the builds file, the pool in use or the shipped pool
     pub filter: crate::teams::DateFilter,
+    /// with a scorer at team preview: section 2.2's pick, then our options played out against their worlds
+    /// by the scorer as the policy of both sides, successive halving within `previewms` (contracts/SCORER.md
+    /// section 2.3; `playouts.rs`); default 0, section 2.2's preview alone
+    pub previewplayouts: bool,
+    /// with `previewplayouts`: turns a playout plays before it is cut and takes the scorer's value of its
+    /// position, 1..=200 (default 40)
+    pub previewturns: u16,
     /// the option keys the name gave
     pub given: Vec<String>,
     /// evidence checks used with worlds, and `movefix` (`worlds::Checks`)
@@ -214,12 +223,12 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, rowsfirst: false, rootkeep: 3, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, filter: crate::teams::DateFilter::default(), given: Vec::new(), checks: crate::worlds::Checks::default() }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, rowsfirst: false, rootkeep: 3, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), given: Vec::new(), checks: crate::worlds::Checks::default() }
     }
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, speed 0|1, speedfix 0|1, movefix 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000 and previewdraws 1..8 (with a scorer); and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, speed 0|1, speedfix 0|1, movefix 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1 and previewturns 1..200 (with a scorer); and sets, oracle";
 
 /// Deepest search with a scorer.
 pub const MAX_SCORER_DEPTH: u8 = 4;
@@ -236,7 +245,8 @@ impl Config {
     /// `megaonly`, `unseen`, `onemega`, `lead` (species ids joined by `+`); `checks` (every
     /// evidence check), then `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `speed` and
     /// `speedfix` (each, whatever their order); `movefix` (not touched by `checks`); with a scorer `blend`,
-    /// `rowsfirst`, `rootkeep`, `keeptheirs`, `mass`, `keepours`, `budget_ms`, `previewscorer`, `previewms` and `previewdraws`;
+    /// `rowsfirst`, `rootkeep`, `keeptheirs`, `mass`, `keepours`, `budget_ms`, `previewscorer`, `previewms`, `previewdraws`,
+    /// `previewplayouts` and `previewturns`;
     /// the rule masks (`masks::KEYS`,
     /// `masks::Rules::from_options`).
     pub fn check(name: &str) -> Result<Config, String> {
@@ -295,6 +305,8 @@ impl Config {
                     crate::teams::DateFilter::new(None, Some(v)).map_err(|_| bad("a day YYYY-MM-DD"))?;
                     since = Some(v.to_string());
                 }
+                "previewplayouts" => c.previewplayouts = int(0, 1)? == 1,
+                "previewturns" => c.previewturns = int(1, 200)? as u16,
                 "lead" => {
                     let ids: Option<Vec<SpeciesId>> = v.split('+').map(|x| SpeciesId::from_id(x.trim())).collect();
                     c.lead = ids.filter(|l| !l.is_empty()).ok_or_else(|| bad("species ids joined by +"))?;
@@ -661,7 +673,8 @@ pub fn world_problems(b: &Battle, w: &World) -> Vec<String> {
 /// furthest from the table over its worlds: given, exact, matched by function, generated by the fill), how
 /// many of those were topped up, and world members whose build is incomplete (`complete::problems`; zero
 /// unless a bug; team preview's worlds with a scorer counted too); team previews with a scorer that fell
-/// back to the matchup preview (`preview_fallback`, not in `fallback`).
+/// back to the matchup preview, or with `previewplayouts` to section 2.2's pick after a failed playout call
+/// (`preview_fallback`, not in `fallback`).
 pub const RULES: &[&str] = &["decisions", "single", "search", "search_replace", "depth2", "fallback", "preview", "worlds", "facts_dropped", "builds_given", "builds_exact", "builds_matched", "builds_generated", "builds_topped", "builds_incomplete", "preview_fallback"];
 const R_DECISIONS: usize = 0;
 const R_SINGLE: usize = 1;
@@ -721,8 +734,13 @@ pub struct LookaheadPlayer {
 /// guard added, positions where our odds were missing (the built-in fallback ranked our actions), and
 /// decisions the time budget cut short. Team previews scored apart (not in the counts above): previews
 /// asked of the scorer (one call each), their positions, microseconds building them and in the scorer,
-/// failed preview calls, previews the preview budget (`previewms`) cut short.
-pub const SCORER_COUNTS: &[&str] = &["scorer_decisions", "scorer_calls", "scorer_positions", "scorer_ended", "scorer_obs_us", "scorer_us", "scorer_errors", "scorer_history", "scorer_replaced", "scorer_capped", "scorer_levels", "scorer_expanded", "scorer_guard", "scorer_ours_missing", "scorer_budget", "scorer_previews", "scorer_preview_positions", "scorer_preview_obs_us", "scorer_preview_us", "scorer_preview_errors", "scorer_preview_budget"];
+/// failed preview calls, previews the preview budget (`previewms`) cut short. Team previews by playouts
+/// (`previewplayouts`, contracts/SCORER.md section 2.3; not in the counts above): previews that played out,
+/// playouts started, their calls and positions, microseconds building them (the steps, choices and arrays)
+/// and in the scorer, playouts cut at `previewturns`, playouts cut by the time limit (valued at their last
+/// position), previews the time limit stopped, positions where our odds were missing (the built-in one-turn
+/// worst case chose our action).
+pub const SCORER_COUNTS: &[&str] = &["scorer_decisions", "scorer_calls", "scorer_positions", "scorer_ended", "scorer_obs_us", "scorer_us", "scorer_errors", "scorer_history", "scorer_replaced", "scorer_capped", "scorer_levels", "scorer_expanded", "scorer_guard", "scorer_ours_missing", "scorer_budget", "scorer_previews", "scorer_preview_positions", "scorer_preview_obs_us", "scorer_preview_us", "scorer_preview_errors", "scorer_preview_budget", "scorer_playout_previews", "scorer_playouts", "scorer_playout_calls", "scorer_playout_positions", "scorer_playout_obs_us", "scorer_playout_us", "scorer_playout_capped", "scorer_playout_cut", "scorer_playout_budget", "scorer_playout_ours_missing"];
 const S_DECISIONS: usize = 0;
 const S_CALLS: usize = 1;
 const S_POSITIONS: usize = 2;
@@ -744,6 +762,16 @@ const S_PREVIEW_OBS_US: usize = 17;
 const S_PREVIEW_US: usize = 18;
 const S_PREVIEW_ERRORS: usize = 19;
 const S_PREVIEW_BUDGET: usize = 20;
+const S_PLAYOUT_PREVIEWS: usize = 21;
+const S_PLAYOUTS: usize = 22;
+const S_PLAYOUT_CALLS: usize = 23;
+const S_PLAYOUT_POSITIONS: usize = 24;
+const S_PLAYOUT_OBS_US: usize = 25;
+const S_PLAYOUT_US: usize = 26;
+const S_PLAYOUT_CAPPED: usize = 27;
+const S_PLAYOUT_CUT: usize = 28;
+const S_PLAYOUT_BUDGET: usize = 29;
+const S_PLAYOUT_OURS_MISSING: usize = 30;
 
 impl LookaheadPlayer {
     pub fn new(cfg: Config) -> LookaheadPlayer {
@@ -2600,8 +2628,9 @@ impl LookaheadPlayer {
     /// Team preview with the scorer (header, "Team preview"): one position per (our option, their world),
     /// our Battle at our first turn request (`scorer::turn_one`), in one call; an option's score `blend` x
     /// its values weighted by the worlds' weights + (1 - `blend`) x its worst value; the best wins, an exact
-    /// tie to the first option (`preview_options`). `first`: today's preview. The picks and the notes.
-    fn scored_preview(&mut self, b: &Battle, sc: &mut dyn Scorer, first: [u8; 3]) -> Result<([u8; 3], Json), String> {
+    /// tie to the first option (`preview_options`). `first`: today's preview. The picks and the notes, with
+    /// what the playouts start from (`PreviewOne`).
+    fn scored_preview(&mut self, b: &Battle, sc: &mut dyn Scorer, first: [u8; 3]) -> Result<PreviewOne, String> {
         use crate::scorer::{blended, observe_request, turn_one, world_team, Batch, Position, N_OPP};
         let t0 = Instant::now();
         if (b.n_own as usize) < TEAM {
@@ -2752,8 +2781,24 @@ impl LookaheadPlayer {
             x.set("notes", j);
         }
         o.set("scorer", x);
-        Ok((picks, o))
+        Ok(PreviewOne { picks, notes: o, options, worlds, scores, chosen, first, positions: m, obs_ms, scorer_ms })
     }
+}
+
+/// Section 2.2's preview (`scored_preview`): its picks and notes, and what the playouts (`playouts.rs`)
+/// start from: our options, every world available (world, lead, weight), each option's score, the option
+/// chosen, the matchup preview's picks, and its positions and times.
+struct PreviewOne {
+    picks: [u8; 3],
+    notes: Json,
+    options: Vec<[u8; 3]>,
+    worlds: Vec<(World, u8, f64)>,
+    scores: Vec<Option<f64>>,
+    chosen: usize,
+    first: [u8; 3],
+    positions: usize,
+    obs_ms: f64,
+    scorer_ms: f64,
 }
 
 /// The same option at preview: the same lead and the same three.
@@ -2819,12 +2864,41 @@ impl Player for LookaheadPlayer {
         let t0 = Instant::now();
         // the scorer is put back whatever happens inside, a panic included
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.scored_preview(b, sc.as_mut(), first)));
+        // with `previewplayouts`, the playouts from section 2.2's preview (contracts/SCORER.md section 2.3); a
+        // failure there answers with section 2.2's pick (the third part: why)
+        let r = match r {
+            Ok(Ok(one)) if self.cfg.previewplayouts => {
+                let (picks, notes) = (one.picks, one.notes.clone());
+                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.preview_playouts(b, sc.as_mut(), one, t0))) {
+                    Ok(x) => Ok(Ok(x)),
+                    Err(p) => {
+                        self.scorer_counts.hit(S_PREVIEW_ERRORS);
+                        Ok(Ok((picks, notes, Some(format!("panic in the preview playouts: {}", panic_text(&p))))))
+                    }
+                }
+            }
+            Ok(Ok(one)) => Ok(Ok((one.picks, one.notes, None))),
+            Ok(Err(e)) => Ok(Err(e)),
+            Err(p) => Err(p),
+        };
         let stopped = sc.interrupted();
         self.scorer = Some(sc);
         let why = match r {
-            Ok(Ok((picks, mut notes))) => {
+            Ok(Ok((picks, mut notes, failed))) => {
                 notes.set("ms", (t0.elapsed().as_secs_f64() * 100_000.0).round() / 100.0);
-                self.answered = Some(("scorer", None));
+                match failed {
+                    None => self.answered = Some(("scorer", None)),
+                    Some(e) => {
+                        // section 2.2's pick answers; counted as a preview fallback
+                        if !stopped {
+                            self.fired.hit(R_PREVIEW_FALLBACK);
+                        }
+                        let why = format!("preview: playouts: {}", e);
+                        notes.set("answered_by", "fallback");
+                        notes.set("reason", short(&why));
+                        self.answered = Some(("fallback", Some(why)));
+                    }
+                }
                 self.preview_notes = Some(notes);
                 return picks;
             }

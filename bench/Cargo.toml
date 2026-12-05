@@ -81,3 +81,7 @@ path = "src/preview_cost.rs"
 [[bin]]
 name = "world_shares"
 path = "src/world_shares.rs"
+
+[[bin]]
+name = "preview_playouts"
+path = "src/preview_playouts.rs"

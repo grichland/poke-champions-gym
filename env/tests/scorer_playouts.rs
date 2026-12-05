@@ -1,0 +1,552 @@
+//! Team preview by playouts (contracts/SCORER.md 0.6, section 2.3, `previewplayouts=1`): section 2.2's
+//! preview first, then our options played out by the scorer as the policy of both sides, one call per
+//! playout turn, successive halving within `previewms`; `previewplayouts=0` is section 2.2's preview.
+
+mod common;
+
+use battle::json::Json;
+use battle::Battle;
+use env::lookahead::{Config, LookaheadPlayer};
+use env::scorer::{Batch, Position, Scorer, N_OPP};
+use env::teams::TeamMode;
+use env::{BatchEnv, EnvConfig, Picker, RequestKind};
+use players::Player;
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+/// Our Battle at team preview in `games` games (random picks and actions on both sides).
+fn previews(games: u64, seed: u64) -> Vec<Battle> {
+    let pool = Arc::new(common::pool());
+    let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1, checks: false, keep_records: false, auto_locked: true, replace_before_rows: false, pickers: [Picker::Manual; 2] };
+    let mut env = BatchEnv::new(pool, cfg);
+    let mut rng = players::Rng::new(seed);
+    let mut out = Vec::new();
+    let mut lg = Vec::new();
+    while (out.len() as u64) < games {
+        let p = env.pending(0);
+        env.legal_actions(0, &mut lg);
+        if p.kind == RequestKind::Preview && p.seat == 0 {
+            out.push(*env.battle(0, 0));
+        }
+        let a = lg[rng.below(lg.len())];
+        env.act(&[a]).unwrap();
+    }
+    out
+}
+
+/// What a scripted scorer saw of a batch (not its arrays: a preview by playouts asks about tens of
+/// thousands of positions).
+#[derive(Clone, Debug, PartialEq)]
+struct Seen {
+    call: u8,
+    offset: u32,
+    preview: bool,
+    worlds: usize,
+    positions: Vec<Position>,
+    kinds: Vec<u8>,
+    /// per position: the action of ours and of theirs the scorer favoured (-1: none)
+    fav_ours: Vec<i8>,
+    fav_theirs: Vec<i8>,
+    /// a digest of the arrays
+    digest: u64,
+}
+
+fn digest(h: u64, x: u64) -> u64 {
+    (h ^ x).wrapping_mul(0x100000001b3).rotate_left(17)
+}
+
+/// A scripted scorer: `value(position, call)`; with `ours`, our odds 1 on one legal action (the highest
+/// legal move 0..7, else the highest legal switch), else none given; their odds 1 on the lowest action with
+/// a prior above 0. `fail_from`/`panic_from`: every call from that call on fails or panics. `spin`: ms per
+/// position and per call spent in the scorer.
+struct Script {
+    seen: Arc<Mutex<Vec<Seen>>>,
+    value: fn(&Position, u8) -> f32,
+    ours: bool,
+    fail_from: u8,
+    panic_from: u8,
+    spin: (f64, f64),
+}
+
+impl Script {
+    fn new(value: fn(&Position, u8) -> f32) -> Script {
+        Script { seen: Arc::new(Mutex::new(Vec::new())), value, ours: true, fail_from: 0, panic_from: 0, spin: (0.0, 0.0) }
+    }
+}
+
+impl Scorer for Script {
+    fn scale(&self) -> (f64, f64) {
+        (-1.0, 1.0)
+    }
+    fn score(&mut self, b: &Batch, values: &mut [f32], odds: &mut [f32]) -> Result<(), String> {
+        let mut q = vec![0f32; b.len() * N_OPP];
+        self.score_with_ours(b, values, odds, &mut q).map(|_| ())
+    }
+    fn score_with_ours(&mut self, b: &Batch, values: &mut [f32], odds: &mut [f32], ours: &mut [f32]) -> Result<bool, String> {
+        let t = Instant::now();
+        let (mut fo, mut ft) = (Vec::with_capacity(b.len()), Vec::with_capacity(b.len()));
+        let mut h = 0u64;
+        for (i, p) in b.positions.iter().enumerate() {
+            values[i] = (self.value)(p, b.call);
+            let mask = &b.obs.mask[i * obs::MASK..(i + 1) * obs::MASK];
+            let fav = (0..8).rev().find(|&a| mask[a] != 0).or_else(|| (8..11).rev().find(|&a| mask[a] != 0)).map_or(-1, |a| a as i8);
+            if self.ours && fav >= 0 {
+                ours[i * N_OPP + fav as usize] = 1.0;
+            }
+            fo.push(fav);
+            let prior = &b.obs.opp_prior[i * N_OPP..(i + 1) * N_OPP];
+            let th = (0..N_OPP).find(|&k| prior[k] > 0.0).map_or(-1, |k| k as i8);
+            if th >= 0 {
+                odds[i * N_OPP + th as usize] = 1.0;
+            }
+            ft.push(th);
+        }
+        for x in b.obs.rows.iter().chain(&b.obs.field).chain(&b.obs.opp_prior) {
+            h = digest(h, x.to_bits() as u64);
+        }
+        self.seen.lock().unwrap().push(Seen { call: b.call, offset: b.offset, preview: b.preview, worlds: b.worlds.len(), positions: b.positions.clone(), kinds: b.obs.kind.clone(), fav_ours: fo, fav_theirs: ft, digest: h });
+        if self.panic_from > 0 && b.call >= self.panic_from {
+            panic!("scripted panic");
+        }
+        if self.fail_from > 0 && b.call >= self.fail_from {
+            return Err("scripted failure".into());
+        }
+        let want = self.spin.1 + self.spin.0 * b.len() as f64;
+        while t.elapsed().as_secs_f64() * 1000.0 < want {
+            std::hint::spin_loop();
+        }
+        Ok(self.ours)
+    }
+}
+
+fn player(name: &str, s: Script) -> (LookaheadPlayer, Arc<Mutex<Vec<Seen>>>) {
+    let seen = s.seen.clone();
+    (LookaheadPlayer::with_scorer(Config::parse(name).unwrap(), Box::new(s)).unwrap(), seen)
+}
+
+fn notes(p: &mut LookaheadPlayer) -> Json {
+    Json::parse(&p.search_notes().expect("preview notes").to_string()).unwrap()
+}
+
+fn arr(j: &Json, k: &str) -> Vec<Json> {
+    j.get(k).and_then(|x| x.as_arr()).unwrap_or_else(|| panic!("no array {} in {}", k, j.to_string())).to_vec()
+}
+
+fn num(j: &Json, k: &str) -> f64 {
+    j.get(k).and_then(|x| x.as_f64()).unwrap_or_else(|| panic!("no number {} in {}", k, j.to_string()))
+}
+
+fn int(j: &Json, k: &str) -> i64 {
+    num(j, k) as i64
+}
+
+fn s(j: &Json, k: &str) -> String {
+    j.get(k).and_then(|x| x.as_str()).unwrap_or_else(|| panic!("no string {}", k)).to_string()
+}
+
+fn picks_of(j: &Json) -> [u8; 3] {
+    let v: Vec<u8> = arr(j, "picks").iter().map(|x| x.as_f64().unwrap() as u8).collect();
+    [v[0], v[1], v[2]]
+}
+
+fn fired(p: &LookaheadPlayer) -> std::collections::BTreeMap<&'static str, u64> {
+    p.fired().into_iter().collect()
+}
+
+/// The notes with every time set to 0.
+fn timeless(j: &Json) -> Json {
+    match j {
+        Json::Obj(m) => {
+            let mut o = Json::obj();
+            for (k, v) in m {
+                if ["ms", "obs_ms", "scorer_ms", "predicted_ms"].contains(&k.as_str()) {
+                    o.set(k, 0.0);
+                } else {
+                    o.set(k, timeless(v));
+                }
+            }
+            o
+        }
+        Json::Arr(v) => Json::from(v.iter().map(timeless).collect::<Vec<_>>()),
+        x => x.clone(),
+    }
+}
+
+fn by_option(p: &Position, _: u8) -> f32 {
+    0.01 * p.ours as f32
+}
+
+fn zero(_: &Position, _: u8) -> f32 {
+    0.0
+}
+
+/// `previewplayouts=0` (the default) is section 2.2's preview, bit for bit: picks and notes (but the times)
+/// of 120 previews over three configurations digest as without the playout code (computed with `PP_HEAD` on
+/// eb6da6e, 0.9.0.dev9 before playouts; 0x5b23dde3bf2217e1 at 0.9.0.dev8, before the worlds followed the counts), and `previewplayouts=0` or `previewturns` given change nothing.
+#[test]
+fn without_playouts_the_preview_is_unchanged() {
+    let ps = previews(40, 41);
+    let mut h = 0u64;
+    let mut count = 0;
+    for name in ["lookahead@previewms=0", "lookahead@previewms=0,onemega=1,previewdraws=2", "lookahead@previewms=0,worlds=1,blend=0.3"] {
+        let f = |q: &Position, _: u8| ((q.ours as u32 * 7 + q.world as u32 * 13) % 17) as f32 / 17.0 - 0.5;
+        let (mut p, seen) = player(name, Script::new(f));
+        // `PP_HEAD` set: run on 0.9.0.dev8's code, which has no such options
+        let (mut p0, seen0) = std::env::var("PP_HEAD").is_err().then(|| player(&format!("{},previewplayouts=0,previewturns=7", name), Script::new(f))).unzip();
+        for (k, b) in ps.iter().enumerate() {
+            let picks = p.teampreview(b, &mut players::Rng::new(k as u64));
+            let n = timeless(&notes(&mut p));
+            let bt = seen.lock().unwrap().last().unwrap().clone();
+            for x in picks {
+                h = digest(h, x as u64);
+            }
+            for c in n.to_string().bytes() {
+                h = digest(h, c as u64);
+            }
+            h = digest(h, bt.digest);
+            if let (Some(p0), Some(s0)) = (p0.as_mut(), seen0.as_ref()) {
+                assert_eq!(p0.teampreview(b, &mut players::Rng::new(k as u64)), picks);
+                assert_eq!(timeless(&notes(p0)).to_string(), n.to_string());
+                assert_eq!(s0.lock().unwrap().last().unwrap(), &bt);
+                assert!(n.get("playouts").is_none());
+            }
+            count += 1;
+        }
+        assert_eq!(seen.lock().unwrap().len(), ps.len(), "one call per preview");
+    }
+    println!("{} previews, digest {:#018x}", count, h);
+    assert_eq!(count, 120);
+    assert_eq!(h, DIGEST_DEV8);
+}
+
+/// The digest of `without_playouts_the_preview_is_unchanged` at 0.9.0.dev8 (53f0b10).
+const DIGEST_DEV8: u64 = 0x82b8_d675_53f6_670f;
+
+/// With the material scorer (uniform odds, no `ours`: our side the built-in one-turn worst case) and
+/// `previewturns=200`, the playouts reach the game's end; every playout is accounted for.
+#[test]
+fn playouts_reach_the_end_of_the_game() {
+    let ps = previews(2, 43);
+    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@previewplayouts=1,previewms=0,previewturns=200,onemega=1").unwrap(), Box::new(env::scorer::Material::default())).unwrap();
+    for (k, b) in ps.iter().enumerate() {
+        let picks = p.teampreview(b, &mut players::Rng::new(k as u64));
+        let n = notes(&mut p);
+        let x = n.get("playouts").unwrap();
+        let (all, ended, capped, cut, failed) = (int(x, "playouts"), int(x, "ended"), int(x, "turn_cap_hits"), int(x, "cut"), int(x, "failed"));
+        println!("preview {}: {} playouts, ended {}, capped {}, cut {}, failed {}, positions {}, calls {}, ours missing {}, {} ms", k, all, ended, capped, cut, failed, int(x, "positions"), int(x, "calls"), int(x, "ours_missing"), num(&n, "ms"));
+        assert_eq!(ended + capped + cut + failed, all);
+        assert_eq!((cut, failed), (0, 0));
+        assert!(ended as f64 >= 0.9 * all as f64, "most playouts end the game");
+        assert!(int(x, "ours_missing") > 0, "material gives no ours");
+        assert_eq!(s(&n, "answered_by"), "scorer");
+        assert_eq!(picks_of(&n), picks);
+        assert_eq!(arr(x, "left").len(), 2, "the last round's two options");
+        assert_eq!(s(x, "stop"), "final_round");
+        // every result of a finished game is a win, a loss or a tie on the scale
+        for o in arr(x, "options") {
+            if let Some(m) = o.get("mean").and_then(|v| v.as_f64()) {
+                assert!((-1.0..=1.0).contains(&m));
+            }
+        }
+    }
+    let f = fired(&p);
+    assert_eq!((f["scorer_playout_previews"], f["scorer_playout_cut"], f["scorer_playout_budget"], f["preview_fallback"]), (2, 0, 0, 0));
+    assert!(f["scorer_playout_ours_missing"] > 0 && f["scorer_playouts"] > 0 && f["scorer_playout_calls"] > 0);
+}
+
+/// Both sides follow the scorer's odds: in the first playout, each of our choices is the action our odds
+/// favoured at that position and each of theirs the action their odds favoured whenever it was one of their
+/// choices; every playout position is a position of ours at a request or where we are not asked.
+#[test]
+fn both_sides_follow_the_scorers_odds() {
+    let ps = previews(4, 47);
+    let (mut ours_checked, mut theirs_checked) = (0, 0);
+    for (k, b) in ps.iter().enumerate() {
+        let (mut p, seen) = player("lookahead@previewplayouts=1,previewms=0,previewturns=12,onemega=1", Script::new(by_option));
+        p.teampreview(b, &mut players::Rng::new(k as u64));
+        let n = notes(&mut p);
+        let t = n.get("playouts").unwrap().get("trace").unwrap().clone();
+        let seen = seen.lock().unwrap();
+        let decisions = arr(&t, "decisions");
+        assert!(!decisions.is_empty());
+        for d in &decisions {
+            let call = int(d, "call") as usize;
+            let bt = &seen[call - 1];
+            assert!(call >= 2 && bt.preview && bt.call as usize == call.min(255));
+            let i = int(d, "index") as usize;
+            let ours = int(d, "ours");
+            let mask_actions = bt.fav_ours[i];
+            // our odds were one-hot on `mask_actions`: when we had a choice, that is ours
+            if ours >= 0 && bt.kinds[i] != 3 {
+                assert_eq!(ours, mask_actions as i64, "call {} index {}", call, i);
+                ours_checked += 1;
+            }
+            let theirs = int(d, "theirs");
+            if theirs >= 0 {
+                let entries: Vec<i64> = arr(d, "their_entries").iter().map(|x| x.as_f64().unwrap() as i64).collect();
+                let fav = bt.fav_theirs[i] as i64;
+                if entries.contains(&fav) {
+                    assert_eq!(theirs, fav, "call {} index {}", call, i);
+                    theirs_checked += 1;
+                } else {
+                    // nothing of theirs favoured: the first choice
+                    assert_eq!(theirs, entries[0]);
+                }
+            }
+        }
+        for bt in seen.iter().filter(|x| x.call >= 2) {
+            assert!(bt.preview && bt.kinds.iter().all(|&k| (1..=3).contains(&k)));
+            assert!(bt.positions.iter().all(|q| q.root && q.theirs == -1 && q.parent == -1 && q.ours >= 0));
+        }
+    }
+    println!("our choices checked {}, theirs {}", ours_checked, theirs_checked);
+    assert!(ours_checked >= 10 && theirs_checked >= 10);
+}
+
+/// Batched: one call per playout turn holding every playout in flight; a round's first call holds all its
+/// playouts (options left x worlds per option), its calls only fewer as playouts end; the calls' offsets
+/// follow on; the notes' counts are the calls'.
+#[test]
+fn one_call_per_playout_turn_with_every_playout_in_flight() {
+    let ps = previews(2, 53);
+    for (k, b) in ps.iter().enumerate() {
+        let (mut p, seen) = player("lookahead@previewplayouts=1,previewms=0,previewturns=15", Script::new(by_option));
+        p.teampreview(b, &mut players::Rng::new(k as u64));
+        let n = notes(&mut p);
+        let x = n.get("playouts").unwrap().clone();
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen[0].call, 1, "section 2.2's call first");
+        let rest = &seen[1..];
+        assert_eq!(rest.len() as i64, int(&x, "calls"));
+        assert_eq!(rest.iter().map(|b| b.positions.len() as i64).sum::<i64>(), int(&x, "positions"));
+        let mut off = seen[0].positions.len() as u32;
+        for (c, bt) in rest.iter().enumerate() {
+            assert_eq!((bt.call as usize, bt.offset), ((c + 2).min(255), off));
+            assert_eq!(bt.worlds, seen[0].worlds, "every world available (all used without a limit)");
+            off += bt.positions.len() as u32;
+        }
+        let mut at = 0;
+        for r in arr(&x, "rounds") {
+            let calls = int(&r, "calls") as usize;
+            let mine = &rest[at..at + calls];
+            assert_eq!(mine[0].positions.len() as i64, int(&r, "playouts"), "every playout in the first call of its round");
+            assert_eq!(int(&r, "playouts"), int(&r, "options") * int(&r, "worlds_per_option"));
+            assert!(mine.windows(2).all(|w| w[1].positions.len() <= w[0].positions.len()));
+            assert_eq!(mine.iter().map(|b| b.positions.len() as i64).sum::<i64>(), int(&r, "positions"));
+            // each option left plays the same worlds
+            let opts: std::collections::BTreeSet<i16> = mine[0].positions.iter().map(|q| q.ours).collect();
+            assert_eq!(opts.len() as i64, int(&r, "options"));
+            let worlds_of = |o: i16| {
+                let mut w: Vec<u16> = mine[0].positions.iter().filter(|q| q.ours == o).map(|q| q.world).collect();
+                w.sort();
+                w
+            };
+            let w0 = worlds_of(*opts.iter().next().unwrap());
+            assert!(opts.iter().all(|&o| worlds_of(o) == w0));
+            at += calls;
+        }
+        assert_eq!(at, rest.len());
+        println!("preview {}: rounds {}", k, arr(&x, "rounds").iter().map(|r| format!("{}x{}={} in {} calls", int(r, "options"), int(r, "worlds_per_option"), int(r, "playouts"), int(r, "calls"))).collect::<Vec<_>>().join(", "));
+    }
+}
+
+/// Halving by hand, and the turn cap: with `previewturns=1` every playout is cut after one turn and takes
+/// the scorer's value there, 0.01 x its option; so each round keeps the upper half (rounded up) of the
+/// options left by index, the worlds per option double (no time limit: 4, 8, ...), and the last option wins.
+#[test]
+fn halving_keeps_the_better_half_and_the_cap_takes_the_value() {
+    let b = &previews(1, 59)[0];
+    let (mut p, seen) = player("lookahead@previewplayouts=1,previewms=0,previewturns=1", Script::new(by_option));
+    let picks = p.teampreview(b, &mut players::Rng::new(1));
+    let n = notes(&mut p);
+    let x = n.get("playouts").unwrap().clone();
+    let opts = arr(&n, "options");
+    let nopt = opts.len();
+    assert_eq!(nopt, 60);
+    let rounds = arr(&x, "rounds");
+    let mut left: Vec<usize> = (0..nopt).collect();
+    let mut k = 4;
+    let seen = seen.lock().unwrap();
+    let mut at = 1;
+    for (ri, r) in rounds.iter().enumerate() {
+        assert_eq!((int(r, "options") as usize, int(r, "worlds_per_option") as usize), (left.len(), k));
+        let calls = int(r, "calls") as usize;
+        for bt in &seen[at..at + calls] {
+            assert!(bt.positions.iter().all(|q| left.contains(&(q.ours as usize))), "only the options left play");
+        }
+        at += calls;
+        // the better half by hand: the highest indices; the last round's options are the options left
+        if ri + 1 < rounds.len() {
+            let keep = left.len().div_ceil(2);
+            left = left[left.len() - keep..].to_vec();
+            k *= 2;
+        }
+    }
+    assert_eq!(rounds.len(), 6, "60, 30, 15, 8, 4, 2");
+    assert_eq!(left, vec![nopt - 2, nopt - 1]);
+    assert_eq!(s(&x, "stop"), "final_round");
+    assert_eq!(arr(&x, "left").iter().map(|v| v.as_f64().unwrap() as usize).collect::<Vec<_>>(), left);
+    assert_eq!(int(&x, "chosen") as usize, nopt - 1);
+    assert_eq!(s(&x, "chosen_by"), "playouts");
+    assert_eq!(int(&n, "chosen") as usize, nopt - 1);
+    assert_eq!(picks, picks_of(&opts[nopt - 1]));
+    assert_eq!(int(&x, "turn_cap_hits"), int(&x, "playouts"), "every playout cut at the cap");
+    assert_eq!(int(&x, "ended") + int(&x, "failed") + int(&x, "cut"), 0);
+    for (o, r) in arr(&x, "options").iter().enumerate() {
+        if int(r, "results") > 0 {
+            let want = 0.01 * o as f32;
+            for kk in ["mean", "worst", "score"] {
+                assert!((num(r, kk) - want as f64).abs() < 1e-6, "option {} {} {}", o, kk, num(r, kk));
+            }
+        }
+    }
+    assert_eq!(fired(&p)["scorer_playout_capped"] as i64, int(&x, "playouts"));
+}
+
+/// Ties and no result keep section 2.2's pick: values all equal (a tie everywhere) give section 2.2's pick
+/// (`chosen_by` "turn_one", reason "tie"); playout values that are not finite (no result) too, reason "no
+/// result".
+#[test]
+fn ties_and_no_result_keep_section_2_2s_pick() {
+    let ps = previews(3, 61);
+    fn nan_after_one(p: &Position, call: u8) -> f32 {
+        if call == 1 {
+            0.01 * p.ours as f32
+        } else {
+            f32::NAN
+        }
+    }
+    for (f, why) in [(zero as fn(&Position, u8) -> f32, "tie"), (nan_after_one, "no result")] {
+        for (k, b) in ps.iter().enumerate() {
+            let (mut p0, _) = player("lookahead@previewms=0", Script::new(f));
+            let want = p0.teampreview(b, &mut players::Rng::new(k as u64));
+            let n0 = notes(&mut p0);
+            let (mut p, _) = player("lookahead@previewplayouts=1,previewms=0,previewturns=1", Script::new(f));
+            let got = p.teampreview(b, &mut players::Rng::new(k as u64));
+            let n = notes(&mut p);
+            let x = n.get("playouts").unwrap();
+            assert_eq!(got, want, "{}", why);
+            assert_eq!((s(x, "chosen_by"), s(x, "reason")), ("turn_one".to_string(), why.to_string()));
+            assert_eq!(int(x, "chosen"), int(&n0, "chosen"));
+            assert_eq!(int(x, "turn_one_chosen"), int(&n0, "chosen"));
+            assert_eq!(s(&n, "answered_by"), "scorer");
+            if why == "no result" {
+                assert_eq!(int(x, "failed"), int(x, "playouts"));
+                assert_eq!(arr(x, "rounds").len(), 1, "no result: nothing to halve by but section 2.2's scores");
+            }
+        }
+    }
+}
+
+/// With `previewms=0` and a seed a preview by playouts is a pure function of the Battle and the options: two
+/// players give equal picks, notes (but the times) and batches.
+#[test]
+fn playouts_without_a_time_limit_are_deterministic() {
+    let ps = previews(2, 67);
+    let run = |seed: u64| {
+        let (mut p, seen) = player(&format!("lookahead@previewplayouts=1,previewms=0,previewturns=20,onemega=1,seed={}", seed), Script::new(|q, c| ((q.ours as u32 * 7 + q.world as u32 * 13 + c as u32) % 17) as f32 / 17.0 - 0.5));
+        let mut out = Vec::new();
+        for (k, b) in ps.iter().enumerate() {
+            let picks = p.teampreview(b, &mut players::Rng::new(k as u64));
+            out.push((picks, timeless(&notes(&mut p)).to_string()));
+        }
+        let s = seen.lock().unwrap().clone();
+        (out, s)
+    };
+    let (a, sa) = run(5);
+    let (b, sb) = run(5);
+    assert_eq!(a, b);
+    assert_eq!(sa, sb);
+    let (c, _) = run(6);
+    assert_ne!(a, c, "another seed draws other worlds");
+}
+
+/// The time limit bounds the whole preview, the scorer's time included: a scorer that spends a known time
+/// per position and per call; every preview within `previewms` and a tolerance, and the rounds stop (or are
+/// not started) rather than overrun.
+#[test]
+fn the_time_limit_holds() {
+    let ps = previews(3, 71);
+    for (ms, spin) in [(1500u64, (0.02, 1.0)), (3000, (0.1, 2.0))] {
+        let mut sc = Script::new(by_option);
+        sc.spin = spin;
+        let (mut p, _) = player(&format!("lookahead@previewplayouts=1,previewms={}", ms), sc);
+        for (k, b) in ps.iter().enumerate() {
+            let t = Instant::now();
+            p.teampreview(b, &mut players::Rng::new(k as u64));
+            let took = t.elapsed().as_secs_f64() * 1000.0;
+            let n = notes(&mut p);
+            let x = n.get("playouts").unwrap();
+            println!(
+                "previewms {} spin {:?}: {:.0} ms, rounds {}, playouts {}, positions {}, calls {}, stop {}, left {}",
+                ms,
+                spin,
+                took,
+                arr(x, "rounds").iter().map(|r| format!("{}x{}{}", int(r, "options"), int(r, "worlds_per_option"), if r.get("stopped") == Some(&Json::Bool(true)) { "(stopped)" } else { "" })).collect::<Vec<_>>().join(" "),
+                int(x, "playouts"),
+                int(x, "positions"),
+                int(x, "calls"),
+                s(x, "stop"),
+                arr(x, "left").len()
+            );
+            assert!(took <= ms as f64 * 1.05 + 50.0, "{} ms over previewms {}", took, ms);
+            assert!(!arr(x, "rounds").is_empty(), "at least one round fits");
+            assert_eq!(s(&n, "answered_by"), "scorer");
+        }
+    }
+}
+
+/// A scorer that fails or panics in the playouts: section 2.2's pick answers, counted as a preview fallback
+/// and a failed preview call, with its cause; failing in section 2.2's call: the matchup preview, as before.
+#[test]
+fn a_failing_scorer_falls_back_to_section_2_2s_pick() {
+    let ps = previews(2, 73);
+    for (fail, panic) in [(2u8, 0u8), (5, 0), (0, 3)] {
+        let mut sc = Script::new(by_option);
+        sc.fail_from = fail;
+        sc.panic_from = panic;
+        let (mut p, _) = player("lookahead@previewplayouts=1,previewms=0,previewturns=10", sc);
+        for (k, b) in ps.iter().enumerate() {
+            let (mut p0, _) = player("lookahead@previewms=0", Script::new(by_option));
+            let want = p0.teampreview(b, &mut players::Rng::new(k as u64));
+            let got = p.teampreview(b, &mut players::Rng::new(k as u64));
+            assert_eq!(got, want);
+            let n = notes(&mut p);
+            assert_eq!(s(&n, "answered_by"), "fallback");
+            let why = s(&n, "reason");
+            let expect = if panic > 0 { "preview: playouts: panic in the preview playouts: scripted panic" } else { "preview: playouts: scorer: scripted failure" };
+            assert!(why.starts_with(expect), "{}", why);
+            assert_eq!(p.fallback_reason(), Some(why.as_str()));
+            assert_eq!(picks_of(&n), want);
+            if panic == 0 {
+                let x = n.get("playouts").unwrap();
+                assert_eq!(s(x, "stop"), "scorer_error");
+                assert_eq!(s(x, "reason"), "scorer: scripted failure");
+            }
+        }
+        let f = fired(&p);
+        assert_eq!((f["preview_fallback"], f["scorer_preview_errors"], f["fallback"]), (2, 2, 0));
+    }
+    // section 2.2's call fails: the matchup preview
+    let mut sc = Script::new(by_option);
+    sc.fail_from = 1;
+    let (mut p, _) = player("lookahead@previewplayouts=1,previewms=0", sc);
+    for b in &ps {
+        let mut plain = LookaheadPlayer::new(Config::parse("lookahead").unwrap());
+        assert_eq!(p.teampreview(b, &mut players::Rng::new(1)), plain.teampreview(b, &mut players::Rng::new(1)));
+        assert!(s(&notes(&mut p), "reason").starts_with("preview: scorer: scripted failure"));
+    }
+    assert_eq!(fired(&p)["scorer_playout_previews"], 0);
+}
+
+/// The options: `previewplayouts` 0|1 and `previewturns` 1..200.
+#[test]
+fn the_options_parse() {
+    let c = Config::parse("lookahead@previewplayouts=1,previewturns=25").unwrap();
+    assert!(c.previewplayouts && c.previewturns == 25);
+    let d = Config::parse("lookahead").unwrap();
+    assert!(!d.previewplayouts && d.previewturns == 40 && d.previewms == 5000);
+    for bad in ["previewplayouts=2", "previewturns=0", "previewturns=201"] {
+        assert!(Config::check(&format!("lookahead@{}", bad)).is_err(), "{}", bad);
+    }
+}

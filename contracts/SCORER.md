@@ -1,6 +1,6 @@
 # CG scorer contract
 
-Version 0.5.3, draft, 5 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
+Version 0.6, draft, 5 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
 returns, and how `lookahead` plays with it. Written for whoever wraps a trained network as a scorer: the
 network reads only the observation arrays of `contracts/MODEL.md` (0.7).
 
@@ -24,6 +24,10 @@ level before dropping it, and `notes.search.budget` says what the budget did (se
 0.5.3 (CG 0.9.0.dev9) draws the worlds' builds so that each Pokémon's build shares across the worlds follow
 the table's counts (section 7, "Draws"), and adds `table` and `item_shares` to `notes.search` (LIVE.md
 section 3); the lookahead options `recent` and `since` keep only the table's most recent teams or sightings.
+0.6 adds preview by playouts (section 2.3, options `previewplayouts` and `previewturns`): after section 2.2's
+call, our options are played out against their worlds with the scorer's odds as both sides' policy, one call
+per playout turn, with successive halving of our options within `previewms`; the playout batches (section 3),
+the notes' `playouts` block and the playout counts (section 9).
 
 ## 1. What a scorer is
 
@@ -231,6 +235,98 @@ positions (with pcsa-modeling's network on CPU, batched, the call is the part to
 the building only; pcsa waits for the answer up to its own deadline less its tap reserve, so set
 `previewms` below that by at least the scorer's time on 3,600 positions.
 
+### 2.3 Team preview by playouts (0.6)
+
+With a scorer and `previewplayouts=1` (default 0), team preview plays our options out after section 2.2.
+`previewplayouts=0` is section 2.2's preview bit for bit (held by `env/tests/scorer_playouts.rs`,
+`without_playouts_the_preview_is_unchanged`: the picks, notes and batches of 120 previews over three
+configurations digest as 0.9.0.dev8's). `previewscorer=0` keeps the matchup preview with or without it.
+
+1. **Section 2.2 first**: its options (step 1), its worlds (steps 2 and 6a), its call and its pick. That pick
+   is the fallback and the tie-break below; a failure there is section 2.2's (step 7: the matchup preview).
+   Its building stops at `previewms` as in step 6, and its time counts in the limit of step 6 below.
+2. **A playout**: one (option, world) pairing played from our first turn request (built as in section 2.2
+   step 3, from the playout's own seed) to the end of the game, without search, with the scorer's odds as
+   the policy of **both sides**. At each request where either side has more than one choice, our seat's
+   position (our Battle as the environment would show it, the world's three as the truth: the arrays of a
+   leaf, section 3) goes to the scorer:
+   - **ours**: the action with the highest `ours` odds among our legal actions (ties to the first in the
+     turn search's order: Mega variants, moves, switches). None given (`score_with_ours` false, or all 0 on
+     our actions): the built-in one-turn worst case `keepours` falls back to (section 2.1: each of our
+     actions one engine step against each of their choices, by the built-in position; the best worst),
+     counted `ours_missing`. An action the engine refuses (our Battle's options can allow a switch out of a
+     trap the Battle has not shown) gives way to the next best;
+   - **theirs**: the same position's `odds` (their 14 actions in our observation's numbering) mapped onto
+     their choices as at a root (section 5, `labels::opp_entries`, shared evenly by choices of the same
+     action), the highest (ties to the first choice; all 0: the first choice);
+   - the **best, not a draw from the odds**: a network's greedy policy is its best guess of each side's play
+     (pcsa's former preview search played greedy too); the playouts already differ by their worlds and the
+     engine's draws, and sampling would add the policy's own noise to results that few playouts per option
+     must separate. A scorer with flat odds (the material one) plays their first choice every time;
+   - steps where neither side has a choice are played without asking; replace requests (faints, pivots, on
+     either side or both) are played the same way: our position at our replace request (`kind` 2), or where
+     we are not asked (`kind` 3, `mask` 0) when only they replace.
+
+   Each step draws from the playout's seed and its step count; a playout's seed is shared by every option
+   that plays the same world draw (common draws).
+3. **A result** on the scale: the top for a win, the bottom for a loss, the middle for a tie (section 4). A
+   playout that has played `previewturns` turns (1..200, default 40) is cut there and takes the scorer's
+   value of its position (`turn_cap_hits`); one the time limit stops takes the value of its last position
+   asked (`cut`); a playout with nothing valued (a failed step; a value not finite and none before) has no
+   result (`failed`).
+4. **Batched**: one call per playout turn holding every playout in flight in the round (all its options,
+   all its world draws). The batch: `preview` true, `call` 2 and up (the preview's call number, section
+   2.2's being 1; 255 from the 255th on), `offset` the positions of the preview's earlier calls, `worlds`
+   every world of section 2.2 (all available), `turn` the preview Battle's. Positions: `world` its world,
+   `ours` its option (into `notes.search.options`), `root` 1 and `root_index` its own index, `level` the
+   turns its playout has played (at most 255), `theirs`, `our_action`, `their_action`, `prev` and `parent`
+   −1, `history` and `between` 0, `after` 0; by option, then by world draw. `values`, `odds` and `ours` are
+   read at every position.
+5. **Rounds** (successive halving): round 1 plays every option against K world draws, drawn by weight with
+   replacement (seeded from the battle's key and `seed`; the same draws for every option of a round). After
+   a round the better half, rounded up, of the options left is kept by their scores so far (step 7; ties to
+   section 2.2's score, then the lower index), and the next round draws its own worlds. The rounds end with
+   the round whose halving would leave one option (60 options: 60, 30, 15, 8, 4, 2, six rounds; 36: 36, 18,
+   9, 5, 3, 2), when no option has a result, or when the time is up; the options of the last round played
+   are the **options left**.
+6. **K and the time limit**: `previewms` (0..3600000, default 5000; **with `previewplayouts=1` pcsa should
+   pass 25000**, the game giving about 90 s at team preview) bounds the **whole** preview, section 2.2 and the
+   scorer's time included, predicted as `budget_ms` is for turns (section 2.1 step 7: the scorer's ms per
+   position and per call from its latest calls, the turns' and section 2.2's call included; the ms building a
+   position; the same margin, a tenth of the limit, at least 100 ms, at most half):
+   - a round's K: 0.9 of the time left less the margin, shared evenly by the rounds still needed, less the
+     predicted ms of the round's calls (the most calls a round took so far, `previewturns` + 6 before any,
+     times the ms per call), over the predicted ms of an option's playout (its positions, the mean of the
+     playouts finished so far, 30 before any, times the ms building and scoring a position); at least 1 in
+     round 1 and the previous round's K after, at most what fits in the time left, at most 4,096 playouts in
+     a round. **A round predicted not to fit with K = 1 is not started**;
+   - **before each playout turn** the turn is predicted (its positions built and scored, the call); when it
+     would end past the limit less the margin, the round stops (`budget_stopped`) and its unfinished
+     playouts take the value of their last position asked (step 3);
+   - `previewms=0`: no limit; K is 4 in round 1 and doubled each round (4, 8, 16, ...), so a preview by
+     playouts is a pure function of the Battle, the options and `seed` (held by
+     `playouts_without_a_time_limit_are_deterministic`).
+
+   The playouts' times are not kept for the turns' predictions.
+7. **An option's score**: over its playouts so far, per world drawn the mean of its playouts' results; the
+   mean over its playouts (the worlds were drawn by weight, so each playout counts once: the weighted mean)
+   and the worst of its worlds; `blend` × mean + (1 − `blend`) × worst, the turns' rule.
+8. **The choice**: among the options left, the best score. A tie for the best: the tied option with the best
+   section 2.2 score (section 2.2's pick whenever it is among them; `chosen_by` "turn_one", reason "tie"). No
+   option left with a result: section 2.2's pick (reason "no result"). The picks are the chosen option's (the
+   matchup preview's own picks when it is that option, as in section 2.2).
+9. **Failure**: a scorer error (or a panic) in a playout call: section 2.2's pick answers, counted as
+   `preview_fallback` and `scorer_preview_errors`; the reply's `notes.search` is the whole preview's with
+   `answered_by` "fallback" and `reason` "preview: playouts: scorer: ..." (Python: also in
+   `ScorerPlayer.errors`). `KeyboardInterrupt` and `SystemExit` reach the caller as in section 2.2.
+
+Held by `env/tests/scorer_playouts.rs` and `python/tests/test_scorer.py` (`test_preview_by_playouts`,
+`test_preview_playouts_that_fail_keep_section_2_2s_pick`): playouts reach the game's end; both sides follow
+scripted odds; one call per playout turn with every playout in flight, each option of a round on the same
+draws; halving as by hand; the cap's value; the limit kept with a scorer that spends a known time per position
+and per call; ties and no result keep section 2.2's pick; determinism with `previewms=0`; failure. Cost:
+section 10.
+
 ## 3. What the scorer is given
 
 One batch per call (`env::scorer::Batch`; in Python `champions_gym.scorer.ScorerBatch`):
@@ -240,9 +336,9 @@ One batch per call (`env::scorer::Batch`; in Python `champions_gym.scorer.Scorer
 | `battle_key` | int (u64) | `Battle::key`: tells battles apart (one scorer may serve several) |
 | `turn` | int | the Battle's turn at the decision |
 | `worlds` | list of str [W] | the world ids (section 7), in `notes.search.worlds` order |
-| `call` | int | the call of this decision, 1 first (depth d: at most d) |
+| `call` | int | the call of this decision, 1 first (depth d: at most d; at a preview by playouts, section 2.3, section 2.2's call then one per playout turn, 255 from the 255th on) |
 | `offset` | int | the positions of the decision's earlier calls: this batch's position i is the decision's position `offset` + i (its **decision index**); 0 in call 1 |
-| `preview` | bool | 0.5: true for a team preview's batch (section 2.2, positions below); false at every turn and replace request |
+| `preview` | bool | 0.5: true for a team preview's batch (section 2.2, positions below; 0.6: also the playout calls of section 2.3, `call` 2 and up); false at every turn and replace request |
 | per position | [N] each | `world`, `root`, `root_index`, `ours`, `theirs`, `our_action`, `their_action`, `history`, `after`, `between`, `prev`, `level`, `parent` (below) |
 | `obs` | MODEL.md arrays with a leading N | `rows` [N,6,312], `row_ids` [N,6,8], `field` [N,86], `last` [N,45], `last_ids` [N,4], `mask` [N,14], `opp_prior` [N,14], `opp_preview` [N,6], `opp_preview_seen` [N,6], `seat` [N], `kind` [N], `decision` [N] |
 
@@ -267,7 +363,7 @@ order of `worlds`, heaviest first), then by option; each our Battle at our first
 read like a root: `world` the index into `worlds` (their three and lead), `root` 1, `root_index` its own
 index, `ours` the index into our options (`notes.search.options`), `history`, `between` 0, `theirs`,
 `our_action`, `their_action`, `prev`, `parent` −1, `after` and `level` 0; `turn` is the Battle's at preview
-(0). Its odds are not read.
+(0). Its odds are not read. A playout call's positions (0.6, `call` 2 and up): section 2.3 step 4.
 
 **Positions of call 2 and up** (depth 2 and up) are leaves and between positions only, all of level c in
 call c. Each batch is self-contained (`prev` and the arrays index within it), and these fields relate it to
@@ -344,11 +440,12 @@ scorer of 0.3 works unchanged. Python: section 8.
 - `values`: each position's value for us. Read at leaves and roots (a root's value is the world's value of
   the current position in the notes); not read at history and between positions.
 - `odds`: the opponent's actions' odds. Read at the roots and, from depth 2, at every position searched one
-  turn further (section 2.1), each against its own observation; others are ignored (returning zeros there is
-  fine). They need not sum to 1; an entry not finite or below 0 counts 0.
+  turn further (section 2.1), each against its own observation, and at every position of a preview's playout
+  calls (section 2.3); others are ignored (returning zeros there is fine). They need not sum to 1; an entry not finite or below 0 counts 0.
 - `ours` (optional): our own 14 actions' odds in each position's observation (the entries of `mask`, MODEL.md
-  section 5). Read only at depth 3 and up, at expanded positions below the root, to keep our `keepours` best
-  actions; an entry not finite or below 0 counts 0; none given, or all 0 on our actions at a position: the
+  section 5). Read at depth 3 and up, at expanded positions below the root, to keep our `keepours` best
+  actions, and at every position of a preview's playout calls, where our best by them is played (section
+  2.3); an entry not finite or below 0 counts 0; none given, or all 0 on our actions at a position: the
   built-in fallback ranks them there (section 2.1).
 - The scale: a lost game is worth `bottom`, a won one `top`, a finished game otherwise (a tie) the middle.
   Values should lie inside the scale (a scorer may clamp into it); they are used as given. A finished game
@@ -529,7 +626,8 @@ those searched, `scorer_errors` failed calls (a panic inside the search counts t
 place), `fallback` answers by max damage (each failed call or panic, and any other failed search),
 `last_error` the cause of the latest fallback answer, as its `reason` gave it. The counts run over the
 player's life. 0.5 adds `previews` (team previews asked of the scorer), `preview_errors` (their failed calls)
-and `preview_fallback` (team previews the matchup preview answered); `decisions`, `searched`,
+and `preview_fallback` (team previews the matchup preview answered; 0.6: or section 2.2's pick after a failed
+playout call, section 2.3 step 9); `decisions`, `searched`,
 `scorer_calls`, `scorer_errors` and `fallback` count turn and replace requests only. `ScorerPlayer.errors`
 keeps the causes of the last 100 fallback answers, team previews' included (prefixed "preview: "),
 `error_count` counts them all (equal to `fallback` + `preview_fallback`). `KeyboardInterrupt` and `SystemExit` raised in `score` are not
@@ -589,7 +687,12 @@ changed: level 2 pruned or a level dropped); `scorer_calls` counts every call of
 depth 1. 0.5 appends the team preview's own: `scorer_previews` (previews asked, one call each),
 `scorer_preview_positions`, `scorer_preview_obs_us` and `scorer_preview_us` (building, in the scorer),
 `scorer_preview_errors` and `scorer_preview_budget` (previews `previewms` cut short), and the rule count
-`preview_fallback`; none of them enters the turn counts above.
+`preview_fallback`; none of them enters the turn counts above. 0.6 appends the preview by playouts' own:
+`scorer_playout_previews` (previews that played out), `scorer_playouts` (playouts started),
+`scorer_playout_calls`, `scorer_playout_positions`, `scorer_playout_obs_us` and `scorer_playout_us` (building,
+in the scorer), `scorer_playout_capped`, `scorer_playout_cut`, `scorer_playout_budget` (previews the limit
+stopped) and `scorer_playout_ours_missing`; a failed playout call counts in `scorer_preview_errors` and
+`preview_fallback` (section 2.3 step 9).
 
 **The team preview's notes (0.5).** With a scorer the picks reply carries `notes.search` too:
 
@@ -615,6 +718,38 @@ used; `scorer.positions` the positions asked, `left_out` pairings that could not
 `scorer_ms` the call, `ms` the whole preview. A preview answered by the matchup preview after a failure
 carries `answered_by` "fallback" and `reason` only (section 2.2 step 7). Without a scorer, or with
 `previewscorer=0`, a preview reply carries no `notes.search`.
+
+**Preview by playouts (0.6).** With `previewplayouts=1` the picks reply's `notes.search` is section 2.2's,
+`chosen` and `picks` being the answer, with a `playouts` block (section 2.3):
+
+```
+"playouts": {"policy": "best", "previewturns": 40, "previewms": 25000,
+  "rounds": [{"options": 36, "worlds_per_option": 12, "playouts": 432, "positions": 9800, "calls": 52,
+              "ms": 2950.1, "predicted_ms": 3120.4, "stopped": false}, ...],
+  "options": [{"playouts": 24, "results": 24, "mean": 0.25, "worst": -1.0, "score": 0.0}, ...],
+  "left": [7, 21], "playouts": 2400, "ended": 2310, "turn_cap_hits": 40, "cut": 50, "failed": 0,
+  "positions": 61000, "calls": 290, "ours_missing": 0, "obs_ms": 3100.2, "scorer_ms": 17000.5,
+  "budget_stopped": false, "stop": "final_round",
+  "turn_one_chosen": 3, "chosen": 21, "chosen_by": "playouts", "reason": null,
+  "trace": {"playout": {"option": 0, "world": 5, "end": "ended", "result": 1.0, "turns": 17},
+            "decisions": [{"call": 2, "index": 0, "turn": 1, "ours": 4, "theirs": 1,
+                           "their_entries": [0, 1, 8, 9]}, ...]}}
+```
+
+`rounds` in order: the options in it, the world draws per option, its playouts, positions and calls, its ms,
+its predicted ms (null without a limit) and whether the limit stopped it; `options` per option of
+`notes.search.options`: its playouts started, those with a result, and its mean, worst world and score
+(null without a result); `left` the options left (the last round's); the playouts started and how they
+ended (`ended` the game finished, `turn_cap_hits` cut at `previewturns`, `cut` by the limit, `failed` no
+result); `positions` and `calls` of the playouts (section 2.2's are in `scorer`); `ours_missing` our
+decisions the built-in fallback chose; `obs_ms` building (steps, choices, arrays) and `scorer_ms` in the
+scorer; `budget_stopped`; `stop` why the rounds ended: "final_round", "budget" (a round stopped or not
+started), "no_result", "one_option", "no_world", "scorer_error"; `turn_one_chosen` section 2.2's choice,
+`chosen` the answer, `chosen_by` "playouts" or "turn_one" with `reason` ("tie", "no result", or the
+failure); `trace` the first playout of round 1 decision by decision (the call and position index of each,
+the turn, our action and their choice as actions of our observation, −1 where that side had no choice, with
+their choices' actions), and how it ended. Its `answered_by` is "scorer", or "fallback" after a failed
+playout call (section 2.3 step 9).
 
 **The odds each world gave to the action the opponent then took** are logged, not used, and need no state
 in the player: the next reply's Battle shows what they did in that turn (the training labels' rule, section
@@ -685,11 +820,21 @@ The budget kept (0.5.1, `bench/results/2026-12-04-budget.md`): with a scorer as 
 5,602, 6,088 and 6,171 ms with `budget_ms=7000`, and 1,488, 1,763 and 1,785 ms with 2000; depth 2 pruned
 its level 2 in 19 of 60 and 72 of 100 decisions instead of overrunning.
 
+**Team preview by playouts (0.6)**, `bench/src/preview_playouts.rs` with the material scorer plus 0.1 ms per
+position spent in the scorer (pcsa's network on the CPU), `previewdraws=3`, 3 previews each, one thread
+(`bench/results/2026-12-05-preview-playouts.md`; a cost check: Material's odds are flat and it gives no
+`ours`, so its playouts are near-random and short, about 11 positions each). The slowest preview took 4,505
+ms with `previewms=5000` and 22,547 ms with 25000. With Material's uniform odds of our actions added (closer to
+a network's building, about 30 to 45 µs a position), on the mean: 36 options, 5000: 2,515 playouts in six
+rounds (one preview's: 36x4 18x21 9x49 5x99 3x184 2x347), 617 each for the last two; 25000: 13,308 playouts, round 1 25 worlds per option, the
+last two about 3,260 each; 60 options, 25000: 13,760 playouts. Without our odds the built-in fallback's steps
+cost about 170 to 220 µs a position and halve the playouts.
+
 ## 11. Versions, confirmations, open questions
 
 | Item | Value |
 |---|---|
-| Contract | 0.5.2, 4 Dec 2026, draft: `previewdraws` at team preview. 0.5.1 (same day): the budget predicts the scorer's time, depth 2 prunes before it drops, `notes.search.budget`. 0.5 (same day): team preview with the scorer (section 2.2), the batch field `preview`. 0.4 (same day): depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
+| Contract | 0.6, 5 Dec 2026, draft: team preview by playouts (section 2.3), `previewplayouts` and `previewturns`. 0.5.3 (same day): worlds follow the table's counts, `table` and `item_shares` in the notes, `recent` and `since`. 0.5.2 (4 Dec): `previewdraws` at team preview. 0.5.1 (same day): the budget predicts the scorer's time, depth 2 prunes before it drops, `notes.search.budget`. 0.5 (same day): team preview with the scorer (section 2.2), the batch field `preview`. 0.4 (same day): depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
 | Observation | `contracts/MODEL.md` 0.7 |
 | Live replies | `contracts/LIVE.md` 0.10 (`notes.search`) |
 
