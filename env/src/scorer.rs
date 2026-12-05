@@ -367,3 +367,104 @@ pub fn truncate(o: &mut ObsArrays, n: usize) {
     o.decision.truncate(n);
     o.set_fallbacks.truncate(n);
 }
+
+/// The first `n` entries of each of `parts`, one part after the other, in one `ObsArrays`; the parts are
+/// copied side by side on `pool`'s threads when one is given.
+pub fn concat(parts: &[(&ObsArrays, usize)], pool: Option<&crate::pool::Pool>) -> ObsArrays {
+    use crate::observe::{ROWS_LEN, ROW_IDS_LEN};
+    use crate::pool::{Chunks, Shards};
+    let total: usize = parts.iter().map(|p| p.1).sum();
+    let mut out = ObsArrays::new(total);
+    let mut starts = Vec::with_capacity(parts.len());
+    let mut a = 0;
+    for p in parts {
+        starts.push(a);
+        a += p.1;
+    }
+    let o = &mut out;
+    let sh = (
+        Shards::new(&mut o.rows),
+        Shards::new(&mut o.row_ids),
+        Shards::new(&mut o.field),
+        Shards::new(&mut o.last),
+        Shards::new(&mut o.last_ids),
+        Shards::new(&mut o.mask),
+        Shards::new(&mut o.opp_prior),
+        Shards::new(&mut o.opp_preview),
+        Shards::new(&mut o.opp_preview_seen),
+        Shards::new(&mut o.seat),
+        Shards::new(&mut o.kind),
+        Shards::new(&mut o.decision),
+        Shards::new(&mut o.set_fallbacks),
+    );
+    let next = Chunks::new(parts.len());
+    let job = |_: usize| {
+        while let Some(i) = next.take() {
+            let (src, n) = parts[i];
+            let (a, b) = (starts[i], starts[i] + n);
+            // SAFETY: the parts' entries a..b do not overlap, and `out` outlives the job
+            unsafe {
+                sh.0.part(a * ROWS_LEN, b * ROWS_LEN).copy_from_slice(&src.rows[..n * ROWS_LEN]);
+                sh.1.part(a * ROW_IDS_LEN, b * ROW_IDS_LEN).copy_from_slice(&src.row_ids[..n * ROW_IDS_LEN]);
+                sh.2.part(a * obs::FIELD, b * obs::FIELD).copy_from_slice(&src.field[..n * obs::FIELD]);
+                sh.3.part(a * obs::LAST, b * obs::LAST).copy_from_slice(&src.last[..n * obs::LAST]);
+                sh.4.part(a * obs::LAST_IDS, b * obs::LAST_IDS).copy_from_slice(&src.last_ids[..n * obs::LAST_IDS]);
+                sh.5.part(a * obs::MASK, b * obs::MASK).copy_from_slice(&src.mask[..n * obs::MASK]);
+                sh.6.part(a * N_OPP, b * N_OPP).copy_from_slice(&src.opp_prior[..n * N_OPP]);
+                sh.7.part(a * obs::PREVIEW, b * obs::PREVIEW).copy_from_slice(&src.opp_preview[..n * obs::PREVIEW]);
+                sh.8.part(a * obs::PREVIEW, b * obs::PREVIEW).copy_from_slice(&src.opp_preview_seen[..n * obs::PREVIEW]);
+                sh.9.part(a, b).copy_from_slice(&src.seat[..n]);
+                sh.10.part(a, b).copy_from_slice(&src.kind[..n]);
+                sh.11.part(a, b).copy_from_slice(&src.decision[..n]);
+                sh.12.part(a, b).copy_from_slice(&src.set_fallbacks[..n]);
+            }
+        }
+    };
+    match pool {
+        Some(p) if parts.len() > 1 => p.run(&job),
+        _ => job(0),
+    }
+    out
+}
+
+/// Entries `i` and `j` of `o` are the same arrays, bit for bit.
+pub fn same_entry(o: &ObsArrays, i: usize, j: usize) -> bool {
+    use crate::observe::{ROWS_LEN, ROW_IDS_LEN};
+    fn eq<T: Copy + PartialEq>(v: &[T], len: usize, i: usize, j: usize) -> bool {
+        v[i * len..(i + 1) * len] == v[j * len..(j + 1) * len]
+    }
+    fn eqf(v: &[f32], len: usize, i: usize, j: usize) -> bool {
+        v[i * len..(i + 1) * len].iter().zip(&v[j * len..(j + 1) * len]).all(|(a, b)| a.to_bits() == b.to_bits())
+    }
+    eqf(&o.rows, ROWS_LEN, i, j)
+        && eqf(&o.field, obs::FIELD, i, j)
+        && eqf(&o.last, obs::LAST, i, j)
+        && eqf(&o.opp_prior, N_OPP, i, j)
+        && eq(&o.row_ids, ROW_IDS_LEN, i, j)
+        && eq(&o.last_ids, obs::LAST_IDS, i, j)
+        && eq(&o.mask, obs::MASK, i, j)
+        && eq(&o.opp_preview, obs::PREVIEW, i, j)
+        && eq(&o.opp_preview_seen, obs::PREVIEW, i, j)
+        && eq(&o.seat, 1, i, j)
+        && eq(&o.kind, 1, i, j)
+        && eq(&o.decision, 1, i, j)
+        && eq(&o.set_fallbacks, 1, i, j)
+}
+
+/// Entry `i` of `o` zeroed (as a new entry is before it is written).
+pub fn clear_entry(o: &mut ObsArrays, i: usize) {
+    use crate::observe::{ROWS_LEN, ROW_IDS_LEN};
+    o.rows[i * ROWS_LEN..(i + 1) * ROWS_LEN].fill(0.0);
+    o.row_ids[i * ROW_IDS_LEN..(i + 1) * ROW_IDS_LEN].fill(0);
+    o.field[i * obs::FIELD..(i + 1) * obs::FIELD].fill(0.0);
+    o.last[i * obs::LAST..(i + 1) * obs::LAST].fill(0.0);
+    o.last_ids[i * obs::LAST_IDS..(i + 1) * obs::LAST_IDS].fill(0);
+    o.mask[i * obs::MASK..(i + 1) * obs::MASK].fill(0);
+    o.opp_prior[i * N_OPP..(i + 1) * N_OPP].fill(0.0);
+    o.opp_preview[i * obs::PREVIEW..(i + 1) * obs::PREVIEW].fill(0);
+    o.opp_preview_seen[i * obs::PREVIEW..(i + 1) * obs::PREVIEW].fill(0);
+    o.seat[i] = 0;
+    o.kind[i] = 0;
+    o.decision[i] = 0;
+    o.set_fallbacks[i] = 0;
+}

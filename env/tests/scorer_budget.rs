@@ -87,8 +87,9 @@ fn the_budget_is_kept() {
     let bs = battles(6, 41);
     let budget = 600u64;
     let tolerance = 60.0;
-    for depth in [2u8, 4] {
-        let mut p = mk(&format!("lookahead@depth={},worlds=5,budget_ms={}", depth, budget), slow());
+    // on one thread and on four (the worlds built side by side, contract 0.7)
+    for (depth, threads) in [(2u8, 1u8), (4, 1), (2, 4), (4, 4)] {
+        let mut p = mk(&format!("lookahead@threads=2,depth={},worlds=5,budget_ms={},threads={}", depth, budget, threads), slow());
         let (mut worst, mut cuts, mut pruned, mut dropped, mut deeper, mut n) = (0f64, 0u64, 0usize, 0usize, 0usize, 0usize);
         for (k, (b, kind)) in bs.iter().enumerate().take(30) {
             let t = Instant::now();
@@ -122,13 +123,14 @@ fn the_budget_is_kept() {
             assert!(ms <= budget as f64 + tolerance, "depth {} decision {}: {:.1} ms over the budget {} ({:?})", depth, k, ms, budget, (sd.level_positions.clone(), bn.predicted_ms, &bn.cut));
         }
         let f: std::collections::BTreeMap<_, _> = players::Player::fired(&p).into_iter().collect();
-        println!("depth {}: {} decisions, slowest {:.1} ms, cut {} (level 2 pruned {}, dropped {}), searched deeper {}", depth, n, worst, cuts, pruned, dropped, deeper);
+        println!("depth {} threads {}: {} decisions, slowest {:.1} ms, cut {} (level 2 pruned {}, dropped {}), searched deeper {}", depth, threads, n, worst, cuts, pruned, dropped, deeper);
         assert_eq!(f["scorer_budget"], cuts);
         assert!(n >= 25 && deeper > n / 2, "{} {}", n, deeper);
         if depth == 2 {
             // the full level 2 (thousands of positions) does not fit in 600 ms: it is pruned more often than
             // dropped (pruned 16 of 30 and dropped 6 with the 874 teams; 14 and 7 with the shipped pool of
-            // 0.9.0.dev11)
+            // 0.9.0.dev11; with `keepswitches`, the default, the pruned level is larger: it is dropped a little
+            // more often)
             assert!(pruned > n / 3 && pruned > dropped, "{} of {}, {} dropped", pruned, n, dropped);
         } else {
             assert!(dropped > n / 2, "{} of {}", dropped, n);
@@ -141,7 +143,7 @@ fn the_budget_is_kept() {
 #[test]
 fn the_level_is_dropped_and_the_first_call_noted() {
     let bs = battles(1, 43);
-    let mut p = mk("lookahead@depth=2,worlds=5,budget_ms=10", slow());
+    let mut p = mk("lookahead@threads=2,depth=2,worlds=5,budget_ms=10", slow());
     for (k, (b, kind)) in bs.iter().enumerate().take(6) {
         let an = p.analyse(b, *kind, k as u64).unwrap();
         let sd = an.scored.as_ref().unwrap();
@@ -163,7 +165,7 @@ fn the_notes_say_so() {
     use players::Player;
     let bs = battles(1, 47);
     let (b, kind) = bs.iter().find(|x| x.1 == ReqKind::Turn).copied().unwrap();
-    let mut p = mk("lookahead@depth=2,worlds=5,budget_ms=600", slow());
+    let mut p = mk("lookahead@threads=2,depth=2,worlds=5,budget_ms=600", slow());
     p.choose_move(&b, kind, &mut players::Rng::new(3));
     let n = p.search_notes().unwrap();
     let bn = n.get("budget").unwrap();
@@ -195,9 +197,9 @@ fn the_notes_say_so() {
         out
     };
     for d in [2, 3] {
-        let a = run(&format!("lookahead@depth={},worlds=2,budget_ms=0", d));
-        assert_eq!(a, run(&format!("lookahead@depth={},worlds=2,budget_ms=0", d)), "deterministic");
-        assert_eq!(a, run(&format!("lookahead@depth={},worlds=2,budget_ms=3600000", d)), "a budget never reached");
+        let a = run(&format!("lookahead@threads=2,depth={},worlds=2,budget_ms=0", d));
+        assert_eq!(a, run(&format!("lookahead@threads=2,depth={},worlds=2,budget_ms=0", d)), "deterministic");
+        assert_eq!(a, run(&format!("lookahead@threads=2,depth={},worlds=2,budget_ms=3600000", d)), "a budget never reached");
     }
 }
 
@@ -284,7 +286,7 @@ fn budget_zero_digest(name: &str, games: u64, seed: u64) -> (u64, usize) {
     (d, n)
 }
 
-const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@depth=2,worlds=2,budget_ms=0,previewscorer=0", 2, 51), ("lookahead@depth=3,worlds=3,budget_ms=0,previewscorer=0", 2, 53)];
+const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0", 2, 51), ("lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0", 2, 53)];
 
 /// What 0.9.0.dev6 (commit 4bd3a0f, before the budget's prediction) gives for `DIGEST_CASES`, with
 /// 0.9.0.dev9's draws of the worlds' builds (the stratified draw, `worlds::Strata`, pcsa request M; with the
@@ -292,38 +294,86 @@ const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@depth=2,worlds=2,budget_
 /// `previewscorer=0`: the digest hashes every scorer call, and 4bd3a0f had no scorer preview. Re-pinned for
 /// 0.9.0.dev11: its shipped pool (874 teams and 144 dated ladder teams of pcsa bebd4a0: other games, another
 /// build table) and its world quality (the Sitrus Berry and Focus Sash facts and Item Clause's replacement
-/// change some builds). `WORLDS_OFF_DIGESTS`: with `berry=0,sash=0,clause=0` the shipped pool's values without
-/// the world quality come back. On the 874 teams alone: 0x7efeee3d3791879e over 12 decisions and
-/// 0xabd2d08d6183821b over 15 as named, and with the options off dev9 and dev10's 0xb5c82d12d9c1d05f over 12
-/// and 0xd19f7924420d2849 over 15 (with pcsa's 1bfb9a1 export of the ladder teams and the options off:
-/// 0x55852e2ce08f1ca6 over 12, 0xebf7acb8766b5c04 over 9). On the shipped pool the depth-2 case digests the
-/// same with the options off.
+/// change some builds). Since contract 0.7 (the worlds built side by side, the transposition cache,
+/// `keepswitches`) these are the digests with `keepswitches=0`, on any number of threads (the cache is off by
+/// default). `WORLDS_OFF_DIGESTS`: with `berry=0,sash=0,clause=0` as well the shipped pool's values before
+/// the world quality and contract 0.7 come back. On the 874 teams alone with `keepswitches=0`:
+/// 0x7efeee3d3791879e over 12 decisions and 0xabd2d08d6183821b over 15, and with the world options off too
+/// dev9 and dev10's 0xb5c82d12d9c1d05f over 12 and 0xd19f7924420d2849 over 15 (with pcsa's 1bfb9a1 export of
+/// the ladder teams and the options off: 0x55852e2ce08f1ca6 over 12, 0xebf7acb8766b5c04 over 9). On the
+/// shipped pool the depth-2 case digests the same with the world options off.
 const DIGESTS: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0x5b0473c737162d3f, 16)];
 
-/// `DIGEST_CASES` on the shipped pool with `berry=0,sash=0,clause=0`: the digests before the world quality
-/// (commit f1c2fa1).
+/// `DIGEST_CASES` on the shipped pool with `berry=0,sash=0,clause=0,keepswitches=0`: the digests before the
+/// world quality and contract 0.7 (commit f1c2fa1).
 const WORLDS_OFF_DIGESTS: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0xd2b86932bbea1af2, 16)];
 
-/// With what 0.9.0.dev11 added to the worlds turned off, the deeper search gives the digests without it (on
-/// the 874 teams alone 0.9.0.dev10's).
+/// With what 0.9.0.dev11 added to the worlds turned off and `keepswitches=0`, the deeper search gives the
+/// digests without them (on the 874 teams alone 0.9.0.dev10's), on one thread and on three.
 #[test]
 fn no_budget_with_the_world_options_off_is_as_before() {
-    for ((name, games, seed), want) in DIGEST_CASES.iter().zip(WORLDS_OFF_DIGESTS) {
-        let off = name.replace("lookahead@", "lookahead@berry=0,sash=0,clause=0,");
-        let got = budget_zero_digest(&off, *games, *seed);
-        println!("{} -> {:#018x} over {} decisions", off, got.0, got.1);
-        assert_eq!(&got, want, "{}", off);
+    for t in [1, 3] {
+        for ((name, games, seed), want) in DIGEST_CASES.iter().zip(WORLDS_OFF_DIGESTS) {
+            let off = format!("{},threads={}", name.replace("lookahead@", "lookahead@berry=0,sash=0,clause=0,keepswitches=0,"), t);
+            let got = budget_zero_digest(&off, *games, *seed);
+            println!("{} -> {:#018x} over {} decisions", off, got.0, got.1);
+            assert_eq!(&got, want, "{}", off);
+        }
     }
 }
 
-/// With no budget the deeper search is the one before the budget's prediction, bit for bit.
+/// The digests of `DIGEST_CASES` as named (`keepswitches=1`, the default since contract 0.7), on one thread
+/// and on four. Depth 2 prunes nothing without a budget. On the 874 teams they are those with
+/// `keepswitches=0` (at depth 3 with `unseen=0` the opponent in those decisions never had a switch to choose:
+/// no switch at any root, `switches_added` 0); `keepswitches=1` is pinned by `UNSEEN_CASE` below. On the
+/// shipped pool the depth-3 case meets switches to keep: its digest differs from the one with
+/// `keepswitches=0`.
+const DIGESTS_NOW: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0xbcd9165d05136236, 16)];
+
+/// pcsa's shape under the default options: `unseen=1` (their switches to any member of a world's three),
+/// depth 3, three worlds, no budget, so that `keepswitches=1` keeps switches the odds did not.
+const UNSEEN_CASE: (&str, u64, u64) = ("lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0", 2, 57);
+
+/// `UNSEEN_CASE` with `keepswitches=0`, and as named (`keepswitches=1`), on any number of threads, on the
+/// shipped pool with the world quality of 0.9.0.dev11. On the 874 teams with `berry=0,sash=0,clause=0`
+/// (contract 0.7 alone): 0xf9148f3c7e85837f and 0x31976c9b533b7c58, over 19 decisions each (the same with
+/// the world options on). On the shipped pool with `berry=0,sash=0,clause=0,keepswitches=0`:
+/// 0x37965d166eb4cdf8 over 19.
+const UNSEEN_DIGESTS: [(u64, usize); 2] = [(0x59fa411f7dc77852, 19), (0x5f30b1a2b8523c96, 19)];
+
+/// `keepswitches=1` pinned: `UNSEEN_CASE`'s digest as named differs from its digest with `keepswitches=0`, and
+/// both are pinned, on one thread and on four.
+#[test]
+fn every_switch_kept_is_pinned() {
+    let (name, games, seed) = UNSEEN_CASE;
+    for (extra, want) in [(",keepswitches=0", UNSEEN_DIGESTS[0]), ("", UNSEEN_DIGESTS[1])] {
+        for t in [1, 4] {
+            let got = budget_zero_digest(&format!("{}{},threads={}", name, extra, t), games, seed);
+            println!("{}{},threads={} -> {:#018x} over {} decisions", name, extra, t, got.0, got.1);
+            assert_eq!(got, want, "{}{},threads={}", name, extra, t);
+        }
+    }
+    assert_ne!(UNSEEN_DIGESTS[0].0, UNSEEN_DIGESTS[1].0);
+}
+
+/// With `cache=1` as well, on one thread and on four (fewer positions in the batches, the same scores). On the
+/// 874 teams with `berry=0,sash=0,clause=0` (contract 0.7 alone): 0x607758b96512cfa2 over 12 decisions and
+/// 0x11b7625208e81195 over 15.
+const DIGESTS_CACHED: &[(u64, usize)] = &[(0x93ef9cc353d43d4e, 13), (0xe1701fe3b31e67c9, 16)];
+
+/// With no budget the deeper search is the one before the budget's prediction, bit for bit, on one thread
+/// or several, with `keepswitches=0`; as named and with `cache=1`, on one thread or four, the digests of 0.7.
 #[test]
 fn no_budget_is_unchanged() {
-    let got: Vec<(u64, usize)> = DIGEST_CASES.iter().map(|(name, games, seed)| budget_zero_digest(name, *games, *seed)).collect();
-    for ((name, _, _), got) in DIGEST_CASES.iter().zip(&got) {
-        println!("{} -> {:#018x} over {} decisions", name, got.0, got.1);
-    }
-    for (((name, _, _), got), want) in DIGEST_CASES.iter().zip(&got).zip(DIGESTS) {
-        assert_eq!(got, want, "{}", name);
+    for (extra, want, threads) in [(",keepswitches=0", DIGESTS, [1, 3]), ("", DIGESTS_NOW, [1, 4]), (",cache=1", DIGESTS_CACHED, [1, 4])] {
+        for t in threads {
+            let got: Vec<(u64, usize)> = DIGEST_CASES.iter().map(|(name, games, seed)| budget_zero_digest(&format!("{}{},threads={}", name, extra, t), *games, *seed)).collect();
+            for ((name, _, _), got) in DIGEST_CASES.iter().zip(&got) {
+                println!("{}{},threads={} -> {:#018x} over {} decisions", name, extra, t, got.0, got.1);
+            }
+            for (((name, _, _), got), want) in DIGEST_CASES.iter().zip(&got).zip(want) {
+                assert_eq!(got, want, "{}{},threads={}", name, extra, t);
+            }
+        }
     }
 }

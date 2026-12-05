@@ -165,7 +165,7 @@ fn main() {
     println!("us per decision allocating the arrays {:.1}", us_alloc / us_dec.len().max(1) as f64);
     // the search itself with a scorer (material), every request of ours stored for the history
     for history in [0usize, 15] {
-        let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(env::scorer::Material { history })).unwrap();
+        let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=1").unwrap(), Box::new(env::scorer::Material { history })).unwrap();
         p.use_pool(&pool.teams);
         let (mut pos, mut hist, mut repl, mut ms, mut sc_ms) = (vec![], vec![], vec![], vec![], vec![]);
         let mut capped = 0;

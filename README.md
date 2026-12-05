@@ -118,7 +118,7 @@ lists (the 874, undated) and dated objects**: a tool reading it itself takes a t
 `prob_check --games`' drew from different lists) and the `sim_play` and `prob_check` benches took only lists
 and now take both. What changes: games drawn from the shipped pool (a draw
 over 1018 teams: `python/tests/test_teams_builtin.py`'s digests and the scorer tests' digests are re-pinned; the
-874 teams alone still give the former values); the shipped build table, which `lookahead` draws its worlds from
+874 teams alone still give the former values, below "Reference values"); the shipped build table, which `lookahead` draws its worlds from
 when it is given no pool (a live Session; `players_run --teams`, `BatchEnv` and `play_games` use the pool in
 use), and the shipped usage table (`sets::default_usage`: the style pilots' and `<name>@sets=pool`'s unknowns
 when they are given no pool) gain the ladder teams' builds (1297 builds of 196 species before, 1512 of 209
@@ -180,10 +180,52 @@ the reported battles from pcsa's logs, `env/tests/data/live_*.jsonl`):
   per searched decision 0.049 and 0.049 Pokemon with a Sitrus Berry build excluded, 0.068 and 0.074 a Focus
   Sash build, 0.45 and 0.49 Item Clause against a known item, 0.018 and 0.014 an item replaced; no build
   incomplete; no detectable change in win rate (within about 1.5 points). Time per decision within the noise of the machine (single thread, best of 5: 23.8 ms against 21.4
-  ms with the new options off, runs varying by about 20%). With `berry=0,sash=0,clause=0` the games and the scorer digests are those
-  without the world quality bit for bit (on the 874 teams alone 0.9.0.dev10's, on the shipped pool the ladder
-  teams' above); the digests with them on changed (`env/tests/scorer_depth.rs`, `env/tests/scorer_budget.rs`,
-  `env/tests/scorer_playouts.rs`). Results: `bench/results/2026-12-05-world-quality.md`.
+  ms with the new options off, runs varying by about 20%). With `berry=0,sash=0,clause=0` the games and the
+  scorer digests are those without the world quality bit for bit ("Reference values" below). Results:
+  `bench/results/2026-12-05-world-quality.md`.
+- **`maxsame` counts the same move against the same target only** (pcsa's live loss, run 20261205-170015
+  battle 6: three Shadow Balls into Gyarados, the third a knock-out; Golisopod came in and `maxsame=3` closed
+  Shadow Ball against the new target). `battle::track` records the opposing active at each move row of ours: a
+  run continues only for the same move of the same Pokémon against the same opposing active, and the mask
+  closes the move only while their active is still the run's target; a knock-out, a switch or a drag on their
+  side starts a new run (`env/tests/masks.rs`).
+
+Scorer search speed (`contracts/SCORER.md` 0.7): `lookahead` with a scorer builds the worlds' positions on several threads (`threads`, default the machine's
+threads less one, at most 8): each world's positions of a level (its history, root and lines in the first
+call; the positions searched further, with the guard's steps, in the later ones) are built by one thread and
+put together in world order, so every batch, score and note is the one a single thread gives, bit for bit
+(`threads=1` builds on the calling thread). The scorer is still called once per level on the calling thread
+(a Python scorer keeps the GIL). The builders and a network's own CPU threads (pcsa's scorer uses 6) share the
+machine: they take turns within a decision (a level is built, then asked), and `budget_ms`'s prediction
+measures the build as it really ran (its wall time per position), so the budget holds either way; players
+run side by side in simulation or a tuning sweep should pass `threads=1` (or set `CG_LOOKAHEAD_THREADS=1`
+in their process, which sets the default). A transposition cache (`cache=1`, opt-in, default 0)
+asks a position reached again in a world within one call, on the same line of `between` positions and from
+the same parent, once, and searches its subtree once: the same scores bit for bit, fewer positions
+(`notes.search.cache`, the count `scorer_cache_hits`); it is for scorers that read only the arrays and the
+windows (`prev`, `parent`, the history), not a position's own per-line fields. **A change of the
+search, by the owner's wish:** `keepswitches` (default 1) keeps every switch of the opponent at every pruned
+position (depth 3 and up, and depth 2's pruned fallback under the budget), their moves pruned as before by
+`keeptheirs`, `mass` and the guard: we are more likely to be wrong about a switch than about a move when the
+build is right; a kept switch takes its own odds in the blend. `keepswitches=0` is the search before, bit for
+bit ("Reference values" below). Its cost with pcsa's options: about 2.8 times the positions at depth 3 (the ratio of the sums; 1.8 to 5
+times per decision) and 3.3 times at depth 4 (3 to 10 times per decision), so under a 9000 ms budget at
+0.1 ms per position depth 3 reaches 2.5 turns on average (half of the heavy decisions
+search two turns). If that is too slow: `keeptheirs=2` (fewer of their moves kept, to pay for the switches)
+or `keepswitches=0`. `keepourswitches` (default 0) keeps our switches below the root besides our `keepours` best, for
+tuning. Cost and gains: `bench/results/2026-12-05-search-speed.md`.
+
+Reference values: the scorer tests' digests (`env/tests/scorer_depth.rs`, `scorer_budget.rs`,
+`scorer_playouts.rs`) move with the ladder teams, the world quality and `keepswitches`, and each comes back
+from its parts (`bench/results/2026-12-05-mg-proof-shipped.log`, `-874.log`, every case under every
+combination). With `berry=0,sash=0,clause=0,keepswitches=0` (and `cache=0`, the default) the shipped pool gives
+the values before the world quality and contract 0.7 (those of commit f1c2fa1, the ladder teams alone), and
+the 874 teams alone 0.9.0.dev10's. On the 874 teams `keepswitches=0` alone gives the world quality's own values
+and `berry=0,sash=0,clause=0` alone contract 0.7's (`cache=1` too): there each case moves with one of them. On
+the shipped pool they meet: `scorer_budget.rs`'s depth-3 case as named (`keepswitches=1` keeps switches there),
+its `unseen=1` case and the `cache=1` digests take both; the tests pin the options-off values beside the new
+ones. `test_teams_builtin.py`'s digests, the preview digests without a scorer and the playout counts are
+unchanged by the world quality and contract 0.7.
 
 ### 0.9.0.dev10
 
@@ -766,6 +808,10 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `keeptheirs` | 1..14 (3) | with a scorer at depth 3 and up: at most this many opposing choices kept at each position searched further, likeliest first by that position's odds ... |
 | `mass` | above 0 to 1 (0.9) | ... until their odds reach this share; plus, per action of ours kept, its worst reply by the built-in reward one step ahead (the guard, which uses `share`) |
 | `keepours` | 1..11 (2) | with a scorer at depth 3 and up: our actions kept at each position below the root, the best by the scorer's odds of our actions (`ours`); without them, by the built-in one-turn worst case |
+| `keepswitches` | 0, 1 (1) | with a scorer, at every pruned position (depth 3 and up, depth 2's level 2 when the budget prunes it; the root included): every switch of the opponent is kept besides the replies `keeptheirs`, `mass` and the guard keep, each with its own odds in the blend; 0: switches pruned as moves (the search before SCORER.md 0.7); costs about 2.8 times the positions at depth 3 with pcsa's options (3.3 at depth 4): if too slow, `keeptheirs=2` or `keepswitches=0` |
+| `keepourswitches` | 0, 1 (0) | with a scorer, at pruned positions below the root: our switches are kept besides our `keepours` best actions |
+| `threads` | 1..64 (`CG_LOOKAHEAD_THREADS` when set, else the machine's threads less one, at most 8) | with a scorer: threads building the turn search's positions, the worlds side by side (the same search on any number); 1 builds on the calling thread; pass 1 (or set `CG_LOOKAHEAD_THREADS=1`) when many players run side by side, as in a tuning sweep |
+| `cache` | 0, 1 (0) | with a scorer: 1, a position reached again in a world within one call of a decision, on the same line of `between` positions (`prev`) and from the same parent, is asked once and searched once (the same scores; fewer positions, `notes.search.cache`); for scorers that read only the arrays and the windows (history, `prev`, `parent`), not a position's per-line fields (`ours`, `our_action`, ...) |
 | `budget_ms` | 0..3600000 (7000) | with a scorer: a decision's time limit, kept by predicting the scorer's time from its earlier calls (per position and per call) with a margin (a tenth, at least 100 ms, at most half): a turn predicted not to fit is not searched (depth 2 first prunes its second turn as depth 3 does), the first call is always made, and `notes.search.budget` says what was cut (SCORER.md 0.5.1 section 2.1 step 7); 7000 is for live play: pass 50 to 200 in training and simulation; 0 no limit, the only setting that makes a deeper search repeatable for a seed (with a budget the depth reached depends on the machine) |
 | `previewscorer` | 0, 1 (1) | with a scorer: 1, team preview by the scorer (every three and lead of ours against every three and lead of theirs at our first turn request, one call, the `blend` rule; SCORER.md section 2.2); 0, the matchup preview, as without a scorer |
 | `previewms` | 0..3600000 (5000) | with a scorer at team preview: past this many ms building the positions, no further world is added (the heaviest are built first) and the scorer is asked about those built; 0 no limit (the only setting that makes the preview repeatable whatever the machine's speed). Live, keep it below the controller's preview deadline less the scorer's time on 3,600 positions. With `previewplayouts=1` it bounds the whole preview, the scorer's time included (SCORER.md section 2.3 step 6; pcsa: 25000) |
@@ -774,7 +820,7 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `previewturns` | 1..200 (40) | with `previewplayouts=1`: a playout is cut after this many turns and takes the scorer's value of its position |
 | `rowsfirst` | 0, 1 (0) | with a scorer: the order in which the environment shows a replace request, for the replace requests inside a searched line: 0 before its turn's rows (the live order, `BatchEnv(replace_before_rows=True)`, `players_run`), 1 after them (`BatchEnv`'s default `replace_before_rows=False`, so also `play_games`) |
 | `rules` | 0, 1 (0) | 1: every rule mask below, the limits at 3 and `mirrors=primarina`; a single rule's option overrides it, in any order (`lookahead@rules=1,maxsame=4`) |
-| `maxsame` | 0..255 (0) | the same move of the same Pokémon used this many turns in a row is closed while another move is open (0: no limit) |
+| `maxsame` | 0..255 (0) | the same move of the same Pokémon used this many turns in a row against the same opposing Pokémon is closed while another move is open and that Pokémon is still in (0: no limit) |
 | `maxswitches` | 0..255 (0) | after our active has left the field by our own choice or effect this many turns in a row, switching is closed while a move is open: a switch by choice, a move that switched the user out (in Reg M-D U-turn, Volt Switch, Flip Turn, Parting Shot, Chilly Reception, Shed Tail, Baton Pass), Emergency Exit or Wimp Out, Eject Button or Eject Pack; a drag or a faint's replacement is not counted (`track.leave_run`) |
 | `maxboosts` | 0..255 (0) | after this many setup moves by the same Pokémon in a row, its setup moves are closed |
 | `maxheals` | 0..255 (0) | after this many recovery moves (a status move that heals or drains) by the same Pokémon in a row, they are closed |
@@ -821,7 +867,9 @@ odds of the opponent's 14 actions; an action's score in a world is `blend` (defa
 by the root's odds + the rest x its worst value (`bench/results/2026-12-04-lookahead-scorer.md`). With
 `depth` 2 to 4 the leaves that are positions of ours are searched further the same way, one call per level,
 each with its own odds; depth 2 unpruned, from depth 3 pruned by `rootkeep`, `keeptheirs`, `mass`, a
-worst-reply guard and `keepours` (with the scorer's optional odds of our own actions), and `budget_ms`
+worst-reply guard, `keepswitches` (every opposing switch kept, by default) and `keepours` (with the
+scorer's optional odds of our own actions), built on `threads` threads with an optional transposition cache (`cache`;
+SCORER.md 0.7), and `budget_ms`
 (default 7000 for live play: pass 50 to 200 in simulation, 0 for a repeatable search) bounds the time
 (SCORER.md section 2.1; cost in `bench/results/2026-12-04-scorer-depth.md`). With a scorer the team preview
 is the scorer's too (0.9.0.dev7, SCORER.md section 2.2): every three and lead of ours against every three and

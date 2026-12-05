@@ -258,7 +258,7 @@ fn a_scripted_scorer_gives_the_scores_by_hand() {
     use env::lookahead::{Config, LookaheadPlayer};
     let bs = battles(30, 7);
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@worlds=5").unwrap(), Box::new(Script { seen: seen.clone(), history: 0 })).unwrap();
+    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2,worlds=5").unwrap(), Box::new(Script { seen: seen.clone(), history: 0 })).unwrap();
     let (mut decisions, mut uniform, mut dropped, mut ended, mut leaves, mut replace) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
     let (mut exact, mut played_on) = (0usize, 0usize);
     for (k, (b, kind)) in bs.iter().enumerate() {
@@ -371,16 +371,16 @@ fn a_scorer_searches_one_turn() {
     use env::lookahead::{Config, LookaheadPlayer};
     let mk = |n: &str| LookaheadPlayer::with_scorer(Config::parse(n).unwrap(), Box::new(env::scorer::Material::default()));
     // 0.4: depth 1..4 with a scorer (env/tests/scorer_depth.rs), 5 refused
-    let e = mk("lookahead@depth=5").err().unwrap();
+    let e = mk("lookahead@threads=2,depth=5").err().unwrap();
     assert!(e.contains("depth=5") && e.contains("depth 1..4"), "{}", e);
-    assert_eq!(mk("lookahead@depth=3,worlds=2").unwrap().cfg.depth, 3);
-    let p = mk("lookahead").unwrap();
+    assert_eq!(mk("lookahead@threads=2,depth=3,worlds=2").unwrap().cfg.depth, 3);
+    let p = mk("lookahead@threads=2").unwrap();
     assert_eq!((p.cfg.depth, p.cfg.samples, p.cfg.blend), (1, 1, 0.8));
-    let p = mk("lookahead@depth=1,samples=3,blend=0.5").unwrap();
+    let p = mk("lookahead@threads=2,depth=1,samples=3,blend=0.5").unwrap();
     assert_eq!((p.cfg.depth, p.cfg.samples, p.cfg.blend), (1, 3, 0.5));
-    assert!(Config::check("lookahead@blend=1.5").unwrap_err().contains("blend"));
+    assert!(Config::check("lookahead@threads=2,blend=1.5").unwrap_err().contains("blend"));
     // without a scorer the options stay as they are
-    assert_eq!(Config::parse("lookahead@blend=0.3").map(|c| (c.depth, c.samples)), Some((2, 4)));
+    assert_eq!(Config::parse("lookahead@threads=2,blend=0.3").map(|c| (c.depth, c.samples)), Some((2, 4)));
 }
 
 /// The material scorer plays whole games against tower: legal choices, one scorer call per searched
@@ -392,7 +392,7 @@ fn the_material_scorer_plays_games() {
     use players::Player;
     let cfg = EnvConfig { games: 1, seed: 61, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: true, keep_records: true, auto_locked: true, replace_before_rows: true, pickers: [Picker::Manual; 2] };
     let mut env = BatchEnv::new(Arc::new(common::pool()), cfg);
-    let mut ps: [Box<dyn Player>; 2] = [Box::new(LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(env::scorer::Material::default())).unwrap()), env::builtin::by_name("tower").unwrap()];
+    let mut ps: [Box<dyn Player>; 2] = [Box::new(LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2").unwrap(), Box::new(env::scorer::Material::default())).unwrap()), env::builtin::by_name("tower").unwrap()];
     let (mut lg, mut outside) = (Vec::new(), 0);
     while env.games_done < 30 {
         let p = env.pending(0);
@@ -672,7 +672,7 @@ fn history_and_lines_played_on() {
     use env::lookahead::{Config, LookaheadPlayer};
     let want = 15usize;
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Script { seen: seen.clone(), history: want })).unwrap();
+    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2").unwrap(), Box::new(Script { seen: seen.clone(), history: want })).unwrap();
     let r = history_run(&mut la, &seen, want, 67, 30, false);
     println!("a stored request: {} bytes (Battle)", std::mem::size_of::<battle::Battle>() + std::mem::size_of::<ReqKind>());
     println!("{:?}", HistoryRun { digests: vec![], ..r });
@@ -687,17 +687,17 @@ fn history_and_lines_played_on() {
 fn history_store_on_a_rerun_and_both_seats() {
     use env::lookahead::{Config, LookaheadPlayer};
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead@worlds=2").unwrap(), Box::new(Script { seen: seen.clone(), history: 6 })).unwrap();
+    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2,worlds=2").unwrap(), Box::new(Script { seen: seen.clone(), history: 6 })).unwrap();
     let a = history_run(&mut la, &seen, 6, 71, 5, false);
     let b = history_run(&mut la, &seen, 6, 71, 5, false);
     assert!(a.searched > 25 && a.digests == b.digests, "{} {}", a.digests.len(), b.digests.len());
-    let mut fresh = LookaheadPlayer::with_scorer(Config::parse("lookahead@worlds=2").unwrap(), Box::new(Script { seen: seen.clone(), history: 6 })).unwrap();
+    let mut fresh = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2,worlds=2").unwrap(), Box::new(Script { seen: seen.clone(), history: 6 })).unwrap();
     assert_eq!(history_run(&mut fresh, &seen, 6, 71, 5, false).digests, a.digests, "a fresh player");
     let both = history_run(&mut la, &seen, 6, 73, 3, true);
     assert!(both.searched > 40 && both.matched > 50, "{:?}", HistoryRun { digests: vec![], ..both });
     // a repeat is stored once; a request asked again after a refusal replaces the one it repeats
     let bt = both_battle(73);
-    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Script { seen: seen.clone(), history: 3 })).unwrap();
+    let mut la = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2").unwrap(), Box::new(Script { seen: seen.clone(), history: 3 })).unwrap();
     la.record(&bt, ReqKind::Turn);
     la.record(&bt, ReqKind::Turn);
     assert_eq!(la.requests(&bt), 1);
@@ -705,7 +705,7 @@ fn history_store_on_a_rerun_and_both_seats() {
     again.refused[0] = true;
     la.record(&again, ReqKind::Turn);
     assert_eq!(la.requests(&bt), 1);
-    let mut no_history = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(env::scorer::Material::default())).unwrap();
+    let mut no_history = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2").unwrap(), Box::new(env::scorer::Material::default())).unwrap();
     no_history.record(&bt, ReqKind::Turn);
     assert_eq!(no_history.requests(&bt), 0, "nothing kept without a history wanted");
 }
@@ -740,7 +740,7 @@ fn a_panic_keeps_the_scorer() {
     use env::lookahead::{Config, LookaheadPlayer};
     use players::Player;
     let bs = battles(3, 11);
-    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Boom { calls: 0 })).unwrap();
+    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2").unwrap(), Box::new(Boom { calls: 0 })).unwrap();
     let mut by = Vec::new();
     let mut fell = Vec::new();
     for (k, (b, kind)) in bs.iter().enumerate().take(6) {
@@ -785,7 +785,7 @@ fn an_interrupt_is_not_counted() {
     use env::lookahead::{Config, LookaheadPlayer};
     use players::Player;
     let bs = battles(3, 11);
-    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead").unwrap(), Box::new(Stop { calls: 0 })).unwrap();
+    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2").unwrap(), Box::new(Stop { calls: 0 })).unwrap();
     for (k, (b, kind)) in bs.iter().enumerate().take(2) {
         p.choose_move(b, *kind, &mut players::Rng::new(k as u64));
     }

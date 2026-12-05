@@ -354,6 +354,11 @@ fn scored_player(name: &str) -> Result<env::lookahead::LookaheadPlayer, String> 
     if sets || oracle {
         return Err("--a-scorer: sets= and oracle= are not supported".into());
     }
+    let mut cfg = cfg;
+    if !cfg.given.iter().any(|k| k == "threads") {
+        // games run side by side here: one builder thread per player unless the name says otherwise
+        cfg.threads = 1;
+    }
     env::lookahead::LookaheadPlayer::with_scorer(cfg, Box::new(env::scorer::Material::default()))
 }
 
