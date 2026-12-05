@@ -264,7 +264,8 @@ def append_to_pool(path: Path, teams):
     """Adds teams after the existing ones, one per line, leaving every existing byte as it is."""
     text = path.read_text(encoding="utf-8")
     old = json.loads(text)
-    have = {dumps_team(t) for t in old}
+    # an existing team may be a dated object holding its sets under "team"
+    have = {dumps_team(t["team"] if isinstance(t, dict) else t) for t in old}
     new = [t for t in teams if dumps_team(t) not in have]
     if not new:
         return 0, len(teams)

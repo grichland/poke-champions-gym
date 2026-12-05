@@ -857,18 +857,21 @@ fn bring_rates_weight_the_threes() {
 /// What the opponent has revealed, for comparing two Battles of one battle.
 fn reveals(b: &Battle) -> String {
     let t: Vec<_> = b.sides[1].team.iter().map(|m| (m.seen, m.was_lead, m.moves, m.item, m.ability, m.base_ability, m.form, m.species)).collect();
-    format!("{:?} {}", t, env::from_battle::items_may_move(b))
+    // the evidence facts too (`battle::facts`: a turn without a Leftovers row, a hit without Life Orb's): new
+    // evidence that may exclude a build, as a reveal does
+    format!("{:?} {} {:?}", t, env::from_battle::items_may_move(b), b.facts.mons)
 }
 
-/// The same Battle gives the same worlds; a later Battle of the same battle with nothing more revealed
-/// (other HP, turns, field) gives the same builds under the same ids; the key is the battle's. Turn-order
-/// facts (new evidence most turns) are left out here.
+/// The same Battle gives the same worlds; a later Battle of the same battle with nothing more revealed and
+/// no new evidence fact (other HP, turns, field) gives the same builds under the same ids; the key is the
+/// battle's. Turn-order facts (new evidence most turns) are left out here.
 #[test]
 fn worlds_stay_through_a_battle() {
     let table = env::sets::default_builds();
     let no_speed = env::worlds::Checks { speed: false, speedfix: false, ..env::worlds::Checks::default() };
     let opponent_worlds = |b: &Battle, fill, table: &env::sets::BuildTable, n, rates, key| env::lookahead::opponent_worlds_with(b, fill, table, n, rates, key, no_speed);
-    let bs = battles(12, 113);
+    // 24 games (12 before the evidence facts counted as new evidence, 0.9.0.dev11)
+    let bs = battles(24, 113);
     let (mut same_turn, mut later, mut games) = (0, 0, 1);
     for (i, (b, _)) in bs.iter().enumerate() {
         assert_ne!(b.key, 0);
@@ -899,9 +902,13 @@ fn worlds_stay_through_a_battle() {
 
 /// A move revealed that one Pokemon's drawn build lacks replaces that build only (by the next best one that
 /// has it) and raises the world's redraw count; worlds without that Pokemon keep their id and builds.
+/// Turn-order facts are left out here: with them the reveal can also change how the speed facts are used (no
+/// build with the move passes them: they are dropped or a build repaired), and the count may fall.
 #[test]
 fn a_reveal_replaces_only_the_build_it_contradicts() {
     let table = env::sets::default_builds();
+    let no_speed = env::worlds::Checks { speed: false, speedfix: false, ..env::worlds::Checks::default() };
+    let opponent_worlds = |b: &Battle, fill, table: &env::sets::BuildTable, n, rates, key| env::lookahead::opponent_worlds_with(b, fill, table, n, rates, key, no_speed);
     let bs = battles(20, 127);
     let (mut checked, mut dropped) = (0, 0);
     for (i, (b, _)) in bs.iter().enumerate() {
@@ -1020,7 +1027,8 @@ fn search_notes_are_valid_json() {
         }
         let Some(n) = notes else { continue };
         let text = n.to_string();
-        assert!(!text.contains("NaN") && !text.contains("inf"), "{}", text);
+        // no value NaN or infinite (a name may hold "inf": Infestation, Infiltrator)
+        assert!(["NaN", "inf", "-inf"].iter().all(|v| [":", ",", "["].iter().all(|p| !text.contains(&format!("{}{}", p, v)))), "{}", text);
         let j = battle::json::Json::parse(&text).unwrap();
         assert_eq!(j.get("chosen").and_then(|x| x.as_i64()), Some(a as i64));
         let worlds = j.get("worlds").and_then(|x| x.as_arr()).unwrap();
@@ -1044,8 +1052,21 @@ fn search_notes_are_valid_json() {
         // the table it drew from, and per opposing Pokemon its item shares across the worlds and in the table
         let t = j.get("table").unwrap();
         assert_eq!(t.get("from").and_then(|x| x.as_str()), Some("shipped"));
-        assert_eq!(t.get("teams").and_then(|x| x.as_f64()), Some(874.0));
-        assert!(t.get("first").unwrap().to_string() == "null" && t.get("filter").is_none());
+        // the shipped pool: 874 undated teams and 144 dated pcsa-ladder teams of 4-5 Dec 2026
+        let num = |t: &battle::json::Json, k: &str| t.get(k).and_then(|x| x.as_f64());
+        let text = |t: &battle::json::Json, k: &str| t.get(k).and_then(|x| x.as_str()).map(str::to_string);
+        assert_eq!((num(t, "teams"), num(t, "dated")), (Some(1018.0), Some(144.0)));
+        assert_eq!((text(t, "first").as_deref(), text(t, "last").as_deref()), (Some("2026-12-04"), Some("2026-12-05")));
+        assert!(t.get("filter").is_none());
+        if searched == 0 {
+            // recent=144: the table of the ladder teams alone
+            let mut r = by_name("lookahead@recent=144").unwrap();
+            r.choose_move(b, *k, &mut Rng::new(i as u64));
+            let rn = battle::json::Json::parse(&r.search_notes().unwrap().to_string()).unwrap();
+            let rt = rn.get("table").unwrap();
+            assert_eq!((num(rt, "teams"), num(rt, "dated")), (Some(144.0), Some(144.0)));
+            assert_eq!((text(rt, "first").as_deref(), text(rt, "last").as_deref(), text(rt, "filter").as_deref()), (Some("2026-12-04"), Some("2026-12-05"), Some("recent=144")));
+        }
         let shares = j.get("item_shares").and_then(|x| x.as_arr()).unwrap();
         assert!(!shares.is_empty());
         for s in shares {

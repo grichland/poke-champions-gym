@@ -70,7 +70,9 @@ fn main() {
     let teams_json = Json::parse(&text).expect("teams json");
     let mut teams: Vec<Vec<MonSpec>> = Vec::new();
     for t in teams_json.as_arr().expect("a list of teams") {
-        let team: Result<Vec<MonSpec>, String> = t.as_arr().unwrap().iter().map(rig::newsim::mon_spec).collect();
+        // a team is a list of sets or a dated object holding them under "team"
+        let Some(sets) = t.get("team").unwrap_or(t).as_arr() else { continue };
+        let team: Result<Vec<MonSpec>, String> = sets.iter().map(rig::newsim::mon_spec).collect();
         match team {
             Ok(v) if v.len() == 6 => teams.push(v),
             _ => {}

@@ -1,10 +1,10 @@
 # Set coherence of the shipped singles pool (python/champions_gym/data/teams.json)
 
-874 teams, 5244 sets, ruleset regmd-singles; the check is env/src/coherence.rs (warnings of `cg.team_problems`: a warned team is still accepted). Produced by `tools/pools/pool_coherence.py`; nothing was repaired. Machine-readable list: `2026-12-05-pool-coherence.json` (team index, set index, species, kinds, messages).
+1018 teams, 6108 sets, ruleset regmd-singles; the check is env/src/coherence.rs (warnings of `cg.team_problems`: a warned team is still accepted). Produced by `tools/pools/pool_coherence.py`; nothing was repaired. Machine-readable list: `2026-12-05-pool-coherence.json` (team index, set index, species, kinds, messages).
 
 ## Counts
 
-113 warnings on 113 sets in 108 teams (12.4% of the teams, 2.2% of the sets).
+113 warnings on 113 sets in 108 teams (10.6% of the teams, 1.9% of the sets).
 
 | kind | warnings | teams |
 |---|---:|---:|
@@ -51,21 +51,21 @@ stat no move uses", every one the same placeholder spread, Naive 2/32/0/0/0/32 (
 on sets that cannot use it: Foul Play sets (Umbreon 18, Sableye 3, Grimmsnarl 2) and support sets with no
 attack or none of that category (Toxapex, Hippowdon, Skarmory, Grimmsnarl, Beedrill, Audino, Orthworm,
 Scovillain), 7 Choice items with a status move, one Bellibolt and the Staraptor whose
-66 points are 27 HP / 7 Atk / 32 Spe.
+66 points are 27 HP / 7 Atk / 32 Spe. None is in the 144 dated ladder teams (874 to 1017).
 
 **pcsa's named cases.** Bellibolt: 5 sets warned, all Modest with 0 Sp. Atk points and all 66 points in HP and
 the defences, 4 of them Leftovers with Sucker Punch and Volt Switch (teams 18, 354, 369, 405), one Red Card
-(733): `nature raises an attacking stat with no points`. The other 13 Bellibolt sets (Calm or Bold with no
-attacking points, or Modest with 32 Sp. Atk) pass; team 734's Modest Leftovers set with 32 Sp. Atk keeps Sucker
+(733): `nature raises an attacking stat with no points`. The other 15 Bellibolt sets (Calm or Bold with no
+attacking points, or Modest with 32 Sp. Atk; 2 of them, Calm, in the ladder teams 874 and 953) pass; team 734's Modest Leftovers set with 32 Sp. Atk keeps Sucker
 Punch under a lowered Attack, a mixed set's minority move that the check leaves alone. No other species has
 Leftovers with Sucker Punch or Volt Switch and no attacking investment under an attacking nature.
 
-**pcsa's dated files of 4 and 5 December** (`tools/pools/check_export.py`, exports/cg-pool in the pcsa
-repository, read only): 131 teams, 94 accepted, 37 rejected, every one for the Item Clause (two sets holding
-the same item, as filled from the build table: Leftovers, Life Orb, Rocky Helmet, Choice Scarf, Light Clay ...);
-none is a duplicate of a shipped team (656 of 786 sets are already in the pool). Warnings: 24 in 16 teams,
-among them a Modest Bellibolt with 0 Sp. Atk (5 Dec, team 27), Choice Scarf Garchomp with Stealth Rock and
-Basculegion with Agility, Modest Dragonites with physical moves only, and 3 Mega-ability warnings.
+**pcsa's dated files of 4 and 5 December, reviewed** (pcsa commit 1bfb9a1, exports/cg-pool, read only;
+`tools/pools/check_export.py`): 144 teams, all accepted, no warning, none a duplicate of a shipped team. They
+joined the shipped pool unchanged in 0.9.0.dev11 as dated objects (`source` `pcsa-ladder`), teams 874 to 1017,
+and add no warning: the audit of the 874 teams alone lists the same 113 sets. (pcsa's first export of these
+days, 131 teams, had 37 rejected for the Item Clause and 24 warnings in 16 teams; pcsa reviewed the builds and
+exported again.)
 
 ## (species, kind) pairs: all 18
 
@@ -112,3 +112,5 @@ Basculegion with Agility, Modest Dragonites with physical moves only, and 3 Mega
 | 781 | Bellibolt @ Leftovers, Electromorphosis, Modest 32/0/0/32/0/2: Parabolic Charge, Slack Off, Soak, Toxic | - |
 | 814 | Bellibolt @ Shuca Berry, Electromorphosis, Bold 32/0/31/0/0/3: Soak, Parabolic Charge, Slack Off, Volt Switch | - |
 | 830 | Bellibolt @ Leftovers, Electromorphosis, Modest 32/0/0/32/0/2: Parabolic Charge, Slack Off, Soak, Volt Switch | - |
+| 874 | Bellibolt @ Leftovers, Electromorphosis, Calm 32/0/2/0/32/0: Parabolic Charge, Volt Switch, Slack Off, Soak | - |
+| 953 | Bellibolt @ Leftovers, Electromorphosis, Calm 32/0/2/0/32/0: Parabolic Charge, Volt Switch, Slack Off, Soak | - |

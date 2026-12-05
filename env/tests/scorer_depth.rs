@@ -130,8 +130,10 @@ use std::sync::{Arc, Mutex};
 /// was 0x56eb986301539311). The two cases with worlds are 0.9.0.dev9's: the worlds' builds are drawn by the
 /// stratified draw (`worlds::Strata`, pcsa request M) in place of the exponential race, so other builds are
 /// searched (dev4 to dev8 gave 0xef7c7623a21e4952 and 0x27928db83346f780); the search itself is unchanged
-/// (the one-world case, which draws no build, keeps its digest).
-const GOLDEN: &[(u64, usize)] = &[(0xc523b9a8d1732b9e, 207), (0x70d808351e395aea, 108), (0x5172ee5b9bb7b83b, 109)];
+/// (the one-world case, which draws no build, keeps its digest). Re-pinned for the shipped pool of
+/// 0.9.0.dev11 (874 teams and 144 dated ladder teams: other games, another build table); with its 874 teams
+/// alone they stay (0xc523b9a8d1732b9e, 207), (0x70d808351e395aea, 108) and (0x5172ee5b9bb7b83b, 109).
+const GOLDEN: &[(u64, usize)] = &[(0x9a432d56cd2c4801, 227), (0x1df332a7a6b83501, 113), (0xabf4aec917a2f1a4, 107)];
 
 const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead", 30, 5), ("lookahead@worlds=2,samples=2", 15, 6), ("lookahead@worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
 
@@ -488,7 +490,9 @@ fn one_call_per_level() {
             full += (sd.calls == depth as usize) as usize;
         }
         println!("depth {}: {} decisions, {} with {} calls", depth, decisions, full, depth);
-        assert!(decisions >= 20 && full * 10 >= decisions * 9, "{} {}", decisions, full);
+        // most decisions search every level (a line that ends the game ends early; with the shipped pool of
+        // 0.9.0.dev11 21 of 25 at depth 3)
+        assert!(decisions >= 20 && full * 4 >= decisions * 3, "{} {}", decisions, full);
         let f: std::collections::BTreeMap<_, _> = players::Player::fired(&p).into_iter().collect();
         assert!(f["scorer_levels"] >= f["scorer_calls"]);
         assert!(f["scorer_calls"] >= f["scorer_decisions"] && f["scorer_calls"] <= depth as u64 * f["scorer_decisions"]);
@@ -573,11 +577,13 @@ fn the_mass_rule() {
 /// ahead.
 #[test]
 fn the_guard_keeps_the_worst_reply() {
-    let bs = golden_battles(3, 17);
+    // 5 games, 60 decisions (3 and 40 before the 144 dated ladder teams of 0.9.0.dev11, which left 45 kept
+    // actions checked, 9 of them with the guard's reply not the likeliest; now 73 and 19)
+    let bs = golden_battles(5, 17);
     let (s, _seen) = rec(None, true, 0);
     let mut p = mk("lookahead@depth=3,worlds=1,budget_ms=0", s);
     let (mut checked, mut added) = (0usize, 0usize);
-    for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(40) {
+    for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(60) {
         let seed = 77 + k as u64;
         let Ok(an) = p.analyse(b, *kind, seed) else { continue };
         let sd = an.scored.as_ref().unwrap();

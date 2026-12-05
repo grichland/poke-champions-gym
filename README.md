@@ -101,6 +101,36 @@ was 25; `DOUBLES_TEAMS`: 33, was none). The rules and what is deliberately not f
 `tools/pools/check_export.py` checks pcsa's dated pool files before they join the pool ("Dated teams and
 builds"), `tools/pools/pool_coherence.py` audits a pool.
 
+The shipped pool gains 144 reviewed ladder teams (the owner's decision of 5 Dec): pcsa's
+`exports/cg-pool/2026-12-04.json` (52 teams) and `2026-12-05.json` (92) at pcsa commit 1bfb9a1, Reg M-D ladder
+teams pcsa met, each member the reviewed build of pcsa's builds table, appended unchanged and in file order
+after the 874 teams as dated objects (`source` `pcsa-ladder`, `id` the battle's; `check_export.py`: all
+accepted, no warning, none a duplicate of a shipped team). `TEAMS` holds 1018 teams; the audit's warnings are
+the 874 teams' (113 sets, none in the ladder teams). Per member provenance, as pcsa wrote it:
+`data/pool-sources/pcsa-ladder-2026-12-04.md` and `-05.md` (outside the package). **`teams.json` now mixes plain
+lists (the 874, undated) and dated objects**: a tool reading it itself takes a team's sets as
+`t["team"] if isinstance(t, dict) else t` ("Dated teams and builds"). CG's readers all take both;
+`tools/data/check_team.py`'s `Ruleset.check_team`, `tools/pools/repair_spreads.py`, `showdown_sheets.py
+--append-to`, `tools/rig/driver.py --teams`, `tools/rig/doubles_record.py --teams` and the `sim_play` and
+`prob_check` benches took only lists and now take both. What changes: games drawn from the shipped pool (a draw
+over 1018 teams: `python/tests/test_teams_builtin.py`'s digests and the scorer tests' digests are re-pinned; the
+874 teams alone still give the former values); the shipped build table, which `lookahead` draws its worlds from
+when it is given no pool (a live Session; `players_run --teams`, `BatchEnv` and `play_games` use the pool in
+use), gains the ladder builds (1297 builds of 196 species before, 1518 of 209 now; for example Heatran 6 to 15,
+Latios 4 to 10, Gliscor 4 to 10, Rhyperior none to 1), and `lookahead@recent=144` (or `since=2026-12-04`) builds
+its table from the 144 ladder teams alone (`notes.search.table`: 144 teams, 144 dated, 2026-12-04 to
+2026-12-05). The live cases of 4 Dec that the fill answered (Rhyperior with no build; Torkoal with Scorching
+Sands; Mega Charizard Y with Air Slash, Ancient Power and Heat Wave) now find a table build. `lookahead`
+against tower (`players_run`, 1000 games, seed 4411): on the shipped teams 66.4% before (874 teams) and 66.6%
+after (1018); on the 874 teams alone and on the rig's teams this build plays the same games bit for bit as
+9e7cd8d (66.4%, 64.0%); `lookahead@recent=144` on the shipped teams 63.2%
+(`bench/results/2026-12-05-ingest-pcsa-ladder.md`).
+
+Team preview by playouts: a playout no longer fails when our Battle, at a replace request before the turn's rows
+(the live order), offers a Pokémon the engine refuses (one that came in during the turn, by a drag or an eject,
+and fainted): the first choice the engine allows stands in, as the game would refuse and ask again. 3 of 1040
+playouts of one test preview failed so with the new pool; nothing else changes.
+
 ### 0.9.0.dev10
 
 The rule mask `maxswitches` (pcsa's request, 5 Dec) counts every way our active leaves the field by our own
@@ -355,10 +385,10 @@ A learner against a built-in player, with one team drawn 60% of the time for the
 ```python
 import champions_gym as cg
 
-n, errors = cg.check_teams(cg.TEAMS)  # (874, []): teams accepted, (file index, reason) for each other
-w = [1.0] * 874
-w[0] = 1.5 * 873  # team 0 carries 60% of the weight
-env = cg.BatchEnv(cg.TEAMS, 256, seed=1, team_weights=(w, [1.0] * 874), agent_seat=[g % 2 for g in range(256)])
+n, errors = cg.check_teams(cg.TEAMS)  # (1018, []): teams accepted, (file index, reason) for each other
+w = [1.0] * n
+w[0] = 1.5 * (n - 1)  # team 0 carries 60% of the weight
+env = cg.BatchEnv(cg.TEAMS, 256, seed=1, team_weights=(w, [1.0] * n), agent_seat=[g % 2 for g in range(256)])
 while env.games_done < 200:
     learner = env.builtin_actions("max_damage")  # stands in for the learner's actions
     env.act(learner, opponent="tower")  # games waiting on the other seat take tower's action
@@ -427,10 +457,15 @@ A teams file (teams.json) is a list of teams. A team is a list of six sets, or a
 fractions and a zone allowed; compared as written, the day first); `source` and `id` are free text. A team
 written as a plain list is undated and counts as the oldest. Every reader of a pool takes both (`BatchEnv`,
 `DoublesEnv`, `check_teams`, `team_problems`, the rulesets, `players_run --teams`, a `builds=` file that is a
-list of teams); a bad date makes that team not accepted, with the reason. The shipped pool stays undated: its
-874 teams entered CG in two commits (2026-11-18 and 2026-12-02), dates of entry that are not when the teams
-were played (the 343 ladder teams are from Reg M-C games of 8 Nov to 1 Dec 2026, undated one by one), and
-tools reading it as a list of lists keep working.
+list of teams); a bad date makes that team not accepted, with the reason. The shipped pool mixes both
+(0.9.0.dev11): its first 874 teams are plain lists, undated (they entered CG in two commits, 2026-11-18 and
+2026-12-02, dates of entry that are not when the teams were played; the 343 ladder teams among them are from
+Reg M-C games of 8 Nov to 1 Dec 2026, undated one by one), then 144 dated objects, `source` `pcsa-ladder`:
+Reg M-D ladder teams pcsa met on 4 and 5 Dec 2026, `id` the battle's, each member the reviewed build pcsa's
+builds table gives it (per member provenance, what the battle confirmed and where the rest came from:
+`data/pool-sources/pcsa-ladder-2026-12-04.md` and `-05.md`, kept out of the wheel). A tool reading the file
+itself takes a team's sets as `t["team"] if isinstance(t, dict) else t`. `recent=144` (or `since="2026-12-04"`)
+keeps exactly the ladder teams: `lookahead@recent=144` builds its table from them alone.
 
 A builds file (`lookahead@builds=FILE`) of species may date each set's sightings:
 
@@ -1018,7 +1053,7 @@ before a model plays on the phone: `docs/neural-player.md`; an adapter for pcsa-
 | `obs/` | Rust: the observation and the learnset table |
 | `env/` | Rust: the batched environment, labels, outcome enumeration, team pool; the `lookahead` player and the by-name registry of every built-in (`env/src/builtin.rs`) |
 | `bindings/` | Rust + pyo3: the `_cg` extension |
-| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped singles pool of 874 teams (legal in M-D: Reg M-C ladder teams, then teams for M-D's new Pokémon adapted from published doubles team sheets, a published rental team and ladder opponent teams whose members never seen in battle carry builds of their species drawn in proportion to how often each was seen); `data/teams_doubles.json` the shipped doubles pool of 452 open team sheets |
+| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped singles pool of 1018 teams (legal in M-D: 874 undated, Reg M-C ladder teams, then teams for M-D's new Pokémon adapted from published doubles team sheets, a published rental team and ladder opponent teams whose members never seen in battle carry builds of their species drawn in proportion to how often each was seen; then 144 dated Reg M-D ladder teams of 4-5 Dec 2026 from pcsa, their provenance in `data/pool-sources/`); `data/teams_doubles.json` the shipped doubles pool of 452 open team sheets |
 | `python/tests/` | Python tests |
 | `bench/` | benchmarks and long checks, with recorded results |
 | `rig/`, `tools/` | development only: the Showdown comparison rig, data generators, build scripts |

@@ -65,9 +65,11 @@ def test_check_teams_reports_dates():
         assert n == 2 and d["first"] == "2026-12-04" and d["filtered"] == 4
         n, _, d = cg.check_teams(path, since="2026-12-03", dates=True)
         assert n == 3 and d["undated"] == 0
-        # the shipped pool: undated
+        # the shipped pool: 874 undated teams, then 144 dated pcsa-ladder teams of 4-5 Dec 2026
         n, _, d = cg.check_teams(cg.TEAMS, dates=True)
-        assert n == 874 and d == {"dated": 0, "undated": 874, "first": None, "last": None, "filtered": 0}
+        assert n == 1018 and d == {"dated": 144, "undated": 874, "first": "2026-12-04", "last": "2026-12-05", "filtered": 0}
+        n, _, d = cg.check_teams(cg.TEAMS, recent=144, dates=True)
+        assert n == 144 and d == {"dated": 144, "undated": 0, "first": "2026-12-04", "last": "2026-12-05", "filtered": 874}
         bad = _write([{"date": "5 Dec", "team": teams[0]}] + teams[1:])
         try:
             n, errs = cg.check_teams(bad)
@@ -111,7 +113,11 @@ def test_batch_env_keeps_the_most_recent():
 
 def test_shipped_pool_unchanged_without_a_filter():
     a = cg.BatchEnv(None, 3, seed=11)
-    assert a.team_count == 874 and a.team_filtered == 0 and a.team_dates == [None] * 874
+    ladder = [t["date"] for t in _load(cg.TEAMS) if isinstance(t, dict)]
+    assert len(ladder) == 144 and set(ladder) == {"2026-12-04", "2026-12-05"}
+    assert a.team_count == 1018 and a.team_filtered == 0 and a.team_dates == [None] * 874 + ladder
+    s = cg.BatchEnv(None, 3, seed=11, since="2026-12-04")
+    assert s.team_count == 144 and s.team_file_index == list(range(874, 1018)) and s.team_filtered == 874
     b = cg.BatchEnv(None, 3, seed=11, recent=None, since=None)
     _run(a, 40)
     _run(b, 40)

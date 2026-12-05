@@ -949,7 +949,7 @@ fn ratio(gs: &[GameStat], x: fn(&GameStat) -> f64, n: fn(&GameStat) -> f64) -> (
 fn games(path: &str, n: usize, out_games: Option<&str>, out: &mut Vec<String>) {
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {}: {}", path, e));
     let tj = Json::parse(&text).expect("teams json");
-    let teams: Vec<Vec<MonSpec>> = tj.as_arr().unwrap().iter().filter_map(|t| t.as_arr().unwrap().iter().map(rig::newsim::mon_spec).collect::<Result<Vec<_>, _>>().ok()).filter(|v| v.len() == 6).collect();
+    let teams: Vec<Vec<MonSpec>> = tj.as_arr().unwrap().iter().filter_map(|t| t.get("team").unwrap_or(t).as_arr()?.iter().map(rig::newsim::mon_spec).collect::<Result<Vec<_>, _>>().ok()).filter(|v| v.len() == 6).collect();
     let mut choose = Seeded::new(0xC401CE);
     let mut gs = Vec::with_capacity(n);
     let mut lines = String::new();

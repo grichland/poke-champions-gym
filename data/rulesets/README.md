@@ -121,21 +121,23 @@ The checker agrees with Showdown's validator team by team: on the 430-team singl
 ## Team pools under Reg M-D
 
 The package ships one singles pool and one doubles pool. The singles pool
-`python/champions_gym/data/teams.json` holds 874 teams: the 430 M-C ladder teams of `tools/rig/data/teams.json` (the
+`python/champions_gym/data/teams.json` holds 1018 teams: the 430 M-C ladder teams of `tools/rig/data/teams.json` (the
 rig's pinned copy), in order, with natures and stat points that contradicted their moves repaired
 (`tools/pools/repair_spreads.py`; species, items, Abilities, moves and genders unchanged; the same repair is
 applied to every team added after them; members with fewer than four moves other than Ditto completed from real
 sets), then 100 teams adapted to singles from published M-D doubles team sheets (doubles-only moves replaced, new
 singles sets for M-D's 26 new team species, each in 3 or more teams), one published rental team, and 343 ladder
 opponent teams from games played under Reg M-C (8 Nov to 1 Dec 2026), whose members never seen in battle carry
-builds of their species drawn in proportion to how often each was seen. The doubles pool
+builds of their species drawn in proportion to how often each was seen (these 874 are undated plain lists), then
+144 dated Reg M-D ladder teams of 4-5 Dec 2026 from pcsa (`source` `pcsa-ladder`; checked by
+`tools/pools/check_export.py`, provenance in `data/pool-sources/`). The doubles pool
 `python/champions_gym/data/teams_doubles.json` holds the 452 open team sheets below; the rig keeps its own 300
 generated teams (`tools/rig/data/doubles/teams.json`) for engine checks.
-`python tools/data/check_team.py`: both singles files (874 and 430 teams) all pass `regmd-singles`;
+`python tools/data/check_team.py`: both singles files (1018 and 430 teams) all pass `regmd-singles`;
 `tools/rig/data/doubles/teams.json` (300 teams) and `python/champions_gym/data/teams_doubles.json` (452) all pass
 `regmd-doubles`. The gym's checker agrees team by team (`python/tests/test_rulesets.py`) and Showdown's validator
 (`gen9championsbssregmd`, `gen9championsvgc2026regmd`, commit 8a85dddf9) accepts the M-C teams (the 444 added singles
-teams were checked by CG's two checkers only). One warning, 25
+teams and the 144 dated ladder teams were checked by CG's two checkers only; the ladder teams have no warning). One warning, 25
 singles teams: base Blastoise with Mega Launcher (17) and base Charizard with Tough Claws (8), the abilities of the Megas their stones
 give. Showdown's validator accepts them only by rewriting the set to the base's first ability (Torrent, Blaze); CG
 and the rig's Showdown battles, which do not run the validator, play the ability as written before Mega Evolution.

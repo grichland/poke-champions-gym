@@ -134,15 +134,16 @@ def _broken(pool, ruleset):
 
 def test_pools_agree():
     # warned: 25 teams with a Mega's ability Showdown rewrites, and the teams with a set coherence warning
-    # (env/src/coherence.rs; bench/results/2026-12-05-pool-coherence.md for the shipped pool)
-    for path, n, warned in zip(SINGLES, (874, 430), (132, 131)):
+    # (env/src/coherence.rs; bench/results/2026-12-05-pool-coherence.md for the shipped pool, whose 144 dated
+    # ladder teams add none)
+    for path, n, warned in zip(SINGLES, (1018, 430), (132, 131)):
         teams = _load(path)
         assert len(teams) == n
         assert _compare(teams, "regmd-singles") == (0, warned), path
         assert cg.check_teams(str(path), ruleset="regmd-singles") == (n, [])
     # the shipped pool is the rig's 430 teams, in order, with natures and stat points repaired
     # (tools/pools/repair_spreads.py), item names spelled out and members of fewer than four moves (not Ditto)
-    # completed (moves added, an item where none was held), then 444 more teams
+    # completed (moves added, an item where none was held), then 444 more teams and 144 dated ladder teams
     def kept(rig, shipped):
         return (rig["species"], rig["ability"], rig["gender"]) == (shipped["species"], shipped["ability"], shipped["gender"])             and CT.to_id(rig["item"]) in ("", CT.to_id(shipped["item"])) and set(rig["moves"]) <= set(shipped["moves"])             and (len(rig["moves"]) == 4) <= (rig["moves"] == shipped["moves"])
     shipped = _load(SINGLES[0])[:430]
@@ -213,7 +214,7 @@ def test_extra_rulesets_agree():
 def test_ruleset_names_and_paths():
     assert cg.RULESETS == ["regmd-singles", "regmd-doubles"]
     path = str(ROOT / "data/rulesets/regmd-singles.json")
-    assert cg.check_teams(str(SINGLES[0]), ruleset=path) == (874, [])
+    assert cg.check_teams(str(SINGLES[0]), ruleset=path) == (1018, [])
     assert "regmd-singles" in _raises(ValueError, cg.check_teams, str(SINGLES[0]), ruleset="regzz-singles")
     # a field the engine cannot apply is refused, naming it
     r = _load(path)
@@ -229,10 +230,10 @@ def test_ruleset_names_and_paths():
 def test_environments_take_a_ruleset():
     # singles: no ruleset check unless asked for
     env = cg.BatchEnv(None, 2)
-    assert env.ruleset is None and env.team_count == 874 and env.team_warnings == []
+    assert env.ruleset is None and env.team_count == 1018 and env.team_warnings == []
     env = cg.BatchEnv(None, 2, ruleset="regmd-singles")
     # one warning per warned team: 25 with a Mega's ability Showdown rewrites, the others set coherence warnings
-    assert env.ruleset == "regmd-singles" and env.team_count == 874 and len(env.team_warnings) == 132
+    assert env.ruleset == "regmd-singles" and env.team_count == 1018 and len(env.team_warnings) == 132
     msg = _raises(ValueError, cg.BatchEnv, None, 2, ruleset="regmd-doubles")
     assert "doubles" in msg and "singles" in msg, msg
     d = cg.DoublesEnv(None, 2)

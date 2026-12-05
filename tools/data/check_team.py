@@ -248,7 +248,11 @@ class Ruleset:
         return sp
 
     def check_team(self, team) -> list:
+        """Every problem of one team: a list of sets, or a dated team object holding one under "team" (as
+        env/src/ruleset.rs reads it)."""
         problems = []
+        if isinstance(team, dict) and isinstance(team.get("team"), list):
+            team = team["team"]
         if not isinstance(team, list):
             return [("team", "not a list")]
         t = self.r["team"]

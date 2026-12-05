@@ -514,7 +514,8 @@ class SimRun:
     def __init__(self, args):
         self.args = args
         with open(args.teams, encoding="utf-8") as f:
-            self.teams = json.load(f)
+            # a team is a list of six sets or a dated object holding them under "team"
+            self.teams = [t["team"] if isinstance(t, dict) else t for t in json.load(f)]
         with open(PLAIN_MOVES, encoding="utf-8") as f:
             self.plain = json.load(f)["moves"]
         with open(STAGE2_MOVES, encoding="utf-8") as f:

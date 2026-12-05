@@ -12,13 +12,14 @@ fn shipped_text() -> String {
 #[test]
 fn shipped_pool_is_all_accepted() {
     let p = TeamPool::from_json_strict(&shipped_text()).unwrap();
-    assert_eq!((p.teams.len(), p.file_count, p.errors.len()), (874, 874, 0));
-    assert_eq!(p.file_index, (0..874).collect::<Vec<_>>());
+    // 874 undated teams, then 144 dated pcsa-ladder teams of 4-5 Dec 2026 (0.9.0.dev11)
+    assert_eq!((p.teams.len(), p.file_count, p.errors.len()), (1018, 1018, 0));
+    assert_eq!(p.file_index, (0..1018).collect::<Vec<_>>());
 }
 
 #[test]
 fn dropped_teams_keep_index_and_reason() {
-    // the file has one team per line
+    // the file has one team per line (the undated ones plain lists)
     let text = shipped_text();
     let teams: Vec<&str> = text.lines().filter(|l| l.starts_with("[{")).map(|l| l.trim_end_matches(',')).collect();
     assert_eq!(teams.len(), 874);
@@ -59,7 +60,7 @@ fn unweighted_draw_stream_is_unchanged() {
     for seed in 0..20_000u64 {
         let (mut r1, mut r2) = (Seeded::new(seed), Seeded::new(seed));
         let (ids, teams) = p.draw_for(&mut r1, TeamMode::AsGiven, (seed % 2) as usize);
-        assert_eq!(ids, old_draw(874, &mut r2));
+        assert_eq!(ids, old_draw(1018, &mut r2));
         assert_eq!(teams, [p.teams[ids[0]], p.teams[ids[1]]]);
         // the source is left where the old draw left it
         assert_eq!(r1.next_u64(), r2.next_u64());
@@ -134,7 +135,7 @@ fn weights_are_validated() {
         v
     };
     let e = |p: &mut TeamPool, a: &[f64], b: &[f64], same: bool| p.set_weights(a, b, same).unwrap_err();
-    assert!(e(&mut p, &[1.0; 3], &[1.0; 3], true).contains("3 weights for 874 teams"));
+    assert!(e(&mut p, &[1.0; 3], &[1.0; 3], true).contains("3 weights for 1018 teams"));
     let mut neg = vec![1.0; n];
     neg[9] = -0.5;
     assert!(e(&mut p, &neg, &neg, true).contains("team 9 is negative"));

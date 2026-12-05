@@ -1,8 +1,8 @@
 {
  "pool": "the shipped singles pool (python/champions_gym/data/teams.json)",
  "ruleset": "regmd-singles",
- "teams": 874,
- "sets": 5244,
+ "teams": 1018,
+ "sets": 6108,
  "kinds": {
   "warning: Choice item with status moves": 70,
   "warning: Assault Vest with status moves": 0,

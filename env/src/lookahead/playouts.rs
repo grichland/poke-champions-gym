@@ -95,8 +95,24 @@ impl Playout {
         }
     }
 
-    /// One step from the playout's seed and step count.
-    fn step(&mut self, ch: [Option<Choice>; 2], rows: &mut Vec<Row>) {
+    /// One step from the playout's seed and step count. Our choice comes from our Battle, which at a replace
+    /// request (the live order: the request before the turn's rows) has not read the turn yet: when a Pokemon
+    /// that switched in during the turn (dragged in or ejected) fainted, it can offer one the engine refuses.
+    /// The game refuses such a choice and asks again; here the first choice the engine allows stands in.
+    fn step(&mut self, mut ch: [Option<Choice>; 2], rows: &mut Vec<Row>) {
+        let o = self.st.options()[0];
+        if let (Kind::Turn | Kind::Replace, Some(c)) = (o.kind, ch[0]) {
+            let c = match c {
+                // as the engine reads it: a move position when only Struggle is left means Struggle
+                Choice::Move { index: 0, .. } if o.struggle => Choice::Move { index: cg_engine::sim::battle::STRUGGLE, mega: false },
+                c => c,
+            };
+            if !o.allows(c) {
+                if let Some(alt) = side_choices(&self.st, 0, None).into_iter().flatten().next() {
+                    ch[0] = Some(alt);
+                }
+            }
+        }
         let mut r = Seeded::new(mix(self.seed, self.steps));
         self.steps += 1;
         if self.v.step(&mut self.st, &mut r, ch, rows).is_err() {

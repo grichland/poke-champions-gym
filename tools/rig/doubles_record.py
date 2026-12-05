@@ -222,7 +222,8 @@ def main():
     globals()["FORMAT"] = args.format
     os.makedirs(args.out_dir, exist_ok=True)
     with open(args.teams, encoding="utf-8") as f:
-        teams_pool = json.load(f)
+        # a team is a list of sets or a dated object holding them under "team"
+        teams_pool = [t["team"] if isinstance(t, dict) else t for t in json.load(f)]
     weigher = Weigher() if args.weighted else None
     oracle = driver.Proc("oracle", [driver.NODE, driver.ORACLE], args.timeout)
     t0 = time.time()

@@ -176,17 +176,23 @@ def repair(names, s):
 
 
 def read_pool(path: Path):
-    """(lines, newline, [(line index, team)]): teams are the lines between the brackets."""
+    """(lines, newline, [(line index, team)]): teams are the lines between the brackets, each a list of sets or
+    a dated object holding them under "team" (README, "Dated teams and builds")."""
     raw = path.read_bytes().decode("utf-8")
     nl = "\r\n" if "\r\n" in raw else "\n"
     lines = raw.split(nl)
     teams = []
     for i, line in enumerate(lines):
         t = line.strip()
-        if t.startswith("[{"):
+        if t.startswith("[{") or t.startswith('{"'):
             teams.append((i, json.loads(t.rstrip(","))))
     assert json.loads(raw) == [t for _, t in teams], "not one team per line"
     return lines, nl, teams
+
+
+def sets_of(entry) -> list:
+    """A team's sets: the entry itself, or a dated object's "team"."""
+    return entry["team"] if isinstance(entry, dict) else entry
 
 
 def dumps_team(team) -> str:
@@ -208,7 +214,8 @@ def main() -> int:
     names = Names(Path(a.data), gen) if gen.is_file() else ShowdownMoves(Path(a.data), Path(a.showdown))
     lines, nl, teams = read_pool(Path(a.pool))
     counts, alone, changes = Counter(), Counter(), []
-    for li, team in teams:
+    for li, entry in teams:
+        team = sets_of(entry)
         new_team = []
         for m, s in enumerate(team):
             fired, k = flags(names, s)
@@ -226,8 +233,8 @@ def main() -> int:
                             "after": {"nature": r["nature"], "evs": r["evs"]}})
         if new_team != team:
             end = "," if lines[li].rstrip().endswith(",") else ""
-            lines[li] = dumps_team(new_team) + end
-    summary = {"teams": len(teams), "members": sum(len(t) for _, t in teams), "flags": dict(sorted(counts.items())),
+            lines[li] = dumps_team(dict(entry, team=new_team) if isinstance(entry, dict) else new_team) + end
+    summary = {"teams": len(teams), "members": sum(len(sets_of(t)) for _, t in teams), "flags": dict(sorted(counts.items())),
                "members_by_kind": dict(sorted(alone.items())), "members_changed": len(changes)}
     print(json.dumps(summary))
     if a.report:

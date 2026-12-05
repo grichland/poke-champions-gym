@@ -411,7 +411,9 @@ def test_live_session_with_a_scorer():
     s = Session("lookahead", player_args={"scorer": "test_scorer:Script", "scorer_args": {"history": 15}})
     replies = [s.handle(m) for m in ms]
     orders = [r for r in replies if r and "order" in r]
-    searched = [r for r in orders if "search" in r["notes"]]
+    # a decision with one legal choice is answered without a search (notes {"answered_by": "single"})
+    assert all(r["notes"]["search"]["answered_by"] in ("scorer", "single") for r in orders if "search" in r["notes"])
+    searched = [r for r in orders if "search" in r["notes"] and r["notes"]["search"]["answered_by"] == "scorer"]
     assert len(orders) > 5 and len(searched) > 3 and not s.anomalies, s.anomalies
     for r in searched:
         n = r["notes"]["search"]

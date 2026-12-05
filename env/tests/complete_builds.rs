@@ -57,6 +57,17 @@ fn charizard_y(moves: &[&str]) -> Battle {
     b
 }
 
+/// The build table of the shipped pool before pcsa's dated ladder teams of 4-5 Dec 2026 joined it (its 874
+/// undated teams): the live cases below are pinned to it. Those ladder teams hold the builds the live cases
+/// lacked (Rhyperior; Torkoal with Scorching Sands; Mega Charizard Y with Air Slash, Ancient Power and a Fire
+/// attack), so the shipped table now has a build for each (`the_ladder_teams_hold_the_live_cases`).
+fn table_before_ladder() -> BuildTable {
+    let p = common::pool();
+    let undated: Vec<[cg_engine::sim::MonSpec; 6]> = p.teams.iter().zip(&p.dates).filter(|(_, d)| d.is_none()).map(|(t, _)| *t).collect();
+    assert_eq!(undated.len(), 874);
+    BuildTable::of(&undated)
+}
+
 fn worlds(b: &Battle, table: &BuildTable, checks: Checks) -> Vec<World> {
     opponent_worlds_with(b, 2, table, 5, None, 17, checks)
 }
@@ -77,7 +88,7 @@ fn complete(b: &Battle, ws: &[World]) {
 
 #[test]
 fn charizard_y_with_heat_wave() {
-    let table = env::sets::default_builds();
+    let table = table_before_ladder();
     // Air Slash, Ancient Power and Heat Wave: no Y build has a Flying, a Rock and a Fire attack, so the fill
     // makes one; it keeps the Mega Stone and takes the species' most common move of a new type (Solar Beam)
     let b = charizard_y(&["airslash", "ancientpower", "heatwave"]);
@@ -137,7 +148,7 @@ fn charizard_y_with_heat_wave() {
 
 #[test]
 fn torkoal_with_scorching_sands() {
-    let table = env::sets::default_builds();
+    let table = table_before_ladder();
     assert!(!table.get(sp("torkoal")).is_empty());
     let b = battle(["torkoal", "venusaur", "gholdengo", "rotomwash", "dragonite", "corviknight"], &["scorchingsands", "temperflare"]);
     let ws = worlds(&b, &table, Checks::ALL);
@@ -157,8 +168,8 @@ fn torkoal_with_scorching_sands() {
 
 #[test]
 fn rhyperior_without_a_build() {
-    let table = env::sets::default_builds();
-    assert!(table.get(sp("rhyperior")).is_empty(), "the shipped pool has no Rhyperior");
+    let table = table_before_ladder();
+    assert!(table.get(sp("rhyperior")).is_empty(), "the pool before the ladder teams has no Rhyperior");
     // turn 1, nothing revealed, and it has not entered: every world holding it holds a full build
     let mut b = battle(["garchomp", "rhyperior", "gholdengo", "rotomwash", "dragonite", "corviknight"], &[]);
     b.turn = 1;
@@ -186,6 +197,28 @@ fn rhyperior_without_a_build() {
         let g = &lead(w).guess;
         assert!(g.moves.contains(&mv("rockslide")) && g.moves.len() == 4);
         assert_eq!(g.item, ItemId::from_id("weaknesspolicy"), "the item shown");
+    }
+}
+
+/// With the ladder teams the shipped table has a build for each live case: matched, not made by the fill.
+#[test]
+fn the_ladder_teams_hold_the_live_cases() {
+    let table = env::sets::default_builds();
+    assert!(!table.get(sp("rhyperior")).is_empty());
+    let mut b = battle(["garchomp", "rhyperior", "gholdengo", "rotomwash", "dragonite", "corviknight"], &[]);
+    b.turn = 1;
+    let ws = worlds(&b, &table, Checks::ALL);
+    complete(&b, &ws);
+    assert!(ws.iter().flat_map(|w| w.members.iter()).filter(|m| m.slot == 1).all(|m| m.build != BuildKind::Generated));
+    for b in [
+        battle(["torkoal", "venusaur", "gholdengo", "rotomwash", "dragonite", "corviknight"], &["scorchingsands", "temperflare"]),
+        charizard_y(&["airslash", "ancientpower", "heatwave"]),
+    ] {
+        let ws = worlds(&b, &table, Checks::ALL);
+        complete(&b, &ws);
+        for w in &ws {
+            assert_eq!(lead(w).build, BuildKind::Matched, "{}", w.id());
+        }
     }
 }
 

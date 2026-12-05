@@ -216,11 +216,13 @@ fn without_playouts_the_preview_is_unchanged() {
     }
     println!("{} previews, digest {:#018x}", count, h);
     assert_eq!(count, 120);
-    assert_eq!(h, DIGEST_DEV8);
+    assert_eq!(h, DIGEST_DEV11);
 }
 
-/// The digest of `without_playouts_the_preview_is_unchanged` at 0.9.0.dev8 (53f0b10).
-const DIGEST_DEV8: u64 = 0x82b8_d675_53f6_670f;
+/// The digest of `without_playouts_the_preview_is_unchanged` at 0.9.0.dev8 (53f0b10) was 0x82b8_d675_53f6_670f;
+/// re-pinned for the shipped pool of 0.9.0.dev11 (874 teams and 144 dated ladder teams: other previews,
+/// another build table), whose 874 teams alone still give the dev8 digest.
+const DIGEST_DEV11: u64 = 0xf06d_8613_77f8_fdf1;
 
 /// With the material scorer (uniform odds, no `ours`: our side the built-in one-turn worst case) and
 /// `previewturns=200`, the playouts reach the game's end; every playout is accounted for.
