@@ -89,7 +89,7 @@ fn the_budget_is_kept() {
     let tolerance = 60.0;
     // on one thread and on four (the worlds built side by side, contract 0.7)
     for (depth, threads) in [(2u8, 1u8), (4, 1), (2, 4), (4, 4)] {
-        let mut p = mk(&format!("lookahead@depth={},worlds=5,budget_ms={},threads={}", depth, budget, threads), slow());
+        let mut p = mk(&format!("lookahead@threads=2,depth={},worlds=5,budget_ms={},threads={}", depth, budget, threads), slow());
         let (mut worst, mut cuts, mut pruned, mut dropped, mut deeper, mut n) = (0f64, 0u64, 0usize, 0usize, 0usize, 0usize);
         for (k, (b, kind)) in bs.iter().enumerate().take(30) {
             let t = Instant::now();
@@ -141,7 +141,7 @@ fn the_budget_is_kept() {
 #[test]
 fn the_level_is_dropped_and_the_first_call_noted() {
     let bs = battles(1, 43);
-    let mut p = mk("lookahead@depth=2,worlds=5,budget_ms=10", slow());
+    let mut p = mk("lookahead@threads=2,depth=2,worlds=5,budget_ms=10", slow());
     for (k, (b, kind)) in bs.iter().enumerate().take(6) {
         let an = p.analyse(b, *kind, k as u64).unwrap();
         let sd = an.scored.as_ref().unwrap();
@@ -163,7 +163,7 @@ fn the_notes_say_so() {
     use players::Player;
     let bs = battles(1, 47);
     let (b, kind) = bs.iter().find(|x| x.1 == ReqKind::Turn).copied().unwrap();
-    let mut p = mk("lookahead@depth=2,worlds=5,budget_ms=600", slow());
+    let mut p = mk("lookahead@threads=2,depth=2,worlds=5,budget_ms=600", slow());
     p.choose_move(&b, kind, &mut players::Rng::new(3));
     let n = p.search_notes().unwrap();
     let bn = n.get("budget").unwrap();
@@ -195,9 +195,9 @@ fn the_notes_say_so() {
         out
     };
     for d in [2, 3] {
-        let a = run(&format!("lookahead@depth={},worlds=2,budget_ms=0", d));
-        assert_eq!(a, run(&format!("lookahead@depth={},worlds=2,budget_ms=0", d)), "deterministic");
-        assert_eq!(a, run(&format!("lookahead@depth={},worlds=2,budget_ms=3600000", d)), "a budget never reached");
+        let a = run(&format!("lookahead@threads=2,depth={},worlds=2,budget_ms=0", d));
+        assert_eq!(a, run(&format!("lookahead@threads=2,depth={},worlds=2,budget_ms=0", d)), "deterministic");
+        assert_eq!(a, run(&format!("lookahead@threads=2,depth={},worlds=2,budget_ms=3600000", d)), "a budget never reached");
     }
 }
 
@@ -284,7 +284,7 @@ fn budget_zero_digest(name: &str, games: u64, seed: u64) -> (u64, usize) {
     (d, n)
 }
 
-const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@depth=2,worlds=2,budget_ms=0,previewscorer=0", 2, 51), ("lookahead@depth=3,worlds=3,budget_ms=0,previewscorer=0", 2, 53)];
+const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0", 2, 51), ("lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0", 2, 53)];
 
 /// What 0.9.0.dev6 (commit 4bd3a0f, before the budget's prediction) gives for `DIGEST_CASES`, with
 /// 0.9.0.dev9's draws of the worlds' builds (the stratified draw, `worlds::Strata`, pcsa request M; with the
@@ -294,11 +294,34 @@ const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@depth=2,worlds=2,budget_
 /// digests with `keepswitches=0`, on any number of threads (the cache is off by default).
 const DIGESTS: &[(u64, usize)] = &[(0xb5c82d12d9c1d05f, 12), (0xd19f7924420d2849, 15)];
 
-/// The digests of `DIGEST_CASES` as named (contract 0.7: every opposing switch kept at a pruned position),
-/// on one thread and on four: the old ones. Depth 2 prunes nothing (no budget); at depth 3 with `unseen=0`
-/// these decisions' pruned positions keep no switch the odds and the guard did not keep already (the
-/// switches' rule is held by `search_speed.rs`, with `unseen=1`).
+/// The digests of `DIGEST_CASES` as named, on one thread and on four: the old ones, and this covers nothing of
+/// `keepswitches=1` (the default since contract 0.7). Depth 2 prunes nothing without a budget; at depth 3
+/// with `unseen=0` the opponent in these decisions never had a switch to choose (no member of theirs had
+/// entered but the active one): no switch at any root, `switches_added` 0. `keepswitches=1` is pinned by
+/// `UNSEEN_CASE` below.
 const DIGESTS_NOW: &[(u64, usize)] = DIGESTS;
+
+/// pcsa's shape under the default options: `unseen=1` (their switches to any member of a world's three),
+/// depth 3, three worlds, no budget, so that `keepswitches=1` keeps switches the odds did not.
+const UNSEEN_CASE: (&str, u64, u64) = ("lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0", 2, 57);
+
+/// `UNSEEN_CASE` with `keepswitches=0`, and as named (`keepswitches=1`), on any number of threads.
+const UNSEEN_DIGESTS: [(u64, usize); 2] = [(0xf9148f3c7e85837f, 19), (0x31976c9b533b7c58, 19)];
+
+/// `keepswitches=1` pinned: `UNSEEN_CASE`'s digest as named differs from its digest with `keepswitches=0`, and
+/// both are pinned, on one thread and on four.
+#[test]
+fn every_switch_kept_is_pinned() {
+    let (name, games, seed) = UNSEEN_CASE;
+    for (extra, want) in [(",keepswitches=0", UNSEEN_DIGESTS[0]), ("", UNSEEN_DIGESTS[1])] {
+        for t in [1, 4] {
+            let got = budget_zero_digest(&format!("{}{},threads={}", name, extra, t), games, seed);
+            println!("{}{},threads={} -> {:#018x} over {} decisions", name, extra, t, got.0, got.1);
+            assert_eq!(got, want, "{}{},threads={}", name, extra, t);
+        }
+    }
+    assert_ne!(UNSEEN_DIGESTS[0].0, UNSEEN_DIGESTS[1].0);
+}
 
 /// With `cache=1` as well, on one thread and on four (fewer positions in the batches, the same scores).
 const DIGESTS_CACHED: &[(u64, usize)] = &[(0x607758b96512cfa2, 12), (0x11b7625208e81195, 15)];

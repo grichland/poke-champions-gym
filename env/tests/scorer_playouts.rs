@@ -188,7 +188,7 @@ fn without_playouts_the_preview_is_unchanged() {
     let ps = previews(40, 41);
     let mut h = 0u64;
     let mut count = 0;
-    for name in ["lookahead@previewms=0", "lookahead@previewms=0,onemega=1,previewdraws=2", "lookahead@previewms=0,worlds=1,blend=0.3"] {
+    for name in ["lookahead@threads=2,previewms=0", "lookahead@threads=2,previewms=0,onemega=1,previewdraws=2", "lookahead@threads=2,previewms=0,worlds=1,blend=0.3"] {
         let f = |q: &Position, _: u8| ((q.ours as u32 * 7 + q.world as u32 * 13) % 17) as f32 / 17.0 - 0.5;
         let (mut p, seen) = player(name, Script::new(f));
         // `PP_HEAD` set: run on 0.9.0.dev8's code, which has no such options
@@ -227,7 +227,7 @@ const DIGEST_DEV8: u64 = 0x82b8_d675_53f6_670f;
 #[test]
 fn playouts_reach_the_end_of_the_game() {
     let ps = previews(2, 43);
-    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@previewplayouts=1,previewms=0,previewturns=200,onemega=1").unwrap(), Box::new(env::scorer::Material::default())).unwrap();
+    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2,previewplayouts=1,previewms=0,previewturns=200,onemega=1").unwrap(), Box::new(env::scorer::Material::default())).unwrap();
     for (k, b) in ps.iter().enumerate() {
         let picks = p.teampreview(b, &mut players::Rng::new(k as u64));
         let n = notes(&mut p);
@@ -262,7 +262,7 @@ fn both_sides_follow_the_scorers_odds() {
     let ps = previews(4, 47);
     let (mut ours_checked, mut theirs_checked) = (0, 0);
     for (k, b) in ps.iter().enumerate() {
-        let (mut p, seen) = player("lookahead@previewplayouts=1,previewms=0,previewturns=12,onemega=1", Script::new(by_option));
+        let (mut p, seen) = player("lookahead@threads=2,previewplayouts=1,previewms=0,previewturns=12,onemega=1", Script::new(by_option));
         p.teampreview(b, &mut players::Rng::new(k as u64));
         let n = notes(&mut p);
         let t = n.get("playouts").unwrap().get("trace").unwrap().clone();
@@ -310,7 +310,7 @@ fn both_sides_follow_the_scorers_odds() {
 fn one_call_per_playout_turn_with_every_playout_in_flight() {
     let ps = previews(2, 53);
     for (k, b) in ps.iter().enumerate() {
-        let (mut p, seen) = player("lookahead@previewplayouts=1,previewms=0,previewturns=15", Script::new(by_option));
+        let (mut p, seen) = player("lookahead@threads=2,previewplayouts=1,previewms=0,previewturns=15", Script::new(by_option));
         p.teampreview(b, &mut players::Rng::new(k as u64));
         let n = notes(&mut p);
         let x = n.get("playouts").unwrap().clone();
@@ -356,7 +356,7 @@ fn one_call_per_playout_turn_with_every_playout_in_flight() {
 #[test]
 fn halving_keeps_the_better_half_and_the_cap_takes_the_value() {
     let b = &previews(1, 59)[0];
-    let (mut p, seen) = player("lookahead@previewplayouts=1,previewms=0,previewturns=1", Script::new(by_option));
+    let (mut p, seen) = player("lookahead@threads=2,previewplayouts=1,previewms=0,previewturns=1", Script::new(by_option));
     let picks = p.teampreview(b, &mut players::Rng::new(1));
     let n = notes(&mut p);
     let x = n.get("playouts").unwrap().clone();
@@ -418,10 +418,10 @@ fn ties_and_no_result_keep_section_2_2s_pick() {
     }
     for (f, why) in [(zero as fn(&Position, u8) -> f32, "tie"), (nan_after_one, "no result")] {
         for (k, b) in ps.iter().enumerate() {
-            let (mut p0, _) = player("lookahead@previewms=0", Script::new(f));
+            let (mut p0, _) = player("lookahead@threads=2,previewms=0", Script::new(f));
             let want = p0.teampreview(b, &mut players::Rng::new(k as u64));
             let n0 = notes(&mut p0);
-            let (mut p, _) = player("lookahead@previewplayouts=1,previewms=0,previewturns=1", Script::new(f));
+            let (mut p, _) = player("lookahead@threads=2,previewplayouts=1,previewms=0,previewturns=1", Script::new(f));
             let got = p.teampreview(b, &mut players::Rng::new(k as u64));
             let n = notes(&mut p);
             let x = n.get("playouts").unwrap();
@@ -444,7 +444,7 @@ fn ties_and_no_result_keep_section_2_2s_pick() {
 fn playouts_without_a_time_limit_are_deterministic() {
     let ps = previews(2, 67);
     let run = |seed: u64| {
-        let (mut p, seen) = player(&format!("lookahead@previewplayouts=1,previewms=0,previewturns=20,onemega=1,seed={}", seed), Script::new(|q, c| ((q.ours as u32 * 7 + q.world as u32 * 13 + c as u32) % 17) as f32 / 17.0 - 0.5));
+        let (mut p, seen) = player(&format!("lookahead@threads=2,previewplayouts=1,previewms=0,previewturns=20,onemega=1,seed={}", seed), Script::new(|q, c| ((q.ours as u32 * 7 + q.world as u32 * 13 + c as u32) % 17) as f32 / 17.0 - 0.5));
         let mut out = Vec::new();
         for (k, b) in ps.iter().enumerate() {
             let picks = p.teampreview(b, &mut players::Rng::new(k as u64));
@@ -470,7 +470,7 @@ fn the_time_limit_holds() {
     for (ms, spin) in [(1500u64, (0.02, 1.0)), (3000, (0.1, 2.0))] {
         let mut sc = Script::new(by_option);
         sc.spin = spin;
-        let (mut p, _) = player(&format!("lookahead@previewplayouts=1,previewms={}", ms), sc);
+        let (mut p, _) = player(&format!("lookahead@threads=2,previewplayouts=1,previewms={}", ms), sc);
         for (k, b) in ps.iter().enumerate() {
             let t = Instant::now();
             p.teampreview(b, &mut players::Rng::new(k as u64));
@@ -505,9 +505,9 @@ fn a_failing_scorer_falls_back_to_section_2_2s_pick() {
         let mut sc = Script::new(by_option);
         sc.fail_from = fail;
         sc.panic_from = panic;
-        let (mut p, _) = player("lookahead@previewplayouts=1,previewms=0,previewturns=10", sc);
+        let (mut p, _) = player("lookahead@threads=2,previewplayouts=1,previewms=0,previewturns=10", sc);
         for (k, b) in ps.iter().enumerate() {
-            let (mut p0, _) = player("lookahead@previewms=0", Script::new(by_option));
+            let (mut p0, _) = player("lookahead@threads=2,previewms=0", Script::new(by_option));
             let want = p0.teampreview(b, &mut players::Rng::new(k as u64));
             let got = p.teampreview(b, &mut players::Rng::new(k as u64));
             assert_eq!(got, want);
@@ -530,9 +530,9 @@ fn a_failing_scorer_falls_back_to_section_2_2s_pick() {
     // section 2.2's call fails: the matchup preview
     let mut sc = Script::new(by_option);
     sc.fail_from = 1;
-    let (mut p, _) = player("lookahead@previewplayouts=1,previewms=0", sc);
+    let (mut p, _) = player("lookahead@threads=2,previewplayouts=1,previewms=0", sc);
     for b in &ps {
-        let mut plain = LookaheadPlayer::new(Config::parse("lookahead").unwrap());
+        let mut plain = LookaheadPlayer::new(Config::parse("lookahead@threads=2").unwrap());
         assert_eq!(p.teampreview(b, &mut players::Rng::new(1)), plain.teampreview(b, &mut players::Rng::new(1)));
         assert!(s(&notes(&mut p), "reason").starts_with("preview: scorer: scripted failure"));
     }
@@ -542,11 +542,11 @@ fn a_failing_scorer_falls_back_to_section_2_2s_pick() {
 /// The options: `previewplayouts` 0|1 and `previewturns` 1..200.
 #[test]
 fn the_options_parse() {
-    let c = Config::parse("lookahead@previewplayouts=1,previewturns=25").unwrap();
+    let c = Config::parse("lookahead@threads=2,previewplayouts=1,previewturns=25").unwrap();
     assert!(c.previewplayouts && c.previewturns == 25);
-    let d = Config::parse("lookahead").unwrap();
+    let d = Config::parse("lookahead@threads=2").unwrap();
     assert!(!d.previewplayouts && d.previewturns == 40 && d.previewms == 5000);
     for bad in ["previewplayouts=2", "previewturns=0", "previewturns=201"] {
-        assert!(Config::check(&format!("lookahead@{}", bad)).is_err(), "{}", bad);
+        assert!(Config::check(&format!("lookahead@threads=2,{}", bad)).is_err(), "{}", bad);
     }
 }

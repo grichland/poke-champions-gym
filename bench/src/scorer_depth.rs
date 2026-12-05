@@ -1,5 +1,5 @@
 //! What `lookahead` with a scorer costs per decision at depth 1..4 (contracts/SCORER.md 0.4; 0.7: the
-//! positions built on `threads` threads, `--opts threads=1` for one, and the transposition cache's hits),
+//! positions built on one thread unless `--opts threads=N`, and the transposition cache's hits),
 //! with the material scorer (`env::scorer::Material`, a plumbing check: these numbers are about cost,
 //! not strength). Plays `--games` games of `lookahead` against tower on the pool (the shipped one by
 //! default), keeps every request of its seat (for the scorer's history), then for each depth runs the search
@@ -79,6 +79,8 @@ fn main() {
     let depths: Vec<u8> = get("--depths").unwrap_or_else(|| "1,2,3,4".into()).split(',').filter_map(|x| x.trim().parse().ok()).collect();
     let teams = get("--teams").unwrap_or_else(|| "python/champions_gym/data/teams.json".into());
     let opts = get("--opts").map(|o| format!(",{}", o)).unwrap_or_default();
+    // one builder thread unless `--opts` names `threads`
+    let opts = if opts.contains("threads=") { opts } else { format!(",threads=1{}", opts) };
     let mut out = get("--out").map(|p| std::fs::OpenOptions::new().create(true).append(true).open(p).expect("out"));
     let pool = Arc::new(TeamPool::open(&teams).expect("teams"));
     let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: false, keep_records: false, auto_locked: true, replace_before_rows: true, pickers: [env::Picker::Manual; 2] };

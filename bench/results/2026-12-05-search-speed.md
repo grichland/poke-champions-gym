@@ -69,8 +69,8 @@ Depth 4 (4 decisions, few: a decision with `keepswitches=1` takes up to 58 s her
   again either), the scorer's time down by as much; its own cost about evens out with the building it
   saves. The scores are those of `cache=0` bit for bit, also for a scorer that reads the `between` chain
   and the parent (`env/tests/search_speed.rs`).
-- **`keepswitches=1` (the new default) costs about 2.8 times the positions at depth 3** (19,707 to 55,552)
-  **and 3.3 times at depth 4** (57,476 to 189,345), every level from depth 3 holding the opponent's
+- **`keepswitches=1` (the new default) costs about 2.8 times the positions at depth 3** (19,707 to 55,552;
+  1.8 to 5 times per decision) **and 3.3 times at depth 4** (57,476 to 189,345; 3 to 10 times per decision), every level from depth 3 holding the opponent's
   switches besides its kept moves: about 13,700 replies added per decision at depth 3 (with `unseen=1`
   every member of their three is a switch target). On 4 threads depth 3 then costs 7.0 s a decision against
   2.6 s with `keepswitches=0` (the scorer's 0.1 ms per position is 5.6 s of it).

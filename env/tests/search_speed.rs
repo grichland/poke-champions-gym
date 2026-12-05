@@ -233,7 +233,7 @@ fn every_opposing_switch_is_kept() {
     for ks in [1u8, 0] {
         // `cache=0`: every line's child in the batches (a position the cache shares holds the first line's
         // fields only); the cache keeps the same replies (`the_cache_changes_only_the_positions`)
-        let (mut p, _, seen) = player(&format!("lookahead@depth=3,worlds=2,unseen=1,budget_ms=0,keeptheirs=2,cache=0,keepswitches={}", ks), true, None);
+        let (mut p, _, seen) = player(&format!("lookahead@depth=3,worlds=2,unseen=1,budget_ms=0,keeptheirs=2,cache=0,threads=2,keepswitches={}", ks), true, None);
         let (mut roots, mut groups, mut missing, mut switch_children, mut added) = (0usize, 0usize, 0usize, 0usize, 0usize);
         for (k, (b, kind, many)) in bs.iter().enumerate().filter(|x| x.1 .2).take(30) {
             let _ = many;
@@ -294,6 +294,52 @@ fn every_opposing_switch_is_kept() {
     assert!(seen_children[1] > 2 * seen_children[0], "{:?}", seen_children);
 }
 
+/// With `keepswitches=1` (the default) their moves are still pruned: at every pruned position, per kept action
+/// of ours, the opposing replies kept that are not switches are at most `keeptheirs` + 1 (the guard's), at
+/// the root (by the notes) and below it (by the batches); and the root does leave moves out.
+#[test]
+fn moves_are_still_pruned() {
+    let bs = battles(3, 83);
+    let (mut p, _, seen) = player("lookahead@depth=3,worlds=2,unseen=1,budget_ms=0,keeptheirs=2,cache=0,threads=2", false, None);
+    let (mut roots, mut cut, mut groups, mut with_switch) = (0usize, 0usize, 0usize, 0usize);
+    for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(30) {
+        seen.lock().unwrap().clear();
+        let Ok(an) = p.analyse(b, *kind, k as u64) else { continue };
+        if an.scored.as_ref().unwrap().reached < 2 {
+            continue;
+        }
+        for r in &an.runs {
+            let is_switch = |j: usize| matches!(r.theirs[j], Some(cg_engine::sim::Choice::Switch(_)));
+            let moves = (0..r.theirs.len()).filter(|&j| !is_switch(j)).count();
+            for js in r.kept.iter().flatten() {
+                let kept_moves = js.iter().filter(|&&j| !is_switch(j)).count();
+                assert!(kept_moves <= 3, "decision {}: {} moves kept of {:?}", k, kept_moves, js);
+                roots += 1;
+                cut += (kept_moves < moves) as usize;
+            }
+        }
+        let batches = seen.lock().unwrap();
+        let mut by: std::collections::BTreeMap<(i32, i8), (std::collections::BTreeSet<i16>, bool)> = Default::default();
+        for bt in batches.iter().skip(1) {
+            for q in bt.positions.iter().filter(|q| q.level >= 3 && !q.between) {
+                let e = by.entry((q.parent, q.our_action)).or_default();
+                if q.their_action >= 8 {
+                    e.1 = true;
+                } else {
+                    e.0.insert(q.theirs);
+                }
+            }
+        }
+        for (moves, sw) in by.values() {
+            assert!(moves.len() <= 3, "below the root: {} moves kept", moves.len());
+            groups += 1;
+            with_switch += *sw as usize;
+        }
+    }
+    println!("root actions {} (moves left out at {}), groups below the root {} (with a switch {})", roots, cut, groups, with_switch);
+    assert!(roots > 40 && cut * 2 > roots && groups > 100 && with_switch * 2 > groups, "{} {} {} {}", roots, cut, groups, with_switch);
+}
+
 /// `keepourswitches=1`: below the root our switches are kept besides our `keepours` best actions (by our
 /// odds, here on moves only); 0 (the default) keeps the `keepours` best alone.
 #[test]
@@ -302,7 +348,7 @@ fn our_switches_are_kept_when_asked() {
     // our odds rise with the move and are 0 on switches
     let ours: fn(usize) -> f32 = |a| if a < 8 { (a + 1) as f32 } else { 0.0 };
     for kos in [0u8, 1] {
-        let (mut p, _, seen) = player(&format!("lookahead@depth=3,worlds=2,budget_ms=0,keepours=1,cache=0,keepourswitches={}", kos), false, Some(ours));
+        let (mut p, _, seen) = player(&format!("lookahead@depth=3,worlds=2,budget_ms=0,keepours=1,cache=0,threads=2,keepourswitches={}", kos), false, Some(ours));
         let (mut parents, mut with_switches, mut missing, mut added) = (0usize, 0usize, 0usize, 0usize);
         for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(30) {
             seen.lock().unwrap().clear();

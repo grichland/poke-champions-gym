@@ -34,8 +34,8 @@ and notes are the same on any number of threads); a **transposition cache** with
 default 0, opt-in) asks a position reached again in a world and call, on the same line of `between` positions
 and from the same parent, once and searches its subtree once (scores unchanged, fewer positions;
 `notes.search.cache`, the count `scorer_cache_hits`); **`keepswitches`** (default 1, a change of the search)
-keeps every switch of the opponent at a pruned position, their moves pruned as before (it costs about 2.6 to
-2.8 times the positions at depth 3: step 5); `keepourswitches` (default 0) keeps our switches below the root
+keeps every switch of the opponent at a pruned position, their moves pruned as before (it costs about 2.8
+times the positions at depth 3: section 2.1 step 5); `keepourswitches` (default 0) keeps our switches below the root
 besides our `keepours` best.
 
 ## 1. What a scorer is
@@ -123,7 +123,8 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
      enters through the worst-case part of the blend. Counted: `switches_added` (per kept action of ours,
      the switches the odds did not keep). `keepswitches=0` prunes switches as moves (0.6's search, bit for
      bit). **Cost** (`bench/results/2026-12-05-search-speed.md`, pcsa's options with 24 worlds and
-     `unseen=1`): about 2.6 to 2.8 times the positions at depth 3 and 3.3 to 3.4 times at depth 4; with a scorer at 0.1 ms
+     `unseen=1`): about 2.8 times the positions at depth 3 (the ratio of the sums; 1.8 to 5 times per
+     decision) and 3.3 times at depth 4 (3 to 10 times per decision); with a scorer at 0.1 ms
      per position and `budget_ms=9000`, depth 3 reaches 2.5 turns on average (level 3 dropped in half of the
      heavy decisions) where `keepswitches=0` reaches 3. Too slow: pass `keeptheirs=2` (fewer of their moves
      kept, to pay for the switches) or `keepswitches=0`.
@@ -197,8 +198,10 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
    `threads=1` builds on the calling thread alone. The builders share the CPU with the scorer's own threads
    (a network on a CPU has its own, e.g. pcsa's 6): they do not run at the same time within a decision (the
    building of a level, then its call), but other work on the machine (a second game, the controller)
-   competes with both. The budget's prediction (step 7) measures the build as it really ran. Players run
-   side by side in simulation should pass `threads=1` (each player keeps its own pool).
+   competes with both. The budget's prediction (step 7) measures the build as it really ran (from after the
+   pool's threads are started, at the first search). Players run side by side in simulation or a tuning
+   sweep should pass `threads=1` (each player keeps its own pool): by name, or for every player of a process
+   with the environment variable `CG_LOOKAHEAD_THREADS=1`, which sets the default.
 9. **Transposition cache** (0.7, `cache`, 0 or 1, **default 0**: opt-in). Within a decision, per world and
    per call, a position reached again is not asked again: a later line that reaches it takes the earlier
    position's decision index, so its value and odds are shared, and when it is a position of ours that is
@@ -218,7 +221,10 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
    `parent` among the earlier calls; held by `env/tests/search_speed.rs`,
    `cached_batches_keep_the_invariants`). The scores are those of `cache=0` bit for bit, also for a scorer
    that reads the chain and the parent; only the positions asked, the steps and the line counts of a shared
-   subtree (`ended`, `capped`) are fewer. What differs between the lines that share a position is its own
+   subtree (`ended`, `capped`) are fewer. "The same scores" holds for a scorer whose answer for a row does
+   not depend on the rest of its batch (the Rust ones here); a network evaluated in batches on a CPU or GPU
+   can differ in the last bits with the batch's size, so with it the scores agree to within that rounding,
+   not bit for bit. What differs between the lines that share a position is its own
    `ours`, `theirs`, `our_action`, `their_action` and `after`: they are those of the first line. **`cache=1`
    is for scorers that read only the arrays, the windows (history, `prev`, `parent`) and these
    invariants**; one that values a position by its per-line fields keeps the default 0. Where it hits:
@@ -740,11 +746,13 @@ request's source is `mix_seed(seed, battle.decision)`).
   `ended` over all levels), `level_expanded` the positions of ours searched one turn further per level (level
   0: the worlds' roots; empty at depth 1), `replies_kept` the replies kept summed over the kept actions of
   every expanded position and of them `guard_added` those the guard added (0.7: and `switches_added` those
-  `keepswitches` added), `pruned_theirs` the replies left
+  `keepswitches` added; with `keepswitches=1` a worst reply that is a switch is already kept as a switch,
+  so it counts under `switches_added`, not `guard_added`: `guard_added` is lower than in runs before 0.7 for
+  the same search), `pruned_theirs` the replies left
   out, `pruned_root` the root actions not searched deeper, `pruned_ours` our actions left out below the
   root (0.7: `our_switches_added` our switches `keepourswitches` kept besides), `ours_missing` the positions
-  where our odds were missing (the fallback ranked our actions), `threads` (0.7) the threads that built the
-  positions, `budget_stopped`, and `kept`, per root action whether it was searched to the depth reached (only those can
+  where our odds were missing (the fallback ranked our actions), `threads` (0.7) the threads that built this
+  decision's positions (`threads`, at most one per world: 1 with one world), `budget_stopped`, and `kept`, per root action whether it was searched to the depth reached (only those can
   be chosen; all true at depth 1, at depth 2 unless the budget pruned level 2, and when nothing was searched
   deeper);
 - `notes.search.budget` (0.5.1, beside `notes.search.scorer`): `ms` the budget (0: none), `predicted_ms` the

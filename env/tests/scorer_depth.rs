@@ -133,7 +133,7 @@ use std::sync::{Arc, Mutex};
 /// (the one-world case, which draws no build, keeps its digest).
 const GOLDEN: &[(u64, usize)] = &[(0xc523b9a8d1732b9e, 207), (0x70d808351e395aea, 108), (0x5172ee5b9bb7b83b, 109)];
 
-const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead", 30, 5), ("lookahead@worlds=2,samples=2", 15, 6), ("lookahead@worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
+const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2", 30, 5), ("lookahead@threads=2,worlds=2,samples=2", 15, 6), ("lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
 
 /// The depth-1 digests of `GOLDEN_CASES` with `cache=1` (contract 0.7: a position found again in a world,
 /// on the same line of `between` positions, is asked once: fewer positions in the batches, the same scores).
@@ -322,7 +322,7 @@ fn mk(name: &str, s: Box<dyn Scorer>) -> LookaheadPlayer {
 #[test]
 fn depth_two_equals_a_brute_force_recursion() {
     let bs = golden_battles(10, 9);
-    let mut p = mk("lookahead@depth=2,worlds=1,budget_ms=0", Box::new(Material::default()));
+    let mut p = mk("lookahead@threads=2,depth=2,worlds=1,budget_ms=0", Box::new(Material::default()));
     let (mut checked, mut replace, mut deep) = (0usize, 0usize, 0usize);
     for (k, (b, kind, many)) in bs.iter().enumerate() {
         if !*many || checked >= 70 {
@@ -483,7 +483,7 @@ fn one_call_per_level() {
     let bs = golden_battles(8, 11);
     for depth in 1..=4u8 {
         let (s, seen) = rec(None, false, 0);
-        let mut p = mk(&format!("lookahead@depth={},worlds=2,budget_ms=0", depth), s);
+        let mut p = mk(&format!("lookahead@threads=2,depth={},worlds=2,budget_ms=0", depth), s);
         let (mut decisions, mut full) = (0usize, 0usize);
         for (k, (b, kind, many)) in bs.iter().enumerate().filter(|x| x.1 .2).take(if depth >= 3 { 25 } else { 40 }) {
             let _ = many;
@@ -518,7 +518,7 @@ fn pruning_bounds_and_our_odds() {
     let (s, seen) = rec(Some(|a| (a + 1) as f32), false, 0);
     // `keepswitches=0`: the bounds of `keeptheirs` and the guard alone (every opposing switch kept besides:
     // `search_speed.rs`)
-    let mut p = mk("lookahead@depth=3,worlds=2,budget_ms=0,rootkeep=2,keepours=2,keeptheirs=2,keepswitches=0", s);
+    let mut p = mk("lookahead@threads=2,depth=3,worlds=2,budget_ms=0,rootkeep=2,keepours=2,keeptheirs=2,keepswitches=0", s);
     let (mut parents, mut checked, mut guard) = (0usize, 0usize, 0usize);
     for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(40) {
         seen.lock().unwrap().clear();
@@ -591,7 +591,7 @@ fn the_guard_keeps_the_worst_reply() {
     let bs = golden_battles(3, 17);
     let (s, _seen) = rec(None, true, 0);
     // `keepswitches=0`: the guard alone beside the likeliest reply
-    let mut p = mk("lookahead@depth=3,worlds=1,budget_ms=0,keepswitches=0", s);
+    let mut p = mk("lookahead@threads=2,depth=3,worlds=1,budget_ms=0,keepswitches=0", s);
     let (mut checked, mut added) = (0usize, 0usize);
     for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(40) {
         let seed = 77 + k as u64;
@@ -641,7 +641,7 @@ fn missing_our_odds_fall_back() {
     let bs = golden_battles(2, 19);
     for (label, ours) in [("none", None), ("zeros", Some((|_| 0.0) as fn(usize) -> f32)), ("given", Some((|a| (a + 1) as f32) as fn(usize) -> f32))] {
         let (s, seen) = rec(ours, false, 0);
-        let mut p = mk("lookahead@depth=3,worlds=1,budget_ms=0", s);
+        let mut p = mk("lookahead@threads=2,depth=3,worlds=1,budget_ms=0", s);
         let (mut missing, mut below) = (0usize, 0usize);
         for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(25) {
             seen.lock().unwrap().clear();
@@ -675,7 +675,7 @@ fn the_budget_stops_at_a_level() {
     let (b, kind) = bs.iter().find(|x| x.2 && x.1 == ReqKind::Turn).map(|x| (x.0, x.1)).unwrap();
     // each call takes 60 ms: a budget of 30 stops after the first, which is always made
     let (s, seen) = rec(None, false, 60);
-    let mut p = mk("lookahead@depth=4,worlds=1,budget_ms=30", s);
+    let mut p = mk("lookahead@threads=2,depth=4,worlds=1,budget_ms=30", s);
     let an = p.analyse(&b, kind, 1).unwrap();
     let sd = an.scored.as_ref().unwrap();
     assert!(sd.budget_stopped && sd.reached == 1 && sd.calls == 1 && an.depth == 1 && seen.lock().unwrap().len() == 1);
@@ -694,11 +694,11 @@ fn the_budget_stops_at_a_level() {
     assert_eq!(n.get("budget").and_then(|x| x.get("cut")).and_then(|x| x.as_str().map(String::from)).as_deref(), Some("dropped_level_2"));
     // no limit: all four turns
     let (s, _) = rec(None, false, 0);
-    let mut p = mk("lookahead@depth=4,worlds=1,budget_ms=0", s);
+    let mut p = mk("lookahead@threads=2,depth=4,worlds=1,budget_ms=0", s);
     let sd = p.analyse(&b, kind, 1).unwrap().scored.unwrap();
     assert!(!sd.budget_stopped && sd.reached == 4, "{}", sd.reached);
     // a level whose building runs past the budget is dropped: depth 4 (seconds unbounded) stays near it
-    let mut p = mk("lookahead@depth=4,budget_ms=150", Box::new(Material::default()));
+    let mut p = mk("lookahead@threads=2,depth=4,budget_ms=150", Box::new(Material::default()));
     let (mut stopped, mut slow) = (0, 0);
     for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(8) {
         let t = std::time::Instant::now();
@@ -716,22 +716,22 @@ fn the_budget_stops_at_a_level() {
 /// Depth 1..4 with a scorer, 5 refused; the new options' ranges.
 #[test]
 fn depth_and_options() {
-    let e = LookaheadPlayer::with_scorer(Config::parse("lookahead@depth=5").unwrap(), Box::new(Material::default())).err().unwrap();
+    let e = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2,depth=5").unwrap(), Box::new(Material::default())).err().unwrap();
     assert!(e.contains("depth=5") && e.contains("depth 1..4"), "{}", e);
     for d in 1..=4 {
-        let p = mk(&format!("lookahead@depth={}", d), Box::new(Material::default()));
+        let p = mk(&format!("lookahead@threads=2,depth={}", d), Box::new(Material::default()));
         assert_eq!(p.cfg.depth, d);
     }
-    let p = mk("lookahead", Box::new(Material::default()));
+    let p = mk("lookahead@threads=2", Box::new(Material::default()));
     assert_eq!((p.cfg.depth, p.cfg.rootkeep, p.cfg.keeptheirs, p.cfg.mass, p.cfg.keepours, p.cfg.budget_ms), (1, 3, 3, 0.9, 2, 7000));
-    let c = Config::parse("lookahead@rootkeep=11,keeptheirs=14,mass=1,keepours=1,budget_ms=0").unwrap();
+    let c = Config::parse("lookahead@threads=2,rootkeep=11,keeptheirs=14,mass=1,keepours=1,budget_ms=0").unwrap();
     assert_eq!((c.rootkeep, c.keeptheirs, c.mass, c.keepours, c.budget_ms), (11, 14, 1.0, 1, 0));
     for bad in ["rootkeep=0", "rootkeep=12", "keeptheirs=0", "keeptheirs=15", "mass=0", "mass=1.5", "mass=x", "keepours=0", "keepours=12", "budget_ms=-1", "budget_ms=x", "budget_ms=3600001"] {
-        let e = Config::check(&format!("lookahead@{}", bad)).unwrap_err();
+        let e = Config::check(&format!("lookahead@threads=2,{}", bad)).unwrap_err();
         assert!(e.contains(bad.split('=').next().unwrap()), "{}: {}", bad, e);
     }
     // without a scorer the options stay as they are (depth 2 by default)
-    assert_eq!(Config::parse("lookahead@keepours=3").map(|c| c.depth), Some(2));
+    assert_eq!(Config::parse("lookahead@threads=2,keepours=3").map(|c| c.depth), Some(2));
 }
 
 /// The same seed gives the same search: batches, scores, notes.
@@ -740,7 +740,7 @@ fn deeper_search_is_deterministic() {
     let bs = golden_battles(3, 29);
     let run = || {
         let h = Arc::new(Mutex::new(0u64));
-        let mut p = mk("lookahead@depth=3,worlds=3,budget_ms=0", Box::new(GoldenRec { m: Material { history: 2 }, h: h.clone() }));
+        let mut p = mk("lookahead@threads=2,depth=3,worlds=3,budget_ms=0", Box::new(GoldenRec { m: Material { history: 2 }, h: h.clone() }));
         let mut out = Vec::new();
         for (k, (b, kind, many)) in bs.iter().enumerate() {
             p.record(b, *kind);
@@ -768,7 +768,7 @@ fn depth_three_plays_games() {
     use players::Player;
     let cfg = EnvConfig { games: 1, seed: 31, team_mode: TeamMode::AsGiven, max_steps: 1000, checks: true, keep_records: true, auto_locked: true, replace_before_rows: true, pickers: [Picker::Manual; 2] };
     let mut env = BatchEnv::new(Arc::new(common::pool()), cfg);
-    let mut ps: [Box<dyn Player>; 2] = [Box::new(mk("lookahead@depth=3,budget_ms=0", Box::new(Material::default()))), env::builtin::by_name("tower").unwrap()];
+    let mut ps: [Box<dyn Player>; 2] = [Box::new(mk("lookahead@threads=2,depth=3,budget_ms=0", Box::new(Material::default()))), env::builtin::by_name("tower").unwrap()];
     let (mut lg, mut outside, mut not_kept) = (Vec::new(), 0, 0);
     while env.games_done < 6 {
         let p = env.pending(0);

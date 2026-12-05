@@ -216,7 +216,8 @@ pub struct Config {
     /// position, 1..=200 (default 40)
     pub previewturns: u16,
     /// with a scorer: threads building the positions of the turn search (the worlds side by side), 1..=64;
-    /// 0 (the default) the machine's threads less one, at most 8 (`default_threads`)
+    /// 0 (the default) `CG_LOOKAHEAD_THREADS` when set, else the machine's threads less one, at most 8
+    /// (`default_threads`)
     pub threads: u8,
     /// with a scorer: a position reached again in a world within one call of a decision (the same line of
     /// `between` positions and parent) is asked once, its subtree shared (default 0, opt-in: for scorers that
@@ -1656,7 +1657,7 @@ pub struct Scored {
     /// per root action: searched to the depth reached (only these can be chosen); all true at depth 1, and
     /// at depth 2 unless the budget pruned level 2
     pub kept: Vec<bool>,
-    /// the threads that built the positions (`threads`)
+    /// the threads that built this decision's positions: `threads`, at most one per world (1 with one world)
     pub threads: usize,
     /// the transposition cache on (`cache`), and the positions it found again in a world and call, not
     /// asked again (`positions` + `cache_hits` were reached in all)
@@ -1812,8 +1813,13 @@ impl Tally {
     }
 }
 
-/// The default of `threads`: the machine's threads less one, at most 8 (at least 1).
+/// The default of `threads`: the environment variable `CG_LOOKAHEAD_THREADS` (1..=64) when it is set (for
+/// harnesses running many players side by side: set it to 1), else the machine's threads less one, at most 8
+/// (at least 1).
 pub fn default_threads() -> usize {
+    if let Some(t) = std::env::var("CG_LOOKAHEAD_THREADS").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|t| (1..=64).contains(t)) {
+        return t;
+    }
     std::thread::available_parallelism().map_or(1, |n| n.get()).saturating_sub(1).clamp(1, 8)
 }
 
@@ -2319,11 +2325,15 @@ impl LookaheadPlayer {
         let prune = depth >= 3;
         self.fired.hit(if replace { R_REPLACE } else { R_SEARCH });
         self.scorer_counts.hit(S_DECISIONS);
-        let t0 = Instant::now();
-        let history = self.history_of(b, kind, sc.history());
+        // the pool first (made at the first search: its threads' start is not building), then the clock of the
+        // first call's building
         let pool = self.search_pool();
         let pool = pool.as_deref();
-        let threads = pool.map_or(1, |p| p.threads());
+        let t0 = Instant::now();
+        let history = self.history_of(b, kind, sc.history());
+        // the threads this decision builds on: the pool's, at most one per world (one world: the calling
+        // thread alone)
+        let threads = if states.len() > 1 { pool.map_or(1, |p| p.threads().min(states.len())) } else { 1 };
         let cx = Ctx { n, shown, share: self.cfg.share, mass: self.cfg.mass, keeptheirs: self.cfg.keeptheirs as usize, keepours: self.cfg.keepours as usize, switches: self.cfg.keepswitches, our_switches: self.cfg.keepourswitches, cache: self.cfg.cache, rowsfirst: self.cfg.rowsfirst };
         // call 1, the worlds side by side: per world its history, its root and the root's lines
         let hint: Vec<usize> = states.iter().map(|(st, _, _)| 1 + history.len() + ours.len() * side_choices(st, 1, shown.as_ref()).len() * n).collect();
