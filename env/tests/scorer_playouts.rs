@@ -185,10 +185,43 @@ fn zero(_: &Position, _: u8) -> f32 {
 /// eb6da6e, 0.9.0.dev9 before playouts; 0x5b23dde3bf2217e1 at 0.9.0.dev8, before the worlds followed the counts), and `previewplayouts=0` or `previewturns` given change nothing.
 #[test]
 fn without_playouts_the_preview_is_unchanged() {
+    assert_eq!(preview_digest("", false), DIGEST_DEV11);
+}
+
+/// With what 0.9.0.dev11 added to the worlds turned off (`berry=0,sash=0,clause=0`) and the notes' new keys
+/// (the `sitrus_berry` and `focus_sash` reasons, `can_mega`) left out, the previews digest as before the world
+/// quality (on the 874 teams alone as at 0.9.0.dev8).
+#[test]
+fn without_the_world_options_the_preview_is_as_before() {
+    assert_eq!(preview_digest(",berry=0,sash=0,clause=0", true), DIGEST_WORLDS_OFF);
+}
+
+/// The notes without what 0.9.0.dev11 added to them.
+fn before_dev11(j: &Json) -> Json {
+    match j {
+        Json::Obj(m) => {
+            let mut o = Json::obj();
+            for (k, v) in m {
+                if !["sitrus_berry", "focus_sash", "can_mega"].contains(&k.as_str()) {
+                    o.set(k, before_dev11(v));
+                }
+            }
+            o
+        }
+        Json::Arr(v) => Json::from(v.iter().map(before_dev11).collect::<Vec<_>>()),
+        x => x.clone(),
+    }
+}
+
+/// The digest of 120 previews' picks, notes (but the times; `strip`: without 0.9.0.dev11's keys) and
+/// batches over three configurations, each name with `extra` options.
+fn preview_digest(extra: &str, strip: bool) -> u64 {
     let ps = previews(40, 41);
     let mut h = 0u64;
     let mut count = 0;
-    for name in ["lookahead@previewms=0", "lookahead@previewms=0,onemega=1,previewdraws=2", "lookahead@previewms=0,worlds=1,blend=0.3"] {
+    for base in ["lookahead@previewms=0", "lookahead@previewms=0,onemega=1,previewdraws=2", "lookahead@previewms=0,worlds=1,blend=0.3"] {
+        let name = format!("{}{}", base, extra);
+        let name = name.as_str();
         let f = |q: &Position, _: u8| ((q.ours as u32 * 7 + q.world as u32 * 13) % 17) as f32 / 17.0 - 0.5;
         let (mut p, seen) = player(name, Script::new(f));
         // `PP_HEAD` set: run on 0.9.0.dev8's code, which has no such options
@@ -196,6 +229,7 @@ fn without_playouts_the_preview_is_unchanged() {
         for (k, b) in ps.iter().enumerate() {
             let picks = p.teampreview(b, &mut players::Rng::new(k as u64));
             let n = timeless(&notes(&mut p));
+            let n = if strip { before_dev11(&n) } else { n };
             let bt = seen.lock().unwrap().last().unwrap().clone();
             for x in picks {
                 h = digest(h, x as u64);
@@ -206,7 +240,8 @@ fn without_playouts_the_preview_is_unchanged() {
             h = digest(h, bt.digest);
             if let (Some(p0), Some(s0)) = (p0.as_mut(), seen0.as_ref()) {
                 assert_eq!(p0.teampreview(b, &mut players::Rng::new(k as u64)), picks);
-                assert_eq!(timeless(&notes(p0)).to_string(), n.to_string());
+                let n0 = timeless(&notes(p0));
+                assert_eq!(if strip { before_dev11(&n0) } else { n0 }.to_string(), n.to_string());
                 assert_eq!(s0.lock().unwrap().last().unwrap(), &bt);
                 assert!(n.get("playouts").is_none());
             }
@@ -216,14 +251,20 @@ fn without_playouts_the_preview_is_unchanged() {
     }
     println!("{} previews, digest {:#018x}", count, h);
     assert_eq!(count, 120);
-    assert_eq!(h, DIGEST_DEV11);
+    h
 }
 
-/// The digest of `without_playouts_the_preview_is_unchanged` at 0.9.0.dev8 (53f0b10) was 0x82b8_d675_53f6_670f;
-/// re-pinned for the shipped pool of 0.9.0.dev11 (874 teams and 144 dated ladder teams of pcsa bebd4a0: other
-/// previews, another build table), whose 874 teams alone still give the dev8 digest (with pcsa's 1bfb9a1
-/// export of the same teams: 0xf06d_8613_77f8_fdf1).
-const DIGEST_DEV11: u64 = 0xb95d_bca1_752d_236d;
+/// The digest of `without_playouts_the_preview_is_unchanged` with `berry=0,sash=0,clause=0` and the notes'
+/// new keys left out (`without_the_world_options_the_preview_is_as_before`): on the shipped pool of
+/// 0.9.0.dev11 (874 teams and 144 dated ladder teams of pcsa bebd4a0: other previews, another build table) the
+/// digest before the world quality (commit f1c2fa1); its 874 teams alone give 0.9.0.dev8's (53f0b10)
+/// 0x82b8_d675_53f6_670f, as to 0.9.0.dev10 (with pcsa's 1bfb9a1 export of the ladder teams: 0xf06d_8613_77f8_fdf1).
+const DIGEST_WORLDS_OFF: u64 = 0xb95d_bca1_752d_236d;
+
+/// The same at 0.9.0.dev11, on its shipped pool: the notes name two more evidence kinds in every member's
+/// `reasons` (and `can_mega`), and the new facts and Item Clause's replacement can change a build (on the 874
+/// teams alone 0x760e_26da_f558_0251).
+const DIGEST_DEV11: u64 = 0x7355_e918_0b4e_461d;
 
 /// With the material scorer (uniform odds, no `ours`: our side the built-in one-turn worst case) and
 /// `previewturns=200`, the playouts reach the game's end; every playout is accounted for.

@@ -17,9 +17,14 @@
 //!   the key and the preview index), and each gets the middle of its length, all moved by one offset from the
 //!   key; the table's candidates are laid on [0, 1) by count, grouped by item (items by summed count). A
 //!   world takes the candidate under its point; while that one is excluded (by `excluded`, the speed facts,
-//!   Item Clause against an item another of theirs is known to hold, unless that leaves nothing, or against
-//!   one drawn before in this world, in ascending preview index, unless that leaves nothing), the point's
-//!   place inside that candidate's interval is read on [0, 1) again. So a candidate's share of the worlds'
+//!   Item Clause against an item another of theirs is known to hold or to have had, or against one drawn
+//!   before in this world, in ascending preview index), the point's place inside that candidate's interval
+//!   is read on [0, 1) again. When Item Clause would leave nothing, the candidates are drawn as they are and
+//!   the one drawn has its item replaced by the fill's next choice (`complete::rehome`, `Member::replaced`;
+//!   its speed repair made again, or its speed facts dropped; 0.9.0.dev11, `Checks::clause`; an item another
+//!   member of the world showed counts as drawn while items cannot have changed hands; with the option off
+//!   the rule is dropped, as before). Mega Stones are not
+//!   limited: the engine lets one Mega Evolve per side (`State::mega_spent`, set from the Battle). So a candidate's share of the worlds'
 //!   weight is its count share among those that pass, within about one world's weight, and a world's build
 //!   changes only when a candidate on its way is excluded (the exponential race before it drew each world on
 //!   its own: with a few worlds a build's share could be far from its count). When no build of the table
@@ -48,14 +53,14 @@
 //! option in `lookahead::Config::check` (`battle::facts` header: the five steps); tests go in
 //! `battle/tests/facts.rs` and `env/tests/evidence.rs`, the gate is `bench`'s `evidence_gate`.
 
-use crate::complete::{fill_build, match_moves, problems, revealed_moves, BuildKind, Ctx};
+use crate::complete::{fill_build, match_moves, problems, rehome, revealed_moves, BuildKind, Ctx};
 use crate::from_battle::{items_may_move, mega_form_ability, OppGuess};
 use crate::sets::{BuildTable, Cand};
 use crate::speedfix::{repair, repaired, speed_excluded, Repair};
 use battle::speed::SpeedFact;
 use crate::teams::mix;
 use battle::facts::{Shows, ENTRY, ENTRY_MASK, F_CHOICE_LOCK, N_FACTS};
-use battle::facts_items::{F_LEFTOVERS, F_LIFE_ORB, F_LIFE_ORB_SF, F_ROCKY_HELMET};
+use battle::facts_items::{F_LEFTOVERS, F_LIFE_ORB, F_LIFE_ORB_SF, F_ROCKY_HELMET, F_SASH, F_SITRUS};
 use battle::{Battle, ItemState, MonState};
 use cg_engine::sim::data::*;
 use cg_engine::sim::MonSpec;
@@ -83,10 +88,14 @@ pub enum Exclusion {
     LifeOrb,
     /// our contact move hit it without a Rocky Helmet row, and the build holds Rocky Helmet
     RockyHelmet,
+    /// on the field at half HP or less without eating a Sitrus Berry, and the build holds one
+    SitrusBerry,
+    /// our move's first hit took it from full HP to 0 without a Focus Sash row, and the build holds one
+    FocusSash,
     /// a turn's order: it moved first while surely slower, or second while surely faster (`battle::speed`)
     Speed,
-    /// another of theirs holds the item, or a build drawn before in the world does (evidence kinds go
-    /// before this one)
+    /// another of theirs holds the item or had it (shown, used up or lost), or a build drawn before in the
+    /// world does (evidence kinds go before this one)
     ItemClause,
 }
 
@@ -101,16 +110,19 @@ pub const EXCLUSIONS: [(Exclusion, &str); N_EXCLUSIONS] = [
     (Exclusion::Leftovers, "leftovers"),
     (Exclusion::LifeOrb, "life_orb"),
     (Exclusion::RockyHelmet, "rocky_helmet"),
+    (Exclusion::SitrusBerry, "sitrus_berry"),
+    (Exclusion::FocusSash, "focus_sash"),
     (Exclusion::Speed, "speed"),
     (Exclusion::ItemClause, "item_clause"),
 ];
 
 /// The number of `Exclusion` kinds.
-pub const N_EXCLUSIONS: usize = 11;
+pub const N_EXCLUSIONS: usize = 13;
 
 /// The evidence checks in use (`lookahead` options `checks`, `choice_lock`, `entry`, `leftovers`,
-/// `life_orb`, `rocky_helmet`, `speed`, `speedfix`). `Default` is the kinds that deleted the true build
-/// zero times in the gate (bench `evidence_gate`).
+/// `life_orb`, `rocky_helmet`, `berry`, `sash`, `speed`, `speedfix`), and the item rule `clause` and the
+/// repair `movefix`, which `checks` does not touch. `Default` is the kinds that deleted the
+/// true build zero times in the gate (bench `evidence_gate`), and the rules on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Checks {
     pub choice_lock: bool,
@@ -118,6 +130,10 @@ pub struct Checks {
     pub leftovers: bool,
     pub life_orb: bool,
     pub rocky_helmet: bool,
+    /// no Sitrus Berry eaten at half HP or less (`battle::facts_items::F_SITRUS`)
+    pub berry: bool,
+    /// no Focus Sash row on a one-hit KO from full HP (`battle::facts_items::F_SASH`)
+    pub sash: bool,
     /// turn order against speed
     pub speed: bool,
     /// the speed repair (`speedfix`), with `speed`
@@ -125,11 +141,22 @@ pub struct Checks {
     /// no build agrees with the revealed moves: the builds that agree by function (`complete::match_moves`,
     /// option `movefix`); not an evidence check: `NONE` and `ALL` both keep it on, `checks=0` leaves it
     pub movefix: bool,
+    /// Item Clause without exception, in every world: no member holds an item another of theirs holds or had
+    /// (shown, used up or lost) while items cannot have changed hands (passed over before the draw under
+    /// `hard_clause`; with an Illusion possible, the holder's build holds it in the world, which counts it as
+    /// drawn), nor one a teammate drew in its world (always); when every build left holds one, its item is
+    /// replaced (`complete::rehome`) where before the rule was dropped. 0: the rule of 0.9.0.dev9 (dropped when it leaves nothing); a rule, not
+    /// evidence: `checks` leaves it (0.9.0.dev11)
+    pub clause: bool,
 }
 
 impl Checks {
-    pub const NONE: Checks = Checks { choice_lock: false, entry: false, leftovers: false, life_orb: false, rocky_helmet: false, speed: false, speedfix: false, movefix: true };
-    pub const ALL: Checks = Checks { choice_lock: true, entry: true, leftovers: true, life_orb: true, rocky_helmet: true, speed: true, speedfix: true, movefix: true };
+    /// `checks=0`: no evidence check; the rules (`movefix`, `clause`) stay on.
+    pub const NONE: Checks = Checks { choice_lock: false, entry: false, leftovers: false, life_orb: false, rocky_helmet: false, berry: false, sash: false, speed: false, speedfix: false, movefix: true, clause: true };
+    pub const ALL: Checks = Checks { choice_lock: true, entry: true, leftovers: true, life_orb: true, rocky_helmet: true, berry: true, sash: true, speed: true, speedfix: true, movefix: true, clause: true };
+    /// The default of 0.9.0.dev10: without the Sitrus Berry and Focus Sash checks and the item rules of
+    /// 0.9.0.dev11 (`berry=0,sash=0,clause=0`).
+    pub const DEV10: Checks = Checks { berry: false, sash: false, clause: false, ..Checks::ALL };
     /// The fact bits these checks read.
     pub fn mask(self) -> u32 {
         (if self.choice_lock { F_CHOICE_LOCK } else { 0 })
@@ -137,6 +164,8 @@ impl Checks {
             | (if self.leftovers { F_LEFTOVERS } else { 0 })
             | (if self.life_orb { F_LIFE_ORB | F_LIFE_ORB_SF } else { 0 })
             | (if self.rocky_helmet { F_ROCKY_HELMET } else { 0 })
+            | (if self.berry { F_SITRUS } else { 0 })
+            | (if self.sash { F_SASH } else { 0 })
     }
 }
 
@@ -176,6 +205,8 @@ fn item_fact_excludes(fact: u32, c: &MonSpec, free: bool) -> Option<bool> {
         F_LIFE_ORB => held(items::LIFEORB) && c.ability != abilities::MAGICGUARD,
         F_LIFE_ORB_SF => held(items::LIFEORB) && c.ability != abilities::MAGICGUARD && c.ability != abilities::SHEERFORCE,
         F_ROCKY_HELMET => held(items::ROCKYHELMET),
+        F_SITRUS => held(items::SITRUSBERRY),
+        F_SASH => held(items::FOCUSSASH),
         _ => return None,
     })
 }
@@ -192,6 +223,8 @@ pub fn evidence(facts: u32, c: &MonSpec, free: bool) -> Option<Exclusion> {
                 F_LEFTOVERS => Exclusion::Leftovers,
                 F_LIFE_ORB | F_LIFE_ORB_SF => Exclusion::LifeOrb,
                 F_ROCKY_HELMET => Exclusion::RockyHelmet,
+                F_SITRUS => Exclusion::SitrusBerry,
+                F_SASH => Exclusion::FocusSash,
                 _ => Exclusion::Entry,
             });
         }
@@ -472,6 +505,17 @@ pub struct Member {
     pub movefix: Vec<(MoveId, MoveId)>,
     /// a build short of something (moves, item, nature or points) completed by the fill (`complete`)
     pub topped: bool,
+    /// the build drawn had its item replaced (`complete::rehome`): the item it held and the rule it broke
+    /// (`ItemClause`), when every candidate that passes the checks breaks it
+    pub replaced: Option<(ItemId, Exclusion)>,
+    /// the kinds (bits in `EXCLUSIONS` order) that exclude or replace at least one candidate of its table
+    /// in every world (Item Clause against the world's own draws not counted)
+    pub kinds: u32,
+}
+
+/// The bit of kind `e` in `Member::kinds`.
+pub fn kind_bit(e: Exclusion) -> u32 {
+    1 << EXCLUSIONS.iter().position(|x| x.0 == e).unwrap()
 }
 
 /// One guess of the opponent's three.
@@ -640,7 +684,8 @@ impl Strata {
     }
 }
 
-/// The items the opposing Pokemon other than preview index `slot` are known to hold (Item Clause).
+/// The items the opposing Pokemon other than preview index `slot` are known to hold or to have had: shown,
+/// used up (a Berry eaten, a Focus Sash spent), knocked off or Mega Evolved with (Item Clause).
 pub fn known_items(b: &Battle, slot: u8) -> Vec<ItemId> {
     (0..6u8)
         .filter(|&j| j != slot)
@@ -691,13 +736,37 @@ impl<'a> SlotCands<'a> {
 }
 
 /// What every world of a Battle shares, per preview index: its candidates, the evidence facts used (and
-/// dropped), the speed facts' use, and why each candidate fails a check other than Item Clause (None: it
-/// passes them all; the same in every world).
+/// dropped), the speed facts' use, why each candidate fails a check other than Item Clause against the
+/// world's own draws (None: it passes them all; the same in every world), and which candidates are drawn
+/// with their item replaced (every candidate that passes the checks breaks an item rule: `rehome`).
 struct Prep<'a> {
     slots: Vec<SlotCands<'a>>,
     facts: Vec<(u32, u32)>,
     speed: Vec<SpeedUse>,
     why_static: Vec<Vec<Option<Exclusion>>>,
+    rehome: Vec<Vec<Option<Exclusion>>>,
+    /// per preview index, `Member::kinds`
+    kinds: Vec<u32>,
+}
+
+/// Whether the builds holding an item another of theirs is known to have had are passed over before the
+/// draw, or drawn with that item replaced when nothing else is left: with `Checks::clause`, while items
+/// cannot have changed hands (an item received by Trick is not one of theirs) and no Illusion is possible on
+/// their side (an item shown under a disguise may be another's). Else the rule of 0.9.0.dev9 (dropped when it
+/// leaves nothing), and in each world, while items cannot have changed hands, the item counts as its
+/// holder's draw (`worlds`), so no world holds it twice either way.
+pub fn hard_clause(b: &Battle, checks: Checks, free: bool) -> bool {
+    checks.clause && !free && !battle::speed::illusion_possible(b)
+}
+
+/// The items no member other than preview index `slot` may be given: those another of theirs is known to
+/// have had when `hard_clause`, else none.
+pub fn hard_items(b: &Battle, slot: u8, checks: Checks, free: bool) -> Vec<ItemId> {
+    if hard_clause(b, checks, free) {
+        known_items(b, slot)
+    } else {
+        Vec::new()
+    }
 }
 
 fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, checks: Checks, free: bool) -> Prep<'a> {
@@ -718,7 +787,7 @@ fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, check
     let facts: Vec<(u32, u32)> = (0..6usize).map(|i| usable_facts(&opp.team[i], b.facts.mons[i] & checks.mask(), cands[i], free)).collect();
     let speed: Vec<SpeedUse> = (0..6usize).map(|i| speed_use(b, i, cands[i], facts[i].0, checks, free)).collect();
     // repairing: a candidate passing the other checks counts when it can be repaired
-    let why_static: Vec<Vec<Option<Exclusion>>> = (0..6usize)
+    let why_static: Vec<(Vec<Option<Exclusion>>, Vec<Option<Exclusion>>)> = (0..6usize)
         .map(|i| {
             let (u, cs, m) = (&speed[i], cands[i], &opp.team[i]);
             let mut why: Vec<Option<Exclusion>> = (0..cs.len())
@@ -729,20 +798,36 @@ fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, check
                     })
                 })
                 .collect();
-            // Item Clause against the items another of theirs is known to hold, unless it leaves nothing
+            // Item Clause against the items another of theirs is known to have had: while a candidate passes
+            // every check and it, those that break it are passed over; else they are drawn with their item
+            // replaced (`clause`), or, without `clause`, the rule is dropped (0.9.0.dev9)
             let taken = known_items(b, i as u8);
-            let held = |k: usize| !cs[k].spec.item.is_none() && taken.contains(&cs[k].spec.item);
+            // the item it showed is the battle's word, whatever the rule says of it
+            let own = match m.item {
+                ItemState::Held(x) | ItemState::Gone(Some(x)) => Some(x),
+                _ => None,
+            };
+            let held = |k: usize| !cs[k].spec.item.is_none() && taken.contains(&cs[k].spec.item) && (own != Some(cs[k].spec.item) || !checks.clause);
+            let mut re = vec![None; cs.len()];
             if (0..cs.len()).any(|k| why[k].is_none() && !held(k)) {
                 for k in 0..cs.len() {
                     if why[k].is_none() && held(k) {
                         why[k] = Some(Exclusion::ItemClause);
                     }
                 }
+            } else if hard_clause(b, checks, free) {
+                for k in 0..cs.len() {
+                    if why[k].is_none() && held(k) {
+                        re[k] = Some(Exclusion::ItemClause);
+                    }
+                }
             }
-            why
+            (why, re)
         })
         .collect();
-    Prep { slots, facts, speed, why_static }
+    let (why_static, rehome): (Vec<_>, Vec<_>) = why_static.into_iter().unzip();
+    let kinds = why_static.iter().zip(&rehome).map(|(w, r): (&Vec<Option<Exclusion>>, &Vec<Option<Exclusion>>)| w.iter().chain(r.iter()).flatten().fold(0, |k, e| k | kind_bit(*e))).collect();
+    Prep { slots, facts, speed, why_static, rehome, kinds }
 }
 
 /// Per opposing Pokemon of worlds `ws` (each a weight and its members; of Battle `b`, drawn from `table`
@@ -797,9 +882,10 @@ pub fn item_shares(b: &Battle, table: &BuildTable, ws: &[(f64, &[Member])], give
 pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, key: u64, fill: u8, given: &dyn Fn(u8) -> bool, checks: Checks) -> Vec<World> {
     let opp = &b.sides[1];
     let free = items_may_move(b);
+    let hard = hard_clause(b, checks, free);
     let comps = completions(b, rates);
     let prior = table.prior();
-    let Prep { slots, facts, speed, why_static } = prep(b, table, given, checks, free);
+    let Prep { slots, facts, speed, why_static, rehome: rehome_static, kinds } = prep(b, table, given, checks, free);
     let cands: Vec<&[Cand]> = slots.iter().map(|s| &s.cands[..]).collect();
     let drawable = |i: u8| why_static[i as usize].iter().any(|w| w.is_none());
     let open: Vec<bool> = comps.iter().map(|c| c.slots.iter().any(|&i| drawable(i))).collect();
@@ -826,14 +912,26 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
             let mut members: Vec<Member> = Vec::with_capacity(3);
             for &slot in &by_index {
                 let m = &opp.team[slot as usize];
+                // the items another member of this world showed, when its build must hold them (items cannot
+                // have changed hands): this world gives them to it, so Item Clause in the world counts them
+                // as drawn whatever the order (`clause`; under `hard_clause` they are passed over already)
+                let reserved: Vec<ItemId> = if checks.clause && !free && !hard {
+                    by_index.iter().filter(|&&o| o != slot).filter_map(|&o| match opp.team[o as usize].item {
+                        ItemState::Held(x) | ItemState::Gone(Some(x)) if !x.is_none() => Some(x),
+                        _ => None,
+                    }).collect()
+                } else {
+                    Vec::new()
+                };
                 let shown = comp.slots.iter().position(|&s| s == slot).map_or(false, |p| p < comp.entered);
                 let (used, dropped) = facts[slot as usize];
                 let su = &speed[slot as usize];
                 let sc = &slots[slot as usize];
                 let taken = known_items(b, slot);
-                let cx = Ctx { prior, fill, facts: used, speed: &speed_facts[slot as usize], speedfix: checks.speedfix, free };
+                let hard_list = hard_items(b, slot, checks, free);
+                let cx = Ctx { prior, fill, facts: used, speed: &speed_facts[slot as usize], speedfix: checks.speedfix, free, hard: &hard_list };
                 let is_given = given(slot);
-                let mut mem = Member { slot, shown, guess: crate::lookahead::base_guess(b, slot, fill), given: true, passed_over: 0, reasons: [0; N_EXCLUSIONS], dropped, repaired: None, speed_dropped: su.dropped, build: if is_given { BuildKind::Given } else { BuildKind::Generated }, movefix: Vec::new(), topped: false };
+                let mut mem = Member { slot, shown, guess: crate::lookahead::base_guess(b, slot, fill), given: true, passed_over: 0, reasons: [0; N_EXCLUSIONS], dropped, repaired: None, speed_dropped: su.dropped, build: if is_given { BuildKind::Given } else { BuildKind::Generated }, movefix: Vec::new(), topped: false, replaced: None, kinds: kinds[slot as usize] };
                 let cs = cands[slot as usize];
                 let mut picked = false;
                 if !cs.is_empty() {
@@ -841,7 +939,7 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                     // drawn before in this world holds (Item Clause, unless no candidate that passes the
                     // checks would be left)
                     let why = &why_static[slot as usize];
-                    let clause = |k: usize| !cs[k].spec.item.is_none() && drawn.contains(&cs[k].spec.item);
+                    let clause = |k: usize| !cs[k].spec.item.is_none() && (drawn.contains(&cs[k].spec.item) || reserved.contains(&cs[k].spec.item));
                     let use_clause = (0..cs.len()).any(|k| why[k].is_none() && !clause(k));
                     let bad = |k: usize| why[k].is_some() || (use_clause && clause(k));
                     let pick = strata[slot as usize].draw(g, cs, &bad);
@@ -859,11 +957,39 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                     }
                     mem.passed_over = passed;
                     if let Some((k, _)) = pick {
-                        let fix = su.repairs.as_ref().and_then(|r| r[k]);
-                        let s = match &fix {
+                        let mut fix = su.repairs.as_ref().and_then(|r| r[k]);
+                        let mut s = match &fix {
                             Some(r) => repaired(&cs[k].spec, r),
                             None => cs[k].spec,
                         };
+                        // Item Clause left no candidate that keeps it: the table's build with its item replaced
+                        // (`complete::rehome`, an item that fits the speed facts first); a speed repair made for
+                        // the old item is made again for the new one, and when none fits, the speed facts are
+                        // dropped as for any build that cannot be repaired. Against the items of the other members
+                        // of this world (drawn, or shown and so theirs here) the rule holds whatever else:
+                        // two holders of one item are true under no guess
+                        let why_re = rehome_static[slot as usize][k].or_else(|| (checks.clause && !use_clause && clause(k)).then_some(Exclusion::ItemClause));
+                        if let Some(e) = why_re {
+                            let rx = Ctx { speed: &su.facts, ..cx };
+                            let from = cs[k].spec.item;
+                            let mut soft = drawn.clone();
+                            soft.extend(reserved.iter().copied());
+                            s = rehome(m, &cs[k].spec, &hard_list, &soft, &rx);
+                            fix = None;
+                            if !su.facts.is_empty() && speed_excluded(&su.facts, &s, free).is_some() {
+                                match repair(&s, &su.facts).filter(|_| checks.speedfix) {
+                                    Some(r) => {
+                                        s = repaired(&s, &r);
+                                        fix = Some(r);
+                                    }
+                                    None => mem.speed_dropped = mem.speed_dropped.max(su.facts.len() as u8),
+                                }
+                            }
+                            // only an item that changed is a replacement (the battle's word can force it back)
+                            if s.item != from {
+                                mem.replaced = Some((from, e));
+                            }
+                        }
                         mem.repaired = fix;
                         mem.given = false;
                         mem.build = if sc.matched { BuildKind::Matched } else { BuildKind::Exact };

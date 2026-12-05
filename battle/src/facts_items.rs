@@ -16,6 +16,22 @@
 //!   called move or Struggle) took HP from it with its first row, and no `Held Item: Rocky Helmet` row
 //!   came before the next action row (`DamagingHit`, engine `items.rs`). Not from: either Pokemon fainting
 //!   in the move, Magic Room, an ability change or Transform in its stay.
+//! - `F_SITRUS` (0.9.0.dev11): an opposing Pokemon on the field from one action row (or the turn's start)
+//!   to the next action row or the turn's end, its HP known and shown at 48% or less and above 0 at that
+//!   end, and no Sitrus Berry row: the engine eats it at the update after any HP change that leaves the
+//!   holder at half or less (`item_update`, engine `items.rs`; the berry's row comes before the next action
+//!   row: after the move's other rows, before a pivot's withdrawal), and 48% leaves a margin for the
+//!   percent's rounding. Not from: a Pokemon that left, fainted or entered in that span, our Unnerve or As
+//!   One on the field at any point of it (`onFoeTryEatItem`), Heal Block or Embargo on it or Magic Room
+//!   (the berry's `TryHeal`, an item that does not act), an ability change or Transform in its stay; nor
+//!   for the rest of a stay in which it was at 48% or less (or its HP not known) while one of those held:
+//!   whether the game eats the berry as soon as the block ends is not verified.
+//! - `F_SASH` (0.9.0.dev11): our damaging move (not a called move, Struggle or a future move) took an
+//!   opposing Pokemon that was surely at full HP (no HP lost row of it in the battle so far) to 0 with its
+//!   first row, it fainted, and no Focus Sash row came (`onDamage`: the holder at full HP survives a move's
+//!   hit with 1 HP; a multi-hit move's first hit is the one it stops). Rows allowed before that first HP row:
+//!   a critical hit, the effectiveness, the hit count, and our own ability and type rows (Protean, Libero).
+//!   Not from: Magic Room, Embargo, an ability change or Transform in its stay.
 //!
 //! Every fact is pending until the framework's commit point, like the others (kept only while the battle
 //! has had no gap, unread row or anomaly), and none is recorded while
@@ -37,10 +53,16 @@ pub const F_LIFE_ORB: u32 = 1 << (BIT0 + 1);
 pub const F_LIFE_ORB_SF: u32 = 1 << (BIT0 + 2);
 /// No Rocky Helmet row after our contact move took HP from it.
 pub const F_ROCKY_HELMET: u32 = 1 << (BIT0 + 3);
+/// No Sitrus Berry eaten while on the field at half HP or less.
+pub const F_SITRUS: u32 = 1 << (BIT0 + 4);
+/// No Focus Sash row when our move's first hit took it from full HP to 0.
+pub const F_SASH: u32 = 1 << (BIT0 + 5);
 /// Item fact names, in bit order.
-pub const NAMES: [&str; 4] = ["leftovers", "life_orb", "life_orb_sf", "rocky_helmet"];
+pub const NAMES: [&str; 6] = ["leftovers", "life_orb", "life_orb_sf", "rocky_helmet", "sitrus_berry", "focus_sash"];
 /// Every item fact bit.
-pub const MASK: u32 = F_LEFTOVERS | F_LIFE_ORB | F_LIFE_ORB_SF | F_ROCKY_HELMET;
+pub const MASK: u32 = F_LEFTOVERS | F_LIFE_ORB | F_LIFE_ORB_SF | F_ROCKY_HELMET | F_SITRUS | F_SASH;
+/// The HP percent at or below which a Sitrus Berry is surely eaten (half, less the percent's rounding).
+pub const SITRUS_PCT: f32 = 48.0;
 
 /// The end-of-turn watch of the opposing Pokemon on the field.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -68,12 +90,40 @@ pub struct Hit {
     pub off: bool,
 }
 
+/// The Sitrus Berry watch of the opposing Pokemon on the field, from an action row (or the turn's start)
+/// to the next.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Pinch {
+    pub slot: u8,
+    pub off: bool,
+}
+
+/// Our damaging move into an opposing Pokemon surely at full HP: from its `move` row to the next action row.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct SashHit {
+    pub slot: u8,
+    /// only rows of the hit itself (or our own ability and type rows) since the move row
+    pub clean: bool,
+    /// its first HP row took it from full to 0, nothing about its item blocked then
+    pub ko: bool,
+    /// the Focus Sash's row came
+    pub shown: bool,
+    pub off: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct ItemFacts {
     pub res: Option<Res>,
     pub hit: Option<Hit>,
     /// per opposing preview index: its HP is known since its last entry
     pub hp_known: [bool; 6],
+    pub pinch: Option<Pinch>,
+    pub sash: Option<SashHit>,
+    /// per opposing preview index: an HP lost row of it came in the battle (not surely at full HP)
+    pub hurt: [bool; 6],
+    /// per opposing preview index: in this stay it was at half HP or less while its berry could not be
+    /// eaten (our Unnerve, Heal Block, Embargo, Magic Room, ...): no Sitrus Berry fact until it enters again
+    pub stale: [bool; 6],
 }
 
 fn who_of(b: &Battle, m: &Mon) -> Option<Who> {
@@ -166,6 +216,95 @@ fn open(b: &Battle, who: &Mon, mv: &str, called: bool) -> Option<Hit> {
     ok.then_some(Hit { user, target, mv, clean: true, landed: false, shown: false, off: false })
 }
 
+/// Our Pokemon on the field stops the opposing berries (Unnerve, As One).
+fn our_unnerve(b: &Battle) -> bool {
+    b.active(Side::Own).and_then(|w| b.mon(w).ability).map_or(false, |a| a == abilities::UNNERVE || a == abilities::ASONEGLASTRIER || a == abilities::ASONESPECTRIER)
+}
+
+/// Embargo on `w` (no Embargo in Reg M-D's data: read by name).
+fn embargoed(b: &Battle, w: Who) -> bool {
+    let a = &b.side(w.side).active;
+    a.slot == Some(w.slot) && a.vols.iter().flatten().any(|v| v.cond.0 != 0 && v.cond.id() == "embargo")
+}
+
+/// A new Sitrus Berry watch on the opposing Pokemon on the field.
+fn pinch_watch(b: &Battle) -> Option<Pinch> {
+    let w = b.active(Side::Opp)?;
+    let off = b.field.rooms[R_MAGICROOM].is_some() || has_vol(b, w, conds::HEALBLOCK) || embargoed(b, w) || our_unnerve(b) || quiet(b);
+    Some(Pinch { slot: w.slot, off })
+}
+
+/// The Sitrus Berry watch ends at an action row or the turn's end: its fact.
+fn pinch_close(b: &mut Battle) {
+    let Some(p) = b.facts.items.pinch.take() else { return };
+    let w = Who { side: Side::Opp, slot: p.slot };
+    let i = p.slot as usize;
+    let m = b.mon(w);
+    let low = m.hp > 0.0 && m.hp <= SITRUS_PCT;
+    let known = b.facts.items.hp_known[i] && !m.hp_estimated;
+    if p.off || b.active(Side::Opp) != Some(w) || m.fainted || blocked(b, w) || has_vol(b, w, conds::HEALBLOCK) || embargoed(b, w) || our_unnerve(b) {
+        // at half HP or less (or not known) while the berry could not be eaten: whether the game eats it as
+        // soon as it can is not verified, so nothing more is read in this stay
+        if low || !known {
+            b.facts.items.stale[i] = true;
+        }
+        return;
+    }
+    if known && low && !b.facts.items.stale[i] {
+        pend(b, p.slot, F_SITRUS);
+    }
+}
+
+/// Our `move` row: a Focus Sash watch when it may KO a Pokemon surely at full HP.
+fn sash_open(b: &Battle, who: &Mon, mv: &str, called: bool) -> Option<SashHit> {
+    let user = who_of(b, who)?;
+    if user.side != Side::Own || called || b.active(Side::Own) != Some(user) || quiet(b) {
+        return None;
+    }
+    let mv = MoveId::from_id(mv)?;
+    let target = b.active(Side::Opp)?;
+    let d = mv.data();
+    if mv == moves::STRUGGLE || d.category == Category::Status || d.flags & flag::FUTUREMOVE != 0 || b.facts.items.hurt[target.slot as usize] || blocked(b, target) || embargoed(b, target) {
+        return None;
+    }
+    Some(SashHit { slot: target.slot, clean: true, ko: false, shown: false, off: false })
+}
+
+/// The Focus Sash watch during its move: `e` applied.
+fn sash_event(b: &mut Battle, e: &Event) {
+    let Some(mut h) = b.facts.items.sash else { return };
+    let t = Who { side: Side::Opp, slot: h.slot };
+    match e {
+        Event::Move { .. } | Event::Prepare { .. } | Event::Cant { .. } | Event::Turn { .. } | Event::End { .. } | Event::Enter { .. } | Event::Withdraw { .. } => {
+            b.facts.items.sash = None;
+            return;
+        }
+        Event::Crit | Event::Result { .. } | Event::Hits { .. } => {}
+        Event::Ability { who, .. } | Event::Types { who, .. } if who.side == Side::Own => {}
+        Event::Hp { who, dir: crate::event::HpDir::Lost, hp: crate::event::Hp::Opp { before_pct, after_pct } } if h.clean && who_of(b, who) == Some(t) => {
+            h.clean = false;
+            h.ko = *before_pct >= 100.0 && *after_pct <= 0.0 && !h.off;
+        }
+        Event::Item { who: Some(m), item, .. } if who_of(b, m) == Some(t) => {
+            h.clean = false;
+            if ItemId::from_id(item) == Some(items::FOCUSSASH) {
+                h.shown = true;
+            }
+        }
+        Event::Faint { who } if who_of(b, who) == Some(t) => {
+            if h.ko && !h.shown && !h.off {
+                pend(b, h.slot, F_SASH);
+            }
+            h.off = true;
+        }
+        Event::AbilityChange { .. } | Event::Transform { .. } => h.off = true,
+        Event::VolatileEnd { effect, .. } if effect == "illusion" => h.off = true,
+        Event::Field { effect, what: StartEnd::Start } if effect == "magicroom" => h.off = true,
+        _ => h.clean = false,
+    }
+    b.facts.items.sash = Some(h);
+}
+
 /// After the Builder applied `e` (before the framework's commit at a `turn` event).
 pub fn after_event(b: &mut Battle, e: &Event) {
     // the move window
@@ -223,6 +362,7 @@ pub fn after_event(b: &mut Battle, e: &Event) {
             if let Some(w) = who_of(b, who) {
                 // the first entry is at full HP; a return may have healed silently (Regenerator)
                 b.facts.items.hp_known[w.slot as usize] = b.mon(w).entries <= 1;
+                b.facts.items.stale[w.slot as usize] = false;
             }
             b.facts.items.res = watch(b, false);
         }
@@ -246,14 +386,43 @@ pub fn after_event(b: &mut Battle, e: &Event) {
             }
         }
     }
-    // HP rows of opposing Pokemon make their HP known
-    if let Event::Hp { who, .. } = e {
+    // the Sitrus Berry watch: closed at an action row or the turn's end, then a new one
+    match e {
+        Event::Move { .. } | Event::Prepare { .. } | Event::Cant { .. } | Event::Turn { .. } | Event::End { .. } => {
+            pinch_close(b);
+            b.facts.items.pinch = pinch_watch(b);
+        }
+        _ => {
+            if let Some(mut p) = b.facts.items.pinch {
+                let w = Who { side: Side::Opp, slot: p.slot };
+                match e {
+                    Event::Withdraw { who, .. } | Event::Faint { who } if who_of(b, who) == Some(w) => p.off = true,
+                    // another of theirs entered (a drag); ours entering may have Unnerve
+                    Event::Enter { who, .. } if who.side == Side::Opp => p.off = true,
+                    Event::Enter { .. } => p.off |= our_unnerve(b),
+                    Event::Volatile { who, effect, .. } if who_of(b, who) == Some(w) && (effect == "healblock" || effect == "embargo") => p.off = true,
+                    Event::AbilityChange { .. } | Event::Transform { .. } => p.off = true,
+                    Event::VolatileEnd { effect, .. } if effect == "illusion" => p.off = true,
+                    Event::Field { effect, .. } if effect == "magicroom" => p.off = true,
+                    _ => {}
+                }
+                b.facts.items.pinch = Some(p);
+            }
+        }
+    }
+    sash_event(b, e);
+    // HP rows of opposing Pokemon make their HP known; a loss: not surely at full HP any more
+    if let Event::Hp { who, dir, .. } = e {
         if let Some(w) = who_of(b, who).filter(|w| w.side == Side::Opp) {
             b.facts.items.hp_known[w.slot as usize] = true;
+            if *dir == crate::event::HpDir::Lost {
+                b.facts.items.hurt[w.slot as usize] = true;
+            }
         }
     }
     // a new move window
     if let Event::Move { who, mv, called_by, .. } = e {
         b.facts.items.hit = open(b, who, mv, called_by.is_some());
+        b.facts.items.sash = sash_open(b, who, mv, called_by.is_some());
     }
 }

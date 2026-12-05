@@ -524,6 +524,26 @@ about one world's weight (the exponential race of 0.5.2 and before drew each wor
 a Glimmora with 55% Focus Sash in the table Focus Sash in 28% of their weight), and a world's build changes
 only when a build on its draw's way is excluded, as before.
 
+**Item rules and two more checks (CG 0.9.0.dev11).** Item Clause holds without exception in every world:
+no member holds an item another of theirs is known to have had (shown, used up such as a spent Focus Sash
+or an eaten Berry, knocked off, or its Mega Stone) while items cannot have changed hands (its holder holds
+it in every world, an Illusion possible or not), nor one a teammate drew in that world (always: the draws
+are the team as brought); once items may have moved, an item shown is held against teammates only as
+before. Before, the rule was dropped when every build that passed the other tests held that item.
+Now that build is still drawn, keeps its moves, ability (unless only its Mega form has it), nature and
+points, and its item is replaced by the fill's next choice (the species' items in the table by count, then
+the fill's generic ones, never a Mega Stone), one that agrees with the evidence and speed facts (a speed
+repair is made again for the new item; when none fits, the member's speed facts are dropped)
+(`notes.search` member
+`replaced: {"item", "why"}`; `clause=0` restores the old rule). Mega Stones are not limited: a world may hold
+any number of stone holders, the engine lets one Mega Evolve per side, and once one of theirs has, the
+others keep their stones in their base forms and every world's State has the side's Mega spent (members
+holding their stone show `can_mega`). Two evidence facts join the others: `sitrus_berry` (on the field at
+48% HP or less and above 0 from one action row to the next with no Sitrus Berry row) and `focus_sash` (our
+move's first hit took it from surely full HP to 0 with no Focus Sash row); options `berry` and `sash`. A
+world's id is unchanged by a replaced item; a new fact can change a member's build without a reveal, as a
+speed fact can.
+
 **History: CG sends it; the scorer keeps nothing.** A scorer declares how many earlier requests it wants
 (`history`, default 0; a network reading its last 16 decisions asks for 15). At every call, for every
 current world, CG puts up to that many earlier requests of ours in this battle before the world's root,

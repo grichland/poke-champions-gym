@@ -934,10 +934,11 @@ fn a_reveal_replaces_only_the_build_it_contradicts() {
         let after = w1.iter().find(|x| x.three == world.three && x.draw == world.draw).expect("the same world");
         assert_ne!(after.id(), world.id(), "a replaced build changes the id");
         let new_item = after.members.iter().find(|y| y.slot == m.slot).and_then(|y| y.guess.item).filter(|x| !x.is_none());
-        // Item Clause dropped (every build left holds an item another has): those passed over for it alone
-        // count again, so the count may fall
-        let clause_dropped = new_item.map_or(false, |it| after.members.iter().any(|y| y.slot != m.slot && y.guess.item == Some(it)));
+        // Item Clause left nothing (every build left holds an item another has): those passed over for it
+        // alone count again, so the count may fall. Since 0.9.0.dev11 the drawn build's item is then replaced
+        // (`replaced`, `clause=1`); once items may have changed hands the rule is dropped as before.
         let y = after.members.iter().find(|y| y.slot == m.slot).unwrap();
+        let clause_dropped = y.replaced.is_some() || new_item.map_or(false, |it| after.members.iter().any(|y| y.slot != m.slot && y.guess.item == Some(it)));
         let speed = y.speed_dropped != m.speed_dropped || y.repaired.is_some() != m.repaired.is_some();
         if clause_dropped {
             dropped += 1;
@@ -961,7 +962,7 @@ fn a_reveal_replaces_only_the_build_it_contradicts() {
         }
         checked += 1;
     }
-    println!("{} reveals checked, {} with Item Clause dropped, {} with the speed facts' use changed", checked, dropped, speed_changed);
+    println!("{} reveals checked, {} with Item Clause dropped or the item replaced, {} with the speed facts' use changed", checked, dropped, speed_changed);
     assert!(checked - dropped - speed_changed >= 5, "{} {} {}", checked, dropped, speed_changed);
 }
 

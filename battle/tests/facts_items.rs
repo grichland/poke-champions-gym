@@ -115,7 +115,8 @@ fn leftovers_after_a_return_needs_an_hp_row() {
     assert_eq!(facts(&t, ROTOM), 0, "HP unknown since it returned");
     t.es(&[&mv("own", "gholdengo", "shadowball"), &hp_opp("rotomwash", 50, 30)]);
     t.turn(4);
-    assert_eq!(facts(&t, ROTOM), F_LEFTOVERS);
+    // and at 30% it ate no Sitrus Berry
+    assert_eq!(facts(&t, ROTOM), F_LEFTOVERS | F_SITRUS);
 }
 
 #[test]
@@ -254,6 +255,159 @@ fn rocky_helmet_silence_cases_record_nothing() {
     t.es(&[r#"{"k":"field","effect":"magicroom","what":"start"}"#, &mv("own", "garchomp", "outrage"), &hp_opp("corviknight", 100, 70)]);
     t.turn(2);
     assert_eq!(facts(&t, CORV) & F_ROCKY_HELMET, 0);
+}
+
+// ---------------------------------------------------------------------------------------------- Sitrus Berry
+
+#[test]
+fn sitrus_silence_at_half_hp_or_less_is_recorded() {
+    // our hit takes it to 40%, its own move comes: the berry would have been eaten before it
+    let mut t = hit_corviknight(40);
+    assert_eq!(facts(&t, CORV) & F_SITRUS, 0, "pending until the turn's commit");
+    t.turn(2);
+    assert_eq!(facts(&t, CORV) & F_SITRUS, F_SITRUS);
+    t.assert_clean();
+    // brought to 46% in the residual step: the turn's end closes the watch
+    let mut t = T::new("gholdengo", "corviknight");
+    t.turn(1);
+    t.es(&[&mv("own", "gholdengo", "makeitrain"), &hp_opp("corviknight", 100, 52), &mv("opp", "corviknight", "swordsdance"), r#"{"k":"cause","effect":"sandstorm","side":"opp","mon":"corviknight"}"#, &hp_opp("corviknight", 52, 46)]);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV) & F_SITRUS, F_SITRUS);
+}
+
+#[test]
+fn sitrus_row_is_a_reveal_not_a_fact() {
+    let mut t = T::new("gholdengo", "corviknight");
+    t.turn(1);
+    t.es(&[&mv("own", "gholdengo", "makeitrain"), &hp_opp("corviknight", 100, 40), &item("opp", "corviknight", "sitrusberry"), &hp_opp("corviknight", 40, 65), &mv("opp", "corviknight", "roost")]);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV) & F_SITRUS, 0);
+    assert_eq!(t.opp(CORV as u8).item, ItemState::Gone(Some(cg_engine::sim::data::items::SITRUSBERRY)));
+    // eaten once: nothing more is read later
+    t.es(&[&mv("own", "gholdengo", "makeitrain"), &hp_opp("corviknight", 65, 30), &mv("opp", "corviknight", "roost")]);
+    t.turn(3);
+    assert_eq!(facts(&t, CORV) & F_SITRUS, 0);
+}
+
+#[test]
+fn sitrus_silence_cases_record_nothing() {
+    // above the margin (50% may be the berry's threshold rounded); fainted; left before the next action
+    let cases: [&[&str]; 3] = [
+        &[&mv("own", "gholdengo", "makeitrain"), &hp_opp("corviknight", 100, 50), &mv("opp", "corviknight", "roost")],
+        &[&mv("own", "gholdengo", "makeitrain"), &hp_opp("corviknight", 100, 0), &faint("opp", "corviknight")],
+        &[&mv("own", "gholdengo", "makeitrain"), &hp_opp("corviknight", 100, 30), &withdraw("opp", "corviknight"), &enter("opp", "rotomwash")],
+    ];
+    for (i, rows) in cases.iter().enumerate() {
+        let mut t = T::new("gholdengo", "corviknight");
+        t.turn(1);
+        t.es(rows);
+        t.turn(2);
+        assert_eq!(facts(&t, CORV) & F_SITRUS, 0, "case {}", i);
+    }
+    // Heal Block (the berry's TryHeal fails), Magic Room
+    for pre in [vol("opp", "corviknight", "healblock"), r#"{"k":"field","effect":"magicroom","what":"start"}"#.to_string()] {
+        let mut t = T::new("gholdengo", "corviknight");
+        t.turn(1);
+        t.es(&[&pre, &mv("own", "gholdengo", "makeitrain"), &hp_opp("corviknight", 100, 30), &mv("opp", "corviknight", "roost")]);
+        t.turn(2);
+        assert_eq!(facts(&t, CORV) & F_SITRUS, 0, "{}", pre);
+    }
+    // our Unnerve on the field
+    let mut team = team();
+    team[0] = set("tyranitar", Some("leftovers"), "unnerve", ["crunch", "stoneedge", "earthquake", "protect"], 175);
+    let mut t = T::from_team(team, [0, 1, 2], "tyranitar", "corviknight");
+    t.turn(1);
+    t.es(&[&mv("own", "tyranitar", "stoneedge"), &hp_opp("corviknight", 100, 30), &mv("opp", "corviknight", "roost")]);
+    t.turn(2);
+    assert_eq!(facts(&t, CORV) & F_SITRUS, 0, "Unnerve");
+    t.assert_clean();
+}
+
+#[test]
+fn sitrus_after_the_block_ends_records_nothing_in_that_stay() {
+    // our Unnerve leaves while it is at 30%: whether the game eats the berry then is not verified
+    let mut team = team();
+    team[0] = set("tyranitar", Some("leftovers"), "unnerve", ["crunch", "stoneedge", "earthquake", "protect"], 175);
+    let mut t = T::from_team(team, [0, 1, 2], "tyranitar", "corviknight");
+    t.turn(1);
+    t.es(&[&mv("own", "tyranitar", "stoneedge"), &hp_opp("corviknight", 100, 30), &mv("opp", "corviknight", "swordsdance")]);
+    t.turn(2);
+    t.es(&[&withdraw("own", "tyranitar"), &enter("own", "garchomp"), &mv("opp", "corviknight", "swordsdance")]);
+    t.turn(3);
+    t.es(&[&mv("own", "garchomp", "swordsdance"), &mv("opp", "corviknight", "swordsdance")]);
+    t.turn(4);
+    assert_eq!(facts(&t, CORV) & F_SITRUS, 0);
+    t.assert_clean();
+    // Magic Room ends while it is at 30%
+    let mut t = T::new("gholdengo", "corviknight");
+    t.turn(1);
+    t.es(&[r#"{"k":"field","effect":"magicroom","what":"start"}"#, &mv("own", "gholdengo", "makeitrain"), &hp_opp("corviknight", 100, 30), &mv("opp", "corviknight", "swordsdance"), r#"{"k":"field","effect":"magicroom","what":"end"}"#]);
+    t.turn(2);
+    t.es(&[&mv("own", "gholdengo", "nastyplot"), &mv("opp", "corviknight", "swordsdance")]);
+    t.turn(3);
+    assert_eq!(facts(&t, CORV) & F_SITRUS, 0);
+    // a new stay reads again: out and back, then brought low with nothing in the way
+    t.es(&[&withdraw("opp", "corviknight"), &enter("opp", "rotomwash"), &mv("own", "gholdengo", "nastyplot")]);
+    t.turn(4);
+    t.es(&[&withdraw("opp", "rotomwash"), &enter("opp", "corviknight"), &mv("own", "gholdengo", "makeitrain"), &hp_opp("corviknight", 30, 20), &mv("opp", "corviknight", "swordsdance")]);
+    t.turn(5);
+    assert_eq!(facts(&t, CORV) & F_SITRUS, F_SITRUS);
+}
+
+// ---------------------------------------------------------------------------------------------- Focus Sash
+
+#[test]
+fn sash_silence_on_a_one_hit_ko_from_full_is_recorded() {
+    let mut t = T::new("gholdengo", "garchomp");
+    t.turn(1);
+    t.es(&[&mv("own", "gholdengo", "makeitrain"), r#"{"k":"crit"}"#, &hp_opp("garchomp", 100, 0), r#"{"k":"result","how":"super"}"#, &faint("opp", "garchomp"), &enter("opp", "corviknight")]);
+    t.turn(2);
+    assert_eq!(facts(&t, CHOMP) & F_SASH, F_SASH);
+    t.assert_clean();
+}
+
+#[test]
+fn sash_row_is_a_reveal_not_a_fact() {
+    let mut t = T::new("gholdengo", "garchomp");
+    t.turn(1);
+    t.es(&[&mv("own", "gholdengo", "makeitrain"), &hp_opp("garchomp", 100, 1), &item("opp", "garchomp", "focussash"), r#"{"k":"item","side":"opp","mon":"garchomp","item":"focussash","what":"used"}"#, &mv("opp", "garchomp", "earthquake")]);
+    t.turn(2);
+    assert_eq!(facts(&t, CHOMP) & F_SASH, 0);
+    assert_eq!(t.opp(CHOMP as u8).item, ItemState::Gone(Some(cg_engine::sim::data::items::FOCUSSASH)));
+}
+
+#[test]
+fn sash_silence_cases_record_nothing() {
+    // not surely at full HP: chip before (even healed back to 100%); a multi-hit move's first hit did not KO;
+    // a status move; under Magic Room
+    let cases: [Vec<String>; 3] = [
+        vec![mv("own", "gholdengo", "makeitrain"), hp_opp("garchomp", 100, 40), hp_opp("garchomp", 40, 0), r#"{"k":"hits","n":2}"#.to_string(), faint("opp", "garchomp")],
+        vec![r#"{"k":"field","effect":"magicroom","what":"start"}"#.to_string(), mv("own", "gholdengo", "makeitrain"), hp_opp("garchomp", 100, 0), faint("opp", "garchomp")],
+        vec![mv("own", "gholdengo", "makeitrain"), r#"{"k":"volatile_hit","effect":"substitute","side":"opp","mon":"garchomp"}"#.to_string(), mv("opp", "garchomp", "earthquake")],
+    ];
+    for (i, rows) in cases.iter().enumerate() {
+        let mut t = T::new("gholdengo", "garchomp");
+        t.turn(1);
+        let r: Vec<&str> = rows.iter().map(|x| x.as_str()).collect();
+        t.es(&r);
+        t.turn(2);
+        assert_eq!(facts(&t, CHOMP) & F_SASH, 0, "case {}", i);
+    }
+    // chip before the KO; healed back to 100% after chip: still not surely full
+    let mut t = T::new("gholdengo", "garchomp");
+    t.turn(1);
+    t.es(&[&mv("own", "gholdengo", "makeitrain"), &hp_opp("garchomp", 100, 75), &mv("opp", "garchomp", "swordsdance")]);
+    t.turn(2);
+    t.es(&[&mv("own", "gholdengo", "makeitrain"), &hp_opp("garchomp", 75, 0), &faint("opp", "garchomp")]);
+    t.turn(3);
+    assert_eq!(facts(&t, CHOMP) & F_SASH, 0);
+    let mut t = T::new("gholdengo", "garchomp");
+    t.turn(1);
+    t.es(&[&mv("own", "gholdengo", "makeitrain"), &hp_opp("garchomp", 100, 90), &mv("opp", "garchomp", "roost"), &hp_opp("garchomp", 90, 100)]);
+    t.turn(2);
+    t.es(&[&mv("own", "gholdengo", "makeitrain"), &hp_opp("garchomp", 100, 0), &faint("opp", "garchomp")]);
+    t.turn(3);
+    assert_eq!(facts(&t, CHOMP) & F_SASH, 0);
 }
 
 #[test]

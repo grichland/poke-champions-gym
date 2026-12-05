@@ -495,3 +495,29 @@ fn emergency_exit_and_eject_button_count() {
     t.turn(6);
     assert_eq!(t.bt().track.sides[0].leave_run, 0, "a turn our active did not leave by choice ends the run");
 }
+
+/// pcsa's live loss (run 20261205-170015 battle 6): three Shadow Balls into Gyarados, the third a KO, then
+/// Golisopod comes in; `maxsame=3` must not close the move against the new target. A run counts the same move
+/// against the same opposing active only.
+#[test]
+fn the_same_move_against_a_new_target_starts_a_new_run() {
+    let mut t = T::new(fill(vec![chomp(None)]), &PV);
+    uses(&mut t, "garchomp", "earthquake", 1, 2);
+    // turn 3: the third Earthquake knocks their Snorlax out; Gengar replaces it at the end of the turn
+    t.e(&mv("own", "garchomp", "earthquake"));
+    t.e(r#"{"k":"faint","side":"opp","mon":"snorlax"}"#);
+    t.e(r#"{"k":"enter","side":"opp","mon":"gengar"}"#);
+    t.turn(4);
+    assert_eq!(t.bt().track.sides[0].same_run, 3, "three in a row against Snorlax");
+    assert!(acts(&shut(&t, "maxsame=3"), Rule::SameMove).is_empty(), "a new target: the move stays open");
+    // turn 4: Earthquake into Gengar starts a new run of one
+    uses(&mut t, "garchomp", "earthquake", 4, 1);
+    assert_eq!(t.bt().track.sides[0].same_run, 1);
+    uses(&mut t, "garchomp", "earthquake", 5, 2);
+    assert_eq!(acts(&shut(&t, "maxsame=3"), Rule::SameMove), vec![0], "three against Gengar: closed");
+    // a switch on their side between our moves also starts the run again
+    t.switch("opp", "gengar", "corviknight");
+    uses(&mut t, "garchomp", "earthquake", 7, 1);
+    assert_eq!(t.bt().track.sides[0].same_run, 1);
+    assert!(shut(&t, "maxsame=2").is_empty());
+}

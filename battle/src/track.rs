@@ -56,6 +56,11 @@ pub struct SideTrack {
     /// the Pokemon (team index) whose move the runs below count, and that move
     pub run_mon: Option<u8>,
     pub run_move: Option<MoveId>,
+    /// the opposing active (team index) when `run_move` was last used: `same_run` continues only against the
+    /// same target, so a KO, a switch or a drag on their side starts the run again
+    pub run_target: Option<u8>,
+    /// the opposing active when this side's move of the turn under way was used (set at its move row)
+    pub move_target: Option<u8>,
     /// completed turns in a row in which `run_mon` used `run_move`, a setup move (`is_setup`), a recovery
     /// move (`is_recovery`); a switch by choice ends them, a turn this side did not act in leaves them
     pub same_run: u8,
@@ -93,6 +98,13 @@ pub fn after_event(b: &mut Battle, e: &Event, turn_before: u16) {
             }
         }
         Event::Enter { who, .. } => b.track.sides[who.side.idx()].stall_streak = 0,
+        // the target of this side's own move of the turn: the opposing active at its first move row
+        Event::Move { who, called_by: None, .. } => {
+            let s = who.side.idx();
+            if b.track.sides[s].move_target.is_none() {
+                b.track.sides[s].move_target = b.sides[1 - s].active.slot;
+            }
+        }
         Event::Faint { who } => {
             let t = &mut b.track.sides[who.side.idx()];
             t.faints_now = t.faints_now.saturating_add(1);
@@ -135,24 +147,28 @@ pub fn after_event(b: &mut Battle, e: &Event, turn_before: u16) {
     }
 }
 
-/// The runs after a completed turn with record `r`: a move by a Pokemon extends or starts them, a switch by
-/// choice ends them, anything else (could not act, fainted first, no action) leaves them.
+/// The runs after a completed turn with record `r`: a move by a Pokemon extends or starts them (`same_run` only
+/// against the same opposing active as the run's last move), a switch by choice ends them, anything else (could
+/// not act, fainted first, no action) leaves them.
 fn runs(t: &mut SideTrack, r: &TurnRecord) {
     match (r.act, r.mv, r.mon) {
         (Act::Move | Act::Pivot, Some(mv), Some(m)) => {
             let same = t.run_mon == Some(m);
             let next = |run: u8, this: bool| if !this { 0 } else if same { run.saturating_add(1) } else { 1 };
-            t.same_run = if same && t.run_move == Some(mv) { t.same_run.saturating_add(1) } else { 1 };
+            let same_target = t.move_target == t.run_target;
+            t.same_run = if same && t.run_move == Some(mv) && same_target { t.same_run.saturating_add(1) } else { 1 };
             t.setup_run = next(t.setup_run, is_setup(mv));
             t.heal_run = next(t.heal_run, is_recovery(mv));
             t.run_mon = Some(m);
             t.run_move = Some(mv);
+            t.run_target = t.move_target;
         }
         (Act::Switch, ..) => {
             t.same_run = 0;
             t.setup_run = 0;
             t.heal_run = 0;
             t.run_move = None;
+            t.run_target = None;
         }
         _ => {}
     }
@@ -197,6 +213,7 @@ fn rollover(b: &mut Battle, done: u16) {
         if done >= 1 {
             runs(t, &r);
         }
+        t.move_target = None;
         if moving(&r) && !r.failed {
             match r.mv.map(|m| m.id()) {
                 Some("wish") => t.wish_turn = Some(done),

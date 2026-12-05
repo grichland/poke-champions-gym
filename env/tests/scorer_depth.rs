@@ -130,12 +130,21 @@ use std::sync::{Arc, Mutex};
 /// was 0x56eb986301539311). The two cases with worlds are 0.9.0.dev9's: the worlds' builds are drawn by the
 /// stratified draw (`worlds::Strata`, pcsa request M) in place of the exponential race, so other builds are
 /// searched (dev4 to dev8 gave 0xef7c7623a21e4952 and 0x27928db83346f780); the search itself is unchanged
-/// (the one-world case, which draws no build, keeps its digest). Re-pinned for the shipped pool of
-/// 0.9.0.dev11 (874 teams and 144 dated ladder teams of pcsa bebd4a0: other games, another build table); with
-/// its 874 teams alone they stay (0xc523b9a8d1732b9e, 207), (0x70d808351e395aea, 108) and
-/// (0x5172ee5b9bb7b83b, 109); with pcsa's 1bfb9a1 export of the same teams they were (0x9a432d56cd2c4801,
-/// 227), (0x1df332a7a6b83501, 113) and (0xabf4aec917a2f1a4, 107).
-const GOLDEN: &[(u64, usize)] = &[(0xb3672cb831f7a9ad, 227), (0x753bc1280cf4cb2f, 104), (0xb5ede91d8ef078ab, 104)];
+/// (the one-world case, which draws no build, keeps its digest). All three are 0.9.0.dev11's, on its shipped
+/// pool (874 teams and 144 dated ladder teams of pcsa bebd4a0: other games, another build table) and with its
+/// world quality (the Sitrus Berry and Focus Sash facts exclude builds and steer the fill's item in the one
+/// world; Item Clause replaces an item where it was dropped). `WORLDS_OFF_GOLDEN`: with
+/// `berry=0,sash=0,clause=0` the shipped pool's values without the world quality come back. On the 874 teams
+/// alone: (0xddacabf784fced1f, 207), (0xe6033850c059d34b, 108) and (0xbd687558d4536b61, 109) as named, and
+/// with the options off dev9 and dev10's (0xc523b9a8d1732b9e, 207), (0x70d808351e395aea, 108) and
+/// (0x5172ee5b9bb7b83b, 109). With pcsa's 1bfb9a1 export of the ladder teams and the options off they were
+/// (0x9a432d56cd2c4801, 227), (0x1df332a7a6b83501, 113) and (0xabf4aec917a2f1a4, 107). On the shipped pool
+/// the one-world case digests the same with the options off (no fact or replacement changes its search).
+const GOLDEN: &[(u64, usize)] = &[(0xc94f4a82291c338b, 227), (0xf1a6f7a79b5b3099, 104), (0xb5ede91d8ef078ab, 104)];
+
+/// `GOLDEN_CASES` on the shipped pool with the options that turn off what 0.9.0.dev11 added to the worlds
+/// (`berry=0,sash=0,clause=0`): the digests of the shipped pool before the world quality (commit f1c2fa1).
+const WORLDS_OFF_GOLDEN: &[(u64, usize)] = &[(0xb3672cb831f7a9ad, 227), (0x753bc1280cf4cb2f, 104), (0xb5ede91d8ef078ab, 104)];
 
 const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead", 30, 5), ("lookahead@worlds=2,samples=2", 15, 6), ("lookahead@worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
 
@@ -149,6 +158,16 @@ fn depth_one_is_unchanged() {
     }
     for (((name, _, _), got), want) in GOLDEN_CASES.iter().zip(&got).zip(GOLDEN) {
         assert_eq!(got, want, "{}", name);
+    }
+}
+
+/// With the Sitrus Berry and Focus Sash checks and the Item Clause replacement off, depth 1 gives the digests
+/// without them (on the 874 teams alone 0.9.0.dev10's): nothing else changed.
+#[test]
+fn depth_one_with_the_world_options_off_is_as_before() {
+    for ((name, games, seed), want) in GOLDEN_CASES.iter().zip(WORLDS_OFF_GOLDEN) {
+        let off = name.replace("lookahead", "lookahead@berry=0,sash=0,clause=0").replace("0@", "0,");
+        assert_eq!(&golden_digest(&off, *games, *seed), want, "{}", off);
     }
 }
 

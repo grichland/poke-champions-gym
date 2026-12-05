@@ -290,11 +290,31 @@ const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@depth=2,worlds=2,budget_
 /// 0.9.0.dev9's draws of the worlds' builds (the stratified draw, `worlds::Strata`, pcsa request M; with the
 /// exponential race of dev6 to dev8 they were 0x091d374a26835313 and 0x56cb7c3583da4a85).
 /// `previewscorer=0`: the digest hashes every scorer call, and 4bd3a0f had no scorer preview. Re-pinned for
-/// the shipped pool of 0.9.0.dev11 (874 teams and 144 dated ladder teams of pcsa bebd4a0: other games, another
-/// build table); with its 874 teams alone they stay 0xb5c82d12d9c1d05f over 12 decisions and
-/// 0xd19f7924420d2849 over 15 (with pcsa's 1bfb9a1 export of the same teams: 0x55852e2ce08f1ca6 over 12,
-/// 0xebf7acb8766b5c04 over 9).
-const DIGESTS: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0xd2b86932bbea1af2, 16)];
+/// 0.9.0.dev11: its shipped pool (874 teams and 144 dated ladder teams of pcsa bebd4a0: other games, another
+/// build table) and its world quality (the Sitrus Berry and Focus Sash facts and Item Clause's replacement
+/// change some builds). `WORLDS_OFF_DIGESTS`: with `berry=0,sash=0,clause=0` the shipped pool's values without
+/// the world quality come back. On the 874 teams alone: 0x7efeee3d3791879e over 12 decisions and
+/// 0xabd2d08d6183821b over 15 as named, and with the options off dev9 and dev10's 0xb5c82d12d9c1d05f over 12
+/// and 0xd19f7924420d2849 over 15 (with pcsa's 1bfb9a1 export of the ladder teams and the options off:
+/// 0x55852e2ce08f1ca6 over 12, 0xebf7acb8766b5c04 over 9). On the shipped pool the depth-2 case digests the
+/// same with the options off.
+const DIGESTS: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0x5b0473c737162d3f, 16)];
+
+/// `DIGEST_CASES` on the shipped pool with `berry=0,sash=0,clause=0`: the digests before the world quality
+/// (commit f1c2fa1).
+const WORLDS_OFF_DIGESTS: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0xd2b86932bbea1af2, 16)];
+
+/// With what 0.9.0.dev11 added to the worlds turned off, the deeper search gives the digests without it (on
+/// the 874 teams alone 0.9.0.dev10's).
+#[test]
+fn no_budget_with_the_world_options_off_is_as_before() {
+    for ((name, games, seed), want) in DIGEST_CASES.iter().zip(WORLDS_OFF_DIGESTS) {
+        let off = name.replace("lookahead@", "lookahead@berry=0,sash=0,clause=0,");
+        let got = budget_zero_digest(&off, *games, *seed);
+        println!("{} -> {:#018x} over {} decisions", off, got.0, got.1);
+        assert_eq!(&got, want, "{}", off);
+    }
+}
 
 /// With no budget the deeper search is the one before the budget's prediction, bit for bit.
 #[test]
