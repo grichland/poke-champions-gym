@@ -364,7 +364,13 @@ take `reasons` as an object whose keys may grow. `dropped` names the evidence fa
 because no build that agrees with its reveals passed them all: `choice_lock`, `entry:intimidate` (one per
 announcement), `leftovers`, `life_orb`, `life_orb_sf` (the Life Orb fact after a move with secondary effects),
 `rocky_helmet`, and `speed` once when any of its turn-order facts was set aside (no build passes it and none
-can be repaired); usually empty. The id is
+can be repaired); usually empty. From CG 0.9.0.dev11: two more evidence kinds, `sitrus_berry` (on the
+field at 48% HP or less with no Sitrus Berry row) and `focus_sash` (our move's first hit took it from full HP
+to 0 with no Focus Sash row), in `reasons` and `dropped` (options `berry`, `sash`); `replaced`,
+`{"item": "focussash", "why": "item_clause"}`, when the build drawn held an item another of theirs had or a
+teammate drew and no build left kept to Item Clause, so its item was replaced (option `clause`); and
+`can_mega` on a build holding its own Mega Stone that has not Mega Evolved: false once another of theirs
+has (it keeps the stone, in its base form). The id is
 `c<the three preview indices>-d<draw>-r<builds passed over in all three>`: a world keeps its id from one reply
 to the next until a reveal replaces one of its builds, so an id that changed between replies marks a world
 replaced. A build whose nature and Speed points `lookahead` repaired to fit the turn order seen (option

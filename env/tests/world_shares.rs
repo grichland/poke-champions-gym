@@ -201,7 +201,9 @@ fn item_shares_follow_the_table_in_played_games() {
                 let cs = table.get(m.species.or(m.preview).unwrap());
                 let total: f64 = cs.iter().map(|c| c.count as f64).sum();
                 let whole = rows.iter().all(|r| (cs.iter().filter(|c| c.spec.item == r.0).map(|c| c.count as f64).sum::<f64>() / total - r.2).abs() < 1e-9);
-                let none_over = ws.iter().flat_map(|w| w.members.iter()).filter(|x| x.slot == slot).all(|x| x.passed_over == 0);
+                // and no world replaced its item (0.9.0.dev11: Item Clause against a teammate's draw that left
+                // nothing else, where two members held the same item before)
+                let none_over = ws.iter().flat_map(|w| w.members.iter()).filter(|x| x.slot == slot).all(|x| x.passed_over == 0 && x.replaced.is_none());
                 if whole && none_over {
                     assert!(err <= bound(&ws, slot) + 1e-9, "decision {} worlds {} slot {}: {:?} (bound {:.3})", i, n, slot, rows, bound(&ws, slot));
                     bounded += 1;

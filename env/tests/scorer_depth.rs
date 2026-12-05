@@ -130,8 +130,15 @@ use std::sync::{Arc, Mutex};
 /// was 0x56eb986301539311). The two cases with worlds are 0.9.0.dev9's: the worlds' builds are drawn by the
 /// stratified draw (`worlds::Strata`, pcsa request M) in place of the exponential race, so other builds are
 /// searched (dev4 to dev8 gave 0xef7c7623a21e4952 and 0x27928db83346f780); the search itself is unchanged
-/// (the one-world case, which draws no build, keeps its digest).
-const GOLDEN: &[(u64, usize)] = &[(0xc523b9a8d1732b9e, 207), (0x70d808351e395aea, 108), (0x5172ee5b9bb7b83b, 109)];
+/// (the one-world case, which draws no build, keeps its digest). All three are 0.9.0.dev11's: the Sitrus
+/// Berry and Focus Sash facts exclude builds (and steer the fill's item in the one world), and Item Clause
+/// replaces an item where it was dropped (`DEV10_GOLDEN`: with `berry=0,sash=0,clause=0` the values of
+/// dev9 and dev10 come back).
+const GOLDEN: &[(u64, usize)] = &[(0xddacabf784fced1f, 207), (0xe6033850c059d34b, 108), (0xbd687558d4536b61, 109)];
+
+/// 0.9.0.dev9 and dev10's digests for `GOLDEN_CASES`, given again by the options that turn off what
+/// 0.9.0.dev11 added to the worlds.
+const DEV10_GOLDEN: &[(u64, usize)] = &[(0xc523b9a8d1732b9e, 207), (0x70d808351e395aea, 108), (0x5172ee5b9bb7b83b, 109)];
 
 const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead", 30, 5), ("lookahead@worlds=2,samples=2", 15, 6), ("lookahead@worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
 
@@ -145,6 +152,16 @@ fn depth_one_is_unchanged() {
     }
     for (((name, _, _), got), want) in GOLDEN_CASES.iter().zip(&got).zip(GOLDEN) {
         assert_eq!(got, want, "{}", name);
+    }
+}
+
+/// With the Sitrus Berry and Focus Sash checks and the Item Clause replacement off, depth 1 gives 0.9.0.dev10's
+/// digests: nothing else changed.
+#[test]
+fn depth_one_with_the_dev11_options_off_is_dev10() {
+    for ((name, games, seed), want) in GOLDEN_CASES.iter().zip(DEV10_GOLDEN) {
+        let off = name.replace("lookahead", "lookahead@berry=0,sash=0,clause=0").replace("0@", "0,");
+        assert_eq!(&golden_digest(&off, *games, *seed), want, "{}", off);
     }
 }
 

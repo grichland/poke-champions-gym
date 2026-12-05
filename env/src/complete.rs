@@ -273,7 +273,8 @@ pub fn default_spread(sp: SpeciesId, r: Role) -> (u8, [u8; 6]) {
 }
 
 /// What the fill reads besides the Pokemon: the table's prior, the `fill` option, the evidence facts in
-/// use, its speed facts, whether `speedfix` is on, and whether items may have changed hands.
+/// use, its speed facts, whether `speedfix` is on, whether items may have changed hands, and the items it
+/// may never be given (another of theirs is known to have had them: `worlds::hard_items`).
 pub struct Ctx<'a> {
     pub prior: &'a Prior,
     pub fill: u8,
@@ -281,6 +282,7 @@ pub struct Ctx<'a> {
     pub speed: &'a [SpeedFact],
     pub speedfix: bool,
     pub free: bool,
+    pub hard: &'a [ItemId],
 }
 
 /// The fill's result: the build, its speed repair (when it chose the nature and points and they
@@ -454,7 +456,7 @@ pub fn fill_build(m: &MonState, seed: &OppGuess, taken: &[ItemId], cx: &Ctx) -> 
     let mut pick: Option<(ItemId, AbilityId)> = None;
     'tiers: for (facts, clause) in [(cx.facts, true), (cx.facts, false), (0, true), (0, false)] {
         for &it in &items {
-            if clause && taken.contains(&it) {
+            if (clause && taken.contains(&it)) || (cx.hard.contains(&it) && known_item(m) != Some(it)) {
                 continue;
             }
             for &ab in &abilities {
@@ -479,6 +481,47 @@ pub fn fill_build(m: &MonState, seed: &OppGuess, taken: &[ItemId], cx: &Ctx) -> 
     }
     let guess = OppGuess { slot: seed.slot, moves: mv, item: Some(s.item), ability: Some(s.ability), nature: Some(s.nature), points: Some(s.evs), gender: seed.gender };
     Filled { guess, repaired: fix, speed_dropped }
+}
+
+/// Build `c` of opposing Pokemon `m` with its item replaced (0.9.0.dev11, `worlds::Checks::clause`): every
+/// build of the table that passes the checks holds an item it may not hold (another of theirs had it, or a
+/// teammate drew it before in the world). The item: the first of the fill's
+/// order (the species' items in the table by count, then the generic ones, then every legal item; never a
+/// Mega Stone, a Choice item or Assault Vest only with four damaging moves) that is not in `hard` (never)
+/// nor in `soft` (drawn before in its world) and agrees with the reveals, the evidence facts in use and its
+/// speed facts (`cx.speed`); then without the speed facts, then without the evidence facts, then without
+/// `soft`. The ability is kept when the species has it (not a Mega form's own), else the one shown, else the
+/// species' in the table by count, then its own in order; moves, nature and points are kept.
+pub fn rehome(m: &MonState, c: &MonSpec, hard: &[ItemId], soft: &[ItemId], cx: &Ctx) -> MonSpec {
+    let sp = c.species;
+    let prior = cx.prior.species(sp).filter(|p| !p.moves.is_empty());
+    let items = item_order(sp, &c.moves[..(c.nmoves as usize).min(4)], prior);
+    let own: Vec<AbilityId> = sp.data().abilities.iter().copied().filter(|a| a.0 != 0).collect();
+    let mut abilities: Vec<AbilityId> = Vec::new();
+    let firsts = [Some(c.ability), shown_ability(m)];
+    let table = prior.map_or(&[][..], |p| &p.abilities[..]);
+    for a in firsts.into_iter().flatten().chain(table.iter().copied()).chain(own.iter().copied()) {
+        if own.contains(&a) && !abilities.contains(&a) {
+            abilities.push(a);
+        }
+    }
+    if abilities.is_empty() {
+        abilities.push(c.ability);
+    }
+    for (facts, speed, keep_soft) in [(cx.facts, true, true), (cx.facts, false, true), (0, false, true), (cx.facts, true, false), (0, false, false)] {
+        for &it in &items {
+            if hard.contains(&it) || (keep_soft && soft.contains(&it)) {
+                continue;
+            }
+            for &ab in &abilities {
+                let s = MonSpec { item: it, ability: ab, ..*c };
+                if excluded(m, facts, &s, cx.free).is_none() && (!speed || speed_excluded(cx.speed, &s, cx.free).is_none()) {
+                    return s;
+                }
+            }
+        }
+    }
+    MonSpec { item: items.iter().copied().find(|i| !hard.contains(i)).unwrap_or(items::LEFTOVERS), ability: abilities[0], ..*c }
 }
 
 /// What keeps the build guess `g` of opposing Pokemon `m` from being complete, as the engine will play it
