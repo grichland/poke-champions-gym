@@ -276,7 +276,9 @@ fn a_player_does_not_grow() {
 #[test]
 fn the_lightest_worlds_are_left_out() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    let bs = battles(1, 13);
+    // three games (one until 0.9.0.dev13): on 0.9.0.dev13's shipped pool the first game of seed 13 is short (4
+    // decisions, 1 with worlds left out); three give 18 decisions, 6 checked (the first game's among them)
+    let bs = battles(3, 13);
     let mut all = mk("lookahead@depth=1,worlds=64,samples=4,budget_ms=0,threads=2,memory_mb=0");
     let mut cut = mk("lookahead@depth=1,worlds=64,samples=4,budget_ms=0,threads=2,memory_mb=48");
     let mut checked = 0;
