@@ -79,6 +79,9 @@ pub struct MonState {
     pub pp_uncertain: bool,
     /// `hp` is the Battle's estimate after a silent heal (the opponent's Regenerator), until an HP row
     pub hp_estimated: bool,
+    /// it left the field with a status while it may have Natural Cure (its species can, no other ability
+    /// shown), which cures silently: `status` may be gone, until a status or cure row (0.9.0.dev13)
+    pub status_maybe_cured: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -370,6 +373,8 @@ pub struct Battle {
     pub facts: crate::facts::Facts,
     /// turn order against speed (`speed.rs`)
     pub speed: crate::speed::SpeedFacts,
+    /// damaging hits between the actives (`facts_damage.rs`, 0.9.0.dev13)
+    pub damage: crate::facts_damage::DamageFacts,
 }
 
 /// The key of a battle tag (`Battle::key`): FNV-1a over its bytes.

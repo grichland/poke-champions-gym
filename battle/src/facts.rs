@@ -301,6 +301,7 @@ pub fn after_event(b: &mut Battle, e: &Event) {
         window_event(b, e);
     }
     crate::facts_items::after_event(b, e);
+    crate::facts_damage::after_event(b, e);
     if matches!(e, Event::Turn { .. }) {
         commit(b);
     }
@@ -429,10 +430,12 @@ fn close(b: &mut Battle) {
 /// turns are read under, so one dirty turn ends recording for the rest of the battle.
 fn commit(b: &mut Battle) {
     close(b);
-    let f = &mut b.facts;
     // a live Session's notes (a `screen_offer` disagreement, about our own offered moves only) are not
     // anomalies and do not count
-    if b.gaps == 0 && b.unread == 0 && b.anomalies == 0 && !b.incomplete {
+    let clean = b.gaps == 0 && b.unread == 0 && b.anomalies == 0 && !b.incomplete;
+    crate::facts_damage::commit(b, clean);
+    let f = &mut b.facts;
+    if clean {
         for i in 0..6 {
             f.mons[i] |= f.pend[i];
         }

@@ -51,7 +51,8 @@ Version 0.10, as CG 0.9.0.dev4 writes it, adds fields to `notes.search` (section
 evidence kinds `leftovers`, `life_orb`, `rocky_helmet` and `speed` in `reasons`, their facts in `dropped`, and
 `repaired`. Only fields were added; nothing the controller sends changes. CG 0.9.0.dev11 adds the evidence
 kinds `sitrus_berry` and `focus_sash` (in `reasons` and `dropped`) and the member fields `replaced` and
-`can_mega`; again only fields.
+`can_mega`; again only fields. CG 0.9.0.dev13 adds the evidence kind `damage` (in `reasons` and `dropped`),
+the member field `damage`, and `item_before` and `item` in `repaired`; only fields.
 Version 0.10, as CG 0.9.0.dev6 writes it, adds to each world member of `notes.search` `build` (how its build
 was made), `movefix` (the moves a function match swapped) and `topped`, and the world id's `-m` part (section 3,
 "Search notes"); every member's build is now complete, so `item`, `ability`, `nature` and `points` are null only
@@ -328,7 +329,8 @@ State, or a repeated or replayed reply):
                          "given": false, "build": "exact", "passed_over": 0,
                          "reasons": {"move": 0, "item": 0, "mega_stone": 0, "ability": 0, "choice_lock": 0,
                                      "entry": 0, "leftovers": 0, "life_orb": 0, "rocky_helmet": 0,
-                                     "sitrus_berry": 0, "focus_sash": 0, "speed": 0, "item_clause": 0},
+                                     "sitrus_berry": 0, "focus_sash": 0, "speed": 0, "damage": 0,
+                                     "item_clause": 0},
                          "dropped": []}, ...],
               "theirs": [{"kind":"move","move":"flamethrower","mega":false}, {"kind":"switch","mon":"rotomwash"}, ...],
               "matrix": [[1.5, -4.0, ...], ...], "scores": [3.1, null, ...]}, ...],
@@ -362,17 +364,24 @@ Pressure or Air Balloon), `leftovers` (it ended a turn on the field below full H
 `life_orb` (its damaging move took HP and no Life Orb row came; after a move with secondary effects a Sheer
 Force build passes), `rocky_helmet` (our contact move took HP from it and no Rocky Helmet row came),
 `sitrus_berry` (it was on the field at 48% HP or less with no Sitrus Berry row), `focus_sash` (our move's
-first hit took it from surely full HP to 0 with no Focus Sash row) and `speed`
+first hit took it from surely full HP to 0 with no Focus Sash row), `speed`
 (its place in a turn's order against our known speed, where every speed the build can have there is on the
-other side of ours). They are recorded only while the battle has had no gap, `unread` row or anomaly: from the
+other side of ours; from CG 0.9.0.dev13 also a turn where its plain move came first and ours, a plain move of
+the same priority, was stopped before acting: it fainted, flinched or could not move) and `damage` (CG
+0.9.0.dev13: a damaging hit between the actives that the build could not deal or take by CG's damage
+estimate over the whole roll range; such a build is down-weighted in the draws, not excluded, unless the
+lookahead option `damage_hard=1`, so `reasons.damage` counts only under that option). They are recorded only while the battle has had no gap, `unread` row or anomaly: from the
 first one on, nothing for the rest of the battle, since an unread row may hide a Magic Room or Gravity
 (lookahead options `checks`, `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `berry`, `sash`,
-`speed`). Readers
+`speed`, `speed_one`, `damage`). Readers
 take `reasons` as an object whose keys may grow. `dropped` names the evidence facts set aside for that Pokémon
 because no build that agrees with its reveals passed them all: `choice_lock`, `entry:intimidate` (one per
 announcement), `leftovers`, `life_orb`, `life_orb_sf` (the Life Orb fact after a move with secondary effects),
-`rocky_helmet`, `sitrus_berry`, `focus_sash`, and `speed` once when any of its turn-order facts was set aside (no build passes it and none
-can be repaired); usually empty. From CG 0.9.0.dev11: `replaced`,
+`rocky_helmet`, `sitrus_berry`, `focus_sash`, `speed` once when any of its turn-order facts was set aside (no build passes it and none
+can be repaired), and `damage` (CG 0.9.0.dev13) when no build that passes the other checks explains every
+hit; usually empty. With damage facts in use a member carries `damage`: `{"facts": 2, "down": 37, "fails": 0}`,
+its facts in use, how many of its candidates they down-weighted (or excluded), and how many the build drawn
+fails (null when the build was not drawn from the table). From CG 0.9.0.dev11: `replaced`,
 `{"item": "focussash", "why": "item_clause"}`, when the build drawn held an item another of theirs had (while
 items cannot have changed hands) or a teammate drew in the same world, and no build left kept to Item
 Clause, so its item was replaced by another (option `clause`; never noted when the item stays); and
@@ -382,7 +391,8 @@ has (it keeps the stone, in its base form). The id is
 to the next until a reveal replaces one of its builds, so an id that changed between replies marks a world
 replaced. A build whose nature and Speed points `lookahead` repaired to fit the turn order seen (option
 `speedfix`) carries `repaired`: `nature_before`, `points_before`, `nature`, `points` and `donor` (the stat
-the points came from, or null); the world's id then ends in `-s` and four hex digits that change with the
+the points came from, or null), and from CG 0.9.0.dev13 `item_before` and `item` when no nature and points
+fitted and the repair gave it a Choice Scarf (option `scarf`; points a repair frees go to HP with `speedhp`); the world's id then ends in `-s` and four hex digits that change with the
 repair. A world with a matched build (`movefix`) has an id ending in `-m` and four hex digits that change with
 the swaps (after the `-s` part when both). `theirs` are the opponent's choices in that world (null where it does not choose), `matrix[i][j]`
 the one-turn score of our action `actions[i]` against `theirs[j]` (null where the step failed) and `scores`

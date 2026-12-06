@@ -867,11 +867,12 @@ fn reveals(b: &Battle) -> String {
 
 /// The same Battle gives the same worlds; a later Battle of the same battle with nothing more revealed and
 /// no new evidence fact (other HP, turns, field) gives the same builds under the same ids; the key is the
-/// battle's. Turn-order facts (new evidence most turns) are left out here.
+/// battle's. Turn-order and damage facts (new evidence most turns) are left out here.
 #[test]
 fn worlds_stay_through_a_battle() {
     let table = env::sets::default_builds();
-    let no_speed = env::worlds::Checks { speed: false, speedfix: false, ..env::worlds::Checks::default() };
+    // the damage facts (0.9.0.dev13) are new evidence most turns too
+    let no_speed = env::worlds::Checks { speed: false, speedfix: false, damage: false, ..env::worlds::Checks::default() };
     let opponent_worlds = |b: &Battle, fill, table: &env::sets::BuildTable, n, rates, key| env::lookahead::opponent_worlds_with(b, fill, table, n, rates, key, no_speed);
     // 24 games (12 before the evidence facts counted as new evidence, 0.9.0.dev11)
     let bs = battles(24, 113);

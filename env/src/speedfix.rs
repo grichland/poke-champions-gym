@@ -7,6 +7,12 @@
 //! not use), then the smallest change of points, ties by nature index. Points for more Speed beyond the
 //! total of 66 come from stats the moves do not use, in a fixed order: the unused attacking stat, then HP,
 //! Def, SpD. Never inverted from a formula: every nature and point count is tried with `battle::speed`.
+//!
+//! 0.9.0.dev13: with `hp` (`worlds::Checks::speedhp`), points a repair frees (fewer Speed points than before)
+//! go to HP, then Def, then SpD (at most 32 each), so the build keeps its total. With the Scarf fallback
+//! (`scarf_repair`, `worlds::Checks::scarf`): when no nature and points fit, the build holding a Choice Scarf
+//! instead of its item, then repaired the same way, before the speed facts are dropped (the caller decides
+//! when a Scarf may be given: its item not shown, Item Clause, a species the table shows with a Choice item).
 
 use crate::from_battle::{POINTS_STAT, POINTS_TOTAL};
 use battle::speed::{cand_range, contradicts, SpeedFact};
@@ -30,7 +36,8 @@ pub fn speed_excluded<'a>(facts: impl IntoIterator<Item = &'a SpeedFact>, c: &Mo
     facts.into_iter().find(|f| contradicts(f, cand_range(f, c.nature, c.evs[SPE], c.ability, c.item)))
 }
 
-/// A repaired build: nature and points before and after, and the stat that gave points (if any).
+/// A repaired build: nature and points before and after, and the stat that gave points (if any); its item
+/// before and after (the same unless the Scarf fallback gave it a Choice Scarf).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Repair {
     pub nature_before: u8,
@@ -39,6 +46,15 @@ pub struct Repair {
     pub points: [u8; 6],
     /// the stat index points were taken from first
     pub donor: Option<usize>,
+    pub item_before: ItemId,
+    pub item: ItemId,
+}
+
+impl Repair {
+    /// The Scarf fallback gave it another item.
+    pub fn item_changed(&self) -> bool {
+        self.item != self.item_before
+    }
 }
 
 /// The attacking stats (Atk, SpA, Def for Body Press) the build's moves use.
@@ -75,10 +91,18 @@ fn stat_index(s: Option<Stat>) -> Option<usize> {
 }
 
 /// `c`'s points with `spe` Speed points, the excess over the total taken from donors; None when the donors
-/// cannot cover it.
-fn with_speed(c: &MonSpec, spe: u8, donors: &[usize]) -> Option<([u8; 6], Option<usize>)> {
+/// cannot cover it. `hp`: the points fewer Speed points free go to HP, then Def, then SpD (32 at most each).
+fn with_speed(c: &MonSpec, spe: u8, donors: &[usize], hp: bool) -> Option<([u8; 6], Option<usize>)> {
     let mut p = c.evs;
     p[SPE] = spe;
+    if hp && spe < c.evs[SPE] {
+        let mut free = c.evs[SPE] - spe;
+        for s in [HP, DEF, SPD] {
+            let add = free.min(POINTS_STAT.saturating_sub(p[s]));
+            p[s] += add;
+            free -= add;
+        }
+    }
     let total: u16 = p.iter().map(|&x| x as u16).sum();
     let mut excess = total.saturating_sub(POINTS_TOTAL);
     let mut first = None;
@@ -100,6 +124,11 @@ fn with_speed(c: &MonSpec, spe: u8, donors: &[usize]) -> Option<([u8; 6], Option
 /// when none does (the facts need an item or ability, or contradict each other). The item, ability and
 /// moves are kept.
 pub fn repair(c: &MonSpec, facts: &[SpeedFact]) -> Option<Repair> {
+    repair_with(c, facts, false)
+}
+
+/// `repair`, with the freed points put into HP when `hp` (see the header).
+pub fn repair_with(c: &MonSpec, facts: &[SpeedFact], hp: bool) -> Option<Repair> {
     if facts.is_empty() {
         return None;
     }
@@ -130,10 +159,10 @@ pub fn repair(c: &MonSpec, facts: &[SpeedFact]) -> Option<Repair> {
             if best.as_ref().map_or(false, |(k, _)| *k <= key) {
                 continue;
             }
-            let Some((points, donor)) = with_speed(c, spe, &donors) else { continue };
+            let Some((points, donor)) = with_speed(c, spe, &donors, hp) else { continue };
             let fits = facts.iter().all(|f| !contradicts(f, cand_range(f, n, spe, c.ability, c.item)));
             if fits {
-                best = Some((key, Repair { nature_before: c.nature, points_before: c.evs, nature: n, points, donor }));
+                best = Some((key, Repair { nature_before: c.nature, points_before: c.evs, nature: n, points, donor, item_before: c.item, item: c.item }));
             }
         }
     }
@@ -142,7 +171,24 @@ pub fn repair(c: &MonSpec, facts: &[SpeedFact]) -> Option<Repair> {
 
 /// `c` with a repair applied.
 pub fn repaired(c: &MonSpec, r: &Repair) -> MonSpec {
-    MonSpec { nature: r.nature, evs: r.points, ..*c }
+    MonSpec { nature: r.nature, evs: r.points, item: r.item, ..*c }
+}
+
+/// The Scarf fallback (see the header): `c` holding a Choice Scarf, its nature and points kept when that fits
+/// every fact, else repaired (`repair_with`); None when nothing fits. The caller has checked that it may hold
+/// one.
+pub fn scarf_repair(c: &MonSpec, facts: &[SpeedFact], hp: bool) -> Option<Repair> {
+    if facts.is_empty() || c.item == items::CHOICESCARF {
+        return None;
+    }
+    let s = MonSpec { item: items::CHOICESCARF, ..*c };
+    let mut r = if speed_excluded(facts, &s, false).is_none() {
+        Repair { nature_before: c.nature, points_before: c.evs, nature: c.nature, points: c.evs, donor: None, item_before: c.item, item: s.item }
+    } else {
+        repair_with(&s, facts, hp)?
+    };
+    r.item_before = c.item;
+    Some(r)
 }
 
 #[cfg(test)]
@@ -183,6 +229,37 @@ mod tests {
         let c = chomp("adamant", [2, 32, 0, 32, 0, 0], &["earthquake"]);
         let r = repair(&c, &[fact(true, 130)]).unwrap();
         assert_eq!((r.points, r.donor), ([2, 32, 0, 24, 0, 8], Some(SPA)));
+    }
+
+    #[test]
+    fn freed_points_go_to_hp() {
+        // adamant 32 Speed points (154); they moved second against 125: 3 points, 29 freed: HP 2 + 29 = 31
+        let c = chomp("adamant", [2, 32, 0, 0, 0, 32], &["earthquake"]);
+        let r = repair_with(&c, &[fact(false, 125)], true).unwrap();
+        assert_eq!(r.points, [31, 32, 0, 0, 0, 3]);
+        // beyond 32 in HP the rest goes to Def, then SpD; the old rule leaves them unspent
+        let c = chomp("adamant", [32, 32, 0, 0, 0, 2], &["earthquake"]);
+        let r = repair_with(&c, &[fact(false, 110)], true).unwrap();
+        assert!(r.points[SPE] < 2 && r.points[HP] == 32 && r.points[DEF] > 0, "{:?}", r);
+        assert_eq!(r.points.iter().map(|&x| x as u16).sum::<u16>(), c.evs.iter().map(|&x| x as u16).sum::<u16>());
+        let old = repair(&c, &[fact(false, 110)]).unwrap();
+        assert_eq!((old.points[DEF], old.points[SPE]), (0, r.points[SPE]));
+        assert!(!r.item_changed());
+    }
+
+    #[test]
+    fn scarf_fallback() {
+        // beyond any nature and points (154 at most): a Choice Scarf (adamant 32: 231) explains it
+        let c = chomp("adamant", [2, 32, 0, 0, 0, 32], &["earthquake"]);
+        assert!(repair(&c, &[fact(true, 200)]).is_none());
+        let r = scarf_repair(&c, &[fact(true, 200)], true).unwrap();
+        assert_eq!((r.item, r.item_before, r.nature, r.points), (items::CHOICESCARF, ItemId::NONE, c.nature, c.evs));
+        assert!(r.item_changed());
+        assert!(speed_excluded(&[fact(true, 200)], &repaired(&c, &r), false).is_none());
+        // a Scarf and fewer points: slower than 150 with a Scarf needs at most 99 raw (adamant 0 points: 122)
+        assert!(scarf_repair(&c, &[fact(false, 150)], true).is_none());
+        // too fast even with a Scarf
+        assert!(scarf_repair(&c, &[fact(true, 400)], true).is_none());
     }
 
     #[test]

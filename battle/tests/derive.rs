@@ -53,7 +53,7 @@ fn rule1_nameless_rows_belong_to_the_last_move() {
 }
 
 /// A critical hit's nameless row belongs to the most recent move (rule 1); a multi-hit move may write any
-/// number of them; the flag changes nothing else the Battle holds.
+/// number of them; the flag changes nothing else the Battle holds but the damage facts' own mark (0.9.0.dev13).
 #[test]
 fn rule1_critical_hits_belong_to_the_last_move() {
     let rows = |crits: usize| {
@@ -97,7 +97,13 @@ fn rule1_critical_hits_belong_to_the_last_move() {
     assert_eq!(a.opp(0).biggest_hit, b.opp(0).biggest_hit);
     let mut ab = *a.bt();
     ab.sides[0].last.crit = false;
-    assert!(ab == *b.bt());
+    // the damage facts mark their critical hits (0.9.0.dev13): the only other difference
+    let crits = |t: &T| t.bt().damage.of(0).map(|f| f.flags & battle::facts_damage::df::CRIT != 0).collect::<Vec<_>>();
+    assert!(crits(&a).iter().any(|&c| c) && crits(&b).iter().all(|&c| !c));
+    ab.damage = Default::default();
+    let mut bb = *b.bt();
+    bb.damage = Default::default();
+    assert!(ab == bb);
     // with no move before it, the row is an anomaly
     let mut t = T::new("gholdengo", "garchomp");
     t.turn(1);

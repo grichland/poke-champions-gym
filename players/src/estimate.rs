@@ -167,6 +167,11 @@ pub fn move_type(atk: &Fighter, mv: MoveId, field: &FieldView) -> (Type, bool) {
 /// Sum of effectiveness steps over the defender's types, None if a type does not affect it.
 fn type_steps(atk: &Fighter, mv: MoveId, ty: Type, def: &Fighter, field: &FieldView) -> Option<i32> {
     let d = mv.data();
+    // Iron Ball: a Ground move is neutral against a Flying holder that nothing else grounds (the engine's
+    // `Effectiveness` for the item, `sim/items.rs`)
+    if ty == Type::Ground && def.it() == "ironball" && def.has_type(Type::Flying) && !field.gravity && def.vols & (vf::SMACKDOWN | vf::INGRAIN) == 0 {
+        return Some(0);
+    }
     let mut steps = 0;
     for &t in def.types.iter() {
         if !t.is_real() {
@@ -572,7 +577,9 @@ pub fn estimate_mode(field: &FieldView, atk: &Fighter, mv: MoveId, def: &Fighter
         "lifeorb" => f = chain(f, 5324),
         _ => {}
     }
-    if let Some(t) = resist_berry(def.it()) {
+    // a resist Berry is not eaten under the attacker's Unnerve or As One
+    let unnerve = matches!(a_ab, "unnerve" | "asoneglastrier" | "asonespectrier");
+    if let Some(t) = resist_berry(def.it()).filter(|_| !unnerve) {
         if t == ty && (steps > 0 || t == Type::Normal) {
             f = chain(f, 2048);
         }

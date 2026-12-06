@@ -161,6 +161,16 @@ const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2", 30, 5), ("lo
 /// pool: (0x1f5bf73d89124608, 227), (0xbd0ace72dd81c9ce, 104) and (0x53d4900d6de085c6, 104).
 const GOLDEN_CACHED: &[(u64, usize)] = &[(0x455a2632050eae33, 205), (0x21d90d4c8e8c36c3, 99), (0x1b82a0a7bdb72d3f, 107)];
 
+/// `GOLDEN` and `GOLDEN_CACHED` are the values without the evidence of 0.9.0.dev13, now with it off
+/// (`DEV13_OFF`); `GOLDEN_13` and `GOLDEN_CACHED_13` are those with it on (the default), on 0.9.0.dev13's
+/// shipped pool. On 0.9.0.dev12's pool (the evidence branch's pins, which this code still gives there):
+/// `GOLDEN_13` (0x7367880f243f5dd2, 227), (0x5b5f78a7fb1f2efc, 104), (0xf7582c784cb98f11, 104);
+/// `GOLDEN_CACHED_13` (0x2c47b9aca7a1a5a8, 227), (0xdd113f6aea826476, 104), (0x58d930da125a77c8, 104).
+const DEV13_OFF: &str = "speed_one=0,scarf=0,speedhp=0,damage=0";
+/// The one-world case moves too: its fill reads the one-sided speed facts and puts freed points into HP.
+const GOLDEN_13: &[(u64, usize)] = &[(0xe406fe6adcd304fa, 205), (0x1d1b7cc234614790, 99), (0x3d94f3218b49a8fb, 107)];
+const GOLDEN_CACHED_13: &[(u64, usize)] = &[(0x87482c21c4a0e29d, 205), (0xd0534c794b60d815, 99), (0x4f815b7cc741da1a, 107)];
+
 /// `name` with options added.
 fn with(name: &str, extra: &str) -> String {
     format!("{}{}{}", name, if name.contains('@') { "," } else { "@" }, extra)
@@ -172,15 +182,28 @@ fn with(name: &str, extra: &str) -> String {
 /// digests of `GOLDEN_CACHED`.
 #[test]
 fn depth_one_is_unchanged() {
-    for (extra, want) in [("threads=1", GOLDEN), ("threads=3", GOLDEN), ("cache=1,threads=1", GOLDEN_CACHED), ("cache=1,threads=4", GOLDEN_CACHED)] {
-        let got: Vec<(u64, usize)> = GOLDEN_CASES.iter().map(|(name, games, seed)| golden_digest(&with(name, extra), *games, *seed)).collect();
+    let mut bad = Vec::new();
+    let cases = [
+        ("threads=1".to_string(), GOLDEN_13),
+        ("threads=3".to_string(), GOLDEN_13),
+        ("cache=1,threads=1".to_string(), GOLDEN_CACHED_13),
+        ("cache=1,threads=4".to_string(), GOLDEN_CACHED_13),
+        (format!("{},threads=1", DEV13_OFF), GOLDEN),
+        (format!("{},threads=3", DEV13_OFF), GOLDEN),
+        (format!("{},cache=1,threads=1", DEV13_OFF), GOLDEN_CACHED),
+    ];
+    for (extra, want) in cases {
+        let got: Vec<(u64, usize)> = GOLDEN_CASES.iter().map(|(name, games, seed)| golden_digest(&with(name, &extra), *games, *seed)).collect();
         for ((name, _, _), got) in GOLDEN_CASES.iter().zip(&got) {
-            println!("{} -> {:#018x} over {} decisions", with(name, extra), got.0, got.1);
+            println!("{} -> {:#018x} over {} decisions", with(name, &extra), got.0, got.1);
         }
         for (((name, _, _), got), want) in GOLDEN_CASES.iter().zip(&got).zip(want) {
-            assert_eq!(got, want, "{}", with(name, extra));
+            if got != want {
+                bad.push(with(name, &extra));
+            }
         }
     }
+    assert!(bad.is_empty(), "{:?}", bad);
 }
 
 /// With the Sitrus Berry and Focus Sash checks and the Item Clause replacement off (and `keepswitches=0`),
@@ -190,7 +213,7 @@ fn depth_one_is_unchanged() {
 fn depth_one_with_the_world_options_off_is_as_before() {
     for t in ["threads=1", "threads=3"] {
         for ((name, games, seed), want) in GOLDEN_CASES.iter().zip(WORLDS_OFF_GOLDEN) {
-            let off = with(name, &format!("berry=0,sash=0,clause=0,keepswitches=0,{}", t));
+            let off = with(name, &format!("berry=0,sash=0,clause=0,keepswitches=0,{},{}", DEV13_OFF, t));
             let got = golden_digest(&off, *games, *seed);
             println!("{} -> {:#018x} over {} decisions", off, got.0, got.1);
             assert_eq!(&got, want, "{}", off);
@@ -204,7 +227,7 @@ fn depth_one_with_the_world_options_off_is_as_before() {
 fn depth_one_ignores_the_new_options() {
     let (name, games, seed) = GOLDEN_CASES[1];
     let got = golden_digest(&with(name, "innerblend=0.2,rootmargin=1,rootmax=11,threads=1"), games, seed);
-    assert_eq!(got, GOLDEN[1]);
+    assert_eq!(got, GOLDEN_13[1]);
 }
 
 fn dummy() -> Position {

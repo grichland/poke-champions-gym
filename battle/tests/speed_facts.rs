@@ -70,6 +70,7 @@ fn silent_cases() {
     let cases: Vec<(&str, Vec<&str>)> = vec![
         ("a switch first", vec![r#"{"k":"withdraw","side":"opp","mon":"garchomp"}"#, r#"{"k":"enter","side":"opp","mon":"gengar"}"#, OWN_MOVE]),
         ("cant first", vec![r#"{"k":"cant","side":"opp","mon":"garchomp","reason":"par"}"#, OWN_MOVE]),
+        // we KO'd them first: their choice is not known (a one-sided fact only goes the other way)
         ("only one moved", vec![OWN_MOVE, r#"{"k":"faint","side":"opp","mon":"garchomp"}"#]),
         ("a charge", vec![r#"{"k":"prepare","side":"opp","mon":"garchomp","move":"solarbeam"}"#, OWN_MOVE]),
         ("a called move", vec![r#"{"k":"move","side":"opp","mon":"garchomp","move":"earthquake","called_by":"copycat"}"#, OWN_MOVE]),
@@ -205,4 +206,141 @@ fn screen_copy_and_session() {
     let dirty = run(false, true);
     assert_eq!((0..6).map(|i| dirty.builder.battle.speed.count(i)).sum::<usize>(), 0);
     let _ = AbilityId::NONE;
+}
+
+const OWN_KO: [&str; 2] = [r#"{"k":"hp","side":"own","mon":"gholdengo","dir":"lost","before":162,"after":0}"#, r#"{"k":"faint","side":"own","mon":"gholdengo"}"#];
+
+fn cant(reason: &str) -> String {
+    format!(r#"{{"k":"cant","side":"own","mon":"gholdengo","reason":"{}"}}"#, reason)
+}
+
+/// Turn 1 with our order `order` (a move of Gholdengo), `rows`, then turn 2.
+fn ordered(rows: &[&str], order: Option<&str>) -> T {
+    let mut t = T::new("gholdengo", "garchomp");
+    t.e(&turn(1));
+    if let Some(mv) = order {
+        t.input(Input::Order(Order::Move { mv: mv.into(), mega: false }));
+    }
+    t.es(rows);
+    t.e(&turn(2));
+    t
+}
+
+fn ones(t: &T) -> Vec<SpeedFact> {
+    (0..6).flat_map(|i| t.b.battle.speed.ones_of(i).copied().collect::<Vec<_>>()).collect()
+}
+
+/// One-sided facts (0.9.0.dev13): their plain move first and ours, whose recorded choice was a plain move of
+/// the same priority, stopped before acting (fainted in their move's rows, flinched, could not move).
+#[test]
+fn one_sided() {
+    let ko = [OPP_MOVE, OWN_KO[0], OWN_KO[1]];
+    let t = ordered(&ko, Some("makeitrain"));
+    let f = ones(&t);
+    assert_eq!(f.len(), 1, "{:?}", t.b.anomalies);
+    assert!(f[0].first);
+    assert_eq!(f[0].ours, 150);
+    assert_ne!(f[0].flags & battle::speed::ff::ONE_SIDED, 0);
+    // kept apart: the two-sided facts are those of before
+    assert!(facts(&t).is_empty());
+    assert_eq!(t.b.battle.speed.of_with(0, true).count(), 1);
+    assert_eq!(t.b.battle.speed.of_with(0, false).count(), 0);
+    for reason in battle::speed::STOP_REASONS {
+        let c = cant(reason);
+        // the status or volatile it reads, set before the turn
+        let before = match reason {
+            "slp" | "frz" | "par" => format!(r#"{{"k":"status","side":"own","mon":"gholdengo","status":"{}"}}"#, reason),
+            "attract" => r#"{"k":"volatile","side":"own","mon":"gholdengo","effect":"attract"}"#.to_string(),
+            _ => r#"{"k":"result","how":"super"}"#.to_string(),
+        };
+        let mut t = T::new("gholdengo", "garchomp");
+        if reason != "flinch" {
+            t.e(&before);
+        }
+        t.e(&turn(1));
+        t.input(Input::Order(Order::Move { mv: "makeitrain".into(), mega: false }));
+        t.es(&[OPP_MOVE, &c, &turn(2)]);
+        assert_eq!(ones(&t).len(), 1, "{}: {:?}", reason, t.b.anomalies);
+    }
+    // silent: our choice not known, a priority move of ours, a switch, a correction of our choice, our cant
+    // first, another reason, a faint outside their move's rows, Trick Room, a called move of theirs
+    let par = cant("par");
+    let other = cant("taunt");
+    let cases: Vec<(&str, Vec<&str>, Option<&str>)> = vec![
+        ("no order", ko.to_vec(), None),
+        ("a status move of ours: same table priority", vec![OPP_MOVE, &par], Some("nastyplot")),
+        ("our cant first", vec![&par, OPP_MOVE], Some("makeitrain")),
+        ("another reason", vec![OPP_MOVE, &other], Some("makeitrain")),
+        ("Trick Room", vec![r#"{"k":"field","effect":"trickroom","what":"start"}"#, OPP_MOVE, &par], Some("makeitrain")),
+        ("a called move", vec![r#"{"k":"move","side":"opp","mon":"garchomp","move":"earthquake","called_by":"copycat"}"#, &par], Some("makeitrain")),
+        ("a priority shown off the table", vec![r#"{"k":"move","side":"opp","mon":"garchomp","move":"earthquake","priority":1}"#, &par], Some("makeitrain")),
+        ("Quick Claw", vec![r#"{"k":"item","side":"opp","mon":"garchomp","item":"quickclaw","what":"activated"}"#, OPP_MOVE, &par], Some("makeitrain")),
+    ];
+    for (name, rows, order) in cases {
+        let t = ordered(&rows, order);
+        let want = usize::from(name.starts_with("a status move"));
+        assert_eq!(ones(&t).len(), want, "{}: {:?}", name, ones(&t));
+    }
+    // a priority of ours unlike theirs (Recover is 0 too; Sucker Punch-like +1 is not in the set: use the
+    // table directly)
+    assert!(!battle::speed::plain_own(MoveId::from_id("aquajet"), MoveId::from_id("earthquake").unwrap()));
+    assert!(!battle::speed::plain_own(MoveId::from_id("focuspunch"), MoveId::from_id("earthquake").unwrap()));
+    assert!(battle::speed::plain_own(MoveId::from_id("shadowball"), MoveId::from_id("earthquake").unwrap()));
+    // a row of ours that corrects our recorded choice (rule 31) silences the turn
+    let mut t = T::new("gholdengo", "garchomp");
+    t.e(&turn(1));
+    t.input(Input::Order(Order::Move { mv: "makeitrain".into(), mega: false }));
+    t.es(&[OWN_MOVE.replace("makeitrain", "shadowball").as_str()]);
+    t.b.battle.speed.pend.first = [battle::speed::First::None, battle::speed::First::None];
+    t.es(&[OPP_MOVE, &par, &turn(2)]);
+    assert!(ones(&t).is_empty());
+    // a restart rebuilds the same facts
+    let t = ordered(&ko, Some("makeitrain"));
+    assert_eq!(Builder::rebuild(&t.rec).battle.speed, t.b.battle.speed);
+}
+
+/// A silent Natural Cure (a species that can have it, no other ability shown) may have ended a status while
+/// it was out: back in, its speed is not known, and no turn gives a fact (the review of 6 Dec).
+#[test]
+fn natural_cure_may_end_a_status() {
+    let mut team = team();
+    team[0] = set("gholdengo", Some("choicescarf"), "goodasgold", ["makeitrain", "shadowball", "nastyplot", "recover"], 162);
+    let mut t = T { b: Builder::new(), rec: vec![] };
+    let preview: Vec<Option<String>> = ["altaria", "gengar", "corviknight", "rotomwash", "dragonite", "ditto"].iter().map(|s| Some(s.to_string())).collect();
+    t.input(Input::Msg(msg(Body::BattleStart { own_team: team, opp_preview: preview })));
+    t.input(Input::Picks(Picks { picks: vec![0, 1, 2] }));
+    let alt_move = r#"{"k":"move","side":"opp","mon":"altaria","move":"dragonpulse"}"#;
+    t.es(&[r#"{"k":"enter","side":"own","mon":"gholdengo"}"#, r#"{"k":"enter","side":"opp","mon":"altaria"}"#, &turn(1)]);
+    t.es(&[r#"{"k":"status","side":"opp","mon":"altaria","status":"par"}"#, alt_move, OWN_MOVE, &turn(2)]);
+    assert_eq!(facts(&t).len(), 1, "paralysed and known: a fact");
+    t.es(&[r#"{"k":"withdraw","side":"opp","mon":"altaria"}"#, r#"{"k":"enter","side":"opp","mon":"gengar"}"#, OWN_MOVE, &turn(3)]);
+    t.es(&[r#"{"k":"withdraw","side":"opp","mon":"gengar"}"#, r#"{"k":"enter","side":"opp","mon":"altaria"}"#, OWN_MOVE, &turn(4)]);
+    assert!(t.b.battle.sides[1].team[0].status_maybe_cured);
+    t.es(&[alt_move, OWN_MOVE, &turn(5)]);
+    assert_eq!(facts(&t).len(), 1, "no fact while the status may be gone");
+}
+
+/// The order of a turn in which we Mega Evolved was fixed with our ability before it (Stall's place):
+/// no fact that turn; nor when the only alternatives of ours had a lower priority than their move.
+#[test]
+fn a_mega_from_an_order_ability_and_slower_alternatives_are_silent() {
+    let mut team = team();
+    team[0] = set("sableye", Some("sablenite"), "stall", ["shadowball", "recover", "willowisp", "foulplay"], 125);
+    let mut t = T::from_team(team, [0, 1, 2], "sableye", "garchomp");
+    t.e(&turn(1));
+    t.es(&[r#"{"k":"mega","side":"own","mon":"sableye","form":"sableyemega"}"#, OPP_MOVE, r#"{"k":"move","side":"own","mon":"sableye","move":"shadowball"}"#, &turn(2)]);
+    assert!(facts(&t).is_empty());
+    // Trick Room (-7) among our moves: a stopped turn gives no one-sided fact
+    let mut team = team_with_trick_room();
+    let mut t = T::from_team(std::mem::take(&mut team), [0, 1, 2], "gholdengo", "garchomp");
+    t.e(&turn(1));
+    t.input(Input::Order(Order::Move { mv: "makeitrain".into(), mega: false }));
+    t.es(&[OPP_MOVE, OWN_KO[0], OWN_KO[1], &turn(2)]);
+    assert!(ones(&t).is_empty());
+}
+
+fn team_with_trick_room() -> Vec<SetMsg> {
+    let mut team = team();
+    team[0] = set("gholdengo", Some("choicescarf"), "goodasgold", ["makeitrain", "shadowball", "trickroom", "recover"], 162);
+    team
 }

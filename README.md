@@ -89,8 +89,9 @@ the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
 ### 0.9.0.dev13
 
 Weighted teams, build alternatives and brings (pcsa's request O), `lookahead@seenweight`, two options of the
-deeper search with a scorer (`innerblend`, `rootmargin`/`rootmax`: off by default, SCORER.md 0.7.2), and the
-shipped pool updated to pcsa's latest exports with 42 broken sets repaired:
+deeper search with a scorer (`innerblend`, `rootmargin`/`rootmax`: off by default, SCORER.md 0.7.2), evidence
+the live worlds lacked (one-sided turn order, a Choice Scarf fallback with the freed points, damage facts: on by
+default), and the shipped pool updated to pcsa's latest exports with 42 broken sets repaired:
 
 - **Weighted teams, build alternatives and brings** (pcsa's request O, as agreed 5 Dec, with the owner's
   correction that lookahead's table counts the live sightings): a team object may carry a draw `weight` (>= 0,
@@ -110,7 +111,7 @@ shipped pool updated to pcsa's latest exports with 42 broken sets repaired:
   check every alternative (legality, completeness, coherence warnings), its species, the `confirmed` parts
   against every build (an error) and Item Clause over the combinations. A file without the new fields reads,
   draws and plays exactly as before: on the same file the golden digests of `test_teams_builtin.py` and the
-  scorer digests are 0.9.0.dev12's, and equal weights or one build per member draw the same stream as plain
+  scorer digests are unchanged by it, and equal weights or one build per member draw the same stream as plain
   teams (`env/tests/request_o.rs`). Tested on pcsa's export of 5 Dec (151 ladder teams, 150 with brings:
   `env/tests/data/seen_teams_o.json`).
 - **`lookahead@seenweight=W`** (default 1): the table drawn from the pool in use (or the shipped pool) counts
@@ -145,6 +146,94 @@ shipped pool updated to pcsa's latest exports with 42 broken sets repaired:
     emboar decision the extra positions pushed level 3 past the memory bound of the replay. So the default
     stays 0 until an A/B under the live budget says otherwise; `rootmax` 6 caps the cost at about twice
     `rootkeep=3`'s.
+- **Evidence the live worlds lacked** (the investigation of 5 Dec into bad live choices, wrong-worlds cases 1, 3 and
+  4: `cg-parked/2026-12-05-live-bugs-2-3/SYNTHESIS-dev11.md` R5/F5). Three checks join the others, each with its
+  option inside `checks`, all on by default (options table below):
+  - **One-sided turn order** (`speed_one`, `battle/src/speed.rs`). A turn gave no speed fact unless both sides
+    moved, so "KO'd before acting" recorded nothing. Now: their first action was a plain move and ours, whose
+    recorded choice was a plain move of the same priority, was stopped before acting (it fainted in their
+    move's rows, or flinched, was fully paralysed, asleep, frozen or infatuated after their move row): they were
+    faster. Same silences as the two-sided facts (Trick Room, Quick Claw or Quick Draw rows, Encore, priority
+    differences or shown off the table, Prankster and the other order abilities, Illusion possible, an unclean
+    log), and none when a row of ours corrected our recorded choice that turn (rule 31). "We KO'd them first"
+    stays silent. Kept apart from the two-sided facts (two per Pokemon), so with the option off the facts are
+    those of before.
+  - **Scarf fallback and freed points** (`scarf`, `speedhp`, `env/src/speedfix.rs`). When no nature and points
+    fit the speed facts, a drawn build whose item was not shown, with four damaging moves, of a species the
+    table shows with a Choice item, and with no Choice Scarf known on another of theirs, holds a Choice Scarf
+    (repaired again by nature and points if still needed; notes `repaired.item_before`/`item`) before the facts
+    are dropped. Points a repair frees go to HP, then Def, then SpD.
+  - **Damage facts** (`damage`, `damage_hard`; `battle/src/facts_damage.rs`, `env/src/damage.rs`). Per damaging
+    hit between the actives (the first hit of a multi-hit move; HP as the game shows it: ours exact, theirs in
+    percent, one point either way) the context is kept (forms, types, stat stages, abilities and items shown,
+    status, HP, screens including Aurora Veil, weather, terrain, Gravity, Wonder and Magic Room, critical hit,
+    a KO or endured hit as a lower bound), the newest four per Pokemon. Each candidate build (as the speed
+    repair leaves it) is run through CG's damage estimate over the whole roll range; per hit it cannot explain
+    its count in the draws is multiplied by 0.05 (`damage::SOFT`; its own factor, so a reveal elsewhere moves no
+    other build); `damage_hard=1` excludes it instead while another build explains every hit. Gates (no
+    verdict): a critical hit, moves with power rules the estimate does not follow, abilities and items it does
+    not follow (Parental Bond, Liquid Voice, Disguise, the Ruin abilities, Protosynthesis, Electromorphosis,
+    Champions' Aura Guard and Fire Mane, Eviolite, ...), Mold Breaker (the target's ability left out), a target
+    that used Glaive Rush, roosted that turn, is charging Dig/Dive/Fly or Minimized, types set by a row (the
+    Battle keeps a Soak through a Mega Evolution that the game undoes: a Battle bug left for its owner),
+    a pinch ability near its threshold, Knock Off into an item that does not act, an HP row a cause row gives
+    to another source, an immune result; nothing is recorded while an Illusion is possible. Notes: member
+    `damage` (`facts`, `down`, `fails`), `dropped` names `damage` when no build explains every hit, `reasons`
+    gains `damage` (counted only with `damage_hard`); rule counts `damage` and `speed_item`.
+
+  Real cases (`env/tests/evidence_dev13.rs`, replayed from pcsa run 20261205-170015 over the live table's rows,
+  pcsa bebd4a0): case 1 (battle 20261205T173318) their Dragapult's Dragon Darts KO'd our Choice Scarf Garchomp
+  (231) before it acted: a one-sided fact at 231; no Dragapult of that table reaches it, so every world's
+  Dragapult now holds a Choice Scarf (the speed facts were dropped before: Choice Band and Focus Sash ones),
+  Adamant above 80% of the weight (the first dart's 104); with pcsa's next table (0dfcc8e) the Scarf builds are
+  drawn as they are. Case 3 (20261205T170107): our Thunderbolt took Primarina from 100% to 63%; at the turn-2
+  decision Assault Vest Modest holds 83% of its worlds' weight (25% before; 100% with `damage_hard=1`), more after
+  the second Thunderbolt. Case 4 (20261205T170945): Gyarados's Earthquake took 83 from our Froslass; Adamant
+  holds 100% of its weight (54% before); Lucario-Mega-Z's speed repair now spends every point (HP first).
+
+  Gate (`bench/src/evidence_gate.rs`, true builds known in simulation; now with `speed_one` and `damage`:
+  `deleted` = true build failing a damage fact, `hard_deleted` = one `damage_hard=1` would exclude): over 14,400 games of six pairings (tower against max damage and against random, random against
+  random, max damage against random and tower against max damage on the rare pool `bench/data/gate_rare.json`,
+  lookahead against tower; 2 threads, seeds 21 to 26; `bench/results/2026-12-06-ev-gate-final2.jsonl`) no true
+  build failed a damage fact (0 down-weighted, 0 that `damage_hard=1` would exclude) and no one-sided speed fact
+  excluded one. Damage facts recorded 166,121 (about 11 a game), 824,789 checks against the true build with a
+  verdict and 126,724 without (13%); per member-decision holding damage facts they down-weight 6% (rare pool) to
+  17% of the candidates that pass the reveals. One-sided speed facts 19,660 (two-sided: about three times as many),
+  excluding 1% to 11% of the open candidates. The gates were found by this gate: Mold Breaker, Glaive Rush, Roost,
+  Dig, a Soak kept through a Mega Evolution, Electromorphosis's Charge, Aura Guard, Fire Mane, Mega Sol, Knock
+  Off under Klutz or Magic Room, Facade while asleep (the estimate doubles it; the engine does not), Leech Seed's
+  HP row after an immune move; earlier runs before those (about 30,000 more games) are in
+  `bench/results/2026-12-05-ev-gate.jsonl`.
+
+  **Review of 6 Dec** (an adversarial evidence gate over pools built to reach rare mechanics, about 113,000
+  games, found true builds hit). Fixed in a second commit: a silent Natural Cure (no ability shown) may end a
+  status while the Pokemon is out, and the Battle kept it (`MonState::status_maybe_cured`; no speed fact,
+  one- or two-sided, and no damage fact while it holds: a cured Altaria counted as paralysed, a cured Starmie
+  as burned); the Scarf fallback gave a Choice Scarf to a Pokemon seen using two moves in one stay (now refused
+  on a recorded Choice-lock fact, and the build with the Scarf must pass every fact in use); CG's damage
+  estimate (`players/src/estimate.rs`, shared by every player) made a Ground move super effective on a Flying
+  Iron Ball holder (the engine: neutral against the whole Pokemon) and halved a hit for a resist Berry under
+  the attacker's Unnerve or As One (the Berry is not eaten); the Minimize gate read a volatile nothing records
+  (now: raised evasion against a move that doubles on Minimize); a Mega Evolution that turn from Stall or another
+  order ability (ours, or theirs when shown) silences the turn's speed fact; a one-sided fact needs every move
+  of ours to have at least their move's priority (see `speed_one`); our Mega form's stats when our nature and
+  points were not read give no damage verdict; an immune result ends the Life Orb and Rocky Helmet watch (a
+  Leech Seed HP row after it read as the hit, a true Life Orb build excluded). After them the adversarial gate
+  (`bench/results/2026-12-06-ev-gate-adv.jsonl`, the reviewer's pools `adv1` to `adv7` and
+  `gate_rare.json`, 98,000 games, 2 threads) and the shipped and rare pools again
+  (`2026-12-06-ev-gate-final3.jsonl`, 14,400 games) show 0 true builds excluded or down-weighted by every
+  kind: `speed`, `speed_one`, `damage` (soft and hard), the item facts and the rest. With the new options off the
+  pinned digests are unchanged; the win rates against tower are the same games' (64.9%/64.9%, 63.1%/63.5%;
+  `bench/results/2026-12-06-ev-winrate2.jsonl`).
+
+  Reference values: every pinned digest comes back with `speed_one=0,scarf=0,speedhp=0,damage=0`
+  (`env/tests/scorer_budget.rs` `DEV13_OFF`, `scorer_depth.rs`, `scorer_playouts.rs` with the notes' new key left
+  out); the defaults' values are pinned beside them (`*_13`). The Battle grows from about 3.4 KB to 5.3 KB (damage facts 1.6 KB, one-sided speed facts 0.26 KB). `lookahead` against tower (`players_run`, 1000 games each, 2 threads, `bench/results/2026-12-06-ev-winrate.jsonl`):
+  seed 4411 64.9% with the new checks and 64.9% with them off, seed 4412 63.1% and 63.5% (64.0% and 64.2% over
+  2000 games, margin about 1.1 points: no detectable change; in simulation the table holds every true build);
+  no build incomplete; the `damage` rule fired 949 and 921 times in about 8,600 decisions, `speed_item` never
+  (the pool's tables hold the fast builds). Time per decision on one thread (`lookahead_speed`, 150 games, best
+  of 3, the machine shared with live play): 13.6 ms against 14.0 ms with the options off.
 - **The shipped pool** (`TEAMS`, 1027 teams): its dated ladder teams are pcsa's latest reviewed exports and 42
   broken sets of its 874 undated teams are repaired. pcsa commit 61dc7f7's `exports/cg-pool/2026-12-04.json`
   (52 teams, as at bebd4a0) and `2026-12-05.json` (101: bebd4a0's 92 unchanged, then 9 battles of the evening of
@@ -520,7 +609,9 @@ contradicts one is excluded like one that lacks a revealed move: `choice_lock` (
 one stay), `entry` (no announcement on entry where its ability or item would write one), `leftovers`,
 `life_orb`, `rocky_helmet` (no row where the item would write one), from 0.9.0.dev11 `berry` and `sash` (no
 Sitrus Berry eaten at 48% HP or less, no Focus Sash row on a one-hit KO from full HP; see 0.9.0.dev11) and
-`speed` (the turn's order against our known speed). Nothing is recorded after the battle's first gap, unread row or anomaly (an unread row may hide a
+`speed` (the turn's order against our known speed), and from 0.9.0.dev13 one-sided turn orders (`speed_one`), the
+speed repair's Scarf fallback and freed points (`scarf`, `speedhp`) and damage facts (`damage`, which
+down-weights a build rather than excluding it; see 0.9.0.dev13). Nothing is recorded after the battle's first gap, unread row or anomaly (an unread row may hide a
 Magic Room or Gravity that later turns would be read under; facts recorded before stay), a fact that would
 leave a Pokémon no build is dropped and named in `notes.search` (`dropped`), and `speedfix` repairs the drawn
 build's nature and Speed points when no known build fits the speed facts (`repaired` in the notes). All are on
@@ -1017,8 +1108,13 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `rocky_helmet` | 0, 1 (1) | our contact move hit it with no Rocky Helmet row: no Rocky Helmet (a Klutz build passes; silent when either fainted, with Long Reach or Magic Guard on ours, a hit into a Substitute); overrides `checks` |
 | `berry` | 0, 1 (1) | it was on the field from one action row (or the turn's start) to the next action row or the turn's end and ended it at 48% HP or less (above 0, its HP known) with no Sitrus Berry row: no Sitrus Berry (a Klutz build passes; silent when it left, fainted or entered in that span, with our Unnerve or As One on the field, Heal Block, Embargo or Magic Room, an ability change or Transform, its item shown or gone); overrides `checks` (0.9.0.dev11) |
 | `sash` | 0, 1 (1) | our damaging move's first HP row took it from surely full HP (no HP lost row of it in the battle) to 0 and it fainted with no Focus Sash row: no Focus Sash (a Klutz build passes; only a critical hit, effectiveness, hit count or our own ability and type rows may come before that row, so a multi-hit move's first hit must be the KO; silent for called moves, Struggle, future moves, under Magic Room or Embargo, a hit into a Substitute); overrides `checks` (0.9.0.dev11) |
-| `speed` | 0, 1 (1) | turn order against speed: it moved first while every speed the build can have there is below ours, or second while every one is above (`battle/src/speed.rs`); a tie never excludes; recorded only when both sides' first action is a plain move of the same priority, and never under Trick Room, Encore that turn, a Quick Claw or Quick Draw row, Transform, a possible Illusion, after Speed Swap, with an order-changing ability or item on our side, or after any gap, unread row or anomaly in the battle; overrides `checks` |
+| `speed` | 0, 1 (1) | turn order against speed: it moved first while every speed the build can have there is below ours, or second while every one is above (`battle/src/speed.rs`); a tie never excludes; recorded only when both sides' first action is a plain move of the same priority, and never under Trick Room, Encore that turn, a Quick Claw or Quick Draw row, Transform, a possible Illusion, after Speed Swap, with an order-changing ability or item on our side, a Mega Evolution that turn from an order-changing ability (Stall, Prankster, ...: the order was fixed before it), a status a silent Natural Cure may have ended (0.9.0.dev13), or after any gap, unread row or anomaly in the battle; overrides `checks` |
 | `speedfix` | 0, 1 (1) | with `speed`: when every build that passes the other tests fails the speed facts, the build drawn gets the nearest nature and Speed points that fit them (item, ability and moves kept; points taken from stats its moves do not use), marked `repaired` in `notes.search`; when nothing fits, the speed facts are dropped and named in `dropped`; overrides `checks` |
+| `speed_one` | 0, 1 (1) | with `speed`: one-sided turn-order facts too: their first action was a plain move and ours, whose recorded choice was a plain move of the same priority, was stopped before acting (it fainted in their move's rows, or flinched, was fully paralysed, asleep, frozen or infatuated after their move row): they were faster. The same silences as `speed`; none when a row of ours corrected our recorded choice that turn (rule 31), and none unless every move of ours has at least their move's priority (a stopped turn shows no move of ours, so a mis-recorded choice cannot be put right: whatever we chose then either moved first, which its row would show, or tied); "we KO'd them first" gives nothing. Kept apart from the two-sided facts (two per Pokemon). Overrides `checks` (0.9.0.dev13) |
+| `scarf` | 0, 1 (1) | with `speedfix`: when no nature and points fit the speed facts, a build drawn whose item was not shown, with four damaging moves, of a species the table shows with a Choice item, and with no Choice Scarf known on another of theirs (Item Clause), is given a Choice Scarf (then repaired by nature and points if still needed) before the speed facts are dropped; `notes.search` member `repaired` gains `item_before` and `item`. Overrides `checks` (0.9.0.dev13) |
+| `speedhp` | 0, 1 (1) | with `speedfix`: the points a repair frees (fewer Speed points than before) go to HP, then Def, then SpD (32 at most each), so the build keeps its total. Overrides `checks` (0.9.0.dev13) |
+| `damage` | 0, 1 (1) | damage facts (`battle/src/facts_damage.rs`, `env/src/damage.rs`): each damaging hit between the actives (its first HP row; ours exact, theirs in percent within one point) with its context (forms, types, stages, abilities and items shown, status, HP, screens including Aurora Veil, weather, terrain, Gravity, Wonder and Magic Room), the newest four per Pokemon; a candidate build that cannot deal or take it by CG's damage estimate over the whole roll range has its count in the draws multiplied by 0.05 per hit it fails (a KO or an endured hit is a lower bound). No verdict for a critical hit, moves with power rules the estimate does not follow, abilities and items it does not follow (Parental Bond, Liquid Voice, Disguise, the Ruin abilities, Protosynthesis, Electromorphosis, Champions' Aura Guard and Fire Mane, Eviolite, ...), Mold Breaker (the target's ability left out), a target whose last move was Glaive Rush, that roosted that turn, is charging a two-turn move or Minimized, types set by a row, a pinch ability near its threshold, Knock Off into an item that does not act, raised evasion against a move that doubles on Minimize, our Pokemon in a Mega form whose nature and points were not read, a status a silent Natural Cure may have ended; nothing recorded while an Illusion is possible. When no candidate that passes the other checks explains every hit, `dropped` names `damage` (the factor still counts the hits each fails). Overrides `checks` (0.9.0.dev13) |
+| `damage_hard` | 0, 1 (0) | with `damage`: a build that fails a damage fact is excluded (`reasons.damage`) instead of down-weighted, while another passes them all. Not touched by `checks` (0.9.0.dev13) |
 | `movefix` | 0, 1 (1) | when no build of the table agrees with the revealed moves: 1, the builds that agree by function (a damaging move for a damaging move of its type, a non-damaging move for a non-damaging one; each revealed move in its own slot of that function, the rest kept; item, ability and Mega must agree), marked `build: "matched"` with the swaps in `movefix` in `notes.search`; 0, the fill's complete build instead (never an incomplete one). Not touched by `checks` |
 | `clause` | 0, 1 (1) | Item Clause without exception, in every world: no member holds an item another of theirs holds or had (shown, used up, knocked off, its Mega Stone) while items cannot have changed hands (its holder holds it in every world; once items may have moved, that part is dropped when it leaves nothing, as before), nor one a teammate drew in that world (always: the draws are the team as brought); when every build that passes the checks breaks it, the build drawn keeps its moves, ability (unless only its Mega form has it), nature and points and its item is replaced by the fill's next choice that agrees with the evidence and speed facts (a speed repair is made again for the new item; when none fits, the speed facts are dropped) (`notes.search` member `replaced`); 0, the rule of 0.9.0.dev9 to dev10 (dropped when it leaves nothing). Not touched by `checks` (0.9.0.dev11) |
 | `blend` | 0..1 (0.8) | with a scorer: the share of an action's score taken from its values weighted by the opponent's odds; the rest is its worst value |

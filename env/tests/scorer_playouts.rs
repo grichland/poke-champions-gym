@@ -185,7 +185,9 @@ fn zero(_: &Position, _: u8) -> f32 {
 /// eb6da6e, 0.9.0.dev9 before playouts; 0x5b23dde3bf2217e1 at 0.9.0.dev8, before the worlds followed the counts), and `previewplayouts=0` or `previewturns` given change nothing.
 #[test]
 fn without_playouts_the_preview_is_unchanged() {
-    assert_eq!(preview_digest("", false), DIGEST_DEV11);
+    assert_eq!(preview_digest("", 0), DIGEST_DEV13);
+    // 0.9.0.dev13's evidence off and its notes key (`reasons.damage`) left out: 0.9.0.dev11's digest
+    assert_eq!(preview_digest(",speed_one=0,scarf=0,speedhp=0,damage=0", 1), DIGEST_DEV11);
 }
 
 /// With what 0.9.0.dev11 added to the worlds turned off (`berry=0,sash=0,clause=0`) and the notes' new keys
@@ -193,29 +195,35 @@ fn without_playouts_the_preview_is_unchanged() {
 /// quality (on the 874 teams alone as at 0.9.0.dev8).
 #[test]
 fn without_the_world_options_the_preview_is_as_before() {
-    assert_eq!(preview_digest(",berry=0,sash=0,clause=0", true), DIGEST_WORLDS_OFF);
+    assert_eq!(preview_digest(",berry=0,sash=0,clause=0,speed_one=0,scarf=0,speedhp=0,damage=0", 2), DIGEST_WORLDS_OFF);
 }
 
-/// The notes without what 0.9.0.dev11 added to them.
-fn before_dev11(j: &Json) -> Json {
+/// The notes without the keys `strip` names: 1, what 0.9.0.dev13 added (`damage`); 2, also what
+/// 0.9.0.dev11 added.
+fn before(j: &Json, strip: u8) -> Json {
+    let keys: &[&str] = match strip {
+        0 => &[],
+        1 => &["damage"],
+        _ => &["damage", "sitrus_berry", "focus_sash", "can_mega"],
+    };
     match j {
         Json::Obj(m) => {
             let mut o = Json::obj();
             for (k, v) in m {
-                if !["sitrus_berry", "focus_sash", "can_mega"].contains(&k.as_str()) {
-                    o.set(k, before_dev11(v));
+                if !keys.contains(&k.as_str()) {
+                    o.set(k, before(v, strip));
                 }
             }
             o
         }
-        Json::Arr(v) => Json::from(v.iter().map(before_dev11).collect::<Vec<_>>()),
+        Json::Arr(v) => Json::from(v.iter().map(|x| before(x, strip)).collect::<Vec<_>>()),
         x => x.clone(),
     }
 }
 
-/// The digest of 120 previews' picks, notes (but the times; `strip`: without 0.9.0.dev11's keys) and
-/// batches over three configurations, each name with `extra` options.
-fn preview_digest(extra: &str, strip: bool) -> u64 {
+/// The digest of 120 previews' picks, notes (but the times; `strip`: without the keys `before` leaves out)
+/// and batches over three configurations, each name with `extra` options.
+fn preview_digest(extra: &str, strip: u8) -> u64 {
     let ps = previews(40, 41);
     let mut h = 0u64;
     let mut count = 0;
@@ -229,7 +237,7 @@ fn preview_digest(extra: &str, strip: bool) -> u64 {
         for (k, b) in ps.iter().enumerate() {
             let picks = p.teampreview(b, &mut players::Rng::new(k as u64));
             let n = timeless(&notes(&mut p));
-            let n = if strip { before_dev11(&n) } else { n };
+            let n = before(&n, strip);
             let bt = seen.lock().unwrap().last().unwrap().clone();
             for x in picks {
                 h = digest(h, x as u64);
@@ -241,7 +249,7 @@ fn preview_digest(extra: &str, strip: bool) -> u64 {
             if let (Some(p0), Some(s0)) = (p0.as_mut(), seen0.as_ref()) {
                 assert_eq!(p0.teampreview(b, &mut players::Rng::new(k as u64)), picks);
                 let n0 = timeless(&notes(p0));
-                assert_eq!(if strip { before_dev11(&n0) } else { n0 }.to_string(), n.to_string());
+                assert_eq!(before(&n0, strip).to_string(), n.to_string());
                 assert_eq!(s0.lock().unwrap().last().unwrap(), &bt);
                 assert!(n.get("playouts").is_none());
             }
@@ -268,6 +276,10 @@ const DIGEST_WORLDS_OFF: u64 = 0xd3a2_f90c_9e4b_9e18;
 /// teams alone 0x760e_26da_f558_0251). On 0.9.0.dev13's shipped pool; 0.9.0.dev11's still gives
 /// 0x7355_e918_0b4e_461d.
 const DIGEST_DEV11: u64 = 0xde4b_bb18_f612_5962;
+
+/// The same at 0.9.0.dev13: every member's `reasons` names `damage` too (team preview has no fact yet). On
+/// 0.9.0.dev13's shipped pool; on 0.9.0.dev12's pool 0xaf13_9f48_c42d_5071 (the evidence branch's pin).
+const DIGEST_DEV13: u64 = 0xb173_4b0d_2c23_a2d5;
 
 /// With the material scorer (uniform odds, no `ours`: our side the built-in one-turn worst case) and
 /// `previewturns=200`, the playouts reach the game's end; every playout is accounted for. Previews 0, 1 and 5
