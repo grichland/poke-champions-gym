@@ -284,9 +284,10 @@ pub enum Picker {
     /// the game waits at preview until `BatchEnv::pick` (or `act`) gives the picks
     Manual,
     /// the seat's team as the real player brought it (pcsa request O): one of the team's recorded battles
-    /// (`brings`) drawn uniformly, so a three comes as often as it was seen, its lead drawn among the leads
-    /// recorded with that three; a three seen short (fewer than three) is completed from the fallback's picks
-    /// in their order, and with no lead recorded the lead is the fallback's first pick among the three.
+    /// (`brings`) drawn uniformly, so a three and its lead come as often as they were seen; that battle's
+    /// three seen short (fewer than three) is completed from the fallback's picks in their order, and when
+    /// that battle's lead is null (not known) the lead is the fallback's first pick among the three (a
+    /// lead is never taken from another battle).
     /// A team with no recorded battle takes the fallback's picks as they are. The fallback: a built-in
     /// player's name, or None for `Random`'s picks; it is asked first, from the same seeded source, so with no
     /// battle recorded the picks are exactly the fallback's (`observed_picks`)
@@ -301,20 +302,16 @@ pub fn observed_picks(brings: &[crate::teams::Bring], fallback: [u8; TEAM], rng:
         return fallback;
     }
     let r = seen[rng.below(seen.len())];
-    let key = |v: &[u8]| {
-        let mut k = v.to_vec();
-        k.sort_unstable();
-        k
-    };
-    let mine = key(&r.brought);
     let mut three: Vec<u8> = r.brought.clone();
     for &x in &fallback {
         if three.len() < TEAM && !three.contains(&x) {
             three.push(x);
         }
     }
-    let leads: Vec<u8> = seen.iter().filter(|b| key(&b.brought) == mine).filter_map(|b| b.lead).collect();
-    let lead = if leads.is_empty() { fallback.iter().copied().find(|x| three.contains(x)).unwrap_or(three[0]) } else { leads[rng.below(leads.len())] };
+    let lead = match r.lead {
+        Some(l) => l,
+        None => fallback.iter().copied().find(|x| three.contains(x)).unwrap_or(three[0]),
+    };
     let mut out = [lead; TEAM];
     let mut k = 1;
     for &x in &three {

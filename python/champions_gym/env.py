@@ -498,8 +498,9 @@ class BatchEnv:
     A team object may also carry (pcsa request O; README, "Weighted teams, build alternatives and brings")
     a ``"weight"`` (a number >= 0, default 1): without `team_weights` the pool draws in proportion to the
     file's weights over the teams kept by `recent`/`since` (weight 0: kept, never drawn; all equal: drawn
-    uniformly, as a file without them; teams that cannot give two different teams raise ValueError).
-    `team_weights` replaces them (never multiplies). A member may carry build alternatives
+    uniformly, as a file without them; kept weights that cannot give two different teams, or sum to 0,
+    raise CGError). `team_weights` replaces them (never multiplies; the file's weights are then not
+    checked at all, so it works on a file whose own weights are all 0). A member may carry build alternatives
     ``{"species", "builds": [{...set..., "share": f}, ...], "confirmed": {...}}``: each game draws one
     build per member jointly, every combination with six distinct items weighted by the product of its
     shares, from the game's episode seed (`team_builds`). ``"brings"`` records the battles the team was
@@ -512,8 +513,8 @@ class BatchEnv:
     are always different, so the agent's draw follows its weights exactly and the other seat's is its
     weights given that. Draws are exact (cumulative table, one 53-bit uniform each), come from the
     game's episode seed, and do not depend on `threads`. Weights change the random stream: without them
-    the games are the same as before weights existed. Weights that cannot give two different teams raise
-    ValueError.
+    the games are the same as before weights existed. `team_weights` that cannot give two different
+    teams raise ValueError (the file's own ``"weight"``s that cannot: CGError, above).
 
     `agent_seat`: 0, 1, or one 0/1 per game: the learner's seat in that game. It decides which seat
     draws from `w_agent` and which seat `act(..., opponent=...)` leaves to the learner. ``[g % 2 for g in
@@ -530,10 +531,10 @@ class BatchEnv:
     seat; the same for any `threads`). A built-in player's name (`BUILTIN_PLAYERS`, or a `BuiltinPlayer`):
     its `teampreview`, run in Rust. A callable ``picker(battle) -> three roster indices 0..5, lead first``
     (the `Player.teampreview` signature, so a Player's bound method or a Player object works): called in
-    Python with the seat's `Battle` at preview. ``"observed"``: the team's recorded brings (a recorded
-    three drawn by how often it was seen, its lead by how often it led that three), completed from the
-    fallback's picks when fewer than three were seen and led by the fallback's lead among them when no lead
-    was recorded; the fallback is seeded random picks, or a built-in player's with ``"observed:NAME"``
+    Python with the seat's `Battle` at preview. ``"observed"``: the team's recorded brings (one recorded
+    battle drawn uniformly, so a three and its lead come as often as they were seen), completed from the
+    fallback's picks when fewer than three were seen, and led by the fallback's lead among them when that
+    battle's lead is null; the fallback is seeded random picks, or a built-in player's with ``"observed:NAME"``
     (e.g. ``"observed:tower"``); a team with no recorded brings takes the fallback's picks exactly.
     Or a pair ``(seat 0's, seat 1's)`` of these. Preview is
     answered inside the constructor and every `act`, so `observe_tensors`, `masks` and `act` only ever see

@@ -120,12 +120,20 @@ fn team_weights_draw_in_proportion() {
     let zero: Vec<BJ> = (0..5).map(|i| team_obj(t[i].clone(), vec![("weight", BJ::from(if i < 3 { 1.0 } else { 0.0 })), ("date", BJ::from(if i >= 3 { "2026-12-05" } else { "2026-12-01" }))])).collect();
     let mut z = TeamPool::read(&text(zero)).unwrap();
     z.filter(&DateFilter::new(None, Some("2026-12-04")).unwrap());
-    let e = z.at_least_two().unwrap_err();
+    let e = z.clone().at_least_two().unwrap_err();
     assert!(e.contains("weight 0") && e.contains("since=2026-12-04"), "{}", e);
+    // an explicit team_weights replaces them: the file's zero total is not checked, the draw follows it
+    let mut z = z.at_least_two_with(false).unwrap();
+    z.set_weights(&[1.0; 5], &[1.0; 5], true).unwrap();
+    let c = first_counts(&z, 2000);
+    assert!(c.iter().all(|&x| x > 800), "{:?}", c);
     // one team with a positive weight cannot make a game
     let one: Vec<BJ> = (0..3).map(|i| team_obj(t[i].clone(), vec![("weight", BJ::from(if i == 1 { 1.0 } else { 0.0 }))])).collect();
-    let e = TeamPool::from_json(&text(one)).unwrap_err();
+    let e = TeamPool::from_json(&text(one.clone())).unwrap_err();
     assert!(e.contains("only team 1"), "{}", e);
+    let mut q = TeamPool::read(&text(one)).unwrap().at_least_two_with(false).unwrap();
+    q.set_weights(&[1.0; 3], &[1.0; 3], true).unwrap();
+    assert!(first_counts(&q, 600).iter().all(|&x| x > 100));
     // a bad weight is a team not accepted, with the reason
     let bad = vec![team_obj(t[0].clone(), vec![("weight", BJ::from(-1.0))]), team_obj(t[1].clone(), vec![("weight", BJ::from("x"))]), BJ::from(t[2].clone()), BJ::from(t[3].clone())];
     let p = TeamPool::read(&text(bad)).unwrap();
@@ -326,6 +334,23 @@ fn alternatives_are_checked() {
     assert!(p.errors[0].1.contains("six distinct items"), "{:?}", p.errors);
     let j = env::teams::Json::parse(&teamwith(clash)).unwrap();
     assert!(r.check_team(&j.as_arr().unwrap()[0]).iter().any(|x| x.kind == "item clause"));
+    // at most 127 builds per member (a build's index is reported as an i8)
+    let many = |n: usize| member((0..n).map(|_| (t0[0].clone(), 1.0)).collect(), None);
+    let p = TeamPool::read(&teamwith(many(128))).unwrap();
+    assert!(p.errors.len() == 1 && p.errors[0].1.contains("128 builds (at most 127)"), "{:?}", p.errors);
+    let j = env::teams::Json::parse(&teamwith(many(300))).unwrap();
+    assert!(r.check_team(&j.as_arr().unwrap()[0]).iter().any(|x| x.kind == "builds" && x.msg.contains("at most 127")));
+    let p = TeamPool::from_json(&teamwith(many(127))).unwrap();
+    assert!(p.errors.is_empty());
+    let mut seen_hi = false;
+    for i in 0..400 {
+        let d = p.draw_full(&mut seeded(i), TeamMode::AsGiven, 0);
+        if let Some(k) = d.ids.iter().position(|&x| x == 0) {
+            assert!((0..127).contains(&d.builds[k][0]), "{:?}", d.builds[k]);
+            seen_hi |= d.builds[k][0] > 100;
+        }
+    }
+    assert!(seen_hi);
     // brings: slots 0..5, at most three, the lead among them
     for (b, why) in [(r#"[{"brought": [0, 6]}]"#, "slot 0..5"), (r#"[{"brought": [0, 1, 2, 3]}]"#, "at most 3"), (r#"[{"brought": [0, 1], "lead": 2}]"#, "not among"), (r#"[{"brought": [1, 1]}]"#, "twice")] {
         let tt = team_obj(t0.clone(), vec![("brings", BJ::parse(b).unwrap())]);
@@ -417,6 +442,18 @@ fn observed_picks_follow_the_brings() {
     let nolead = vec![br(&[4, 1, 3], None)];
     assert_eq!(observed_picks(&nolead, [3, 0, 1], &mut players::Rng::new(1)), [3, 4, 1]);
     assert_eq!(observed_picks(&nolead, [0, 2, 5], &mut players::Rng::new(1)), [4, 1, 3]);
+    // a null lead asks the fallback for that battle, never borrowing another battle's lead of the same three
+    let mixed = vec![br(&[0, 1, 2], Some(1)), br(&[2, 1, 0], None)];
+    let (mut one, mut two) = (0, 0);
+    for i in 0..4000 {
+        let p = observed_picks(&mixed, [2, 4, 5], &mut players::Rng::new(mix(11, i)));
+        match p[0] {
+            1 => one += 1,
+            2 => two += 1,
+            x => panic!("lead {}", x),
+        }
+    }
+    assert!(one > 1700 && two > 1700, "{} {}", one, two);
     // nothing recorded: the fallback's picks exactly
     assert_eq!(observed_picks(&[], [1, 2, 3], &mut players::Rng::new(1)), [1, 2, 3]);
     assert_eq!(observed_picks(&[br(&[], None)], [1, 2, 3], &mut players::Rng::new(1)), [1, 2, 3]);

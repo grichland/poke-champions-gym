@@ -99,7 +99,9 @@ weighted by the product of the shares, from the episode seed (the same for any t
 (int8 [games, 2, 6], -1 a plain set), `team_ids_str()` and `ended_teams()` report what was drawn; `play_games`'
 `GameRecord`s and `neural.evaluate(record=True)`'s `teams` (and its log lines) carry the same. A new picker,
 `picker="observed"` (or `"observed:NAME"` with a built-in player as the fallback), brings a team as the real
-player did. `lookahead@seenweight=W` (default 1): the table drawn from the pool in use (or the shipped pool)
+player did (a battle's null lead asks the fallback). A built-in preview picker now reads the pool with its dates
+(as built-in players reading the pool already did), so a `lookahead@recent=`/`since=` picker on a dated pool
+builds the table those options keep, where before it ignored the dates. `lookahead@seenweight=W` (default 1): the table drawn from the pool in use (or the shipped pool)
 counts each `pcsa-ladder` team once as before and, per battle in its `brings`, W times each brought member's
 build shares on top; notes `table` gains `seenweight` and `seen`. With `builds=` the file is the table and
 `seenweight` is ignored (null in the notes). `check_teams(details=True)`, `team_problems`,
@@ -692,14 +694,24 @@ plain set), `env.team_ids_str()` (per game the two teams' `id`, None without one
 index) and `env.ended_teams()` (the teams of the games that ended in the last `act`, as played: a game restarts
 with new teams at once). `play_games`' `GameRecord` has `team_ids`, `team_names`, `team_builds`;
 `neural.evaluate(record=True)` returns `teams` (one entry per counted game) and its `log_dir` lines carry
-`team_names` and `team_builds`.
+`team_names` and `team_builds`. `labels()` does not carry them (its layout, contracts/MODEL.md, is unchanged): a
+decision's teams are those of `team_ids()`/`team_builds()` when it was asked, or of `ended_teams()` for the
+decisions of a game that ended in that `act`.
 
 `picker="observed"`: the seat brings its team as the real player did: one recorded battle drawn uniformly (a
-three comes as often as it was seen), its lead drawn among the leads recorded with that three; a three seen
-short is completed from the fallback's picks in their order, and with no lead recorded the lead is the
-fallback's first pick among the three. A team without `brings` takes the fallback's picks exactly. The fallback
-is seeded random picks, or a built-in player's with `"observed:NAME"` (`picker=("observed:tower", "random")`).
-`play_games(..., picker=...)` takes it too.
+three and its lead come as often as they were seen); that battle's three, when seen short, is completed from
+the fallback's picks in their order, and when that battle's lead is null (not known) the lead is the
+fallback's first pick among the three (never another battle's lead). A team without `brings` takes the
+fallback's picks exactly. The fallback is seeded random picks, or a built-in player's with `"observed:NAME"`
+(`picker=("observed:tower", "random")`). `play_games(..., picker=...)` takes it too.
+
+A built-in player used as a preview picker (`picker="NAME"`, or the fallback of `"observed:NAME"`) now reads
+the environment's pool with its dates and alternatives (as a built-in player reading the pool always did), not
+the bare sets: so a `lookahead@recent=N` or `@since=` picker on a dated pool builds its table from the teams
+those keep, where before 0.9.0.dev13 it ignored the dates (a different, now correct, table). On an undated
+pool, or without `recent`/`since`, the table is as before.
+
+A member lists at most 127 builds (its drawn index is an int8); more is an error.
 
 `check_teams(path, details=True)` adds `{"weighted", "alternatives", "brings"}`; `team_problems` and
 `tools/data/check_team.py` check each build as a set ("SPECIES build K: ..."), its species (`build species`),

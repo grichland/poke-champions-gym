@@ -492,6 +492,8 @@ pub fn read_team(t: &Json) -> Result<Team, String> {
 pub const COMBO_CAP: usize = 16384;
 /// Redraws of a team past `COMBO_CAP` before its most probable combination found is taken.
 pub const REDRAWS: usize = 10_000;
+/// Builds a member may list at most (a build's index is reported as an `i8`, -1 a plain set).
+pub const MAX_BUILDS: usize = 127;
 /// Nodes the enumeration of a team's combinations visits at most (past it: redraws).
 const COMBO_NODES: usize = 2_000_000;
 
@@ -794,6 +796,9 @@ fn member_builds(member: &Json) -> Result<Vec<(MonSpec, f64)>, String> {
     let sid = id_field(member, "species")?.unwrap_or_default();
     let species = SpeciesId::from_id(&sid).ok_or_else(|| if sid.is_empty() { "species missing".to_string() } else { format!("unknown species {:?}", sid) })?;
     let builds = member.get("builds").and_then(Json::as_arr).filter(|v| !v.is_empty()).ok_or("builds is not a non-empty list of sets")?;
+    if builds.len() > MAX_BUILDS {
+        return Err(format!("{} builds (at most {})", builds.len(), MAX_BUILDS));
+    }
     let confirmed = member.get("confirmed").unwrap_or(&Json::Null);
     let mut out = Vec::with_capacity(builds.len());
     for (k, b) in builds.iter().enumerate() {
@@ -1131,8 +1136,14 @@ impl TeamPool {
 
     /// Errs when fewer than two teams were accepted, or when the file's own weights (`weight`) over the
     /// teams kept cannot draw two different teams.
-    pub fn at_least_two(mut self) -> Result<TeamPool, String> {
-        if self.teams.len() >= 2 {
+    pub fn at_least_two(self) -> Result<TeamPool, String> {
+        self.at_least_two_with(true)
+    }
+
+    /// `at_least_two`; with `file_weights` false the file's own weights are not checked (nor applied):
+    /// for a caller that replaces them with `set_weights` next (an explicit `team_weights`).
+    pub fn at_least_two_with(mut self, file_weights: bool) -> Result<TeamPool, String> {
+        if self.teams.len() >= 2 && file_weights {
             self.apply_file_weights()?;
         }
         if self.teams.len() < 2 {

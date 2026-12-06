@@ -263,6 +263,8 @@ class Ruleset:
         if not isinstance(builds, list) or not builds:
             problems.append(("builds", f"{sp} builds is not a non-empty list of sets"))
             return sp
+        if len(builds) > MAX_BUILDS:
+            problems.append(("builds", f"{sp} {len(builds)} builds (at most {MAX_BUILDS})"))
         conf = m.get("confirmed")
         for k, b in enumerate(builds):
             s = dict(b, species=sp) if isinstance(b, dict) and "species" not in b else b
@@ -271,7 +273,11 @@ class Ruleset:
             problems += [(kind, f"{sp} build {k}: {msg}") for kind, msg in mine]
             if bs is not None and bs != sp:
                 problems.append(("build species", f"{sp} build {k}: {bs}"))
-            miss = confirmed_missing(conf, s) if isinstance(s, dict) else None
+            try:
+                miss = confirmed_missing(conf, s) if isinstance(s, dict) else ""
+            except ValueError as e:
+                problems.append(("confirmed", f"{sp}: {e}"))
+                continue
             if miss:
                 problems.append(("confirmed", f"{sp} build {k} lacks the confirmed {miss}"))
         return sp
@@ -312,15 +318,35 @@ def is_alternatives(s) -> bool:
     return isinstance(s, dict) and "builds" in s
 
 
+#: builds a member may list at most (env/src/teams.rs MAX_BUILDS: a build's index is reported as an int8)
+MAX_BUILDS = 127
+
+
 def confirmed_missing(conf, build) -> str:
-    """The parts of a member's "confirmed" a build lacks ("move x, item y"); "" when it holds them all."""
-    if not isinstance(conf, dict):
+    """The parts of a member's "confirmed" a build lacks ("move x, item y"); "" when it holds them all (or
+    there is no "confirmed"). A malformed "confirmed" raises ValueError with env/src/teams.rs's reasons."""
+    if conf is None:
         return ""
-    has = {to_id(m) for m in (build.get("moves") or [])}
-    miss = [f"move {to_id(m)}" for m in (conf.get("moves") or []) if to_id(m) and to_id(m) not in has]
+    if not isinstance(conf, dict):
+        raise ValueError("confirmed is not an object")
+    moves = conf.get("moves")
+    if moves is not None and not isinstance(moves, list):
+        raise ValueError("confirmed moves is not a list")
+    has = {to_id(m) for m in (build.get("moves") or []) if isinstance(m, str)}
+    miss = []
+    for m in moves or []:
+        if not isinstance(m, str):
+            raise ValueError("confirmed moves: a move is not a string")
+        if to_id(m) and to_id(m) not in has:
+            miss.append(f"move {to_id(m)}")
     for k in ("item", "ability"):
-        if conf.get(k) is not None and to_id(conf[k]) != to_id(build.get(k)):
-            miss.append(f"{k} {to_id(conf[k])}")
+        v = conf.get(k)
+        if v is None:
+            continue
+        if not isinstance(v, str):
+            raise ValueError(f"confirmed {k} is not a string")
+        if to_id(v) != to_id(build.get(k)):
+            miss.append(f"{k} {to_id(v)}")
     return ", ".join(miss)
 
 

@@ -82,6 +82,9 @@ def test_file_weights_draw_in_proportion():
         try:
             msg = _raises(cg.CGError, cg.BatchEnv, dated, 2, since="2026-12-03")
             assert "weight 0" in msg, msg
+            # an explicit team_weights replaces them: the file's zero total is not checked
+            env = cg.BatchEnv(dated, 64, since="2026-12-03", team_weights=[1, 1, 1, 1])
+            assert env.team_count == 2 and {int(x) for x in env.team_ids()[:, 0]} == {0, 1}
             assert "only team 1" in _raises(cg.CGError, cg.BatchEnv, dated, 2, recent=3)
             assert cg.BatchEnv(dated, 2, recent=4).team_count == 4
         finally:
@@ -146,14 +149,26 @@ def test_bad_alternatives_are_reported():
               "confirmed": {"moves": [first], "item": None, "ability": None}}
     clash = copy.deepcopy(t0)
     clash[0] = {"species": t0[0]["species"], "builds": [dict(t0[0], item=t0[1]["item"])]}
-    path = _write([bad, clash, pool[1], pool[2]])
+    def with_conf(conf):
+        t = copy.deepcopy(t0)
+        t[0] = {"species": t0[0]["species"], "builds": [dict(t0[0], share=1)], "confirmed": conf}
+        return t
+
+    many = copy.deepcopy(t0)
+    many[0] = {"species": t0[0]["species"], "builds": [dict(t0[0], share=1)] * 128}
+    path = _write([bad, clash, pool[1], pool[2], with_conf("x"), with_conf({"moves": first}), many])
     try:
         n, errs = cg.check_teams(path)
-        assert n == 2 and [e[0] for e in errs] == [0, 1]
+        assert n == 2 and [e[0] for e in errs] == [0, 1, 4, 5, 6], errs
         assert "confirmed move" in errs[0][1] and "six distinct items" in errs[1][1], errs
+        assert "confirmed is not an object" in errs[2][1] and "confirmed moves is not a list" in errs[3][1], errs
+        assert "128 builds (at most 127)" in errs[4][1], errs
         probs = cg.team_problems(path, "regmd-singles")
         assert any(k == "confirmed" and "build 1" in m for k, m in probs[0]), probs[0]
         assert any(k == "item clause" for k, _ in probs[1]), probs[1]
+        assert any(k == "confirmed" and m.endswith("confirmed is not an object") for k, m in probs[4]), probs[4]
+        assert any(k == "confirmed" and m.endswith("confirmed moves is not a list") for k, m in probs[5]), probs[5]
+        assert any(k == "builds" and "128 builds (at most 127)" in m for k, m in probs[6]), probs[6][:3]
         # tools/data/check_team.py finds the same problems
         CT = _module("tools/data/check_team.py", "check_team")
         rs = CT.Ruleset("regmd-singles", ROOT / "data" / "ids.json", CT.GENERATED)

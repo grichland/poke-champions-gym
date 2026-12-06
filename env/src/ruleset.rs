@@ -474,6 +474,9 @@ impl Ruleset {
             out.push(Problem { kind: "builds", msg: format!("{} builds is not a non-empty list of sets", sp) });
             return Some(sid);
         };
+        if builds.len() > crate::teams::MAX_BUILDS {
+            out.push(Problem { kind: "builds", msg: format!("{} {} builds (at most {})", sp, builds.len(), crate::teams::MAX_BUILDS) });
+        }
         let confirmed = m.get("confirmed").unwrap_or(&Json::Null);
         for (k, b) in builds.iter().enumerate() {
             let set = match b {

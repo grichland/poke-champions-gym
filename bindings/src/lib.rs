@@ -402,7 +402,8 @@ impl PyBatchEnv {
         }
         let mut pool = pool;
         pool.filter(&filter);
-        let mut pool = pool.at_least_two().map_err(err)?;
+        // an explicit team_weights replaces the file's own weights: those are not checked then
+        let mut pool = pool.at_least_two_with(team_weights.is_none()).map_err(err)?;
         match team_weights.as_deref() {
             None => {}
             Some([w]) => pool.set_weights(w, w, true).map_err(PyValueError::new_err)?,
