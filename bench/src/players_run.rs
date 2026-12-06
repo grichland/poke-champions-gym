@@ -157,7 +157,7 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
         };
         let mut players = [make(0), make(1)];
         for p in players.iter_mut() {
-            p.use_pool_dated(&pool.teams, &pool.dates);
+            p.use_pool_sets(&pool.teams, &pool.dates, &pool.sets);
         }
         let cfg = EnvConfig { games: 1, seed, team_mode: a.team_mode, max_steps: 1000, checks: a.checks, keep_records: true, auto_locked: true, replace_before_rows: a.replace_before_rows, pickers: [env::Picker::Manual; 2] };
         let rule = if a.state_rule { Rule::State } else { Rule::Battle };

@@ -119,12 +119,19 @@ fn check_name(name: &str) -> Result<(), String> {
     }
 }
 
-/// A picker by name: "random", "manual", or a built-in player's name (kept for the process's life).
+/// A picker by name: "random", "manual", "observed" (the team's recorded brings, random picks as the
+/// fallback), "observed:NAME" (a built-in player's as the fallback), or a built-in player's name (kept for
+/// the process's life).
 fn picker_of(name: Option<&str>) -> Result<Picker, String> {
     static NAMES: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
     match name {
         None | Some("random") => Ok(Picker::Random),
         Some("manual") => Ok(Picker::Manual),
+        Some("observed") | Some("observed:random") => Ok(Picker::Observed(None)),
+        Some(n) if n.starts_with("observed:") => match picker_of(Some(&n["observed:".len()..]))? {
+            Picker::Builtin(f) => Ok(Picker::Observed(Some(f))),
+            _ => Err(format!("picker {:?}: the fallback after \"observed:\" is \"random\" or a built-in player's name", n)),
+        },
         Some(n) => {
             check_name(n)?;
             let mut v = NAMES.lock().unwrap_or_else(|e| e.into_inner());
@@ -160,6 +167,8 @@ fn picker_name(p: Picker) -> String {
         Picker::Random => "random".into(),
         Picker::Manual => "manual".into(),
         Picker::Builtin(n) => n.to_string(),
+        Picker::Observed(None) => "observed".into(),
+        Picker::Observed(Some(n)) => format!("observed:{}", n),
     }
 }
 
@@ -167,7 +176,7 @@ fn picker_name(p: Picker) -> String {
 fn pool_player(env: &BatchEnv<Rule>, name: &str) -> Box<dyn Player> {
     let mut p = by_name(name).expect("player");
     let pool = env.pool();
-    p.use_pool_dated(&pool.teams, &pool.dates);
+    p.use_pool_sets(&pool.teams, &pool.dates, &pool.sets);
     p
 }
 
@@ -341,7 +350,8 @@ impl PyBatchEnv {
     /// path; teams failing it are not accepted.
     /// `picker`: team preview, per seat: None or "random" (three seeded random picks, from the seed, the
     /// game index and the episode), a built-in player's name (its `teampreview`), or "manual" (the game
-    /// waits at preview until `pick`); one value for both seats or a pair (seat 0, seat 1). Random and
+    /// waits at preview until `pick`), "observed" or "observed:NAME" (the team's recorded `brings`, random or a
+    /// built-in player's picks as the fallback; `Picker::Observed`); one value for both seats or a pair (seat 0, seat 1). Random and
     /// built-in pickers answer inside the environment, so their games never wait at preview.
     /// `recent`, `since`: only the N most recent teams by date, or those dated on or after a day
     /// (`teams::DateFilter`; None both: every accepted team); the others are counted in `team_filtered`.
@@ -392,7 +402,8 @@ impl PyBatchEnv {
         }
         let mut pool = pool;
         pool.filter(&filter);
-        let mut pool = pool.at_least_two().map_err(err)?;
+        // an explicit team_weights replaces the file's own weights: those are not checked then
+        let mut pool = pool.at_least_two_with(team_weights.is_none()).map_err(err)?;
         match team_weights.as_deref() {
             None => {}
             Some([w]) => pool.set_weights(w, w, true).map_err(PyValueError::new_err)?,
@@ -868,6 +879,72 @@ impl PyBatchEnv {
         ])
     }
 
+    /// Each game's two teams' build alternative drawn per member (pcsa request O; -1 for a plain set):
+    /// int8[N, 2, 6] as bytes.
+    fn team_builds<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        self.check()?;
+        PyBytes::new_with(py, self.env.len() * 12, |b| {
+            for (g, x) in b.chunks_exact_mut(12).enumerate() {
+                let t = self.env.slot(g).team_builds;
+                for (k, v) in t.as_flattened().iter().enumerate() {
+                    x[k] = *v as u8;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Each game's two teams' `id` (None for a team without one): [(seat 0's, seat 1's)] per game.
+    fn team_ids_str(&self) -> PyResult<Vec<(Option<String>, Option<String>)>> {
+        self.check()?;
+        let ids = &self.env.pool().ids;
+        Ok((0..self.env.len()).map(|g| {
+            let t = self.env.slot(g).team_ids;
+            (ids.get(t[0]).cloned().flatten(), ids.get(t[1]).cloned().flatten())
+        }).collect())
+    }
+
+    /// The teams of the games that ended during the last `act` (where `results` has done): (pool indices
+    /// uint32[N, 2], build alternatives int8[N, 2, 6], ids [(seat 0's, seat 1's)]) as the game was played;
+    /// zeros, -1 and None for a game that did not end.
+    #[allow(clippy::type_complexity)]
+    fn ended_teams<'py>(&self, py: Python<'py>) -> PyResult<(Bound<'py, PyBytes>, Bound<'py, PyBytes>, Vec<(Option<String>, Option<String>)>)> {
+        self.check()?;
+        let r = self.env.results();
+        let ids = &self.env.pool().ids;
+        let a = PyBytes::new_with(py, r.len() * 8, |b| {
+            for (x, r) in b.chunks_exact_mut(8).zip(r) {
+                let t = if r.done { r.team_ids } else { [0, 0] };
+                x[..4].copy_from_slice(&(t[0] as u32).to_le_bytes());
+                x[4..].copy_from_slice(&(t[1] as u32).to_le_bytes());
+            }
+            Ok(())
+        })?;
+        let bb = PyBytes::new_with(py, r.len() * 12, |b| {
+            for (x, r) in b.chunks_exact_mut(12).zip(r) {
+                let t = if r.done { r.team_builds } else { [env::teams::PLAIN_BUILDS; 2] };
+                for (k, v) in t.as_flattened().iter().enumerate() {
+                    x[k] = *v as u8;
+                }
+            }
+            Ok(())
+        })?;
+        let s = r.iter().map(|r| if r.done { (ids.get(r.team_ids[0]).cloned().flatten(), ids.get(r.team_ids[1]).cloned().flatten()) } else { (None, None) }).collect();
+        Ok((a, bb, s))
+    }
+
+    /// Per pool index, the team's `id` (None: a plain list or an object without one).
+    #[getter]
+    fn team_id_list(&self) -> Vec<Option<String>> {
+        self.env.pool().ids.clone()
+    }
+
+    /// Per team in the file, its own `weight` (1 where not given); None when no team gives one.
+    #[getter]
+    fn team_file_weights(&self) -> Option<Vec<f64>> {
+        self.env.pool().file_weights.clone()
+    }
+
     /// Pool indices of each game's two teams: uint32[N, 2] as bytes.
     fn team_ids<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         self.check()?;
@@ -1014,6 +1091,10 @@ fn py_check_teams<'py>(py: Python<'py>, path_or_text: &str, ruleset: Option<&str
     d.set_item("first", i.first)?;
     d.set_item("last", i.last)?;
     d.set_item("filtered", p.filtered)?;
+    // pcsa request O: teams with a weight, with build alternatives, with recorded brings
+    d.set_item("weighted", p.file_weights.is_some())?;
+    d.set_item("alternatives", p.joints.iter().filter(|j| j.is_some()).count())?;
+    d.set_item("brings", p.brings.iter().filter(|b| !b.is_empty()).count())?;
     Ok((p.teams.len(), p.errors, d))
 }
 

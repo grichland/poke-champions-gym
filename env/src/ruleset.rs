@@ -396,7 +396,11 @@ impl Ruleset {
     }
 
     /// Every problem of one team (a list of Showdown sets, or a dated team object holding one), as
-    /// tools/data/check_team.py finds them.
+    /// tools/data/check_team.py finds them. A member with build alternatives (pcsa request O: `{"species",
+    /// "builds", "confirmed"}`) has each build checked as a set (its problems prefixed "build k: "), each
+    /// build's species against the member's (`build species`), its `confirmed` parts against every build
+    /// (`confirmed`, an error), and Item Clause over the combinations: one combination of builds within the
+    /// clause is enough (each game draws such a one), none is an `item clause` problem.
     pub fn check_team(&self, team: &Json) -> Vec<Problem> {
         let mut out = Vec::new();
         // a dated team object: its sets
@@ -408,7 +412,7 @@ impl Ruleset {
         if !(self.team_min..=self.team_max).contains(&sets.len()) {
             out.push(Problem { kind: "team size", msg: sets.len().to_string() });
         }
-        let species: Vec<Option<SpeciesId>> = sets.iter().map(|s| self.check_set(s, &mut out)).collect();
+        let species: Vec<Option<SpeciesId>> = sets.iter().map(|s| if crate::teams::is_alternatives(s) { self.check_member(s, &mut out) } else { self.check_set(s, &mut out) }).collect();
         if self.species_clause {
             let mut bases: Vec<(SpeciesId, usize)> = Vec::new();
             for sp in species.iter().flatten() {
@@ -425,7 +429,19 @@ impl Ruleset {
             }
         }
         let objs = || sets.iter().filter(|s| matches!(s, Json::Obj(_)));
-        if self.item_clause > 0 {
+        if self.item_clause > 0 && sets.iter().any(crate::teams::is_alternatives) {
+            // per member the items of its builds that can be drawn (a share above 0)
+            let held: Vec<Vec<String>> = sets
+                .iter()
+                .map(|s| match s.get("builds").and_then(Json::as_arr) {
+                    Some(b) => b.iter().filter(|x| !matches!(x.get("share"), Some(Json::Num(v)) if *v <= 0.0)).map(|x| id_at(x, "item")).collect(),
+                    None => vec![id_at(s, "item")],
+                })
+                .collect();
+            if !within_clause(&held, 0, &mut Vec::new(), self.item_clause) {
+                out.push(Problem { kind: "item clause", msg: "no combination of the builds keeps Item Clause".into() });
+            }
+        } else if self.item_clause > 0 {
             for (x, n) in counts(objs().map(|s| id_at(s, "item")).filter(|x| !x.is_empty())) {
                 if n > self.item_clause {
                     out.push(Problem { kind: "item clause", msg: x });
@@ -444,6 +460,46 @@ impl Ruleset {
             }
         }
         out
+    }
+
+    /// A member with build alternatives: its species, then each build as a set (the member's species when
+    /// the build names none), its species and the member's `confirmed` parts.
+    fn check_member(&self, m: &Json, out: &mut Vec<Problem>) -> Option<SpeciesId> {
+        let sp = id_at(m, "species");
+        let Some(sid) = SpeciesId::from_id(&sp) else {
+            out.push(Problem { kind: "species unknown", msg: sp });
+            return None;
+        };
+        let Some(builds) = m.get("builds").and_then(Json::as_arr).filter(|b| !b.is_empty()) else {
+            out.push(Problem { kind: "builds", msg: format!("{} builds is not a non-empty list of sets", sp) });
+            return Some(sid);
+        };
+        if builds.len() > crate::teams::MAX_BUILDS {
+            out.push(Problem { kind: "builds", msg: format!("{} {} builds (at most {})", sp, builds.len(), crate::teams::MAX_BUILDS) });
+        }
+        let confirmed = m.get("confirmed").unwrap_or(&Json::Null);
+        for (k, b) in builds.iter().enumerate() {
+            let set = match b {
+                Json::Obj(f) if b.get("species").is_none() => {
+                    let mut f = f.clone();
+                    f.push(("species".into(), Json::Str(sp.clone())));
+                    Json::Obj(f)
+                }
+                _ => b.clone(),
+            };
+            let mut mine = Vec::new();
+            let bs = self.check_set(&set, &mut mine);
+            out.extend(mine.into_iter().map(|p| Problem { kind: p.kind, msg: format!("{} build {}: {}", sp, k, p.msg) }));
+            if bs.is_some_and(|x| x != sid) {
+                out.push(Problem { kind: "build species", msg: format!("{} build {}: {}", sp, k, id_at(&set, "species")) });
+            }
+            match crate::teams::confirmed_missing(confirmed, &set) {
+                Ok(None) => {}
+                Ok(Some(miss)) => out.push(Problem { kind: "confirmed", msg: format!("{} build {} lacks the confirmed {}", sp, k, miss) }),
+                Err(e) => out.push(Problem { kind: "confirmed", msg: format!("{}: {}", sp, e) }),
+            }
+        }
+        Some(sid)
     }
 
     fn check_set(&self, s: &Json, out: &mut Vec<Problem>) -> Option<SpeciesId> {
@@ -574,6 +630,31 @@ impl Ruleset {
             Some(v.join("; "))
         }
     }
+}
+
+/// Whether one item per member (from each member's list) can be picked with no item more than `n` times
+/// (no item never counts).
+fn within_clause(held: &[Vec<String>], m: usize, picked: &mut Vec<String>, n: usize) -> bool {
+    if m == held.len() {
+        return true;
+    }
+    let mut tried: Vec<&String> = Vec::new();
+    for it in &held[m] {
+        if tried.contains(&it) {
+            continue;
+        }
+        tried.push(it);
+        if !it.is_empty() && picked.iter().filter(|x| *x == it).count() >= n {
+            continue;
+        }
+        picked.push(it.clone());
+        let ok = within_clause(held, m + 1, picked, n);
+        picked.pop();
+        if ok {
+            return true;
+        }
+    }
+    false
 }
 
 /// Counts in first-seen order.

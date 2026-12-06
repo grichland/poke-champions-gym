@@ -67,7 +67,7 @@ cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gy
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev12: see "0.9.0.dev12" below; 0.9.0.dev11: see "0.9.0.dev11" below; 0.9.0.dev10: see "0.9.0.dev10" below; 0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+tells builds apart (0.9.0.dev13, unreleased: see "0.9.0.dev13 (unreleased)" below; 0.9.0.dev12: see "0.9.0.dev12" below; 0.9.0.dev11: see "0.9.0.dev11" below; 0.9.0.dev10: see "0.9.0.dev10" below; 0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
 with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
 restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
@@ -85,6 +85,33 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
+
+### 0.9.0.dev13 (unreleased)
+
+Weighted teams, build alternatives and brings (pcsa's request O, as agreed 5 Dec, with the owner's correction
+that lookahead's table counts the live sightings): a team object may carry a draw `weight` (>= 0, default 1),
+members with build alternatives `{"species", "builds": [{...set..., "share"}], "confirmed"}` and the battles it
+was seen in, `brings` (format and rules: "Weighted teams, build alternatives and brings" below). Every reader
+that draws teams (`BatchEnv`, `DoublesEnv`, `play_games`, `neural.evaluate`) draws by the file's weights after
+`recent`/`since` (an explicit `team_weights` replaces them; weight 0 is kept, never drawn; a zero total is
+refused) and draws one build per member per game jointly, over the combinations with six distinct items,
+weighted by the product of the shares, from the episode seed (the same for any thread count). `team_builds()`
+(int8 [games, 2, 6], -1 a plain set), `team_ids_str()` and `ended_teams()` report what was drawn; `play_games`'
+`GameRecord`s and `neural.evaluate(record=True)`'s `teams` (and its log lines) carry the same. A new picker,
+`picker="observed"` (or `"observed:NAME"` with a built-in player as the fallback), brings a team as the real
+player did (a battle's null lead asks the fallback). A built-in preview picker now reads the pool with its dates
+(as built-in players reading the pool already did), so a `lookahead@recent=`/`since=` picker on a dated pool
+builds the table those options keep, where before it ignored the dates. `lookahead@seenweight=W` (default 1): the table drawn from the pool in use (or the shipped pool)
+counts each `pcsa-ladder` team once as before and, per battle in its `brings`, W times each brought member's
+build shares on top; notes `table` gains `seenweight` and `seen`. With `builds=` the file is the table and
+`seenweight` is ignored (null in the notes). `check_teams(details=True)`, `team_problems`,
+`tools/data/check_team.py` and `tools/pools/check_export.py` check every alternative (legality, completeness,
+coherence warnings), its species, the `confirmed` parts against every build (an error) and Item Clause over the
+combinations. A file without the new fields reads, draws and plays exactly as before: the golden digests of
+`test_teams_builtin.py` and the scorer digests are unchanged, and equal weights or one build per member draw the
+same stream as plain teams (`env/tests/request_o.rs`). The shipped pool is unchanged (its ladder teams have no
+`brings` yet, so `seenweight` changes nothing there until pcsa's O-format teams join it). Tested on pcsa's
+export of 5 Dec (151 ladder teams, 150 with brings: `env/tests/data/seen_teams_o.json`).
 
 ### 0.9.0.dev12
 
@@ -670,6 +697,81 @@ ability, nature, stat points and moves in any order) and teams repeated across t
 and sources. Exit status 1 when a team is rejected. The 4 and 5 December files: 131 teams, 37 rejected, all
 for the Item Clause, none a duplicate (`bench/results/2026-12-05-pool-coherence.md`).
 
+### Weighted teams, build alternatives and brings
+
+pcsa's request O (5 Dec 2026). A team object may carry three more fields; a file without them reads, draws
+and plays exactly as before.
+
+```json
+{"date": "2026-12-04", "source": "pcsa-ladder", "id": "bellibolt-gyarados-...", "weight": 3,
+ "brings": [{"battle": "20261204T142945-7f9c63f4", "brought": [0, 5, 3], "lead": 0}],
+ "team": [
+  {"species": "Ninetales-Alola",
+   "builds": [{"species": "Ninetales-Alola", "item": "Light Clay", ..., "share": 0.6},
+              {"species": "Ninetales-Alola", "item": "Light Clay", ..., "share": 0.4}],
+   "confirmed": {"moves": ["Aurora Veil", "Ice Beam"], "item": null, "ability": "Snow Warning"}},
+  {"species": "Rhyperior", "item": "Assault Vest", ...},
+  ... six members
+ ]}
+```
+
+- `weight`: a number >= 0 (default 1). Without `team_weights` every reader that draws teams (`BatchEnv`,
+  `DoublesEnv`, `play_games`, `neural.evaluate`) draws in proportion to it over the teams `recent`/`since`
+  keep (filters first). `team_weights` replaces the file's weights (no product). Weight 0: kept in the pool,
+  never drawn. When the weights kept are all equal the draw is uniform, the same stream as a file without them.
+  Weights kept that sum to 0, or leave one team only, are refused with a message. `team_file_weights` gives
+  them; CG decides them (pcsa's exports carry none).
+- A member is a plain set or `{"species", "builds": [...], "confirmed": {...}}`. Each build is a full set with
+  a `share` (>= 0; default 1; normalised per member; 0 kept, never drawn); a build without `species` takes the
+  member's, one of another species is an error. `confirmed` (`moves`, `item`, `ability`; null or absent parts
+  ignored) must be held by every build: otherwise the team is not accepted. Each game draws one build per
+  member jointly: every combination whose held items are distinct (no item never clashes) is weighted by the
+  product of its shares; up to 16384 such combinations are listed when the team is read and a game takes one
+  by a single uniform, past that the six are redrawn by share until the items are distinct (the same
+  distribution). A team with no such combination is not accepted. The draws come from the game's episode seed
+  after the two teams (a team of one combination draws nothing): the same for any thread count. The pool's
+  team (`TeamPool.teams`, what a built-in player's pool table reads) holds the most probable combination.
+- `brings`: the battles the team was seen in: `battle` (an id), `brought` (slots 0..5 in member order, at most
+  three; fewer when not all were seen) and `lead` (a slot among them, or null).
+
+Reporting: `env.team_builds()` (int8 [games, 2, 6]: per seat the index into each member's `builds` drawn, -1 a
+plain set), `env.team_ids_str()` (per game the two teams' `id`, None without one), `env.team_id_list` (per pool
+index) and `env.ended_teams()` (the teams of the games that ended in the last `act`, as played: a game restarts
+with new teams at once). `play_games`' `GameRecord` has `team_ids`, `team_names`, `team_builds`;
+`neural.evaluate(record=True)` returns `teams` (one entry per counted game) and its `log_dir` lines carry
+`team_names` and `team_builds`. `labels()` does not carry them (its layout, contracts/MODEL.md, is unchanged): a
+decision's teams are those of `team_ids()`/`team_builds()` when it was asked, or of `ended_teams()` for the
+decisions of a game that ended in that `act`.
+
+`picker="observed"`: the seat brings its team as the real player did: one recorded battle drawn uniformly (a
+three and its lead come as often as they were seen); that battle's three, when seen short, is completed from
+the fallback's picks in their order, and when that battle's lead is null (not known) the lead is the
+fallback's first pick among the three (never another battle's lead). A team without `brings` takes the
+fallback's picks exactly. The fallback is seeded random picks, or a built-in player's with `"observed:NAME"`
+(`picker=("observed:tower", "random")`). `play_games(..., picker=...)` takes it too.
+
+A built-in player used as a preview picker (`picker="NAME"`, or the fallback of `"observed:NAME"`) now reads
+the environment's pool with its dates and alternatives (as a built-in player reading the pool always did), not
+the bare sets: so a `lookahead@recent=N` or `@since=` picker on a dated pool builds its table from the teams
+those keep, where before 0.9.0.dev13 it ignored the dates (a different, now correct, table). On an undated
+pool, or without `recent`/`since`, the table is as before.
+
+A member lists at most 127 builds (its drawn index is an int8); more is an error.
+
+`check_teams(path, details=True)` adds `{"weighted", "alternatives", "brings"}`; `team_problems` and
+`tools/data/check_team.py` check each build as a set ("SPECIES build K: ..."), its species (`build species`),
+the `confirmed` parts (`confirmed`, an error) and Item Clause over the combinations; `tools/pools/check_export.py`
+reports them with the counts.
+
+lookahead's table and `seenweight`: drawn from the pool in use (or the shipped pool), a team counts once: a
+plain member as before, a member with builds each build at its share. A team whose `source` is `pcsa-ladder`
+adds, per battle in its `brings`, `seenweight` (default 1; `lookahead@seenweight=5`) times each brought
+member's build shares (a plain set: W x 1); members never brought add nothing, and a ladder team without
+`brings` counts once. When a weight is not whole the counts are the weights x 1000. With `builds=` the file
+is the table, as before (a builds file that is a list of O-format teams counts each once, builds at their
+shares, its brings ignored) and `seenweight` is ignored. The draw `weight` does not enter the table. Notes
+`table` gain `seenweight` (null with `builds=`) and `seen` (brought members counted).
+
 ### Oracle observation and `opp_sets`
 
 The observation has two fills of one layout (`contracts/MODEL.md` sections 2 and 10). The player's view
@@ -845,6 +947,7 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `brings` | a file path without commas (none) | bring rates weighting the possible threes: a JSON object of species id to a rate 0..1 (`{"garchomp": 0.8, "rotomwash": 0.35}`); a three weighs the product of rate for its unseen members and 1 - rate for the unseen ones left out, normalised; a species missing from the file has 0.5. Without it all threes weigh the same. Needs `worlds` 2 or more |
 | `builds` | a file path without commas (none) | the table `worlds` draws from: a JSON object of species names, each a list of sets in teams.json's format with an optional `count` (`{"Garchomp": [{"count": 12, "item": "Choice Scarf", "ability": "Rough Skin", "moves": [...], "nature": "Jolly", "evs": {...}}]}`) and dates (`dates`, or `first` and `last`: "Dated teams and builds" below), or a plain teams.json (each distinct set counted by how often it appears). Counts are followed as written, large ones included. Without it: the pool in use (`players_run --teams`, `BatchEnv`, `play_games(teams=)`), else the shipped pool (a live Session). Needs `worlds` 2 or more |
 | `recent` | 1..100000000 (none) | the table keeps only the N most recent teams (the pool in use, the shipped pool, a builds file that is a list of teams) or sightings (a builds file of species, over the whole file), by date, the latest first, ties in file order, undated last; a set's count in proportion to its sightings kept |
+| `seenweight` | 0..1000 (1) | the live sightings in the table of the pool in use or the shipped pool: each `pcsa-ladder` team adds, per battle in its `brings`, this many times each brought member's build shares on top of its own count (README "Weighted teams, build alternatives and brings"); 0: none. Ignored with `builds` |
 | `since` | `YYYY-MM-DD` (none) | the table keeps only the teams or sightings dated on or after that day (undated ones are left out); with `recent`, the N most recent of those. A builds file left with no build is refused; the notes' `table` says what was kept |
 | `unseen` | 0, 1 (0) | with `worlds` 2 or more: 0, the opponent in the search switches only to those that have entered (its forced replacement still offers the unseen ones when nothing else is left, as with one world); 1, to any member of its world. Why 0: with the built-in reward replies are judged by the worst ones, and an unseen full-HP switch-in in every world made the player 3 to 4 points weaker against three built-in opponents; `unseen=1` remains for callers whose scoring weighs replies by likelihood |
 | `onemega` | 0, 1 (0) | team preview: only threes with exactly one Mega Stone holder (our set's item is a Mega Stone of its species) are compared, when our team has one and such a three exists; with no opposing preview shown, max damage's picks are adjusted the same way |

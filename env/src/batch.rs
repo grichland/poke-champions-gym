@@ -265,6 +265,10 @@ pub struct GameResult {
     pub truncated: bool,
     /// the episode number that ended (0 based, per game)
     pub episode: u64,
+    /// the pool indices of the game's two teams and the build alternative drawn per member (-1 for a plain
+    /// set), as `Slot::team_ids` and `Slot::team_builds` held them while it was played
+    pub team_ids: [usize; 2],
+    pub team_builds: [[i8; 6]; 2],
 }
 
 /// How a seat's team preview is answered.
@@ -279,6 +283,44 @@ pub enum Picker {
     Builtin(&'static str),
     /// the game waits at preview until `BatchEnv::pick` (or `act`) gives the picks
     Manual,
+    /// the seat's team as the real player brought it (pcsa request O): one of the team's recorded battles
+    /// (`brings`) drawn uniformly, so a three and its lead come as often as they were seen; that battle's
+    /// three seen short (fewer than three) is completed from the fallback's picks in their order, and when
+    /// that battle's lead is null (not known) the lead is the fallback's first pick among the three (a
+    /// lead is never taken from another battle).
+    /// A team with no recorded battle takes the fallback's picks as they are. The fallback: a built-in
+    /// player's name, or None for `Random`'s picks; it is asked first, from the same seeded source, so with no
+    /// battle recorded the picks are exactly the fallback's (`observed_picks`)
+    Observed(Option<&'static str>),
+}
+
+/// The picks of `Picker::Observed` for a team with these recorded battles, given the fallback's picks
+/// (lead first) and the seeded source (see `Picker::Observed`).
+pub fn observed_picks(brings: &[crate::teams::Bring], fallback: [u8; TEAM], rng: &mut players::Rng) -> [u8; TEAM] {
+    let seen: Vec<&crate::teams::Bring> = brings.iter().filter(|b| !b.brought.is_empty()).collect();
+    if seen.is_empty() {
+        return fallback;
+    }
+    let r = seen[rng.below(seen.len())];
+    let mut three: Vec<u8> = r.brought.clone();
+    for &x in &fallback {
+        if three.len() < TEAM && !three.contains(&x) {
+            three.push(x);
+        }
+    }
+    let lead = match r.lead {
+        Some(l) => l,
+        None => fallback.iter().copied().find(|x| three.contains(x)).unwrap_or(three[0]),
+    };
+    let mut out = [lead; TEAM];
+    let mut k = 1;
+    for &x in &three {
+        if x != lead {
+            out[k] = x;
+            k += 1;
+        }
+    }
+    out
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -439,6 +481,8 @@ pub struct Slot {
     pub in_preview: bool,
     pub rosters: [Team; 2],
     pub team_ids: [usize; 2],
+    /// per team, the build alternative drawn per member (-1 for a plain set; `teams::Drawn`)
+    pub team_builds: [[i8; 6]; 2],
     pub picks: [Option<[u8; TEAM]>; SIDES],
     pub chosen: [Option<Choice>; SIDES],
     /// what each seat may choose (the rule's)
@@ -490,6 +534,7 @@ struct Settings {
 pub struct SlotSave {
     pub game: Game,
     pub team_ids: [usize; 2],
+    pub team_builds: [[i8; 6]; 2],
     pub agent: u8,
     rosters: [Team; 2],
     picks: [Option<[u8; TEAM]>; SIDES],
@@ -627,6 +672,7 @@ impl<R: LegalRule> BatchEnv<R> {
                 in_preview: true,
                 rosters: [cx.pool.teams[0], cx.pool.teams[1]],
                 team_ids: [0, 1],
+                team_builds: [crate::teams::PLAIN_BUILDS; 2],
                 picks: [None; SIDES],
                 chosen: [None; SIDES],
                 opts: [SideOptions::default(); SIDES],
@@ -721,6 +767,7 @@ impl<R: LegalRule> BatchEnv<R> {
         Some(SlotSave {
             game: s.game.clone(),
             team_ids: s.team_ids,
+            team_builds: s.team_builds,
             agent: self.agent_now[g],
             rosters: s.rosters,
             picks: s.picks,
@@ -768,6 +815,7 @@ impl<R: LegalRule> BatchEnv<R> {
         s.fresh = false;
         s.rosters = save.rosters;
         s.team_ids = save.team_ids;
+        s.team_builds = save.team_builds;
         s.picks = save.picks;
         s.chosen = save.chosen;
         s.opts = save.opts;
@@ -1137,21 +1185,30 @@ impl<R: LegalRule> Ctx<'_, R> {
         while s.in_preview {
             let seat = s.pending.seat as usize;
             let mut rng = players::Rng::new(mix(s.episode_seed, 0x5049_434b + seat as u64));
-            let picks = match self.cfg.pickers[seat] {
+            let (fallback, observed) = match self.cfg.pickers[seat] {
                 Picker::Manual => return Ok(()),
-                Picker::Random => None,
-                Picker::Builtin(name) => {
+                Picker::Random => (None, false),
+                Picker::Builtin(name) => (Some(name), false),
+                Picker::Observed(f) => (f, true),
+            };
+            let picks = match fallback {
+                None => None,
+                Some(name) => {
                     let mut p = crate::builtin::by_name(name).ok_or_else(|| format!("picker: {}", crate::builtin::unknown_name(name)))?;
-                    p.use_pool(&self.pool.teams);
+                    p.use_pool_sets(&self.pool.teams, &self.pool.dates, &self.pool.sets);
                     let b = s.seats.builders[seat].battle;
                     let pk = p.teampreview(&b, &mut rng);
                     preview_action(pk).map(|_| pk)
                 }
             };
-            let picks = match picks {
+            let mut picks = match picks {
                 Some(p) => p,
                 None => preview_picks(rng.below(N_PREVIEW_ACTIONS) as u16).expect("a preview action"),
             };
+            if observed {
+                let brings = self.pool.brings.get(s.team_ids[seat]).map_or(&[][..], |v| &v[..]);
+                picks = observed_picks(brings, picks, &mut rng);
+            }
             self.give_picks(s, g, seat, picks)?;
         }
         Ok(())
@@ -1446,7 +1503,7 @@ impl<R: LegalRule> Ctx<'_, R> {
                 Winner::Side(x) if st.ended => Some(x),
                 _ => None,
             };
-            *res = GameResult { done: true, winner, turns: st.turn, truncated: !st.ended, episode: s.episode };
+            *res = GameResult { done: true, winner, turns: st.turn, truncated: !st.ended, episode: s.episode, team_ids: s.team_ids, team_builds: s.team_builds };
             *self.games_done += 1;
             let t = self.now();
             self.finish(s);
@@ -1528,9 +1585,10 @@ impl<R: LegalRule> Ctx<'_, R> {
     fn reset_slot(&mut self, s: &mut Slot, g: usize) {
         s.episode_seed = mix(mix(self.cfg.seed, g as u64), s.episode);
         let mut rng = Seeded::new(s.episode_seed);
-        let (ids, teams) = self.pool.draw_for(&mut rng, self.cfg.team_mode, self.agent[g] as usize);
-        s.rosters = teams;
-        s.team_ids = ids;
+        let d = self.pool.draw_full(&mut rng, self.cfg.team_mode, self.agent[g] as usize);
+        s.rosters = d.teams;
+        s.team_ids = d.ids;
+        s.team_builds = d.builds;
         s.in_preview = true;
         s.picks = [None; SIDES];
         s.chosen = [None; SIDES];

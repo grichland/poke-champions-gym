@@ -46,6 +46,9 @@ says so (`cut_reason` "memory", `memory_mb`, `memory_estimated_mb`, `worlds_left
 it; a scorer may give its memory per position (`memory_per_position`, section 8; Rust
 `Scorer::position_bytes`). **`keepswitches` defaults to 0 again** (until tuning shows it helps; 1 is 0.7's
 search).
+With CG 0.9.0.dev13 (no change of this contract) the table drawn from the pool in use or the shipped pool also
+counts the live sightings of its `pcsa-ladder` teams (`seenweight`, notes `table.seenweight` and `table.seen`;
+a member's build alternatives at their shares): README "Weighted teams, build alternatives and brings".
 
 ## 1. What a scorer is
 

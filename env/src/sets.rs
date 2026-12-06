@@ -164,12 +164,21 @@ pub struct TableInfo {
     pub last: Option<String>,
     /// the filter applied (`teams::DateFilter`)
     pub filter: crate::teams::DateFilter,
+    /// live sightings counted on top of the teams (`BuildTable::of_pool`): per battle recorded on a
+    /// "pcsa-ladder" team, each member brought (0 when none, or with `seenweight` 0)
+    pub seen: u64,
+    /// the counts are the weights times `SCALE` (some weight was not a whole number)
+    pub scaled: bool,
 }
+
+/// The factor a table's weights are counted at when one is not a whole number (shares, `seenweight`):
+/// counts are proportions only, so this keeps three decimals of each.
+pub const SCALE: f64 = 1000.0;
 
 impl TableInfo {
     fn of_teams(from: &'static str, dates: &[Option<String>], filter: &crate::teams::DateFilter) -> TableInfo {
         let d = crate::teams::DateInfo::of(dates);
-        TableInfo { from, sightings: false, n: dates.len() as u64, dated: d.dated as u64, first: d.first, last: d.last, filter: filter.clone() }
+        TableInfo { from, sightings: false, n: dates.len() as u64, dated: d.dated as u64, first: d.first, last: d.last, filter: filter.clone(), ..TableInfo::default() }
     }
 }
 
@@ -271,6 +280,58 @@ impl BuildTable {
         t.info = TableInfo::of_teams("pool", &vec![None; teams.len()], &crate::teams::DateFilter::default());
         t.sorted()
     }
+    /// `of_dated` with what the teams hold beyond their sets (`players::TeamSets`, one per team; a team of
+    /// plain sets counts as in `of_dated`): a member with build alternatives counts each at its share (the
+    /// team still counts once), and a team pcsa met on the ladder (`ladder`) adds, per battle recorded in
+    /// its `brings`, `seenweight` times each brought member's shares (a plain set: `seenweight` x 1).
+    /// Members never brought add nothing beyond the team's own count. When every weight is a whole number
+    /// the counts are the weights (a pool without alternatives or brings: exactly `of_dated`), else the
+    /// weights times `SCALE`, rounded (at least 1).
+    pub fn of_pool(teams: &[[MonSpec; 6]], dates: &[Option<String>], sets: &[players::TeamSets], filter: &crate::teams::DateFilter, seenweight: f64) -> BuildTable {
+        let keep: Vec<usize> = if filter.is_none() { (0..teams.len()).collect() } else { filter.select(dates) };
+        let mut rows: Vec<(MonSpec, f64)> = Vec::new();
+        let mut seen = 0u64;
+        let mut add = |s: &MonSpec, w: f64| {
+            if w <= 0.0 || s.nmoves == 0 || s.species.0 as usize >= SPECIES.len() {
+                return;
+            }
+            match rows.iter_mut().find(|c| same_build(&c.0, s)) {
+                Some(c) => c.1 += w,
+                None => rows.push((*s, w)),
+            }
+        };
+        for &i in &keep {
+            let ts = sets.get(i);
+            for m in 0..6 {
+                let plain = [(teams[i][m], 1.0)];
+                let alts: &[(MonSpec, f64)] = match ts {
+                    Some(t) if !t.members[m].is_empty() => &t.members[m],
+                    _ => &plain,
+                };
+                let extra = match ts {
+                    Some(t) if t.ladder && seenweight > 0.0 => t.brought[m] as f64 * seenweight,
+                    _ => 0.0,
+                };
+                if extra > 0.0 {
+                    seen += ts.map_or(0, |t| t.brought[m] as u64);
+                }
+                for (s, share) in alts {
+                    add(s, share * (1.0 + extra));
+                }
+            }
+        }
+        let whole = rows.iter().all(|r| r.1.fract() == 0.0 && r.1 <= u32::MAX as f64);
+        let mut t = BuildTable::default();
+        for (s, w) in &rows {
+            let c = if whole { *w as u32 } else { ((w * SCALE).round().min(u32::MAX as f64) as u32).max(1) };
+            t.add(s, c);
+        }
+        let kept: Vec<Option<String>> = keep.iter().map(|&i| dates.get(i).cloned().flatten()).collect();
+        t.info = TableInfo::of_teams("pool", &kept, filter);
+        t.info.seen = seen;
+        t.info.scaled = !whole;
+        t.sorted()
+    }
     /// `of` over the teams `filter` keeps (each team's date in `dates`, None undated).
     pub fn of_dated(teams: &[[MonSpec; 6]], dates: &[Option<String>], filter: &crate::teams::DateFilter) -> BuildTable {
         let keep: Vec<usize> = if filter.is_none() { (0..teams.len()).collect() } else { filter.select(dates) };
@@ -301,7 +362,9 @@ impl BuildTable {
             if p.teams.is_empty() {
                 return Err(format!("builds: a list but no valid team ({})", crate::teams::first_errors(&p.errors, 3)));
             }
-            let mut t = BuildTable::of_dated(&p.teams, &p.dates, filter);
+            // a builds file of teams counts each team once, a member's alternatives at their shares; its
+            // brings add nothing (lookahead's `seenweight` is for the pool, not for builds=)
+            let mut t = if p.sets.iter().all(|s| s.is_plain()) { BuildTable::of_dated(&p.teams, &p.dates, filter) } else { BuildTable::of_pool(&p.teams, &p.dates, &p.sets, filter, 0.0) };
             t.info.from = "builds";
             return Ok(t);
         }
@@ -424,6 +487,60 @@ pub fn default_builds_filtered(filter: &crate::teams::DateFilter) -> Arc<BuildTa
     }
     c.push((filter.clone(), t.clone()));
     t
+}
+
+/// The shipped pool, read once.
+fn shipped_pool() -> &'static crate::teams::TeamPool {
+    static P: OnceLock<crate::teams::TeamPool> = OnceLock::new();
+    P.get_or_init(|| crate::teams::TeamPool::from_json(include_str!("../../python/champions_gym/data/teams.json")).unwrap_or_default())
+}
+
+/// The shipped pool's build table over the teams `filter` keeps, with its live sightings at `seenweight`
+/// (`BuildTable::of_pool`); `default_builds_filtered` when the shipped pool has no build alternatives and
+/// no recorded brings (as today).
+pub fn default_builds_seen(filter: &crate::teams::DateFilter, seenweight: f64) -> Arc<BuildTable> {
+    let p = shipped_pool();
+    if p.sets.iter().all(|s| s.is_plain()) {
+        return default_builds_filtered(filter);
+    }
+    static C: OnceLock<Mutex<Vec<((crate::teams::DateFilter, u64), Arc<BuildTable>)>>> = OnceLock::new();
+    let c = C.get_or_init(|| Mutex::new(Vec::new()));
+    let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
+    let key = (filter.clone(), seenweight.to_bits());
+    if let Some((_, t)) = c.iter().find(|(k, _)| *k == key) {
+        return t.clone();
+    }
+    let mut t = BuildTable::of_pool(&p.teams, &p.dates, &p.sets, filter, seenweight);
+    t.info.from = "shipped";
+    let t = Arc::new(t);
+    if c.len() >= 16 {
+        c.remove(0);
+    }
+    c.push((key, t.clone()));
+    t
+}
+
+/// A pool's build table with what its teams hold beyond their sets (`BuildTable::of_pool`; `sets` one per
+/// team), cached per pool, filter and `seenweight`; `builds_for_dated` when every team is plain sets with no
+/// recorded brings.
+pub fn builds_for_pool(teams: &[[MonSpec; 6]], dates: &[Option<String>], sets: &[players::TeamSets], filter: &crate::teams::DateFilter, seenweight: f64) -> Arc<BuildTable> {
+    if sets.iter().all(|s| s.is_plain()) {
+        return builds_for_dated(teams, dates, filter);
+    }
+    type Key = (usize, usize, usize, Option<MonSpec>, Option<MonSpec>, crate::teams::DateFilter, Option<String>, Option<String>, u64);
+    static C: OnceLock<Mutex<Vec<(Key, Arc<BuildTable>)>>> = OnceLock::new();
+    let key: Key = (teams.as_ptr() as usize, sets.as_ptr() as usize, teams.len(), teams.first().map(|t| t[0]), teams.last().map(|t| t[5]), filter.clone(), dates.first().cloned().flatten(), dates.last().cloned().flatten(), seenweight.to_bits());
+    let c = C.get_or_init(|| Mutex::new(Vec::new()));
+    let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, u)) = c.iter().find(|(k, _)| *k == key) {
+        return u.clone();
+    }
+    let u = Arc::new(BuildTable::of_pool(teams, dates, sets, filter, seenweight));
+    if c.len() >= 16 {
+        c.remove(0);
+    }
+    c.push((key, u.clone()));
+    u
 }
 
 /// One build table per pool (keyed as `usage_for`).
@@ -649,6 +766,12 @@ impl players::Player for Derived {
             self.usage = usage_for(teams);
         }
         self.inner.use_pool(teams);
+    }
+    fn use_pool_sets(&mut self, teams: &[[MonSpec; 6]], dates: &[Option<String>], sets: &[players::TeamSets]) {
+        if !teams.is_empty() {
+            self.usage = usage_for(teams);
+        }
+        self.inner.use_pool_sets(teams, dates, sets);
     }
     fn use_pool_dated(&mut self, teams: &[[MonSpec; 6]], dates: &[Option<String>]) {
         if !teams.is_empty() {

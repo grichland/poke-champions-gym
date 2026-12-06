@@ -3,6 +3,12 @@
 //! JSON reader of our own. A team is a list of six sets, or an object `{"date", "source", "id", "team"}` with
 //! the six under `team` (`team_meta`); a list is undated. `DateFilter` keeps the most recent (`recent`) or
 //! those on or after a day (`since`).
+//!
+//! A team object may also carry (pcsa request O) a draw `weight` (>= 0, default 1; the pool draws in
+//! proportion to it after the date filter unless `set_weights` replaces it), members with build
+//! alternatives (`{"species", "builds": [{set, "share"}], "confirmed"}`, drawn jointly per game with six
+//! distinct items: `Joint`) and the battles it was seen in (`brings`: `Bring`). A file without them reads
+//! and draws exactly as before.
 
 use crate::ruleset::Ruleset;
 use cg_engine::sim::data::{self as d, abilities, to_id, AbilityId, ItemId, MoveId, Overrides, SpeciesId, NO_OVERRIDES, STAGE3_MOVES};
@@ -478,18 +484,403 @@ impl DateInfo {
 /// One team's sets, or why it cannot be used ("set 2 (Gyarados): unknown move ..."). A team is a list of
 /// six sets, or an object with them under `team` (and `date`, `source`, `id`: `team_meta`).
 pub fn read_team(t: &Json) -> Result<Team, String> {
-    team_meta(t)?;
+    read_team_full(t).map(|x| x.team)
+}
+
+/// Combinations of build alternatives enumerated per team at most (`Joint`); past it a game's builds are
+/// drawn by seeded redraws.
+pub const COMBO_CAP: usize = 16384;
+/// Redraws of a team past `COMBO_CAP` before its most probable combination found is taken.
+pub const REDRAWS: usize = 10_000;
+/// Builds a member may list at most (a build's index is reported as an `i8`, -1 a plain set).
+pub const MAX_BUILDS: usize = 127;
+/// Nodes the enumeration of a team's combinations visits at most (past it: redraws).
+const COMBO_NODES: usize = 2_000_000;
+
+/// A team whose members carry build alternatives (pcsa request O): per member its alternatives (a plain set
+/// is one, reported as index -1) and their shares normalised to sum 1 (a share of 0 is kept, never drawn).
+/// A game draws the six jointly: each combination whose held items are distinct (no item never clashes) is
+/// weighted by the product of its shares. Up to `COMBO_CAP` such combinations are enumerated once, when the
+/// team is read, and a draw is one uniform over their cumulative weights; past it a draw redraws the six
+/// independently by share until the items are distinct (the same distribution), at most `REDRAWS` times,
+/// then takes the most probable combination found. A team with a single combination draws nothing.
+#[derive(Clone, Debug, Default)]
+pub struct Joint {
+    pub alts: [Vec<MonSpec>; 6],
+    pub shares: [Vec<f64>; 6],
+    /// members written as a plain set
+    pub plain: [bool; 6],
+    combos: Vec<[u8; 6]>,
+    cum: Vec<f64>,
+    /// combinations with distinct items: all of them up to `COMBO_CAP`, else `COMBO_CAP + 1` (redraws)
+    pub n_combos: usize,
+    /// the most probable combination found (the pool's team holds it)
+    pub best: [u8; 6],
+}
+
+fn items_clash(alts: &[Vec<MonSpec>; 6], pick: &[u8], m: usize, k: usize) -> bool {
+    let it = alts[m][k].item;
+    it != ItemId::NONE && (0..m).any(|j| alts[j][pick[j] as usize].item == it)
+}
+
+/// The depth-first enumeration of a team's combinations: members in order, alternatives with a positive
+/// share only, a clashing item pruned.
+struct Enum {
+    pick: [u8; 6],
+    combos: Vec<[u8; 6]>,
+    cum: Vec<f64>,
+    total: f64,
+    nodes: usize,
+    /// past `COMBO_CAP` combinations or `COMBO_NODES` nodes: no longer listed
+    over: bool,
+    /// the most probable combination found and its weight
+    best: Option<(f64, [u8; 6])>,
+}
+
+impl Enum {
+    fn walk(&mut self, j: &Joint, m: usize, w: f64) {
+        // past the node budget, only until one combination is found
+        if self.nodes > COMBO_NODES && self.best.is_some() {
+            return;
+        }
+        self.nodes += 1;
+        if self.nodes > COMBO_NODES {
+            self.over = true;
+        }
+        if m == 6 {
+            if self.best.map_or(true, |b| w > b.0) {
+                self.best = Some((w, self.pick));
+            }
+            if !self.over {
+                if self.combos.len() >= COMBO_CAP {
+                    self.over = true;
+                } else {
+                    self.total += w;
+                    self.combos.push(self.pick);
+                    self.cum.push(self.total);
+                }
+            }
+            return;
+        }
+        for k in 0..j.alts[m].len() {
+            if j.shares[m][k] <= 0.0 || items_clash(&j.alts, &self.pick[..], m, k) {
+                continue;
+            }
+            self.pick[m] = k as u8;
+            self.walk(j, m + 1, w * j.shares[m][k]);
+        }
+    }
+}
+
+impl Joint {
+    fn new(alts: [Vec<MonSpec>; 6], shares: [Vec<f64>; 6], plain: [bool; 6]) -> Result<Joint, String> {
+        let mut j = Joint { alts, shares, plain, ..Joint::default() };
+        let mut e = Enum { pick: [0; 6], combos: Vec::new(), cum: Vec::new(), total: 0.0, nodes: 0, over: false, best: None };
+        e.walk(&j, 0, 1.0);
+        let Some((_, best)) = e.best else { return Err("no combination of the builds holds six distinct items (Item Clause)".into()) };
+        j.best = best;
+        if e.over {
+            j.n_combos = COMBO_CAP + 1;
+        } else {
+            j.n_combos = e.combos.len();
+            j.combos = e.combos;
+            j.cum = e.cum;
+        }
+        Ok(j)
+    }
+
+    /// The team of a combination.
+    pub fn team(&self, c: &[u8; 6]) -> Team {
+        std::array::from_fn(|m| self.alts[m][c[m] as usize])
+    }
+
+    /// The alternative index per member as reported (-1 for a plain set).
+    pub fn report(&self, c: &[u8; 6]) -> [i8; 6] {
+        std::array::from_fn(|m| if self.plain[m] { -1 } else { c[m] as i8 })
+    }
+
+    fn uniform(rng: &mut Seeded) -> f64 {
+        (rng.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
+    }
+
+    /// One game's combination, drawn with `rng` (nothing drawn when there is one combination).
+    pub fn draw(&self, rng: &mut Seeded) -> [u8; 6] {
+        if self.n_combos == 1 {
+            return self.best;
+        }
+        if !self.combos.is_empty() {
+            let x = Joint::uniform(rng) * self.cum.last().copied().unwrap_or(0.0);
+            let i = self.cum.partition_point(|&c| c <= x).min(self.combos.len() - 1);
+            return self.combos[i];
+        }
+        let mut pick = [0u8; 6];
+        for _ in 0..REDRAWS {
+            let mut ok = true;
+            for m in 0..6 {
+                let x = Joint::uniform(rng);
+                let mut run = 0.0;
+                let n = self.shares[m].len();
+                // the last alternative with a positive share when x rounds onto the end
+                let mut k = (0..n).rev().find(|&k| self.shares[m][k] > 0.0).unwrap_or(0);
+                for (i, s) in self.shares[m].iter().enumerate() {
+                    run += s;
+                    if x < run && *s > 0.0 {
+                        k = i;
+                        break;
+                    }
+                }
+                if items_clash(&self.alts, &pick[..], m, k) {
+                    ok = false;
+                    break;
+                }
+                pick[m] = k as u8;
+            }
+            if ok {
+                return pick;
+            }
+        }
+        self.best
+    }
+
+    /// The probability of each enumerated combination (None past `COMBO_CAP`).
+    pub fn probabilities(&self) -> Option<Vec<([u8; 6], f64)>> {
+        if self.combos.is_empty() {
+            return None;
+        }
+        let t = *self.cum.last().unwrap();
+        let mut prev = 0.0;
+        Some(
+            self.combos
+                .iter()
+                .zip(&self.cum)
+                .map(|(c, &x)| {
+                    let p = (x - prev) / t;
+                    prev = x;
+                    (*c, p)
+                })
+                .collect(),
+        )
+    }
+}
+
+/// One battle a team was seen in (`"brings"`): the members brought (slots 0..5 in the team's order, up to
+/// three; fewer when not all were seen) and the lead (None: not known).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Bring {
+    pub battle: Option<String>,
+    pub brought: Vec<u8>,
+    pub lead: Option<u8>,
+}
+
+/// Everything a team object may hold beyond its six sets.
+#[derive(Clone, Debug, Default)]
+pub struct ReadTeam {
+    /// the six sets; with alternatives, the most probable combination
+    pub team: Team,
+    pub meta: TeamMeta,
+    /// the team's draw weight (`"weight"`; None: not given, 1)
+    pub weight: Option<f64>,
+    /// with build alternatives on any member
+    pub joint: Option<Joint>,
+    pub brings: Vec<Bring>,
+    /// for a build table (`players::TeamSets`)
+    pub sets: players::TeamSets,
+}
+
+fn slot_of(x: &Json, what: &str) -> Result<u8, String> {
+    match x {
+        Json::Num(v) if v.fract() == 0.0 && (0.0..=5.0).contains(v) => Ok(*v as u8),
+        _ => Err(format!("{}: need a slot 0..5", what)),
+    }
+}
+
+/// A team object's `brings`: a list of `{"battle", "brought": [slots], "lead": slot | null}`.
+pub fn read_brings(t: &Json) -> Result<Vec<Bring>, String> {
+    let list = match t.get("brings") {
+        None | Some(Json::Null) => return Ok(Vec::new()),
+        Some(Json::Arr(v)) => v,
+        Some(_) => return Err("brings is not a list".into()),
+    };
+    let mut out = Vec::with_capacity(list.len());
+    for (i, b) in list.iter().enumerate() {
+        let what = format!("brings {}", i);
+        if !matches!(b, Json::Obj(_)) {
+            return Err(format!("{}: not an object", what));
+        }
+        let battle = match b.get("battle") {
+            None | Some(Json::Null) => None,
+            Some(Json::Str(s)) => Some(s.clone()),
+            Some(_) => return Err(format!("{}: battle is not a string", what)),
+        };
+        let slots = b.get("brought").and_then(Json::as_arr).ok_or_else(|| format!("{}: brought is not a list of slots", what))?;
+        if slots.len() > 3 {
+            return Err(format!("{}: {} slots brought (at most 3)", what, slots.len()));
+        }
+        let mut brought = Vec::with_capacity(3);
+        for x in slots {
+            let s = slot_of(x, &format!("{} brought", what))?;
+            if brought.contains(&s) {
+                return Err(format!("{}: slot {} brought twice", what, s));
+            }
+            brought.push(s);
+        }
+        let lead = match b.get("lead") {
+            None | Some(Json::Null) => None,
+            Some(x) => Some(slot_of(x, &format!("{} lead", what))?),
+        };
+        if let Some(l) = lead {
+            if !brought.contains(&l) {
+                return Err(format!("{}: lead {} is not among the brought {:?}", what, l, brought));
+            }
+        }
+        out.push(Bring { battle, brought, lead });
+    }
+    Ok(out)
+}
+
+/// A team object's `weight`: a finite number, at least 0 (None when absent).
+pub fn team_weight(t: &Json) -> Result<Option<f64>, String> {
+    match t.get("weight") {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::Num(w)) if w.is_finite() && *w >= 0.0 => Ok(Some(*w)),
+        Some(x) => Err(format!("weight {:?}: need a finite number, at least 0", x)),
+    }
+}
+
+/// The parts of a member's `"confirmed"` ({"moves", "item", "ability"}) a build lacks, as text; None when it
+/// holds them all. Ids compared as Showdown writes them.
+pub fn confirmed_missing(confirmed: &Json, build: &Json) -> Result<Option<String>, String> {
+    if matches!(confirmed, Json::Null) {
+        return Ok(None);
+    }
+    if !matches!(confirmed, Json::Obj(_)) {
+        return Err("confirmed is not an object".into());
+    }
+    let mut miss = Vec::new();
+    let has: Vec<String> = build.get("moves").and_then(Json::as_arr).map_or(Vec::new(), |v| v.iter().filter_map(Json::as_str).map(to_id).collect());
+    match confirmed.get("moves") {
+        None | Some(Json::Null) => {}
+        Some(Json::Arr(v)) => {
+            for m in v {
+                let id = m.as_str().map(to_id).ok_or("confirmed moves: a move is not a string")?;
+                if !id.is_empty() && !has.contains(&id) {
+                    miss.push(format!("move {}", id));
+                }
+            }
+        }
+        Some(_) => return Err("confirmed moves is not a list".into()),
+    }
+    for k in ["item", "ability"] {
+        match confirmed.get(k) {
+            None | Some(Json::Null) => {}
+            Some(Json::Str(s)) => {
+                let b = build.get(k).and_then(Json::as_str).map(to_id).unwrap_or_default();
+                if to_id(s) != b {
+                    miss.push(format!("{} {}", k, to_id(s)));
+                }
+            }
+            Some(_) => return Err(format!("confirmed {} is not a string", k)),
+        }
+    }
+    Ok(if miss.is_empty() { None } else { Some(miss.join(", ")) })
+}
+
+/// A member written with build alternatives: `{"species", "builds": [...], "confirmed"}`.
+pub fn is_alternatives(member: &Json) -> bool {
+    member.get("builds").is_some()
+}
+
+/// A member's builds as sets (each with the member's species when it names none) and their shares as
+/// written (`share`, default 1), or why they cannot be used.
+fn member_builds(member: &Json) -> Result<Vec<(MonSpec, f64)>, String> {
+    let sid = id_field(member, "species")?.unwrap_or_default();
+    let species = SpeciesId::from_id(&sid).ok_or_else(|| if sid.is_empty() { "species missing".to_string() } else { format!("unknown species {:?}", sid) })?;
+    let builds = member.get("builds").and_then(Json::as_arr).filter(|v| !v.is_empty()).ok_or("builds is not a non-empty list of sets")?;
+    if builds.len() > MAX_BUILDS {
+        return Err(format!("{} builds (at most {})", builds.len(), MAX_BUILDS));
+    }
+    let confirmed = member.get("confirmed").unwrap_or(&Json::Null);
+    let mut out = Vec::with_capacity(builds.len());
+    for (k, b) in builds.iter().enumerate() {
+        let Json::Obj(fields) = b else { return Err(format!("build {}: not an object", k)) };
+        let share = match b.get("share") {
+            None | Some(Json::Null) => 1.0,
+            Some(Json::Num(x)) if x.is_finite() && *x >= 0.0 => *x,
+            Some(x) => return Err(format!("build {}: share {:?} (need a finite number, at least 0)", k, x)),
+        };
+        let spec = if b.get("species").is_some() {
+            mon_spec(b)
+        } else {
+            let mut f = fields.clone();
+            f.push(("species".into(), Json::Str(sid.clone())));
+            mon_spec(&Json::Obj(f))
+        }
+        .map_err(|e| format!("build {}: {}", k, e))?;
+        if spec.species != species {
+            return Err(format!("build {}: species {} is not the member's {}", k, spec.species.id(), species.id()));
+        }
+        if let Some(miss) = confirmed_missing(confirmed, b)? {
+            return Err(format!("build {}: lacks the confirmed {}", k, miss));
+        }
+        out.push((spec, share));
+    }
+    let total: f64 = out.iter().map(|x| x.1).sum();
+    if total <= 0.0 {
+        return Err("every build has share 0".into());
+    }
+    for x in out.iter_mut() {
+        x.1 /= total;
+    }
+    Ok(out)
+}
+
+/// One team in full: its sets (a member may be a plain set or carry build alternatives), its meta, weight
+/// and brings; or why it cannot be used ("set 2 (Gyarados): build 1: unknown move ...").
+pub fn read_team_full(t: &Json) -> Result<ReadTeam, String> {
+    let meta = team_meta(t)?;
+    let weight = if matches!(t, Json::Obj(_)) { team_weight(t)? } else { None };
+    let brings = if matches!(t, Json::Obj(_)) { read_brings(t)? } else { Vec::new() };
     let sets = team_sets(t).and_then(Json::as_arr).ok_or("not a list of sets (or an object with one under \"team\")")?;
     if sets.len() != 6 {
         return Err(format!("{} sets, need 6", sets.len()));
     }
-    let mut out = [MonSpec::default(); 6];
+    let mut out = ReadTeam { meta, weight, brings, ..ReadTeam::default() };
+    let mut alts: [Vec<MonSpec>; 6] = Default::default();
+    let mut shares: [Vec<f64>; 6] = Default::default();
+    let mut plain = [true; 6];
     for (i, s) in sets.iter().enumerate() {
         let name = s.get("species").and_then(Json::as_str).unwrap_or("?");
-        out[i] = mon_spec(s).map_err(|e| format!("set {} ({}): {}", i, name, e))?;
+        if is_alternatives(s) {
+            let b = member_builds(s).map_err(|e| format!("set {} ({}): {}", i, name, e))?;
+            plain[i] = false;
+            alts[i] = b.iter().map(|x| x.0).collect();
+            shares[i] = b.iter().map(|x| x.1).collect();
+            out.sets.members[i] = b;
+        } else {
+            let m = mon_spec(s).map_err(|e| format!("set {} ({}): {}", i, name, e))?;
+            alts[i] = vec![m];
+            shares[i] = vec![1.0];
+            out.team[i] = m;
+        }
+    }
+    if plain.iter().any(|p| !p) {
+        let j = Joint::new(alts, shares, plain)?;
+        out.team = j.team(&j.best);
+        out.joint = Some(j);
+    }
+    out.sets.ladder = out.meta.source.as_deref() == Some(LADDER);
+    out.sets.battles = out.brings.len() as u32;
+    for b in &out.brings {
+        for &s in &b.brought {
+            out.sets.brought[s as usize] += 1;
+        }
     }
     Ok(out)
 }
+
+/// The `source` of the teams pcsa met on the ladder: their recorded brings count in lookahead's build table
+/// (`lookahead@seenweight`).
+pub const LADDER: &str = "pcsa-ladder";
 
 /// How a battle's two teams are made from the pool.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -566,7 +957,33 @@ pub struct TeamPool {
     pub date_filter: DateFilter,
     /// accepted teams with a warning of the ruleset check: (index in the file, warning)
     pub warnings: Vec<(usize, String)>,
+    /// per accepted team, its `id` (None: a plain list, or an object without one)
+    pub ids: Vec<Option<String>>,
+    /// per accepted team, its `source`
+    pub sources: Vec<Option<String>>,
+    /// per accepted team, its build alternatives drawn jointly (None: six plain sets)
+    pub joints: Vec<Option<Arc<Joint>>>,
+    /// per accepted team, the battles it was seen in (`brings`; empty when none recorded)
+    pub brings: Vec<Vec<Bring>>,
+    /// per accepted team, what a build table counts beyond its sets (`players::TeamSets`)
+    pub sets: Vec<players::TeamSets>,
+    /// the teams' own `weight`s, one per team in the file (1 where not given); None when no team gives one
+    pub file_weights: Option<Vec<f64>>,
+    /// the draw tables come from `file_weights` (not from `set_weights`)
+    weights_from_file: bool,
 }
+
+/// One game's two teams as drawn: pool indices, the teams, and per team the alternative drawn per member
+/// (-1 for a plain set; `Joint::report`).
+#[derive(Clone, Copy, Debug)]
+pub struct Drawn {
+    pub ids: [usize; 2],
+    pub teams: [Team; 2],
+    pub builds: [[i8; 6]; 2],
+}
+
+/// The alternative indices of a team of plain sets.
+pub const PLAIN_BUILDS: [i8; 6] = [-1; 6];
 
 /// The first `k` reasons, for a message.
 pub fn first_errors(errors: &[(usize, String)], k: usize) -> String {
@@ -587,16 +1004,23 @@ impl TeamPool {
         let j = Json::parse(text)?;
         let list = j.as_arr().ok_or("teams: not a list")?;
         let mut p = TeamPool { file_count: list.len(), ..TeamPool::default() };
+        let mut file_weights = vec![1.0; list.len()];
+        let mut weighted = false;
         for (i, t) in list.iter().enumerate() {
             // the set format first (its reasons name the set), then the ruleset
-            let team = match read_team(t) {
-                Ok(team) => team,
+            let full = match read_team_full(t) {
+                Ok(x) => x,
                 Err(e) => {
                     p.errors.push((i, e));
                     continue;
                 }
             };
-            let date = team_meta(t).ok().and_then(|m| m.date);
+            if let Some(w) = full.weight {
+                file_weights[i] = w;
+                weighted = true;
+            }
+            let team = full.team;
+            let date = full.meta.date.clone();
             if let Some(r) = &ruleset {
                 let problems = r.check_team(t);
                 let (warn, bad): (Vec<_>, Vec<_>) = problems.iter().partition(|x| x.is_warning());
@@ -610,13 +1034,55 @@ impl TeamPool {
             p.teams.push(team);
             p.file_index.push(i);
             p.dates.push(date);
+            p.ids.push(full.meta.id);
+            p.sources.push(full.meta.source);
+            p.joints.push(full.joint.map(Arc::new));
+            p.brings.push(full.brings);
+            p.sets.push(full.sets);
         }
         p.ruleset = ruleset;
+        if weighted {
+            p.file_weights = Some(file_weights);
+        }
+        p.apply_file_weights_quietly();
         Ok(p)
     }
 
+    /// The file's weights as draw tables, when they are not all equal over the accepted teams (equal weights
+    /// draw uniformly, as a file without them); errors (no positive weight, a single team) are left to
+    /// `at_least_two`.
+    fn apply_file_weights_quietly(&mut self) {
+        let _ = self.apply_file_weights();
+    }
+
+    /// The file's own weights (`file_weights`) over the teams kept, unless `set_weights` replaced them.
+    fn apply_file_weights(&mut self) -> Result<(), String> {
+        if self.weights.is_some() && !self.weights_from_file {
+            return Ok(());
+        }
+        self.weights = None;
+        self.weights_from_file = false;
+        let Some(w) = self.file_weights.clone() else { return Ok(()) };
+        let kept: Vec<f64> = self.file_index.iter().map(|&f| w[f]).collect();
+        if kept.is_empty() {
+            return Ok(());
+        }
+        if kept.iter().all(|&x| x == kept[0]) && kept[0] > 0.0 {
+            return Ok(());
+        }
+        let total: f64 = kept.iter().sum();
+        if total <= 0.0 {
+            let by = if self.date_filter.is_none() { String::new() } else { format!(" after {}", self.date_filter.describe()) };
+            return Err(format!("weight: the {} teams kept{} all have weight 0; nothing can be drawn", kept.len(), by));
+        }
+        self.set_tables(&w, &w, true, "weight")?;
+        self.weights_from_file = true;
+        Ok(())
+    }
+
     /// Keeps only the accepted teams `f` keeps (`DateFilter`; file order kept), the others counted in
-    /// `filtered`. Before `set_weights` (weights stay one per team in the file).
+    /// `filtered`. Before `set_weights` (weights stay one per team in the file); the file's own weights
+    /// apply to the teams kept.
     pub fn filter(&mut self, f: &DateFilter) {
         if f.is_none() {
             return;
@@ -627,6 +1093,20 @@ impl TeamPool {
         self.teams = keep.iter().map(|&i| self.teams[i]).collect();
         self.file_index = keep.iter().map(|&i| self.file_index[i]).collect();
         self.dates = keep.iter().map(|&i| self.dates[i].clone()).collect();
+        self.ids = keep.iter().map(|&i| self.ids[i].clone()).collect();
+        self.sources = keep.iter().map(|&i| self.sources[i].clone()).collect();
+        self.joints = keep.iter().map(|&i| self.joints[i].clone()).collect();
+        self.brings = keep.iter().map(|&i| self.brings[i].clone()).collect();
+        self.sets = keep.iter().map(|&i| self.sets[i].clone()).collect();
+        if self.weights_from_file {
+            self.weights = None;
+        }
+        self.apply_file_weights_quietly();
+    }
+
+    /// Whether any accepted team carries build alternatives.
+    pub fn has_alternatives(&self) -> bool {
+        self.joints.iter().any(|j| j.is_some())
     }
 
     /// The accepted teams' dates: how many are dated and the range.
@@ -654,8 +1134,18 @@ impl TeamPool {
         p.at_least_two()
     }
 
-    /// Errs when fewer than two teams were accepted.
+    /// Errs when fewer than two teams were accepted, or when the file's own weights (`weight`) over the
+    /// teams kept cannot draw two different teams.
     pub fn at_least_two(self) -> Result<TeamPool, String> {
+        self.at_least_two_with(true)
+    }
+
+    /// `at_least_two`; with `file_weights` false the file's own weights are not checked (nor applied):
+    /// for a caller that replaces them with `set_weights` next (an explicit `team_weights`).
+    pub fn at_least_two_with(mut self, file_weights: bool) -> Result<TeamPool, String> {
+        if self.teams.len() >= 2 && file_weights {
+            self.apply_file_weights()?;
+        }
         if self.teams.len() < 2 {
             let why = if self.errors.is_empty() { String::new() } else { format!(" ({})", first_errors(&self.errors, 3)) };
             if self.filtered > 0 {
@@ -688,10 +1178,18 @@ impl TeamPool {
     /// of the other seat; each has one weight per team in the file (weights of teams not accepted are
     /// ignored). The two teams of a game stay distinct: the other seat draws from its weights without the
     /// first seat's team. `same` says both are one sequence (for the messages).
+    ///
+    /// These weights replace the file's own (`weight` on a team object; `file_weights`), never multiply them.
     pub fn set_weights(&mut self, first: &[f64], other: &[f64], same: bool) -> Result<(), String> {
+        self.set_tables(first, other, same, "team_weights")?;
+        self.weights_from_file = false;
+        Ok(())
+    }
+
+    fn set_tables(&mut self, first: &[f64], other: &[f64], same: bool, name: &str) -> Result<(), String> {
         let mut tables = Vec::with_capacity(2);
         for (k, w) in [first, other].iter().enumerate() {
-            let who = if same { "team_weights".to_string() } else { format!("team_weights[{}]", k) };
+            let who = if same { name.to_string() } else { format!("{}[{}]", name, k) };
             if w.len() != self.file_count {
                 return Err(format!("{}: {} weights for {} teams in the file", who, w.len(), self.file_count));
             }
@@ -711,9 +1209,9 @@ impl TeamPool {
         if b.len() == 1 && a.contains(&b[0]) {
             let f = self.file_index[b[0]];
             return Err(if same {
-                format!("team_weights: only team {} has a positive weight; a game needs two different teams", f)
+                format!("{}: only team {} has a positive weight; a game needs two different teams", name, f)
             } else {
-                format!("team_weights: the second seat can draw only team {}, which the first seat can draw too; a game needs two different teams", f)
+                format!("{}: the second seat can draw only team {}, which the first seat can draw too; a game needs two different teams", name, f)
             });
         }
         let t1 = tables.pop().unwrap();
@@ -734,6 +1232,14 @@ impl TeamPool {
     /// `draw` where seat `first` draws first, from the first weights. Without weights the draw is uniform
     /// (seat 0 first) and `first` is not used.
     pub fn draw_for(&self, rng: &mut Seeded, mode: TeamMode, first: usize) -> ([usize; 2], [Team; 2]) {
+        let d = self.draw_full(rng, mode, first);
+        (d.ids, d.teams)
+    }
+
+    /// `draw_for` with the build alternative drawn per member (`Joint::draw`, from `rng` after the two
+    /// teams, seat 0's team first; a team of plain sets or of a single combination draws nothing,
+    /// so a pool without alternatives draws exactly as before them).
+    pub fn draw_full(&self, rng: &mut Seeded, mode: TeamMode, first: usize) -> Drawn {
         let (a, b) = match &self.weights {
             None => {
                 let n = self.teams.len() as u32;
@@ -755,6 +1261,14 @@ impl TeamPool {
             }
         };
         let mut out = [self.teams[a], self.teams[b]];
+        let mut builds = [PLAIN_BUILDS; 2];
+        for (k, id) in [a, b].into_iter().enumerate() {
+            if let Some(j) = self.joints.get(id).and_then(|j| j.as_ref()) {
+                let c = j.draw(rng);
+                out[k] = j.team(&c);
+                builds[k] = j.report(&c);
+            }
+        }
         if mode == TeamMode::Stage3 {
             for team in out.iter_mut() {
                 for m in team.iter_mut() {
@@ -766,7 +1280,7 @@ impl TeamPool {
                 }
             }
         }
-        ([a, b], out)
+        Drawn { ids: [a, b], teams: out, builds }
     }
 }
 
