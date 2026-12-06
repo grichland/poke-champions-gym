@@ -375,7 +375,9 @@ fn movefix_0_matches_as_before_where_nothing_is_matched() {
     // a world with no member matched by function is the same with movefix 0 and 1
     let rig = TeamPool::from_file(concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/rig/data/teams.json")).unwrap();
     let t = BuildTable::of(&rig.teams);
-    let bs = battles(30, 93);
+    // 60 games: in 0.9.0.dev13's shipped pool the first 30 meet no match (472 decisions, 0 with one; 30 sufficed
+    // before; 60 give 922 and 24)
+    let bs = battles(60, 93);
     let (mut same, mut differ) = (0, 0);
     for (i, (b, _)) in bs.iter().enumerate() {
         let on = opponent_worlds_with(b, 2, &t, 5, None, i as u64, Checks::ALL);

@@ -259,27 +259,33 @@ fn preview_digest(extra: &str, strip: bool) -> u64 {
 /// 0.9.0.dev11 (874 teams and 144 dated ladder teams of pcsa bebd4a0: other previews, another build table) the
 /// digest before the world quality (commit f1c2fa1); its 874 teams alone give 0.9.0.dev8's (53f0b10)
 /// 0x82b8_d675_53f6_670f, as to 0.9.0.dev10 (with pcsa's 1bfb9a1 export of the ladder teams: 0xf06d_8613_77f8_fdf1).
-const DIGEST_WORLDS_OFF: u64 = 0xb95d_bca1_752d_236d;
+/// Re-pinned for 0.9.0.dev13's shipped pool (874 teams with 42 sets repaired and 153 dated ladder teams of
+/// pcsa 61dc7f7); 0.9.0.dev11's pool still gives 0xb95d_bca1_752d_236d.
+const DIGEST_WORLDS_OFF: u64 = 0xd3a2_f90c_9e4b_9e18;
 
 /// The same at 0.9.0.dev11, on its shipped pool: the notes name two more evidence kinds in every member's
 /// `reasons` (and `can_mega`), and the new facts and Item Clause's replacement can change a build (on the 874
-/// teams alone 0x760e_26da_f558_0251).
-const DIGEST_DEV11: u64 = 0x7355_e918_0b4e_461d;
+/// teams alone 0x760e_26da_f558_0251). On 0.9.0.dev13's shipped pool; 0.9.0.dev11's still gives
+/// 0x7355_e918_0b4e_461d.
+const DIGEST_DEV11: u64 = 0xde4b_bb18_f612_5962;
 
 /// With the material scorer (uniform odds, no `ours`: our side the built-in one-turn worst case) and
-/// `previewturns=200`, the playouts reach the game's end; every playout is accounted for.
+/// `previewturns=200`, the playouts reach the game's end; every playout is accounted for. Previews 0, 1 and 5
+/// of `previews(6, 43)` (0.9.0.dev13: on its shipped pool the first two meet no replacement the engine
+/// refuses, the sixth does).
 #[test]
 fn playouts_reach_the_end_of_the_game() {
-    let ps = previews(2, 43);
+    let ps: Vec<(usize, Battle)> = previews(6, 43).into_iter().enumerate().filter(|(k, _)| PREVIEWS.contains(k)).collect();
     let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2,previewplayouts=1,previewms=0,previewturns=200,onemega=1").unwrap(), Box::new(env::scorer::Material::default())).unwrap();
     let mut fixed = Vec::new();
-    for (k, b) in ps.iter().enumerate() {
+    for (i, (k, b)) in ps.iter().enumerate() {
+        let k = *k;
         let picks = p.teampreview(b, &mut players::Rng::new(k as u64));
         let n = notes(&mut p);
         let x = n.get("playouts").unwrap();
         let (all, ended, capped, cut, failed) = (int(x, "playouts"), int(x, "ended"), int(x, "turn_cap_hits"), int(x, "cut"), int(x, "failed"));
         fixed.push(int(x, "replace_fixed"));
-        println!("preview {}: {} playouts, ended {}, capped {}, cut {}, failed {}, replace fixed {}, positions {}, calls {}, ours missing {}, {} ms", k, all, ended, capped, cut, failed, fixed[k], int(x, "positions"), int(x, "calls"), int(x, "ours_missing"), num(&n, "ms"));
+        println!("preview {}: {} playouts, ended {}, capped {}, cut {}, failed {}, replace fixed {}, positions {}, calls {}, ours missing {}, {} ms", k, all, ended, capped, cut, failed, fixed[i], int(x, "positions"), int(x, "calls"), int(x, "ours_missing"), num(&n, "ms"));
         assert_eq!(ended + capped + cut + failed, all);
         assert_eq!((cut, failed), (0, 0));
         assert!(ended as f64 >= 0.9 * all as f64, "most playouts end the game");
@@ -296,7 +302,7 @@ fn playouts_reach_the_end_of_the_game() {
         }
     }
     let f = fired(&p);
-    assert_eq!((f["scorer_playout_previews"], f["scorer_playout_cut"], f["scorer_playout_budget"], f["preview_fallback"]), (2, 0, 0, 0));
+    assert_eq!((f["scorer_playout_previews"], f["scorer_playout_cut"], f["scorer_playout_budget"], f["preview_fallback"]), (3, 0, 0, 0));
     assert!(f["scorer_playout_ours_missing"] > 0 && f["scorer_playouts"] > 0 && f["scorer_playout_calls"] > 0);
     // replace requests where our Battle offered a replacement the engine refused (it had not read the turn's
     // rows yet): the engine's first stood in, counted in the notes and the counts
@@ -304,9 +310,12 @@ fn playouts_reach_the_end_of_the_game() {
     assert_eq!(fixed, FIXED_REPLACES.to_vec());
 }
 
-/// `replace_fixed` of the two previews above with the shipped pool of 0.9.0.dev11 (preview 0: the 3 playouts
-/// that failed before the fix)
-const FIXED_REPLACES: [i64; 2] = [3, 0];
+/// The previews of `previews(6, 43)` played above.
+const PREVIEWS: [usize; 3] = [0, 1, 5];
+
+/// `replace_fixed` of the previews above with the shipped pool of 0.9.0.dev13 (with 0.9.0.dev11's, the first
+/// two alone: [3, 0], preview 0's 3 playouts failing before the fix)
+const FIXED_REPLACES: [i64; 3] = [0, 0, 7];
 
 /// Both sides follow the scorer's odds: in the first playout, each of our choices is the action our odds
 /// favoured at that position and each of theirs the action their odds favoured whenever it was one of their

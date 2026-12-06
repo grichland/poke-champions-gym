@@ -1,0 +1,2104 @@
+{
+ "summary": {
+  "pool": "python/champions_gym/data/teams.json (0.9.0.dev13: 874 undated teams + 153 dated pcsa-ladder teams of pcsa 61dc7f7)",
+  "repaired_sets": 42,
+  "repaired_teams": 40,
+  "by_warning": {
+   "nature raises an attacking stat with no points": 5,
+   "nature raises an attacking stat no move uses": 2,
+   "nature lowers the only attacking stat": 1,
+   "points in an attacking stat no move uses": 34
+  },
+  "by_source": {
+   "same": 31,
+   "rule": 4,
+   "overlap 3 moves": 7
+  },
+  "left_sets": 71,
+  "left_by_warning": {
+   "Choice item with status moves": 70,
+   "attacks with no investment": 1
+  },
+  "changed_fields": [
+   "nature",
+   "evs"
+  ]
+ },
+ "repairs": [
+  {
+   "team": 18,
+   "set": 0,
+   "species": "Bellibolt",
+   "item": "Leftovers",
+   "moves": [
+    "Sucker Punch",
+    "Volt Switch",
+    "Parabolic Charge",
+    "Soak"
+   ],
+   "warning": "nature raises an attacking stat with no points",
+   "reason": "the nature raises Sp. Atk, which has 0 points, on an all-defensive spread",
+   "before": {
+    "nature": "Modest",
+    "points": "32/0/2/0/32/0"
+   },
+   "after": {
+    "nature": "Modest",
+    "points": "32/0/0/32/0/2"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 1
+  },
+  {
+   "team": 36,
+   "set": 1,
+   "species": "Musharna",
+   "item": "Pecha Berry",
+   "moves": [
+    "Yawn",
+    "Trick Room",
+    "Expanding Force",
+    "Psychic Terrain"
+   ],
+   "warning": "nature raises an attacking stat no move uses",
+   "reason": "the nature raises Attack and every attack is special",
+   "before": {
+    "nature": "Brave",
+    "points": "32/0/2/32/0/0"
+   },
+   "after": {
+    "nature": "Quiet",
+    "points": "32/0/2/32/0/0"
+   },
+   "source": "rule",
+   "pool_sets_with_that_build": 0
+  },
+  {
+   "team": 67,
+   "set": 4,
+   "species": "Musharna",
+   "item": "Pecha Berry",
+   "moves": [
+    "Yawn",
+    "Trick Room",
+    "Expanding Force",
+    "Psychic Terrain"
+   ],
+   "warning": "nature raises an attacking stat no move uses",
+   "reason": "the nature raises Attack and every attack is special",
+   "before": {
+    "nature": "Brave",
+    "points": "32/0/2/32/0/0"
+   },
+   "after": {
+    "nature": "Quiet",
+    "points": "32/0/2/32/0/0"
+   },
+   "source": "rule",
+   "pool_sets_with_that_build": 0
+  },
+  {
+   "team": 354,
+   "set": 4,
+   "species": "Bellibolt",
+   "item": "Leftovers",
+   "moves": [
+    "Sucker Punch",
+    "Volt Switch",
+    "Parabolic Charge",
+    "Soak"
+   ],
+   "warning": "nature raises an attacking stat with no points",
+   "reason": "the nature raises Sp. Atk, which has 0 points, on an all-defensive spread",
+   "before": {
+    "nature": "Modest",
+    "points": "32/0/2/0/32/0"
+   },
+   "after": {
+    "nature": "Modest",
+    "points": "32/0/0/32/0/2"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 1
+  },
+  {
+   "team": 369,
+   "set": 2,
+   "species": "Bellibolt",
+   "item": "Leftovers",
+   "moves": [
+    "Sucker Punch",
+    "Volt Switch",
+    "Parabolic Charge",
+    "Soak"
+   ],
+   "warning": "nature raises an attacking stat with no points",
+   "reason": "the nature raises Sp. Atk, which has 0 points, on an all-defensive spread",
+   "before": {
+    "nature": "Modest",
+    "points": "32/0/2/0/32/0"
+   },
+   "after": {
+    "nature": "Modest",
+    "points": "32/0/0/32/0/2"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 1
+  },
+  {
+   "team": 400,
+   "set": 4,
+   "species": "Scolipede",
+   "item": "Focus Sash",
+   "moves": [
+    "Rock Slide",
+    "Toxic",
+    "Protect",
+    "Toxic Spikes"
+   ],
+   "warning": "nature lowers the only attacking stat",
+   "reason": "the nature lowers Attack, the stat of the set's only attack",
+   "before": {
+    "nature": "Bold",
+    "points": "30/0/30/0/0/6"
+   },
+   "after": {
+    "nature": "Impish",
+    "points": "30/0/30/0/0/6"
+   },
+   "source": "rule",
+   "pool_sets_with_that_build": 0
+  },
+  {
+   "team": 405,
+   "set": 2,
+   "species": "Bellibolt",
+   "item": "Leftovers",
+   "moves": [
+    "Sucker Punch",
+    "Volt Switch",
+    "Parabolic Charge",
+    "Soak"
+   ],
+   "warning": "nature raises an attacking stat with no points",
+   "reason": "the nature raises Sp. Atk, which has 0 points, on an all-defensive spread",
+   "before": {
+    "nature": "Modest",
+    "points": "32/0/2/0/32/0"
+   },
+   "after": {
+    "nature": "Modest",
+    "points": "32/0/0/32/0/2"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 1
+  },
+  {
+   "team": 542,
+   "set": 5,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Foul Play",
+    "Protect",
+    "Toxic",
+    "Wish"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 15
+  },
+  {
+   "team": 543,
+   "set": 3,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Foul Play",
+    "Protect",
+    "Wish",
+    "Yawn"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 11
+  },
+  {
+   "team": 544,
+   "set": 3,
+   "species": "Beedrill",
+   "item": "Beedrillite",
+   "moves": [
+    "Endeavor",
+    "String Shot",
+    "Toxic",
+    "Toxic Spikes"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Naive",
+    "points": "32/0/2/0/0/32"
+   },
+   "source": "rule",
+   "pool_sets_with_that_build": 0
+  },
+  {
+   "team": 550,
+   "set": 4,
+   "species": "Toxapex",
+   "item": "Leftovers",
+   "moves": [
+    "Baneful Bunker",
+    "Light Screen",
+    "Recover",
+    "Toxic"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Careful",
+    "points": "32/0/2/0/32/0"
+   },
+   "source": "overlap 3 moves",
+   "pool_sets_with_that_build": 5
+  },
+  {
+   "team": 552,
+   "set": 1,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Foul Play",
+    "Moonlight",
+    "Protect",
+    "Yawn"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 1
+  },
+  {
+   "team": 559,
+   "set": 1,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Foul Play",
+    "Protect",
+    "Toxic",
+    "Wish"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 15
+  },
+  {
+   "team": 569,
+   "set": 5,
+   "species": "Hippowdon",
+   "item": "Leftovers",
+   "moves": [
+    "Protect",
+    "Stealth Rock",
+    "Whirlwind",
+    "Yawn"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Impish",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 8
+  },
+  {
+   "team": 589,
+   "set": 2,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Foul Play",
+    "Moonlight",
+    "Protect",
+    "Yawn"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 1
+  },
+  {
+   "team": 591,
+   "set": 2,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Foul Play",
+    "Moonlight",
+    "Protect",
+    "Yawn"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 1
+  },
+  {
+   "team": 594,
+   "set": 1,
+   "species": "Toxapex",
+   "item": "Leftovers",
+   "moves": [
+    "Baneful Bunker",
+    "Light Screen",
+    "Recover",
+    "Toxic"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Careful",
+    "points": "32/0/2/0/32/0"
+   },
+   "source": "overlap 3 moves",
+   "pool_sets_with_that_build": 5
+  },
+  {
+   "team": 594,
+   "set": 2,
+   "species": "Grimmsnarl",
+   "item": "Light Clay",
+   "moves": [
+    "Foul Play",
+    "Light Screen",
+    "Reflect",
+    "Taunt"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Impish",
+    "points": "32/0/24/0/10/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 5
+  },
+  {
+   "team": 598,
+   "set": 2,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Foul Play",
+    "Protect",
+    "Toxic",
+    "Wish"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 15
+  },
+  {
+   "team": 609,
+   "set": 5,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Foul Play",
+    "Moonlight",
+    "Protect",
+    "Yawn"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 1
+  },
+  {
+   "team": 614,
+   "set": 4,
+   "species": "Skarmory",
+   "item": "Red Card",
+   "moves": [
+    "Roost",
+    "Stealth Rock",
+    "Taunt",
+    "Whirlwind"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Impish",
+    "points": "31/0/20/0/12/3"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 2
+  },
+  {
+   "team": 646,
+   "set": 3,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Foul Play",
+    "Protect",
+    "Toxic",
+    "Wish"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 15
+  },
+  {
+   "team": 653,
+   "set": 5,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Foul Play",
+    "Protect",
+    "Toxic",
+    "Wish"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 15
+  },
+  {
+   "team": 669,
+   "set": 1,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Foul Play",
+    "Protect",
+    "Toxic",
+    "Wish"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 15
+  },
+  {
+   "team": 670,
+   "set": 1,
+   "species": "Hippowdon",
+   "item": "Leftovers",
+   "moves": [
+    "Protect",
+    "Stealth Rock",
+    "Whirlwind",
+    "Yawn"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Impish",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 8
+  },
+  {
+   "team": 671,
+   "set": 1,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Baton Pass",
+    "Calm Mind",
+    "Foul Play",
+    "Light Screen"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 7
+  },
+  {
+   "team": 701,
+   "set": 2,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Baton Pass",
+    "Calm Mind",
+    "Foul Play",
+    "Light Screen"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 7
+  },
+  {
+   "team": 702,
+   "set": 0,
+   "species": "Grimmsnarl",
+   "item": "Light Clay",
+   "moves": [
+    "Foul Play",
+    "Light Screen",
+    "Parting Shot",
+    "Reflect"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Impish",
+    "points": "32/0/24/0/10/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 1
+  },
+  {
+   "team": 702,
+   "set": 4,
+   "species": "Audino",
+   "item": "Audinite",
+   "moves": [
+    "Healing Wish",
+    "Protect",
+    "Wish",
+    "Yawn"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/0/0/32/0/32"
+   },
+   "after": {
+    "nature": "Sassy",
+    "points": "32/0/24/0/10/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 1
+  },
+  {
+   "team": 733,
+   "set": 3,
+   "species": "Bellibolt",
+   "item": "Red Card",
+   "moves": [
+    "Parabolic Charge",
+    "Soak",
+    "Toxic",
+    "Volt Switch"
+   ],
+   "warning": "nature raises an attacking stat with no points",
+   "reason": "the nature raises Sp. Atk, which has 0 points, on an all-defensive spread",
+   "before": {
+    "nature": "Modest",
+    "points": "32/0/2/0/32/0"
+   },
+   "after": {
+    "nature": "Modest",
+    "points": "32/0/0/32/0/2"
+   },
+   "source": "overlap 3 moves",
+   "pool_sets_with_that_build": 6
+  },
+  {
+   "team": 735,
+   "set": 0,
+   "species": "Orthworm",
+   "item": "Sitrus Berry",
+   "moves": [
+    "Body Press",
+    "Iron Defense",
+    "Shed Tail",
+    "Stealth Rock"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "31/0/15/0/17/3"
+   },
+   "source": "overlap 3 moves",
+   "pool_sets_with_that_build": 3
+  },
+  {
+   "team": 737,
+   "set": 5,
+   "species": "Sableye",
+   "item": "Sablenite",
+   "moves": [
+    "Encore",
+    "Foul Play",
+    "Recover",
+    "Will-O-Wisp"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "overlap 3 moves",
+   "pool_sets_with_that_build": 2
+  },
+  {
+   "team": 759,
+   "set": 2,
+   "species": "Skarmory",
+   "item": "Red Card",
+   "moves": [
+    "Roost",
+    "Stealth Rock",
+    "Taunt",
+    "Whirlwind"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Impish",
+    "points": "31/0/20/0/12/3"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 2
+  },
+  {
+   "team": 764,
+   "set": 4,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Baton Pass",
+    "Calm Mind",
+    "Foul Play",
+    "Light Screen"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 7
+  },
+  {
+   "team": 778,
+   "set": 3,
+   "species": "Sableye",
+   "item": "Sablenite",
+   "moves": [
+    "Encore",
+    "Foul Play",
+    "Metal Burst",
+    "Recover"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 2
+  },
+  {
+   "team": 779,
+   "set": 3,
+   "species": "Sableye",
+   "item": "Leftovers",
+   "moves": [
+    "Encore",
+    "Foul Play",
+    "Metal Burst",
+    "Will-O-Wisp"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "overlap 3 moves",
+   "pool_sets_with_that_build": 2
+  },
+  {
+   "team": 787,
+   "set": 3,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Foul Play",
+    "Moonlight",
+    "Protect",
+    "Yawn"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 1
+  },
+  {
+   "team": 817,
+   "set": 0,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Detect",
+    "Foul Play",
+    "Wish",
+    "Yawn"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "overlap 3 moves",
+   "pool_sets_with_that_build": 11
+  },
+  {
+   "team": 827,
+   "set": 5,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Foul Play",
+    "Protect",
+    "Wish",
+    "Yawn"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 11
+  },
+  {
+   "team": 835,
+   "set": 4,
+   "species": "Grimmsnarl",
+   "item": "Light Clay",
+   "moves": [
+    "Light Screen",
+    "Parting Shot",
+    "Reflect",
+    "Swagger"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Impish",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 7
+  },
+  {
+   "team": 851,
+   "set": 5,
+   "species": "Scovillain",
+   "item": "Scovillainite",
+   "moves": [
+    "Leech Seed",
+    "Protect",
+    "Substitute",
+    "Super Fang"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Timid",
+    "points": "5/0/32/0/18/11"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 1
+  },
+  {
+   "team": 855,
+   "set": 4,
+   "species": "Umbreon",
+   "item": "Leftovers",
+   "moves": [
+    "Foul Play",
+    "Moonlight",
+    "Protect",
+    "Yawn"
+   ],
+   "warning": "points in an attacking stat no move uses",
+   "reason": "placeholder spread: 32 points in an attacking stat no move of the set uses",
+   "before": {
+    "nature": "Naive",
+    "points": "2/32/0/0/0/32"
+   },
+   "after": {
+    "nature": "Bold",
+    "points": "32/0/32/0/2/0"
+   },
+   "source": "same",
+   "pool_sets_with_that_build": 1
+  }
+ ],
+ "left": [
+  {
+   "team": 13,
+   "set": 2,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 25,
+   "set": 4,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 40,
+   "set": 2,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 43,
+   "set": 2,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 51,
+   "set": 2,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Adamant",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Outrage",
+    "Earthquake",
+    "Poison Jab",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 55,
+   "set": 5,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 65,
+   "set": 3,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 67,
+   "set": 0,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 71,
+   "set": 2,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Outrage",
+    "Earthquake",
+    "Rock Slide",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 72,
+   "set": 0,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 75,
+   "set": 5,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 77,
+   "set": 5,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 78,
+   "set": 2,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 79,
+   "set": 2,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 80,
+   "set": 4,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 84,
+   "set": 1,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 87,
+   "set": 1,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 89,
+   "set": 2,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Rock Tomb",
+    "Swords Dance",
+    "Earthquake",
+    "Outrage"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 92,
+   "set": 2,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 94,
+   "set": 4,
+   "species": "Espeon",
+   "item": "Choice Scarf",
+   "nature": "Timid",
+   "points": "32/0/15/0/0/19",
+   "moves": [
+    "Psychic",
+    "Yawn",
+    "Trick",
+    "Wish"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 103,
+   "set": 1,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 104,
+   "set": 4,
+   "species": "Espeon",
+   "item": "Choice Scarf",
+   "nature": "Timid",
+   "points": "32/0/15/0/0/19",
+   "moves": [
+    "Psychic",
+    "Yawn",
+    "Trick",
+    "Wish"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 110,
+   "set": 2,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 117,
+   "set": 0,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 126,
+   "set": 1,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 132,
+   "set": 3,
+   "species": "Espeon",
+   "item": "Choice Scarf",
+   "nature": "Timid",
+   "points": "32/0/15/0/0/19",
+   "moves": [
+    "Psychic",
+    "Yawn",
+    "Trick",
+    "Wish"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 141,
+   "set": 0,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Adamant",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Outrage",
+    "Earthquake",
+    "Poison Jab",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 142,
+   "set": 2,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 143,
+   "set": 0,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 145,
+   "set": 5,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 153,
+   "set": 5,
+   "species": "Rotom-Heat",
+   "item": "Choice Scarf",
+   "nature": "Timid",
+   "points": "2/0/0/32/0/32",
+   "moves": [
+    "Overheat",
+    "Thunderbolt",
+    "Will-O-Wisp",
+    "Volt Switch"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 156,
+   "set": 5,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 159,
+   "set": 0,
+   "species": "Rotom-Heat",
+   "item": "Choice Scarf",
+   "nature": "Timid",
+   "points": "2/0/0/32/0/32",
+   "moves": [
+    "Discharge",
+    "Will-O-Wisp",
+    "Overheat",
+    "Thunderbolt"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 163,
+   "set": 5,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 166,
+   "set": 4,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 175,
+   "set": 0,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 177,
+   "set": 3,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 190,
+   "set": 5,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 191,
+   "set": 4,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Rock Tomb",
+    "Swords Dance",
+    "Earthquake",
+    "Outrage"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 209,
+   "set": 2,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 215,
+   "set": 4,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 229,
+   "set": 2,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 234,
+   "set": 1,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Adamant",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Outrage",
+    "Earthquake",
+    "Poison Jab",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 245,
+   "set": 3,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 259,
+   "set": 3,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Outrage",
+    "Earthquake",
+    "Rock Slide",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 267,
+   "set": 1,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 272,
+   "set": 3,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 277,
+   "set": 1,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Rock Tomb",
+    "Swords Dance",
+    "Earthquake",
+    "Outrage"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 286,
+   "set": 0,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Rock Tomb",
+    "Swords Dance",
+    "Earthquake",
+    "Outrage"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 295,
+   "set": 2,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 296,
+   "set": 5,
+   "species": "Rotom-Heat",
+   "item": "Choice Scarf",
+   "nature": "Timid",
+   "points": "2/0/0/32/0/32",
+   "moves": [
+    "Overheat",
+    "Thunderbolt",
+    "Will-O-Wisp",
+    "Volt Switch"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 299,
+   "set": 2,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 303,
+   "set": 5,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Outrage",
+    "Earthquake",
+    "Rock Slide",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 318,
+   "set": 1,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Rock Tomb",
+    "Swords Dance",
+    "Earthquake",
+    "Outrage"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 327,
+   "set": 5,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 369,
+   "set": 5,
+   "species": "Espeon",
+   "item": "Choice Scarf",
+   "nature": "Timid",
+   "points": "32/0/15/0/0/19",
+   "moves": [
+    "Psychic",
+    "Yawn",
+    "Trick",
+    "Wish"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 377,
+   "set": 2,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 387,
+   "set": 1,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 390,
+   "set": 4,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 402,
+   "set": 2,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Agility",
+    "Last Respects",
+    "Wave Crash",
+    "Phantom Force"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 408,
+   "set": 3,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 409,
+   "set": 1,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Outrage",
+    "Earthquake",
+    "Rock Slide",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 429,
+   "set": 4,
+   "species": "Basculegion",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Waterfall",
+    "Protect",
+    "Last Respects",
+    "Wave Crash"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 490,
+   "set": 5,
+   "species": "Staraptor",
+   "item": "Staraptite",
+   "nature": "Jolly",
+   "points": "27/7/0/0/0/32",
+   "moves": [
+    "Brave Bird",
+    "Final Gambit",
+    "Blaze Kick",
+    "Close Combat"
+   ],
+   "warning": "attacks with no investment"
+  },
+  {
+   "team": 620,
+   "set": 2,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Rock Tomb",
+    "Earthquake",
+    "Outrage",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 657,
+   "set": 3,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Stealth Rock",
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 659,
+   "set": 5,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Outrage",
+    "Earthquake",
+    "Rock Tomb",
+    "Stealth Rock"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 692,
+   "set": 1,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Stealth Rock",
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 701,
+   "set": 1,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Stealth Rock",
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 748,
+   "set": 0,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Stealth Rock",
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb"
+   ],
+   "warning": "Choice item with status moves"
+  },
+  {
+   "team": 802,
+   "set": 0,
+   "species": "Garchomp",
+   "item": "Choice Scarf",
+   "nature": "Jolly",
+   "points": "2/32/0/0/0/32",
+   "moves": [
+    "Stealth Rock",
+    "Earthquake",
+    "Outrage",
+    "Rock Tomb"
+   ],
+   "warning": "Choice item with status moves"
+  }
+ ]
+}

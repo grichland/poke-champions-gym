@@ -43,14 +43,15 @@ def test_shipped_pool_accepted_fast():
     t0 = time.perf_counter()
     n, errs = cg.check_teams(TEAMS)
     dt = time.perf_counter() - t0
-    # 874 undated teams, then 144 dated pcsa-ladder teams of 4-5 Dec 2026 (0.9.0.dev11)
-    assert (n, errs) == (1018, []), (n, errs[:3])
+    # 874 undated teams, then 153 dated pcsa-ladder teams of 4-5 Dec 2026 (144 in 0.9.0.dev11; pcsa 61dc7f7's
+    # exports in 0.9.0.dev13)
+    assert (n, errs) == (1027, []), (n, errs[:3])
     assert dt < 1.0, dt
     with open(TEAMS, encoding="utf-8") as f:
-        assert cg.check_teams(f.read()) == (1018, [])
+        assert cg.check_teams(f.read()) == (1027, [])
     env = cg.BatchEnv(TEAMS, 2)
-    assert env.team_count == 1018 and env.team_file_count == 1018 and env.team_errors == []
-    assert env.team_file_index == list(range(1018))
+    assert env.team_count == 1027 and env.team_file_count == 1027 and env.team_errors == []
+    assert env.team_file_index == list(range(1027))
 
 
 def _bad_teams():
@@ -167,14 +168,18 @@ def test_dropped_teams_have_reasons():
 # rules; the same values before and after the rig fixes); re-pinned for the final 874-team pool of 0.9.0.dev1;
 # re-pinned for the 1018-team pool of 0.9.0.dev11 (144 dated ladder teams of pcsa bebd4a0 added: games draw
 # from 1018 teams; with pcsa's 1bfb9a1 export of them 49c18afb..., fe9c4567..., ff9e10e8...; live b5097186...,
-# b8bb314e..., 095aae1f...).
+# b8bb314e..., 095aae1f...); re-pinned for the 1027-team pool of 0.9.0.dev13 (pcsa 61dc7f7's exports: 9 more
+# dated ladder teams of 5 Dec, 153 in all; 42 sets of the 874 repaired, bench/results/2026-12-06-pool-repairs.md;
+# the ingest alone gives dafab058..., 6aa52f0c..., b6b2e0a1...; live 51f17326..., f6b02d8d..., 9430cf7f...;
+# 0.9.0.dev11's pool still gives 7f0209a1..., 501499cf..., 68bc6dd8...; live c9805859..., 080dd946...,
+# 96c57f56...).
 # The 874 teams alone (a copy of that file) still give dev1's values: 36ffd2e9... (seed 7), 3cbb022a... (123),
 # 92a6e3ed... (stage3); live order 6c07566e..., 2f41065d..., d8944d5f...
 GOLDEN = {
-    (7, 1, "real"): "7f0209a13aae07294d51982b32e86ecbb24e011082cd24dd1e3c273a35a18ade",
-    (7, 4, "real"): "7f0209a13aae07294d51982b32e86ecbb24e011082cd24dd1e3c273a35a18ade",
-    (123, 1, "real"): "501499cf994552a0852f0b56902974aed7dbe96ebdc98e56dc699b3a1316cee2",
-    (5, 1, "stage3"): "68bc6dd814e93bf2c0a75f5c4a37eb4129cc3424c5f9110840a3417e5e74f46d",
+    (7, 1, "real"): "41944fed08f2bd26acdab07cd6c33855ad6a511c2c2e727c5daf972d4eaffb7c",
+    (7, 4, "real"): "41944fed08f2bd26acdab07cd6c33855ad6a511c2c2e727c5daf972d4eaffb7c",
+    (123, 1, "real"): "bc5a18fdd92e0e214ec8f11352ee1ba6d111264f8fcd932915753de54014b298",
+    (5, 1, "stage3"): "e4949bf4b3685523041c5f35a322c3f2d2c24341be545ce856b75e701f9a25a2",
 }
 
 
@@ -200,10 +205,10 @@ def _digest(seed, threads, team_mode, **kw):
 
 # the same in the live order (a replace request before the rows of its turn)
 GOLDEN_LIVE = {
-    (7, 1, "real"): "c9805859a335d893077104891d7796f6f81a8b5b8dd6a7ffa5384dd162dfccb9",
-    (7, 4, "real"): "c9805859a335d893077104891d7796f6f81a8b5b8dd6a7ffa5384dd162dfccb9",
-    (123, 1, "real"): "080dd9467c342ae1a3064852ebab7049ece10c7f422303705fea55de427ee343",
-    (5, 1, "stage3"): "96c57f5638240ee3e41d6fd0fa1eb9b91e49ecf28bd6b815464619de37052ca2",
+    (7, 1, "real"): "23a6fecf24dffd6d62564e9ed75d449e6bbd1984a4db8fee6747176a8d57d1aa",
+    (7, 4, "real"): "23a6fecf24dffd6d62564e9ed75d449e6bbd1984a4db8fee6747176a8d57d1aa",
+    (123, 1, "real"): "e11fc69041c0b5d4ebc592c370738f960cb0972f4bc9b13d97cfa5eefa2e6dc6",
+    (5, 1, "stage3"): "b2d9fd5d7042606e3c0d02637c0753f48302bdc8a2c441c69ce47768ffa4d72c",
 }
 
 
@@ -219,15 +224,15 @@ def test_unweighted_stream_unchanged():
 
 
 def test_weights_are_validated():
-    n = 1018
+    n = 1027
     good = [1.0] * n
     cases = [
-        ([1.0] * 5, "5 weights for 1018 teams"),
+        ([1.0] * 5, "5 weights for 1027 teams"),
         (good[:-1] + [-1.0], "negative"),
-        (good[:-1] + [float("nan")], "team 1017 is NaN"),
-        (good[:-1] + [float("inf")], "team 1017 is inf"),
+        (good[:-1] + [float("nan")], "team 1026 is NaN"),
+        (good[:-1] + [float("inf")], "team 1026 is inf"),
         ([0.0] * n, "no accepted team has a positive weight"),
-        ([0.0] * (n - 1) + [2.0], "only team 1017"),
+        ([0.0] * (n - 1) + [2.0], "only team 1026"),
         (["a"] * n, "need numbers"),
         ((good, [0.0] * n), "team_weights[1]: no accepted team"),
         (([1.0] + [0.0] * (n - 1), [1.0] + [0.0] * (n - 1)), "the second seat can draw only team 0"),
@@ -255,7 +260,7 @@ def _z(k, n, p):
 def test_weighted_draws_follow_weights():
     """The agent's seat draws team 5 with weight 0.6 (agent seat alternating by game); the other seat
     draws uniformly among the rest; a second file index map is honoured when teams are dropped."""
-    n = 1018
+    n = 1027
     w_agent = [0.4 / (n - 1)] * n
     w_agent[5] = 0.6
     agent = [g % 2 for g in range(2048)]

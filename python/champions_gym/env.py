@@ -46,12 +46,12 @@ mix_seed = _cg.mix_seed
 #: Whether three roster indices are a valid team-preview answer (three different indices 0..5).
 picks_ok = _cg.picks_ok
 
-#: The singles team pool shipped with the package: 1018 six-Pokémon teams in Showdown's set format (JSON), all legal
+#: The singles team pool shipped with the package: 1027 six-Pokémon teams in Showdown's set format (JSON), all legal
 #: in Reg M-D: 430 Reg M-C ladder teams (natures and stat points that contradicted their moves repaired by
 #: tools/pools/repair_spreads.py), then 100 teams adapted to singles from published Reg M-D doubles team sheets,
 #: carrying the Pokémon, items and Megas M-D added, one published rental team, and 343 ladder opponent
 #: teams from games played under Reg M-C (8 Nov to 1 Dec 2026), whose members never seen in battle carry builds
-#: of their species drawn in proportion to how often each was seen (these 874 are plain lists, undated); then 144
+#: of their species drawn in proportion to how often each was seen (these 874 are plain lists, undated); then 153
 #: Reg M-D ladder teams of 4-5 Dec 2026 from pcsa, dated objects {"date", "source": "pcsa-ladder", "id", "team"}
 #: (README, "Dated teams and builds"): a team's sets are ``t["team"] if isinstance(t, dict) else t``.
 #: The default pool.

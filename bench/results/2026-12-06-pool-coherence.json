@@ -1,0 +1,798 @@
+{
+ "pool": "the shipped singles pool (python/champions_gym/data/teams.json, 0.9.0.dev13)",
+ "ruleset": "regmd-singles",
+ "teams": 1027,
+ "sets": 6162,
+ "kinds": {
+  "warning: Choice item with status moves": 70,
+  "warning: Assault Vest with status moves": 0,
+  "warning: nature raises an attacking stat no move uses": 0,
+  "warning: nature raises an attacking stat with no points": 0,
+  "warning: nature lowers the only attacking stat": 0,
+  "warning: points in an attacking stat no move uses": 0,
+  "warning: attacks with no investment": 1
+ },
+ "warned": [
+  {
+   "team": 13,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 25,
+   "set": 4,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 40,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 43,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 51,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 55,
+   "set": 5,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 65,
+   "set": 3,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 67,
+   "set": 0,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 71,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 72,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 75,
+   "set": 5,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 77,
+   "set": 5,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 78,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 79,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 80,
+   "set": 4,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 84,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 87,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 89,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: swordsdance"
+   ]
+  },
+  {
+   "team": 92,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 94,
+   "set": 4,
+   "species": "Espeon",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "espeon choicescarf: yawn,wish"
+   ]
+  },
+  {
+   "team": 103,
+   "set": 1,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 104,
+   "set": 4,
+   "species": "Espeon",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "espeon choicescarf: yawn,wish"
+   ]
+  },
+  {
+   "team": 110,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 117,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 126,
+   "set": 1,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 132,
+   "set": 3,
+   "species": "Espeon",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "espeon choicescarf: yawn,wish"
+   ]
+  },
+  {
+   "team": 141,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 142,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 143,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 145,
+   "set": 5,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 153,
+   "set": 5,
+   "species": "Rotom-Heat",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "rotomheat choicescarf: willowisp"
+   ]
+  },
+  {
+   "team": 156,
+   "set": 5,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 159,
+   "set": 0,
+   "species": "Rotom-Heat",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "rotomheat choicescarf: willowisp"
+   ]
+  },
+  {
+   "team": 163,
+   "set": 5,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 166,
+   "set": 4,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 175,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 177,
+   "set": 3,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 190,
+   "set": 5,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 191,
+   "set": 4,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: swordsdance"
+   ]
+  },
+  {
+   "team": 209,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 215,
+   "set": 4,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 229,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 234,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 245,
+   "set": 3,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 259,
+   "set": 3,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 267,
+   "set": 1,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 272,
+   "set": 3,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 277,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: swordsdance"
+   ]
+  },
+  {
+   "team": 286,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: swordsdance"
+   ]
+  },
+  {
+   "team": 295,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 296,
+   "set": 5,
+   "species": "Rotom-Heat",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "rotomheat choicescarf: willowisp"
+   ]
+  },
+  {
+   "team": 299,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 303,
+   "set": 5,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 318,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: swordsdance"
+   ]
+  },
+  {
+   "team": 327,
+   "set": 5,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 369,
+   "set": 5,
+   "species": "Espeon",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "espeon choicescarf: yawn,wish"
+   ]
+  },
+  {
+   "team": 377,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 387,
+   "set": 1,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 390,
+   "set": 4,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 402,
+   "set": 2,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: agility"
+   ]
+  },
+  {
+   "team": 408,
+   "set": 3,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 409,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 429,
+   "set": 4,
+   "species": "Basculegion",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "basculegion choicescarf: protect"
+   ]
+  },
+  {
+   "team": 490,
+   "set": 5,
+   "species": "Staraptor",
+   "kinds": [
+    "warning: attacks with no investment"
+   ],
+   "what": [
+    "staraptor Jolly: atk=7, hp+def+spd=27"
+   ]
+  },
+  {
+   "team": 620,
+   "set": 2,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 657,
+   "set": 3,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 659,
+   "set": 5,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 692,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 701,
+   "set": 1,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 748,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  },
+  {
+   "team": 802,
+   "set": 0,
+   "species": "Garchomp",
+   "kinds": [
+    "warning: Choice item with status moves"
+   ],
+   "what": [
+    "garchomp choicescarf: stealthrock"
+   ]
+  }
+ ]
+}

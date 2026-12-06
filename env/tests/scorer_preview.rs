@@ -447,8 +447,10 @@ fn without_a_scorer_the_preview_is_unchanged() {
 /// The picks digest of `without_a_scorer_the_preview_is_unchanged` at 0.9.0.dev6 (4bd3a0f) was
 /// 0xa036_54f9_637b_0b06; re-pinned for the shipped pool of 0.9.0.dev11 (874 teams and 144 dated ladder
 /// teams of pcsa bebd4a0: other previews of the shipped pool, another build table), whose 874 teams alone
-/// still give it (with pcsa's 1bfb9a1 export of the same teams: 0x3dbe_5261_983d_b181).
-const PREVIEW_DIGEST_DEV11: u64 = 0x9f5c_3194_c36a_de03;
+/// still give it (with pcsa's 1bfb9a1 export of the same teams: 0x3dbe_5261_983d_b181). Re-pinned for the
+/// shipped pool of 0.9.0.dev13 (153 dated ladder teams of pcsa 61dc7f7, 42 sets of the 874 repaired), whose
+/// predecessor (0.9.0.dev11's pool) still gives 0x9f5c_3194_c36a_de03.
+const PREVIEW_DIGEST_DEV11: u64 = 0xa8fd_8730_a02f_a526;
 
 /// With `previewms=0` a preview is a pure function of the Battle and the options: two players give equal
 /// batches, picks and notes (but the times).
