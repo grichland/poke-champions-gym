@@ -43,7 +43,11 @@ def _fresh(team):
 def test_check_export_fixture():
     pool = json.loads(Path(cg.TEAMS).read_text(encoding="utf-8"))
     dated = {"date": "2026-12-04", "source": "pcsa-ladder", "id": "a", "team": _fresh(pool[0])}
-    plain = _fresh(pool[18])  # holds pcsa's Modest Bellibolt with no Sp. Atk points
+    # pcsa's Modest Bellibolt with no Sp. Atk points, as team 18 held it before 0.9.0.dev13's repair
+    # (bench/results/2026-12-06-pool-repairs.md): no longer a set of the pool
+    plain = _fresh(pool[18])
+    assert plain[0]["species"] == "Bellibolt"
+    plain[0] = dict(plain[0], nature="Modest", evs={"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0})
     dup = {"date": "2026-12-05T01:34:08", "source": "pcsa-ladder", "id": "b", "team": list(reversed(pool[7]))}
     illegal = copy.deepcopy(pool[3])
     illegal[0]["evs"] = {"hp": 32, "atk": 32, "spe": 32}
@@ -62,7 +66,8 @@ def test_check_export_fixture():
         assert [x["team"] for x in r["rejected"]] == [3] and "stat points total" in r["rejected"][0]["reason"]
         assert r["duplicates_of_pool"] == [{"team": 2, "id": "b", "pool_team": 7}], r["duplicates_of_pool"]
         assert r["repeated_in_files"] == []
-        assert r["sets_in_pool"] == 6 + 5 + 5 + 5 and r["sets"] == 24  # the duplicate, and five sets of each other
+        # the duplicate, and five sets of each other but the Bellibolt's team (four: its Bellibolt is not in the pool)
+        assert r["sets_in_pool"] == 6 + 5 + 4 + 5 and r["sets"] == 24
         assert r["dates"]["dated"] == 2 and r["dates"]["undated"] == 1
         assert (r["dates"]["first"], r["dates"]["last"]) == ("2026-12-04", "2026-12-05T01:34:08")
         assert r["sources"] == {"pcsa-ladder": 2}

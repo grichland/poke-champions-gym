@@ -86,6 +86,27 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
 
+### 0.9.0.dev13 (unreleased)
+
+The shipped pool (`TEAMS`) is updated, nothing else: its dated ladder teams are pcsa's latest reviewed exports and
+42 broken sets of its 874 undated teams are repaired; 1027 teams. pcsa commit 61dc7f7's
+`exports/cg-pool/2026-12-04.json` (52 teams, as at bebd4a0) and `2026-12-05.json` (101: bebd4a0's 92 unchanged,
+then 9 battles of the evening of 5 Dec), checked by `tools/pools/check_export.py` against the 874 teams (153
+accepted, none rejected, no warning, no duplicate), replace bebd4a0's 144 as dated objects in file order; their
+provenance is `data/pool-sources/pcsa-ladder-2026-12-04.md` and `-05.md` (61dc7f7's). The repairs change natures
+and stat points only, each set to the pool's most common warning-free build of its species with the same moves
+(or the smallest change where there is none): the placeholder spread Naive 2/32/0/0/0/32 on 34 Foul Play and
+status sets (Umbreon, Sableye, Grimmsnarl, Toxapex, Hippowdon, Skarmory, ...), 5 Modest Bellibolts with no Sp. Atk
+points, 2 Brave Musharnas with only special attacks (now Quiet), a Bold Scolipede whose one attack is Rock Slide
+(now Impish); every team stays legal (`bench/results/2026-12-06-pool-repairs.md`). The coherence audit
+(`bench/results/2026-12-06-pool-coherence.md`) keeps 71 warnings, each left on purpose: 70 Choice items with a
+status move (Choice Scarf Garchomp with Stealth Rock and the like) and a Final Gambit Staraptor; teams warned
+with `ruleset="regmd-singles"`: 95 (132 before). What changes is what the pool feeds: games drawn from it,
+`lookahead`'s shipped build table and the usage table, so `test_teams_builtin.py`'s digests, the scorer tests'
+digests and the pool counts are re-pinned; with 0.9.0.dev11's `teams.json` the same code gives every former value.
+`lookahead` against tower (1000 games, 2 threads): 62.7% / 65.2% (seeds 4411 / 4412) on 0.9.0.dev11's pool,
+66.1% / 65.7% with the ladder update alone, 66.2% / 65.8% with the repairs too (`bench/results/2026-12-06-pool-dec5.md`).
+
 ### 0.9.0.dev11
 
 Set coherence warnings (pcsa's report of incoherent sets in the shipped pool, 5 Dec): the team check
@@ -498,7 +519,7 @@ A learner against a built-in player, with one team drawn 60% of the time for the
 ```python
 import champions_gym as cg
 
-n, errors = cg.check_teams(cg.TEAMS)  # (1018, []): teams accepted, (file index, reason) for each other
+n, errors = cg.check_teams(cg.TEAMS)  # (1027, []): teams accepted, (file index, reason) for each other
 w = [1.0] * n
 w[0] = 1.5 * (n - 1)  # team 0 carries 60% of the weight
 env = cg.BatchEnv(cg.TEAMS, 256, seed=1, team_weights=(w, [1.0] * n), agent_seat=[g % 2 for g in range(256)])
@@ -571,14 +592,14 @@ fractions and a zone allowed; compared as written, the day first); `source` and 
 written as a plain list is undated and counts as the oldest. Every reader of a pool takes both (`BatchEnv`,
 `DoublesEnv`, `check_teams`, `team_problems`, the rulesets, `players_run --teams`, a `builds=` file that is a
 list of teams); a bad date makes that team not accepted, with the reason. The shipped pool mixes both
-(0.9.0.dev11): its first 874 teams are plain lists, undated (they entered CG in two commits, 2026-11-18 and
+(0.9.0.dev11; 0.9.0.dev13's counts): its first 874 teams are plain lists, undated (they entered CG in two commits, 2026-11-18 and
 2026-12-02, dates of entry that are not when the teams were played; the 343 ladder teams among them are from
-Reg M-C games of 8 Nov to 1 Dec 2026, undated one by one), then 144 dated objects, `source` `pcsa-ladder`:
+Reg M-C games of 8 Nov to 1 Dec 2026, undated one by one), then 153 dated objects, `source` `pcsa-ladder`:
 Reg M-D ladder teams pcsa met on 4 and 5 Dec 2026, `id` the battle's, each member the reviewed build pcsa's
 builds table gives it (per member provenance, what the battle confirmed and where the rest came from:
 `data/pool-sources/pcsa-ladder-2026-12-04.md` and `-05.md`, kept out of the wheel). A tool reading the file
-itself takes a team's sets as `t["team"] if isinstance(t, dict) else t`. `recent=144` (or `since="2026-12-04"`)
-keeps exactly the ladder teams: `lookahead@recent=144` builds its table from them alone.
+itself takes a team's sets as `t["team"] if isinstance(t, dict) else t`. `recent=153` (or `since="2026-12-04"`)
+keeps exactly the ladder teams: `lookahead@recent=153` builds its table from them alone.
 
 A builds file (`lookahead@builds=FILE`) of species may date each set's sightings:
 
@@ -1204,7 +1225,7 @@ before a model plays on the phone: `docs/neural-player.md`; an adapter for pcsa-
 | `obs/` | Rust: the observation and the learnset table |
 | `env/` | Rust: the batched environment, labels, outcome enumeration, team pool; the `lookahead` player and the by-name registry of every built-in (`env/src/builtin.rs`) |
 | `bindings/` | Rust + pyo3: the `_cg` extension |
-| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped singles pool of 1018 teams (legal in M-D: 874 undated, Reg M-C ladder teams, then teams for M-D's new Pokémon adapted from published doubles team sheets, a published rental team and ladder opponent teams whose members never seen in battle carry builds of their species drawn in proportion to how often each was seen; then 144 dated Reg M-D ladder teams of 4-5 Dec 2026 from pcsa, their provenance in `data/pool-sources/`); `data/teams_doubles.json` the shipped doubles pool of 452 open team sheets |
+| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped singles pool of 1027 teams (legal in M-D: 874 undated, Reg M-C ladder teams, then teams for M-D's new Pokémon adapted from published doubles team sheets, a published rental team and ladder opponent teams whose members never seen in battle carry builds of their species drawn in proportion to how often each was seen; then 153 dated Reg M-D ladder teams of 4-5 Dec 2026 from pcsa, their provenance in `data/pool-sources/`); `data/teams_doubles.json` the shipped doubles pool of 452 open team sheets |
 | `python/tests/` | Python tests |
 | `bench/` | benchmarks and long checks, with recorded results |
 | `rig/`, `tools/` | development only: the Showdown comparison rig, data generators, build scripts |

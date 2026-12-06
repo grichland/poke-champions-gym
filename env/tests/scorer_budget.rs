@@ -163,7 +163,10 @@ fn the_level_is_dropped_and_the_first_call_noted() {
 #[test]
 fn the_notes_say_so() {
     use players::Player;
-    let bs = battles(1, 47);
+    // seed 51 (47 until 0.9.0.dev13): on 0.9.0.dev13's shipped pool the first decision of seed 47's game predicts
+    // its pruned level 2 at 450 to 490 ms, too near the budget on a busy machine (dropped in 2 runs of 5); seed
+    // 51's at about 320 ms (bench/results/2026-12-06-pool-dec5.md)
+    let bs = battles(1, 51);
     let (b, kind) = bs.iter().find(|x| x.1 == ReqKind::Turn).copied().unwrap();
     let mut p = mk("lookahead@threads=2,depth=2,worlds=5,budget_ms=600", slow());
     p.choose_move(&b, kind, &mut players::Rng::new(3));
@@ -301,12 +304,16 @@ const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2,depth=2,worlds
 /// 0x7efeee3d3791879e over 12 decisions and 0xabd2d08d6183821b over 15, and with the world options off too
 /// dev9 and dev10's 0xb5c82d12d9c1d05f over 12 and 0xd19f7924420d2849 over 15 (with pcsa's 1bfb9a1 export of
 /// the ladder teams and the options off: 0x55852e2ce08f1ca6 over 12, 0xebf7acb8766b5c04 over 9). On the
-/// shipped pool the depth-2 case digests the same with the world options off.
-const DIGESTS: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0x5b0473c737162d3f, 16)];
+/// shipped pool the depth-2 case digests the same with the world options off. Re-pinned for 0.9.0.dev13's
+/// shipped pool (874 teams with 42 sets repaired and 153 dated ladder teams of pcsa 61dc7f7), on which both
+/// cases digest the same with the world options off; 0.9.0.dev11's pool still gives 0x5e2322d8bd511e13 over
+/// 13 and 0x5b0473c737162d3f over 16.
+const DIGESTS: &[(u64, usize)] = &[(0xc98612880b3d6da9, 12), (0x97c42849b40d7aa0, 11)];
 
 /// `DIGEST_CASES` on the shipped pool with `berry=0,sash=0,clause=0,keepswitches=0`: the digests before the
-/// world quality and contract 0.7 (commit f1c2fa1).
-const WORLDS_OFF_DIGESTS: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0xd2b86932bbea1af2, 16)];
+/// world quality and contract 0.7 (commit f1c2fa1; on 0.9.0.dev11's pool 0x5e2322d8bd511e13 over 13 and
+/// 0xd2b86932bbea1af2 over 16).
+const WORLDS_OFF_DIGESTS: &[(u64, usize)] = &[(0xc98612880b3d6da9, 12), (0x97c42849b40d7aa0, 11)];
 
 /// With what 0.9.0.dev11 added to the worlds turned off and `keepswitches=0`, the deeper search gives the
 /// digests without them (on the 874 teams alone 0.9.0.dev10's), on one thread and on three.
@@ -327,8 +334,8 @@ fn no_budget_with_the_world_options_off_is_as_before() {
 /// `keepswitches=0` (at depth 3 with `unseen=0` the opponent in those decisions never had a switch to choose:
 /// no switch at any root, `switches_added` 0); `keepswitches=1` is pinned by `UNSEEN_CASE` below. On the
 /// shipped pool the depth-3 case meets switches to keep: its digest differs from the one with
-/// `keepswitches=0`.
-const DIGESTS_NOW: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0xbcd9165d05136236, 16)];
+/// `keepswitches=0` (on 0.9.0.dev11's pool 0x5e2322d8bd511e13 over 13 and 0xbcd9165d05136236 over 16).
+const DIGESTS_NOW: &[(u64, usize)] = &[(0xc98612880b3d6da9, 12), (0xdbc330bed5905eb8, 11)];
 
 /// pcsa's shape under the default options: `unseen=1` (their switches to any member of a world's three),
 /// depth 3, three worlds, no budget, so that `keepswitches=1` keeps switches the odds did not.
@@ -338,8 +345,9 @@ const UNSEEN_CASE: (&str, u64, u64) = ("lookahead@threads=2,depth=3,worlds=3,uns
 /// shipped pool with the world quality of 0.9.0.dev11. On the 874 teams with `berry=0,sash=0,clause=0`
 /// (contract 0.7 alone): 0xf9148f3c7e85837f and 0x31976c9b533b7c58, over 19 decisions each (the same with
 /// the world options on). On the shipped pool with `berry=0,sash=0,clause=0,keepswitches=0`:
-/// 0x37965d166eb4cdf8 over 19.
-const UNSEEN_DIGESTS: [(u64, usize); 2] = [(0x59fa411f7dc77852, 19), (0x5f30b1a2b8523c96, 19)];
+/// 0x37965d166eb4cdf8 over 19. Re-pinned for 0.9.0.dev13's shipped pool; on 0.9.0.dev11's:
+/// 0x59fa411f7dc77852 and 0x5f30b1a2b8523c96, over 19 decisions each.
+const UNSEEN_DIGESTS: [(u64, usize); 2] = [(0xc6ac240d62bb2d71, 18), (0x54566fea64be0f84, 17)];
 
 /// `keepswitches=1` pinned: `UNSEEN_CASE`'s digest as named differs from its digest with `keepswitches=0`, and
 /// both are pinned, on one thread and on four.
@@ -358,8 +366,9 @@ fn every_switch_kept_is_pinned() {
 
 /// With `cache=1` as well, on one thread and on four (fewer positions in the batches, the same scores). On the
 /// 874 teams with `berry=0,sash=0,clause=0` (contract 0.7 alone): 0x607758b96512cfa2 over 12 decisions and
-/// 0x11b7625208e81195 over 15.
-const DIGESTS_CACHED: &[(u64, usize)] = &[(0x93ef9cc353d43d4e, 13), (0xe1701fe3b31e67c9, 16)];
+/// 0x11b7625208e81195 over 15; on 0.9.0.dev11's shipped pool 0x93ef9cc353d43d4e over 13 and
+/// 0xe1701fe3b31e67c9 over 16.
+const DIGESTS_CACHED: &[(u64, usize)] = &[(0xc6784cb6363d67be, 12), (0xbdff4e8576b2dae2, 11)];
 
 /// With no budget the deeper search is the one before the budget's prediction, bit for bit, on one thread
 /// or several, with `keepswitches=0`; as named and with `cache=1`, on one thread or four, the digests of 0.7.

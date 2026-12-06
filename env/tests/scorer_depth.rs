@@ -139,21 +139,27 @@ use std::sync::{Arc, Mutex};
 /// with the options off dev9 and dev10's (0xc523b9a8d1732b9e, 207), (0x70d808351e395aea, 108) and
 /// (0x5172ee5b9bb7b83b, 109). With pcsa's 1bfb9a1 export of the ladder teams and the options off they were
 /// (0x9a432d56cd2c4801, 227), (0x1df332a7a6b83501, 113) and (0xabf4aec917a2f1a4, 107). On the shipped pool
-/// the one-world case digests the same with the options off (no fact or replacement changes its search).
-const GOLDEN: &[(u64, usize)] = &[(0xc94f4a82291c338b, 227), (0xf1a6f7a79b5b3099, 104), (0xb5ede91d8ef078ab, 104)];
+/// the one-world case digested the same with the options off (no fact or replacement changed its search).
+/// Re-pinned for 0.9.0.dev13's shipped pool (874 teams with 42 sets repaired and 153 dated ladder teams of
+/// pcsa 61dc7f7: other games, another build table), on which the one-world case differs with the options off;
+/// 0.9.0.dev11's pool still gives (0xc94f4a82291c338b, 227), (0xf1a6f7a79b5b3099, 104) and
+/// (0xb5ede91d8ef078ab, 104).
+const GOLDEN: &[(u64, usize)] = &[(0x74de4a48bbde4d78, 205), (0x096bad0620ee9b8e, 99), (0x915c317480403dad, 107)];
 
 /// `GOLDEN_CASES` on the shipped pool with the options that turn off what 0.9.0.dev11 added to the worlds
 /// (`berry=0,sash=0,clause=0`; `keepswitches=0` too, which changes nothing at depth 1): the digests of the
-/// shipped pool before the world quality and contract 0.7 (commit f1c2fa1).
-const WORLDS_OFF_GOLDEN: &[(u64, usize)] = &[(0xb3672cb831f7a9ad, 227), (0x753bc1280cf4cb2f, 104), (0xb5ede91d8ef078ab, 104)];
+/// shipped pool before the world quality and contract 0.7 (commit f1c2fa1; on 0.9.0.dev11's pool
+/// (0xb3672cb831f7a9ad, 227), (0x753bc1280cf4cb2f, 104) and (0xb5ede91d8ef078ab, 104)).
+const WORLDS_OFF_GOLDEN: &[(u64, usize)] = &[(0x326240e39fbef769, 205), (0x4b8e1f0003ff38c2, 99), (0xf00adbe311fe3291, 107)];
 
 const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2", 30, 5), ("lookahead@threads=2,worlds=2,samples=2", 15, 6), ("lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
 
 /// The depth-1 digests of `GOLDEN_CASES` with `cache=1` (contract 0.7: a position found again in a world,
 /// on the same line of `between` positions, is asked once: fewer positions in the batches, the same scores),
 /// on the shipped pool with the world quality. On the 874 teams with `berry=0,sash=0,clause=0` (contract 0.7
-/// alone): (0xe807cf078afbc222, 207), (0xdc239daa09fd11dd, 108) and (0x80c720833ebe4e54, 109).
-const GOLDEN_CACHED: &[(u64, usize)] = &[(0x1f5bf73d89124608, 227), (0xbd0ace72dd81c9ce, 104), (0x53d4900d6de085c6, 104)];
+/// alone): (0xe807cf078afbc222, 207), (0xdc239daa09fd11dd, 108) and (0x80c720833ebe4e54, 109). On 0.9.0.dev11's
+/// pool: (0x1f5bf73d89124608, 227), (0xbd0ace72dd81c9ce, 104) and (0x53d4900d6de085c6, 104).
+const GOLDEN_CACHED: &[(u64, usize)] = &[(0x455a2632050eae33, 205), (0x21d90d4c8e8c36c3, 99), (0x1b82a0a7bdb72d3f, 107)];
 
 /// `name` with options added.
 fn with(name: &str, extra: &str) -> String {

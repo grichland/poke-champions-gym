@@ -3,7 +3,7 @@
 //! Stealth Rock). They are warnings of the team check (`Ruleset::check_team`, kinds starting with "warning"):
 //! the team is still accepted. Pools read from battles guess natures and stat points, and lookahead draws
 //! opposing builds from them, so such sets are worth finding; tools/pools/check_export.py reports them for a
-//! new pool file and bench/results/2026-12-05-pool-coherence.md for the shipped one. tools/data/check_team.py
+//! new pool file and bench/results/2026-12-06-pool-coherence.md for the shipped one. tools/data/check_team.py
 //! has the same rules (its tests compare the two checkers kind by kind).
 //!
 //! Which stat a damaging move uses: Physical moves Attack, Special moves Sp. Atk (Psyshock and the like hit

@@ -134,16 +134,17 @@ def _broken(pool, ruleset):
 
 def test_pools_agree():
     # warned: 25 teams with a Mega's ability Showdown rewrites, and the teams with a set coherence warning
-    # (env/src/coherence.rs; bench/results/2026-12-05-pool-coherence.md for the shipped pool, whose 144 dated
-    # ladder teams add none)
-    for path, n, warned in zip(SINGLES, (1018, 430), (132, 131)):
+    # (env/src/coherence.rs; bench/results/2026-12-06-pool-coherence.md for the shipped pool, whose 153 dated
+    # ladder teams add none; 132 warned teams before 0.9.0.dev13 repaired 42 sets in 40 teams, 37 of them now
+    # unwarned: bench/results/2026-12-06-pool-repairs.md)
+    for path, n, warned in zip(SINGLES, (1027, 430), (95, 131)):
         teams = _load(path)
         assert len(teams) == n
         assert _compare(teams, "regmd-singles") == (0, warned), path
         assert cg.check_teams(str(path), ruleset="regmd-singles") == (n, [])
     # the shipped pool is the rig's 430 teams, in order, with natures and stat points repaired
     # (tools/pools/repair_spreads.py), item names spelled out and members of fewer than four moves (not Ditto)
-    # completed (moves added, an item where none was held), then 444 more teams and 144 dated ladder teams
+    # completed (moves added, an item where none was held), then 444 more teams and 153 dated ladder teams
     def kept(rig, shipped):
         return (rig["species"], rig["ability"], rig["gender"]) == (shipped["species"], shipped["ability"], shipped["gender"])             and CT.to_id(rig["item"]) in ("", CT.to_id(shipped["item"])) and set(rig["moves"]) <= set(shipped["moves"])             and (len(rig["moves"]) == 4) <= (rig["moves"] == shipped["moves"])
     shipped = _load(SINGLES[0])[:430]
@@ -214,7 +215,7 @@ def test_extra_rulesets_agree():
 def test_ruleset_names_and_paths():
     assert cg.RULESETS == ["regmd-singles", "regmd-doubles"]
     path = str(ROOT / "data/rulesets/regmd-singles.json")
-    assert cg.check_teams(str(SINGLES[0]), ruleset=path) == (1018, [])
+    assert cg.check_teams(str(SINGLES[0]), ruleset=path) == (1027, [])
     assert "regmd-singles" in _raises(ValueError, cg.check_teams, str(SINGLES[0]), ruleset="regzz-singles")
     # a field the engine cannot apply is refused, naming it
     r = _load(path)
@@ -230,10 +231,10 @@ def test_ruleset_names_and_paths():
 def test_environments_take_a_ruleset():
     # singles: no ruleset check unless asked for
     env = cg.BatchEnv(None, 2)
-    assert env.ruleset is None and env.team_count == 1018 and env.team_warnings == []
+    assert env.ruleset is None and env.team_count == 1027 and env.team_warnings == []
     env = cg.BatchEnv(None, 2, ruleset="regmd-singles")
     # one warning per warned team: 25 with a Mega's ability Showdown rewrites, the others set coherence warnings
-    assert env.ruleset == "regmd-singles" and env.team_count == 1018 and len(env.team_warnings) == 132
+    assert env.ruleset == "regmd-singles" and env.team_count == 1027 and len(env.team_warnings) == 95
     msg = _raises(ValueError, cg.BatchEnv, None, 2, ruleset="regmd-doubles")
     assert "doubles" in msg and "singles" in msg, msg
     d = cg.DoublesEnv(None, 2)
@@ -344,9 +345,13 @@ def test_set_coherence_warnings():
     by check_teams, BatchEnv (team_warnings) and both checkers alike."""
     pool = _load(SINGLES[0])
     # pcsa's Bellibolt (team 18): Modest with no Sp. Atk points on a bulky spread, Leftovers, Sucker Punch and Volt
-    # Switch; an Umbreon with Attack points and Foul Play (team 542), given a Choice Scarf with its status moves
-    belli = next(s for s in pool[18] if s["species"] == "Bellibolt")
-    umb = dict(next(s for s in pool[542] if s["species"] == "Umbreon"), item="Choice Scarf")
+    # Switch; an Umbreon with Attack points and Foul Play (team 542), given a Choice Scarf with its status moves.
+    # Both as shipped before 0.9.0.dev13 repaired their natures and stat points
+    # (bench/results/2026-12-06-pool-repairs.md)
+    belli = dict(next(s for s in pool[18] if s["species"] == "Bellibolt"), nature="Modest",
+                 evs={"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0})
+    umb = dict(next(s for s in pool[542] if s["species"] == "Umbreon"), item="Choice Scarf", nature="Naive",
+               evs={"hp": 2, "atk": 32, "def": 0, "spa": 0, "spd": 0, "spe": 32})
     held = {CT.to_id(x["item"]) for x in (belli, umb)}
     probs = cg.team_problems(json.dumps(pool), "regmd-singles")
     base = next(t for t, p in zip(pool, probs) if not p and not held & {CT.to_id(s["item"]) for s in t[2:]}

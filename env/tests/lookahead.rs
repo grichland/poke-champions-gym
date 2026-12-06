@@ -1059,20 +1059,20 @@ fn search_notes_are_valid_json() {
         // the table it drew from, and per opposing Pokemon its item shares across the worlds and in the table
         let t = j.get("table").unwrap();
         assert_eq!(t.get("from").and_then(|x| x.as_str()), Some("shipped"));
-        // the shipped pool: 874 undated teams and 144 dated pcsa-ladder teams of 4-5 Dec 2026
+        // the shipped pool: 874 undated teams and 153 dated pcsa-ladder teams of 4-5 Dec 2026
         let num = |t: &battle::json::Json, k: &str| t.get(k).and_then(|x| x.as_f64());
         let text = |t: &battle::json::Json, k: &str| t.get(k).and_then(|x| x.as_str()).map(str::to_string);
-        assert_eq!((num(t, "teams"), num(t, "dated")), (Some(1018.0), Some(144.0)));
+        assert_eq!((num(t, "teams"), num(t, "dated")), (Some(1027.0), Some(153.0)));
         assert_eq!((text(t, "first").as_deref(), text(t, "last").as_deref()), (Some("2026-12-04"), Some("2026-12-05")));
         assert!(t.get("filter").is_none());
         if searched == 0 {
-            // recent=144: the table of the ladder teams alone
-            let mut r = by_name("lookahead@recent=144").unwrap();
+            // recent=153: the table of the ladder teams alone
+            let mut r = by_name("lookahead@recent=153").unwrap();
             r.choose_move(b, *k, &mut Rng::new(i as u64));
             let rn = battle::json::Json::parse(&r.search_notes().unwrap().to_string()).unwrap();
             let rt = rn.get("table").unwrap();
-            assert_eq!((num(rt, "teams"), num(rt, "dated")), (Some(144.0), Some(144.0)));
-            assert_eq!((text(rt, "first").as_deref(), text(rt, "last").as_deref(), text(rt, "filter").as_deref()), (Some("2026-12-04"), Some("2026-12-05"), Some("recent=144")));
+            assert_eq!((num(rt, "teams"), num(rt, "dated")), (Some(153.0), Some(153.0)));
+            assert_eq!((text(rt, "first").as_deref(), text(rt, "last").as_deref(), text(rt, "filter").as_deref()), (Some("2026-12-04"), Some("2026-12-05"), Some("recent=153")));
         }
         let shares = j.get("item_shares").and_then(|x| x.as_arr()).unwrap();
         assert!(!shares.is_empty());
