@@ -46,7 +46,7 @@
 
 use crate::from_battle::{abilities_of, mega_form_ability, opp_spec, OppGuess, POINTS_STAT, POINTS_TOTAL};
 use crate::sets::BuildTable;
-use crate::speedfix::{repair, repaired, speed_excluded, Repair};
+use crate::speedfix::{repair_with, repaired, speed_excluded, Repair};
 use crate::worlds::excluded;
 use battle::speed::SpeedFact;
 use battle::{ItemState, MonState};
@@ -273,7 +273,7 @@ pub fn default_spread(sp: SpeciesId, r: Role) -> (u8, [u8; 6]) {
 }
 
 /// What the fill reads besides the Pokemon: the table's prior, the `fill` option, the evidence facts in
-/// use, its speed facts, whether `speedfix` is on, whether items may have changed hands, and the items it
+/// use, its speed facts, whether `speedfix` (and `speedhp`) is on, whether items may have changed hands, and the items it
 /// may never be given (another of theirs is known to have had them: `worlds::hard_items`).
 pub struct Ctx<'a> {
     pub prior: &'a Prior,
@@ -281,6 +281,8 @@ pub struct Ctx<'a> {
     pub facts: u32,
     pub speed: &'a [SpeedFact],
     pub speedfix: bool,
+    /// the points a speed repair frees go to HP (`worlds::Checks::speedhp`)
+    pub speedhp: bool,
     pub free: bool,
     pub hard: &'a [ItemId],
 }
@@ -480,7 +482,7 @@ pub fn fill_build(m: &MonState, seed: &OppGuess, taken: &[ItemId], cx: &Ctx) -> 
     let mut s = spec(item, ability);
     let (mut fix, mut speed_dropped) = (None, 0);
     if chosen && !cx.speed.is_empty() && speed_excluded(cx.speed, &s, cx.free).is_some() {
-        match repair(&s, cx.speed).filter(|_| cx.speedfix) {
+        match repair_with(&s, cx.speed, cx.speedhp).filter(|_| cx.speedfix) {
             Some(r) => {
                 s = repaired(&s, &r);
                 fix = Some(r);

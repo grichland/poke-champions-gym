@@ -393,6 +393,7 @@ impl Builder {
             c.own_switch = None;
             let what = format!("own {} used: our choice (move, switch slot) {:?} corrected", mv.id(), was);
             self.corrections.push(Anomaly { at: self.n_events, what });
+            crate::speed::on_correction(&mut self.battle);
         }
     }
 
@@ -411,6 +412,7 @@ impl Builder {
             c.own_switch = Some(to);
             let what = format!("own switch to slot {}: our choice (switch to slot {}) corrected", to, x);
             self.corrections.push(Anomaly { at: self.n_events, what });
+            crate::speed::on_correction(&mut self.battle);
         }
     }
 

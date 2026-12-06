@@ -48,6 +48,18 @@
 //!   (`Member::repaired`; the id gains `-s`); else, or when none can be repaired, the speed facts are
 //!   dropped (`Member::speed_dropped`).
 //!
+//! - One-sided speed facts (`Checks::speed_one`, 0.9.0.dev13, `battle::speed`): their plain move first and
+//!   ours stopped before acting (fainted, flinched, could not move) count with the speed facts.
+//! - Scarf fallback (`Checks::scarf`, 0.9.0.dev13): when no candidate passing the other checks can be
+//!   repaired by nature and points, those whose item was not shown, holding four damaging moves, of a species
+//!   the table shows with a Choice item, and with no Choice Scarf known on another of theirs (Item Clause) are
+//!   given a Choice Scarf and repaired again (`speedfix::scarf_repair`; `Member::repaired` names the item);
+//!   only then are the speed facts dropped. `Checks::speedhp`: the points a repair frees go to HP.
+//! - Damage (`Checks::damage`, 0.9.0.dev13, `battle::facts_damage`, `damage`): per candidate (as repaired),
+//!   the damage facts it cannot explain; soft (default) each multiplies its count in the draws by
+//!   `damage::SOFT` (`Strata`); `Checks::damage_hard` excludes it (`Exclusion::Damage`). When no candidate
+//!   passing the other checks explains them all, nothing is excluded and the facts are named dropped.
+//!
 //! To add a check: record its fact in `battle::facts` (a bit, the events that set it, where it stays
 //! silent), give it an `Exclusion` kind and a `Checks` switch here, test it in `fact_excludes`, and add its
 //! option in `lookahead::Config::check` (`battle::facts` header: the five steps); tests go in
@@ -56,7 +68,7 @@
 use crate::complete::{fill_build, match_moves, problems, rehome, revealed_moves, BuildKind, Ctx};
 use crate::from_battle::{items_may_move, mega_form_ability, OppGuess};
 use crate::sets::{BuildTable, Cand};
-use crate::speedfix::{repair, repaired, speed_excluded, Repair};
+use crate::speedfix::{repair_with, repaired, scarf_repair, speed_excluded, Repair};
 use battle::speed::SpeedFact;
 use crate::teams::mix;
 use battle::facts::{Shows, ENTRY, ENTRY_MASK, F_CHOICE_LOCK, N_FACTS};
@@ -94,6 +106,9 @@ pub enum Exclusion {
     FocusSash,
     /// a turn's order: it moved first while surely slower, or second while surely faster (`battle::speed`)
     Speed,
+    /// a hit it dealt or took that its build cannot explain (`damage`; excluded only with `damage_hard`, else
+    /// down-weighted)
+    Damage,
     /// another of theirs holds the item or had it (shown, used up or lost), or a build drawn before in the
     /// world does (evidence kinds go before this one)
     ItemClause,
@@ -113,11 +128,12 @@ pub const EXCLUSIONS: [(Exclusion, &str); N_EXCLUSIONS] = [
     (Exclusion::SitrusBerry, "sitrus_berry"),
     (Exclusion::FocusSash, "focus_sash"),
     (Exclusion::Speed, "speed"),
+    (Exclusion::Damage, "damage"),
     (Exclusion::ItemClause, "item_clause"),
 ];
 
 /// The number of `Exclusion` kinds.
-pub const N_EXCLUSIONS: usize = 13;
+pub const N_EXCLUSIONS: usize = 14;
 
 /// The evidence checks in use (`lookahead` options `checks`, `choice_lock`, `entry`, `leftovers`,
 /// `life_orb`, `rocky_helmet`, `berry`, `sash`, `speed`, `speedfix`), and the item rule `clause` and the
@@ -148,15 +164,64 @@ pub struct Checks {
     /// replaced (`complete::rehome`) where before the rule was dropped. 0: the rule of 0.9.0.dev9 (dropped when it leaves nothing); a rule, not
     /// evidence: `checks` leaves it (0.9.0.dev11)
     pub clause: bool,
+    /// the one-sided turn-order facts (`battle::speed`, ours stopped before acting), with `speed`
+    /// (0.9.0.dev13)
+    pub speed_one: bool,
+    /// the Scarf fallback of the speed repair (`speedfix::scarf_repair`), with `speedfix` (0.9.0.dev13)
+    pub scarf: bool,
+    /// the points a speed repair frees go to HP (`speedfix::repair_with`), with `speedfix` (0.9.0.dev13)
+    pub speedhp: bool,
+    /// the damage facts (`damage`, `battle::facts_damage`): a build that cannot explain a hit is
+    /// down-weighted (0.9.0.dev13)
+    pub damage: bool,
+    /// with `damage`: excluded instead (a mode, not a check: `checks` leaves it)
+    pub damage_hard: bool,
 }
 
 impl Checks {
     /// `checks=0`: no evidence check; the rules (`movefix`, `clause`) stay on.
-    pub const NONE: Checks = Checks { choice_lock: false, entry: false, leftovers: false, life_orb: false, rocky_helmet: false, berry: false, sash: false, speed: false, speedfix: false, movefix: true, clause: true };
-    pub const ALL: Checks = Checks { choice_lock: true, entry: true, leftovers: true, life_orb: true, rocky_helmet: true, berry: true, sash: true, speed: true, speedfix: true, movefix: true, clause: true };
+    pub const NONE: Checks = Checks {
+        choice_lock: false,
+        entry: false,
+        leftovers: false,
+        life_orb: false,
+        rocky_helmet: false,
+        berry: false,
+        sash: false,
+        speed: false,
+        speedfix: false,
+        movefix: true,
+        clause: true,
+        speed_one: false,
+        scarf: false,
+        speedhp: false,
+        damage: false,
+        damage_hard: false,
+    };
+    pub const ALL: Checks = Checks {
+        choice_lock: true,
+        entry: true,
+        leftovers: true,
+        life_orb: true,
+        rocky_helmet: true,
+        berry: true,
+        sash: true,
+        speed: true,
+        speedfix: true,
+        movefix: true,
+        clause: true,
+        speed_one: true,
+        scarf: true,
+        speedhp: true,
+        damage: true,
+        damage_hard: false,
+    };
+    /// The default of 0.9.0.dev11 and dev12: without the evidence of 0.9.0.dev13
+    /// (`speed_one=0,scarf=0,speedhp=0,damage=0`).
+    pub const DEV12: Checks = Checks { speed_one: false, scarf: false, speedhp: false, damage: false, ..Checks::ALL };
     /// The default of 0.9.0.dev10: without the Sitrus Berry and Focus Sash checks and the item rules of
-    /// 0.9.0.dev11 (`berry=0,sash=0,clause=0`).
-    pub const DEV10: Checks = Checks { berry: false, sash: false, clause: false, ..Checks::ALL };
+    /// 0.9.0.dev11 (`berry=0,sash=0,clause=0`), nor 0.9.0.dev13's.
+    pub const DEV10: Checks = Checks { berry: false, sash: false, clause: false, ..Checks::DEV12 };
     /// The fact bits these checks read.
     pub fn mask(self) -> u32 {
         (if self.choice_lock { F_CHOICE_LOCK } else { 0 })
@@ -291,6 +356,26 @@ pub fn excluded_with(m: &MonState, facts: u32, sp: &[SpeedFact], c: &MonSpec, fr
     excluded(m, facts, c, free).or_else(|| speed_excluded(sp, c, free).map(|_| Exclusion::Speed))
 }
 
+/// The speed facts of preview index `i` that `checks` read (none while items may have changed hands).
+pub fn speed_facts(b: &Battle, i: usize, checks: Checks, free: bool) -> Vec<SpeedFact> {
+    if checks.speed && !free {
+        b.speed.of_with(i, checks.speed_one).copied().collect()
+    } else {
+        Vec::new()
+    }
+}
+
+/// Whether the Scarf fallback may give candidate `c` of opposing Pokemon `m` (preview index `i`) a Choice
+/// Scarf: its item not shown (nor a Mega Stone it evolved with), four damaging moves, no Choice Scarf known
+/// on another of theirs (Item Clause), and a species the table shows with a Choice item (`cands`).
+pub fn scarf_allowed(b: &Battle, i: usize, m: &MonState, cands: &[Cand], c: &MonSpec) -> bool {
+    let known = m.item != ItemState::Unknown || m.form.map_or(false, |f| f.data().is_mega);
+    let moves = &c.moves[..(c.nmoves as usize).min(4)];
+    let damaging = moves.len() >= 4 && moves.iter().all(|x| x.data().category != Category::Status);
+    let choice_user = cands.iter().any(|x| x.spec.item.data().is_choice);
+    !known && damaging && choice_user && c.ability != abilities::KLUTZ && !known_items(b, i as u8).contains(&items::CHOICESCARF)
+}
+
 /// How the speed facts of one opposing Pokemon are used in its draws.
 #[derive(Clone, Debug, Default)]
 pub struct SpeedUse {
@@ -306,16 +391,23 @@ pub struct SpeedUse {
 /// use): tested when one candidate passing the other checks passes them; else repaired (`speedfix`) when one
 /// such candidate can be; else dropped.
 pub fn speed_use(b: &Battle, i: usize, cands: &[Cand], facts: u32, checks: Checks, free: bool) -> SpeedUse {
-    let sp: Vec<SpeedFact> = if checks.speed && !free { b.speed.of(i).copied().collect() } else { Vec::new() };
+    let sp = speed_facts(b, i, checks, free);
     let m = &b.sides[1].team[i];
     let open = |c: &Cand| excluded(m, facts, &c.spec, free).is_none();
     if sp.is_empty() || !cands.iter().any(open) || cands.iter().any(|c| open(c) && speed_excluded(&sp, &c.spec, free).is_none()) {
         return SpeedUse { facts: sp, ..SpeedUse::default() };
     }
     if checks.speedfix {
-        let repairs: Vec<Option<Repair>> = cands.iter().map(|c| if open(c) { repair(&c.spec, &sp) } else { None }).collect();
+        let repairs: Vec<Option<Repair>> = cands.iter().map(|c| if open(c) { repair_with(&c.spec, &sp, checks.speedhp) } else { None }).collect();
         if repairs.iter().any(|r| r.is_some()) {
             return SpeedUse { facts: sp, repairs: Some(repairs), dropped: 0 };
+        }
+        // no nature and points fit: a Choice Scarf where one may be held
+        if checks.scarf {
+            let repairs: Vec<Option<Repair>> = cands.iter().map(|c| if open(c) && scarf_allowed(b, i, m, cands, &c.spec) { scarf_repair(&c.spec, &sp, checks.speedhp) } else { None }).collect();
+            if repairs.iter().any(|r| r.is_some()) {
+                return SpeedUse { facts: sp, repairs: Some(repairs), dropped: 0 };
+            }
         }
     }
     SpeedUse { facts: Vec::new(), repairs: None, dropped: sp.len() as u8 }
@@ -511,6 +603,19 @@ pub struct Member {
     /// the kinds (bits in `EXCLUSIONS` order) that exclude or replace at least one candidate of its table
     /// in every world (Item Clause against the world's own draws not counted)
     pub kinds: u32,
+    /// its damage facts in use (`Checks::damage`): how many, the candidates they down-weight (or exclude),
+    /// whether none that passes the other checks explains them all (dropped), and how many the build drawn
+    /// fails (None: not drawn from the table)
+    pub damage: DamageUse,
+}
+
+/// The damage facts' use for one opposing Pokemon (`Member::damage`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DamageUse {
+    pub facts: u8,
+    pub down: u32,
+    pub dropped: bool,
+    pub fails: Option<u32>,
 }
 
 /// The bit of kind `e` in `Member::kinds`.
@@ -545,7 +650,12 @@ impl World {
         if !fixes.is_empty() {
             let h = fixes.iter().fold(0u64, |h, m| {
                 let r = m.repaired.unwrap();
-                r.points.iter().fold(mix(mix(h, m.slot as u64), r.nature as u64), |h, &p| mix(h, p as u64))
+                let h = r.points.iter().fold(mix(mix(h, m.slot as u64), r.nature as u64), |h, &p| mix(h, p as u64));
+                if r.item_changed() {
+                    mix(h, r.item.0 as u64)
+                } else {
+                    h
+                }
             });
             id.push_str(&format!("-s{:04x}", h & 0xffff));
         }
@@ -578,6 +688,8 @@ struct Strata {
     point: Vec<Option<f64>>,
     /// per world number: its hash (completion mask, draw number), for a point made afresh
     hash: Vec<u64>,
+    /// per candidate, the factor on its count (`new`)
+    scale: Vec<f64>,
 }
 
 /// Most steps of a draw's chain before the candidates that pass share its last point by count.
@@ -585,8 +697,9 @@ const CHAIN: usize = 64;
 
 impl Strata {
     /// `holds`: per world number, (whether it holds this preview index, its weight, its hash: (completion
-    /// mask, draw number)); `key` the draws' key.
-    fn new(cs: &[Cand], holds: &[(bool, f64, u64)], key: u64, slot: u8) -> Strata {
+    /// mask, draw number)); `key` the draws' key; `scale` per candidate, the factor on its count in the draws
+    /// (the damage facts' down-weighting; 1 each otherwise), not in the order.
+    fn new(cs: &[Cand], holds: &[(bool, f64, u64)], key: u64, slot: u8, scale: &[f64]) -> Strata {
         let mut by_item: Vec<(ItemId, u64, usize)> = Vec::new();
         for (k, c) in cs.iter().enumerate() {
             match by_item.iter_mut().find(|x| x.0 == c.spec.item) {
@@ -600,12 +713,13 @@ impl Strata {
             let (ra, rb) = (rank(cs[a].spec.item), rank(cs[b].spec.item));
             rb.0.cmp(&ra.0).then(ra.1.cmp(&rb.1)).then(a.cmp(&b))
         });
-        let total: f64 = order.iter().map(|&k| cs[k].count.max(1) as f64).sum();
+        let w = |k: usize| cs[k].count.max(1) as f64 * scale.get(k).copied().unwrap_or(1.0);
+        let total: f64 = order.iter().map(|&k| w(k)).sum();
         let mut run = 0.0;
         let mut ends: Vec<f64> = order
             .iter()
             .map(|&k| {
-                run += cs[k].count.max(1) as f64;
+                run += w(k);
                 run / total
             })
             .collect();
@@ -628,7 +742,7 @@ impl Strata {
             at += w(g);
         }
         let hash = holds.iter().map(|h| mix(mix(key, slot as u64), h.2)).collect();
-        Strata { order, ends, point, hash }
+        Strata { order, ends, point, hash, scale: scale.to_vec() }
     }
 
     /// The place in `order` whose interval holds `p`.
@@ -670,13 +784,14 @@ impl Strata {
             };
         }
         let ok: Vec<usize> = self.order.iter().copied().filter(|&k| !bad(k)).collect();
-        let total: f64 = ok.iter().map(|&k| cs[k].count.max(1) as f64).sum();
+        let w = |k: usize| cs[k].count.max(1) as f64 * self.scale.get(k).copied().unwrap_or(1.0);
+        let total: f64 = ok.iter().map(|&k| w(k)).sum();
         let mut run = 0.0;
         let k = ok
             .iter()
             .copied()
             .find(|&k| {
-                run += cs[k].count.max(1) as f64;
+                run += w(k);
                 run / total > p
             })
             .unwrap_or(*ok.last().unwrap());
@@ -747,6 +862,24 @@ struct Prep<'a> {
     rehome: Vec<Vec<Option<Exclusion>>>,
     /// per preview index, `Member::kinds`
     kinds: Vec<u32>,
+    /// per preview index and candidate: the damage facts it fails, and the factor on its count in the draws
+    fails: Vec<Vec<u32>>,
+    scale: Vec<Vec<f64>>,
+    /// per preview index, the damage facts' use (`Member::damage`, without `fails`)
+    damage: Vec<DamageUse>,
+}
+
+/// The item candidate `k` is drawn with: its own, or the one the speed repair gave it (the Scarf fallback).
+fn eff_item(cs: &[Cand], su: &SpeedUse, k: usize) -> ItemId {
+    su.repairs.as_ref().and_then(|r| r[k]).map_or(cs[k].spec.item, |r| r.item)
+}
+
+/// Candidate `k` as drawn before Item Clause: repaired when the speed facts' use repairs it.
+fn eff_spec(cs: &[Cand], su: &SpeedUse, k: usize) -> MonSpec {
+    match su.repairs.as_ref().and_then(|r| r[k]) {
+        Some(r) => repaired(&cs[k].spec, &r),
+        None => cs[k].spec,
+    }
 }
 
 /// Whether the builds holding an item another of theirs is known to have had are passed over before the
@@ -786,6 +919,11 @@ fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, check
     // the facts used per preview index, and those dropped
     let facts: Vec<(u32, u32)> = (0..6usize).map(|i| usable_facts(&opp.team[i], b.facts.mons[i] & checks.mask(), cands[i], free)).collect();
     let speed: Vec<SpeedUse> = (0..6usize).map(|i| speed_use(b, i, cands[i], facts[i].0, checks, free)).collect();
+    // the damage facts in use, and per candidate (as repaired) how many it fails
+    let dmg: Vec<Vec<battle::facts_damage::DamageFact>> = (0..6usize).map(|i| if checks.damage && !free { b.damage.of(i).copied().collect() } else { Vec::new() }).collect();
+    let fails: Vec<Vec<u32>> = (0..6usize)
+        .map(|i| (0..cands[i].len()).map(|k| if dmg[i].is_empty() { 0 } else { crate::damage::failures(b, &dmg[i], i as u8, &eff_spec(cands[i], &speed[i], k)) }).collect())
+        .collect();
     // repairing: a candidate passing the other checks counts when it can be repaired
     let why_static: Vec<(Vec<Option<Exclusion>>, Vec<Option<Exclusion>>)> = (0..6usize)
         .map(|i| {
@@ -798,6 +936,17 @@ fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, check
                     })
                 })
                 .collect();
+            // the damage facts: hard, a candidate that fails one is excluded while another passes them all
+            if checks.damage_hard && !dmg[i].is_empty() {
+                let min = (0..cs.len()).filter(|&k| why[k].is_none()).map(|k| fails[i][k]).min();
+                if min == Some(0) {
+                    for k in 0..cs.len() {
+                        if why[k].is_none() && fails[i][k] > 0 {
+                            why[k] = Some(Exclusion::Damage);
+                        }
+                    }
+                }
+            }
             // Item Clause against the items another of theirs is known to have had: while a candidate passes
             // every check and it, those that break it are passed over; else they are drawn with their item
             // replaced (`clause`), or, without `clause`, the rule is dropped (0.9.0.dev9)
@@ -807,7 +956,8 @@ fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, check
                 ItemState::Held(x) | ItemState::Gone(Some(x)) => Some(x),
                 _ => None,
             };
-            let held = |k: usize| !cs[k].spec.item.is_none() && taken.contains(&cs[k].spec.item) && (own != Some(cs[k].spec.item) || !checks.clause);
+            let item_k = |k: usize| eff_item(cs, u, k);
+            let held = |k: usize| !item_k(k).is_none() && taken.contains(&item_k(k)) && (own != Some(item_k(k)) || !checks.clause);
             let mut re = vec![None; cs.len()];
             if (0..cs.len()).any(|k| why[k].is_none() && !held(k)) {
                 for k in 0..cs.len() {
@@ -826,8 +976,32 @@ fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, check
         })
         .collect();
     let (why_static, rehome): (Vec<_>, Vec<_>) = why_static.into_iter().unzip();
-    let kinds = why_static.iter().zip(&rehome).map(|(w, r): (&Vec<Option<Exclusion>>, &Vec<Option<Exclusion>>)| w.iter().chain(r.iter()).flatten().fold(0, |k, e| k | kind_bit(*e))).collect();
-    Prep { slots, facts, speed, why_static, rehome, kinds }
+    let mut kinds: Vec<u32> = why_static.iter().zip(&rehome).map(|(w, r): (&Vec<Option<Exclusion>>, &Vec<Option<Exclusion>>)| w.iter().chain(r.iter()).flatten().fold(0, |k, e| k | kind_bit(*e))).collect();
+    // soft: per fact failed, its count times `SOFT` (every candidate's own: a reveal elsewhere moves no
+    // interval); none that passes the checks explains them all: named dropped
+    let mut scale: Vec<Vec<f64>> = Vec::with_capacity(6);
+    let mut damage: Vec<DamageUse> = Vec::with_capacity(6);
+    for i in 0..6usize {
+        let n = cands[i].len();
+        let open: Vec<usize> = (0..n).filter(|&k| why_static[i][k].is_none() || why_static[i][k] == Some(Exclusion::Damage)).collect();
+        let min = open.iter().map(|&k| fails[i][k]).min().unwrap_or(0);
+        let mut sc = vec![1.0; n];
+        let mut down = 0;
+        if !dmg[i].is_empty() {
+            for k in 0..n {
+                if !checks.damage_hard && fails[i][k] > 0 {
+                    sc[k] = crate::damage::SOFT.powi(fails[i][k] as i32);
+                }
+            }
+            down = open.iter().filter(|&&k| fails[i][k] > min).count() as u32;
+        }
+        if down > 0 {
+            kinds[i] |= kind_bit(Exclusion::Damage);
+        }
+        damage.push(DamageUse { facts: dmg[i].len() as u8, down, dropped: !open.is_empty() && min > 0, fails: None });
+        scale.push(sc);
+    }
+    Prep { slots, facts, speed, why_static, rehome, kinds, fails, scale, damage }
 }
 
 /// Per opposing Pokemon of worlds `ws` (each a weight and its members; of Battle `b`, drawn from `table`
@@ -885,21 +1059,21 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
     let hard = hard_clause(b, checks, free);
     let comps = completions(b, rates);
     let prior = table.prior();
-    let Prep { slots, facts, speed, why_static, rehome: rehome_static, kinds } = prep(b, table, given, checks, free);
+    let Prep { slots, facts, speed, why_static, rehome: rehome_static, kinds, fails, scale, damage } = prep(b, table, given, checks, free);
     let cands: Vec<&[Cand]> = slots.iter().map(|s| &s.cands[..]).collect();
     let drawable = |i: u8| why_static[i as usize].iter().any(|w| w.is_none());
     let open: Vec<bool> = comps.iter().map(|c| c.slots.iter().any(|&i| drawable(i))).collect();
     let weights: Vec<f64> = comps.iter().map(|c| c.weight).collect();
     let per = allocate(&weights, &open, n.max(comps.len()));
     // the speed facts the fill reads (all of them: it repairs or drops them itself)
-    let speed_facts: Vec<Vec<SpeedFact>> = (0..6usize).map(|i| if checks.speed && !free { b.speed.of(i).copied().collect() } else { Vec::new() }).collect();
+    let speed_facts: Vec<Vec<SpeedFact>> = (0..6usize).map(|i| speed_facts(b, i, checks, free)).collect();
     // the worlds by number: (completion, draw)
     let seq: Vec<(usize, usize)> = per.iter().enumerate().flat_map(|(ci, &k)| (0..k).map(move |j| (ci, j))).collect();
     // per preview index, the strata its worlds draw from
     let strata: Vec<Strata> = (0..6u8)
         .map(|i| {
             let holds: Vec<(bool, f64, u64)> = seq.iter().map(|&(ci, j)| (comps[ci].slots.contains(&i), comps[ci].weight / per[ci] as f64, mix(comps[ci].mask(), j as u64))).collect();
-            Strata::new(cands[i as usize], &holds, key, i)
+            Strata::new(cands[i as usize], &holds, key, i, &scale[i as usize])
         })
         .collect();
     let mut out = Vec::with_capacity(per.iter().sum());
@@ -929,9 +1103,9 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                 let sc = &slots[slot as usize];
                 let taken = known_items(b, slot);
                 let hard_list = hard_items(b, slot, checks, free);
-                let cx = Ctx { prior, fill, facts: used, speed: &speed_facts[slot as usize], speedfix: checks.speedfix, free, hard: &hard_list };
+                let cx = Ctx { prior, fill, facts: used, speed: &speed_facts[slot as usize], speedfix: checks.speedfix, speedhp: checks.speedhp, free, hard: &hard_list };
                 let is_given = given(slot);
-                let mut mem = Member { slot, shown, guess: crate::lookahead::base_guess(b, slot, fill), given: true, passed_over: 0, reasons: [0; N_EXCLUSIONS], dropped, repaired: None, speed_dropped: su.dropped, build: if is_given { BuildKind::Given } else { BuildKind::Generated }, movefix: Vec::new(), topped: false, replaced: None, kinds: kinds[slot as usize] };
+                let mut mem = Member { slot, shown, guess: crate::lookahead::base_guess(b, slot, fill), given: true, passed_over: 0, reasons: [0; N_EXCLUSIONS], dropped, repaired: None, speed_dropped: su.dropped, build: if is_given { BuildKind::Given } else { BuildKind::Generated }, movefix: Vec::new(), topped: false, replaced: None, kinds: kinds[slot as usize], damage: damage[slot as usize] };
                 let cs = cands[slot as usize];
                 let mut picked = false;
                 if !cs.is_empty() {
@@ -939,7 +1113,8 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                     // drawn before in this world holds (Item Clause, unless no candidate that passes the
                     // checks would be left)
                     let why = &why_static[slot as usize];
-                    let clause = |k: usize| !cs[k].spec.item.is_none() && (drawn.contains(&cs[k].spec.item) || reserved.contains(&cs[k].spec.item));
+                    let item_k = |k: usize| eff_item(cs, su, k);
+                    let clause = |k: usize| !item_k(k).is_none() && (drawn.contains(&item_k(k)) || reserved.contains(&item_k(k)));
                     let use_clause = (0..cs.len()).any(|k| why[k].is_none() && !clause(k));
                     let bad = |k: usize| why[k].is_some() || (use_clause && clause(k));
                     let pick = strata[slot as usize].draw(g, cs, &bad);
@@ -977,7 +1152,7 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                             s = rehome(m, &cs[k].spec, &hard_list, &soft, &rx);
                             fix = None;
                             if !su.facts.is_empty() && speed_excluded(&su.facts, &s, free).is_some() {
-                                match repair(&s, &su.facts).filter(|_| checks.speedfix) {
+                                match repair_with(&s, &su.facts, checks.speedhp).filter(|_| checks.speedfix) {
                                     Some(r) => {
                                         s = repaired(&s, &r);
                                         fix = Some(r);
@@ -991,6 +1166,9 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                             }
                         }
                         mem.repaired = fix;
+                        if mem.damage.facts > 0 {
+                            mem.damage.fails = Some(fails[slot as usize][k]);
+                        }
                         mem.given = false;
                         mem.build = if sc.matched { BuildKind::Matched } else { BuildKind::Exact };
                         mem.movefix = sc.swaps[k].clone();

@@ -6,6 +6,7 @@ pub mod batch;
 pub mod builtin;
 pub mod coherence;
 pub mod complete;
+pub mod damage;
 pub mod doubles;
 pub mod enumerate;
 pub mod from_battle;

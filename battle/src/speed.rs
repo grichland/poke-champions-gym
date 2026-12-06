@@ -10,6 +10,15 @@
 //! action or with a priority that depends on the state, different priorities, a Quick Claw or Quick Draw
 //! row, Encore starting in the turn, an order-changing ability or item of ours, Trick Room, Transform,
 //! Speed Swap, or an opposing Pokemon that may have Illusion (fainted or not).
+//!
+//! One-sided facts (0.9.0.dev13, `SpeedFacts::ones`, flag `ff::ONE_SIDED`): their first action of the turn
+//! was a plain move and our active, whose recorded choice was a plain move of the same priority (`plain_own`),
+//! was stopped before it acted: it fainted in their move's rows, or a `cant` row came for it after their move
+//! row (flinch, full paralysis, sleep, freeze, infatuation: rows the engine writes at the action's place in
+//! the order). They were faster. The same silences as above, and none when a row of ours corrected our
+//! recorded choice in the turn (rule 31). The other way ("we KO'd them first") gives nothing: their choice is
+//! not known. Kept apart from the two-sided facts (`ONE_SLOTS` per Pokemon), so a caller that leaves them out
+//! reads exactly the facts of before.
 
 use crate::event::{Event, Side};
 use crate::state::*;
@@ -107,6 +116,8 @@ pub mod ff {
     /// their ability is suppressed (Gastro Acid, our Neutralizing Gas)
     pub const ABILITY_OFF: u8 = 1 << 1;
     pub const MAGIC_ROOM: u8 = 1 << 2;
+    /// a one-sided fact: our active was stopped before acting (0.9.0.dev13)
+    pub const ONE_SIDED: u8 = 1 << 3;
 }
 
 /// One turn's order: they moved first or second, against our speed then, in their context then.
@@ -133,6 +144,12 @@ pub struct SpeedFact {
 
 /// Facts kept per opposing Pokemon.
 pub const SPEED_SLOTS: usize = 4;
+/// One-sided facts kept per opposing Pokemon (the newest).
+pub const ONE_SLOTS: usize = 2;
+
+/// `cant` reasons the engine writes at the stopped Pokemon's place in the order: after their move row, ours
+/// was slower (a one-sided fact).
+pub const STOP_REASONS: [&str; 5] = ["flinch", "par", "slp", "frz", "attract"];
 
 /// The kinds of first action a side can take in a turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -155,6 +172,11 @@ pub struct Pending {
     pub snap: Option<(u8, SpeedFact)>,
     /// the turn gives no fact
     pub dead: bool,
+    /// our active was stopped before acting, after their first (move) row: it fainted in their move's rows or
+    /// could not move (`STOP_REASONS`): a one-sided fact at the turn's end
+    pub held: bool,
+    /// a row of ours corrected our recorded choice this turn (rule 31): no one-sided fact
+    pub corrected: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -166,6 +188,8 @@ pub struct SpeedFacts {
     /// Speed Swap was used: nothing more is recorded
     pub swapped: bool,
     pub pend: Pending,
+    /// per opposing preview index, the one-sided facts (`ff::ONE_SIDED`), oldest first
+    pub ones: [[Option<SpeedFact>; ONE_SLOTS]; 6],
 }
 
 impl SpeedFacts {
@@ -175,6 +199,24 @@ impl SpeedFacts {
     }
     pub fn count(&self, i: usize) -> usize {
         self.of(i).count()
+    }
+    /// The one-sided facts of preview index `i`.
+    pub fn ones_of(&self, i: usize) -> impl Iterator<Item = &SpeedFact> {
+        self.ones[i % 6].iter().flatten()
+    }
+    /// The facts of preview index `i`, with the one-sided ones when `one`.
+    pub fn of_with(&self, i: usize, one: bool) -> impl Iterator<Item = &SpeedFact> {
+        self.of(i).chain(self.ones[i % 6].iter().flatten().filter(move |_| one))
+    }
+    fn push_one(&mut self, i: usize, f: SpeedFact) {
+        let s = &mut self.ones[i];
+        if s.iter().all(|x| x.is_some()) {
+            s.rotate_left(1);
+            s[ONE_SLOTS - 1] = None;
+        }
+        if let Some(x) = s.iter_mut().find(|x| x.is_none()) {
+            *x = Some(f);
+        }
     }
     fn push(&mut self, i: usize, f: SpeedFact) {
         let s = &mut self.mons[i];
@@ -396,6 +438,32 @@ pub fn on_action(b: &mut Battle, side: Side) {
     }
 }
 
+/// Our active was stopped before acting (a `cant` row of `STOP_REASONS`, or it fainted in their move's
+/// rows): after their first move row, a one-sided fact may follow; else it is our first action (no fact).
+fn stopped(b: &mut Battle) {
+    let p = &mut b.speed.pend;
+    if p.first[0] != First::None {
+        return;
+    }
+    p.first[0] = First::Other;
+    if matches!(p.first[1], First::Move(..)) {
+        p.held = true;
+    } else {
+        p.dead = true;
+    }
+}
+
+/// A row of ours corrected our recorded choice (rule 31): no one-sided fact this turn.
+pub fn on_correction(b: &mut Battle) {
+    b.speed.pend.corrected = true;
+}
+
+/// Our recorded choice `mv` could have moved in the same priority bracket as their move `theirs`: a plain
+/// move (not one whose place may not come from speed, `silent_move`) of the same table priority.
+pub fn plain_own(mv: Option<MoveId>, theirs: MoveId) -> bool {
+    mv.map_or(false, |m| !m.is_none() && !silent_move(m) && m.data().priority == theirs.data().priority)
+}
+
 /// A Quick Claw or Quick Draw row: this turn's order may not be speed.
 pub fn on_order_row(b: &mut Battle) {
     b.speed.pend.dead = true;
@@ -408,7 +476,15 @@ pub fn before_event(b: &mut Battle, e: &Event) {
         // a lead's entry (written under turn 1 too) is no action
         Event::Enter { who, .. } if b.side(who.side).active.slot.is_some() => on_action(b, who.side),
         Event::Prepare { who, .. } | Event::Withdraw { who, pivot: false } => on_action(b, who.side),
+        Event::Cant { who: Some(m), reason } if m.side == Side::Own && STOP_REASONS.contains(&reason.as_str()) => stopped(b),
         Event::Cant { who: Some(m), .. } => on_action(b, m.side),
+        // our active fainting in their move's rows before it acted
+        Event::Faint { who } if who.side == Side::Own && b.active(Side::Own).map_or(false, |w| b.mon(w).species.map_or(false, |sp| sp.id() == who.mon)) => {
+            let theirs = matches!(b.ctx.last_move, Some((u, ..)) if u.side == Side::Opp) && !b.ctx.residual && !b.ctx.delayed;
+            if theirs {
+                stopped(b);
+            }
+        }
         Event::Item { item, .. } if item == "quickclaw" => on_order_row(b),
         Event::Ability { ability, .. } if ability == "quickdraw" => on_order_row(b),
         // Encore replaces a queued move mid-turn: its priority and place are drawn again
@@ -425,6 +501,13 @@ pub fn at_turn(b: &mut Battle, n: u16) {
     let clean = !b.incomplete && b.gaps == 0 && b.unread == 0 && b.anomalies == 0;
     if let (Some((i, f)), true, true, false, true) = (p.snap, both, clean, p.dead, n > p.turn) {
         b.speed.push(i as usize, f);
+    }
+    // one-sided: their plain move first, ours stopped before acting
+    if let (Some((i, mut f)), [First::Other, First::Move(theirs, _)], true, false, true, true, false) = (p.snap, p.first, clean, p.dead, n > p.turn, p.held, p.corrected) {
+        if f.first && b.ctx.own_switch.is_none() && plain_own(b.ctx.own_choice, theirs) {
+            f.flags |= ff::ONE_SIDED;
+            b.speed.push_one(i as usize, f);
+        }
     }
     b.speed.pend = Pending { turn: n, ..Pending::default() };
 }

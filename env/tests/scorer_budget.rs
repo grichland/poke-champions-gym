@@ -308,13 +308,19 @@ const DIGESTS: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0x5b0473c737162d3f
 /// world quality and contract 0.7 (commit f1c2fa1).
 const WORLDS_OFF_DIGESTS: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0xd2b86932bbea1af2, 16)];
 
-/// With what 0.9.0.dev11 added to the worlds turned off and `keepswitches=0`, the deeper search gives the
-/// digests without them (on the 874 teams alone 0.9.0.dev10's), on one thread and on three.
+/// The evidence of 0.9.0.dev13 (one-sided turn-order facts, the Scarf fallback and freed points into HP,
+/// the damage facts) turned off: every digest of before comes back (`DIGESTS`, `DIGESTS_NOW`,
+/// `DIGESTS_CACHED`, `UNSEEN_DIGESTS`, `WORLDS_OFF_DIGESTS` are the values of 0.9.0.dev11, now pinned with
+/// these options off; `*_13` the values with them on, the default).
+const DEV13_OFF: &str = ",speed_one=0,scarf=0,speedhp=0,damage=0";
+
+/// With what 0.9.0.dev11 and dev13 added to the worlds turned off and `keepswitches=0`, the deeper search
+/// gives the digests without them (on the 874 teams alone 0.9.0.dev10's), on one thread and on three.
 #[test]
 fn no_budget_with_the_world_options_off_is_as_before() {
     for t in [1, 3] {
         for ((name, games, seed), want) in DIGEST_CASES.iter().zip(WORLDS_OFF_DIGESTS) {
-            let off = format!("{},threads={}", name.replace("lookahead@", "lookahead@berry=0,sash=0,clause=0,keepswitches=0,"), t);
+            let off = format!("{}{},threads={}", name.replace("lookahead@", "lookahead@berry=0,sash=0,clause=0,keepswitches=0,"), DEV13_OFF, t);
             let got = budget_zero_digest(&off, *games, *seed);
             println!("{} -> {:#018x} over {} decisions", off, got.0, got.1);
             assert_eq!(&got, want, "{}", off);
@@ -329,6 +335,14 @@ fn no_budget_with_the_world_options_off_is_as_before() {
 /// shipped pool the depth-3 case meets switches to keep: its digest differs from the one with
 /// `keepswitches=0`.
 const DIGESTS_NOW: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0xbcd9165d05136236, 16)];
+
+/// `DIGESTS`, `DIGESTS_NOW` and `DIGESTS_CACHED` with the evidence of 0.9.0.dev13 on (the default).
+/// The damage facts change some draws, so other games (the depth-2 game one decision shorter).
+const DIGESTS_13: &[(u64, usize)] = &[(0x44adc38ec21d5096, 12), (0xe7ec09a32dcbf9ce, 16)];
+const DIGESTS_NOW_13: &[(u64, usize)] = &[(0x44adc38ec21d5096, 12), (0xfbd086a75d9cfde5, 16)];
+const DIGESTS_CACHED_13: &[(u64, usize)] = &[(0x01f9d4dd30601543, 12), (0xb66e25b2bf57de1f, 16)];
+/// `UNSEEN_DIGESTS` with the evidence of 0.9.0.dev13 on.
+const UNSEEN_DIGESTS_13: [(u64, usize); 2] = [(0x53b51584d5ac40f6, 19), (0xb59c95e1865efc99, 19)];
 
 /// pcsa's shape under the default options: `unseen=1` (their switches to any member of a world's three),
 /// depth 3, three worlds, no budget, so that `keepswitches=1` keeps switches the odds did not.
@@ -346,14 +360,20 @@ const UNSEEN_DIGESTS: [(u64, usize); 2] = [(0x59fa411f7dc77852, 19), (0x5f30b1a2
 #[test]
 fn every_switch_kept_is_pinned() {
     let (name, games, seed) = UNSEEN_CASE;
-    for (extra, want) in [(",keepswitches=0", UNSEEN_DIGESTS[0]), ("", UNSEEN_DIGESTS[1])] {
+    let mut bad = Vec::new();
+    let cases = [(",keepswitches=0".to_string(), UNSEEN_DIGESTS_13[0]), (String::new(), UNSEEN_DIGESTS_13[1]), (format!(",keepswitches=0{}", DEV13_OFF), UNSEEN_DIGESTS[0]), (DEV13_OFF.to_string(), UNSEEN_DIGESTS[1])];
+    for (extra, want) in cases {
         for t in [1, 4] {
             let got = budget_zero_digest(&format!("{}{},threads={}", name, extra, t), games, seed);
             println!("{}{},threads={} -> {:#018x} over {} decisions", name, extra, t, got.0, got.1);
-            assert_eq!(got, want, "{}{},threads={}", name, extra, t);
+            if got != want {
+                bad.push(format!("{}{},threads={}", name, extra, t));
+            }
         }
     }
+    assert!(bad.is_empty(), "{:?}", bad);
     assert_ne!(UNSEEN_DIGESTS[0].0, UNSEEN_DIGESTS[1].0);
+    assert_ne!(UNSEEN_DIGESTS_13[0].0, UNSEEN_DIGESTS_13[1].0);
 }
 
 /// With `cache=1` as well, on one thread and on four (fewer positions in the batches, the same scores). On the
@@ -365,15 +385,27 @@ const DIGESTS_CACHED: &[(u64, usize)] = &[(0x93ef9cc353d43d4e, 13), (0xe1701fe3b
 /// or several, with `keepswitches=0`; as named and with `cache=1`, on one thread or four, the digests of 0.7.
 #[test]
 fn no_budget_is_unchanged() {
-    for (extra, want, threads) in [(",keepswitches=0", DIGESTS, [1, 3]), ("", DIGESTS_NOW, [1, 4]), (",cache=1", DIGESTS_CACHED, [1, 4])] {
+    let cases = [
+        (",keepswitches=0".to_string(), DIGESTS_13, [1, 3]),
+        (String::new(), DIGESTS_NOW_13, [1, 4]),
+        (",cache=1".to_string(), DIGESTS_CACHED_13, [1, 4]),
+        (format!(",keepswitches=0{}", DEV13_OFF), DIGESTS, [1, 3]),
+        (DEV13_OFF.to_string(), DIGESTS_NOW, [1, 4]),
+        (format!(",cache=1{}", DEV13_OFF), DIGESTS_CACHED, [1, 4]),
+    ];
+    let mut bad = Vec::new();
+    for (extra, want, threads) in cases {
         for t in threads {
             let got: Vec<(u64, usize)> = DIGEST_CASES.iter().map(|(name, games, seed)| budget_zero_digest(&format!("{}{},threads={}", name, extra, t), *games, *seed)).collect();
             for ((name, _, _), got) in DIGEST_CASES.iter().zip(&got) {
                 println!("{}{},threads={} -> {:#018x} over {} decisions", name, extra, t, got.0, got.1);
             }
             for (((name, _, _), got), want) in DIGEST_CASES.iter().zip(&got).zip(want) {
-                assert_eq!(got, want, "{}{},threads={}", name, extra, t);
+                if got != want {
+                    bad.push(format!("{}{},threads={}", name, extra, t));
+                }
             }
         }
     }
+    assert!(bad.is_empty(), "{:?}", bad);
 }

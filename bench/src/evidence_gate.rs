@@ -12,6 +12,12 @@
 //! speed facts at once. Also true
 //! builds a reveal excludes (not this gate's checks; reported to see the Battle is sound). `--dump` writes
 //! the seat's record of the first few deletions per kind.
+//!
+//! 0.9.0.dev13: `speed_one` (the one-sided turn-order facts, `battle::speed`) the same way; `damage`
+//! (`battle::facts_damage`, `env::damage`): `deleted` counts member-decisions where the true build fails a
+//! damage fact (soft: it would be down-weighted), `hard_deleted` those where it fails one while a candidate
+//! that passes the reveals fits them all (`damage_hard=1` would exclude it), `verdicts` / `no_verdict` the
+//! (fact, true build) checks with and without a verdict.
 
 use battle::facts::{fact_name, N_FACTS};
 use battle::json::Json;
@@ -67,6 +73,10 @@ struct Kind {
     /// true builds it excluded
     deleted: u64,
     examples: Vec<String>,
+    /// damage: true builds a hard check would exclude; checks with and without a verdict
+    hard_deleted: u64,
+    verdicts: u64,
+    no_verdict: u64,
 }
 
 #[derive(Default)]
@@ -107,7 +117,7 @@ fn record_json(r: &[Input]) -> Json {
 }
 
 fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) -> Out {
-    let mut out = Out { kinds: vec![Kind::default(); N_FACTS + 1], ..Out::default() };
+    let mut out = Out { kinds: vec![Kind::default(); N_FACTS + 3], ..Out::default() };
     let table = env::sets::builds_for(&pool.teams);
     let seed = mix(a.seed, t as u64);
     for assign in 0..2usize {
@@ -124,6 +134,8 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
         // per seat: facts at its last decision
         let mut last = [[0u32; 6]; 2];
         let mut last_speed = [0usize; 2];
+        let mut last_one = [0usize; 2];
+        let mut last_damage = [0usize; 2];
         while done < n {
             if t0.elapsed().as_secs_f64() > a.cap {
                 out.capped = true;
@@ -144,6 +156,8 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
                     let free = env::from_battle::items_may_move(&b);
                     last[seat] = b.facts.mons;
                     last_speed[seat] = (0..6).map(|i| b.speed.count(i)).sum();
+                    last_one[seat] = (0..6).map(|i| b.speed.ones_of(i).count()).sum();
+                    last_damage[seat] = (0..6).map(|i| b.damage.count(i)).sum();
                     for i in 0..6 {
                         let m = &b.sides[1].team[i];
                         let tr = &truth[i];
@@ -188,6 +202,49 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
                                 }
                             }
                         }
+                        let so: Vec<_> = b.speed.ones_of(i).copied().collect();
+                        if speed_excluded(&so, tr, free).is_some() {
+                            let kd = &mut out.kinds[N_FACTS + 1];
+                            kd.deleted += 1;
+                            if kd.examples.len() < 5 {
+                                kd.examples.push(format!("{}: {:?}", ctx(), speed_excluded(&so, tr, free)));
+                            }
+                            if let (Some(_), true) = (&a.dump, kd.deleted <= 3) {
+                                if let Some(r) = env.slot(0).seats.records.get(seat) {
+                                    out.dumps.push((format!("speed_one-t{}-a{}-e{}-s{}", t, assign, ep, seat), record_json(r).to_string()));
+                                }
+                            }
+                        }
+                        let df: Vec<_> = if free { Vec::new() } else { b.damage.of(i).copied().collect() };
+                        let mut true_fails = 0;
+                        for f in &df {
+                            match env::damage::fits(&b, f, i as u8, tr) {
+                                None => out.kinds[N_FACTS + 2].no_verdict += 1,
+                                Some(ok) => {
+                                    let kd = &mut out.kinds[N_FACTS + 2];
+                                    kd.verdicts += 1;
+                                    if !ok {
+                                        true_fails += 1;
+                                        let key = format!("{}-{}-{}-{}", f.mv.id(), f.by_them, f.own.form.id(), f.opp.form.id());
+                                        if kd.examples.len() < 40 && !kd.examples.iter().any(|e| e.contains(&format!("[{}]", key))) {
+                                            kd.examples.push(format!("[{}]", key));
+                                            kd.examples.push(format!("{}: {:?} {} {}->{} flags {} estimate {:?}; own {} {:?} {:?} / opp {} {:?} {:?} boosts {:?} {:?} weather {} terrain {} screens {} true {} {:?} status {:?}/{:?} hp {}/{}", ctx(), f.mv.id(), if f.by_them { "theirs" } else { "ours" }, f.before, f.after, f.flags, env::damage::range(&b, f, i as u8, tr), f.own.form.id(), f.own.ability.map(|x| x.id()), f.own.item, f.opp.form.id(), f.opp.ability.map(|x| x.id()), f.opp.item, f.own.boosts, f.opp.boosts, f.weather.id(), f.terrain.id(), f.screens, cg_engine::sim::data::NATURES[tr.nature as usize % cg_engine::sim::data::NATURES.len()].id, tr.evs, f.own.status, f.opp.status, f.own.hp, f.opp.hp));
+                                            let n = kd.examples.len();
+                                            let last = kd.examples.pop().unwrap();
+                                            let tag = kd.examples.pop().unwrap();
+                                            kd.examples.push(format!("{} {}", tag, last));
+                                            debug_assert!(kd.examples.len() == n - 1);
+                                            if let (Some(_), Some(r)) = (&a.dump, env.slot(0).seats.records.get(seat)) {
+                                                out.dumps.push((format!("damage-{}-t{}-a{}-e{}-s{}", key, t, assign, ep, seat), record_json(r).to_string()));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if true_fails > 0 {
+                            out.kinds[N_FACTS + 2].deleted += 1;
+                        }
                         // power: the table's candidates that pass the reveals, and those the facts exclude
                         let Some(sp) = m.species.or(m.preview) else { continue };
                         let cands = table.get(sp);
@@ -222,6 +279,24 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
                             kd.share += x.len() as f64 / n0;
                             kd.share_w += x.iter().map(|c| c.count as f64).sum::<f64>() / w0;
                         }
+                        if !so.is_empty() {
+                            let x: Vec<_> = open.iter().filter(|c| speed_excluded(&so, &c.spec, free).is_some()).collect();
+                            let kd = &mut out.kinds[N_FACTS + 1];
+                            kd.held += 1;
+                            kd.share += x.len() as f64 / n0;
+                            kd.share_w += x.iter().map(|c| c.count as f64).sum::<f64>() / w0;
+                        }
+                        if !df.is_empty() {
+                            let fails: Vec<u32> = open.iter().map(|c| env::damage::failures(&b, &df, i as u8, &c.spec)).collect();
+                            let kd = &mut out.kinds[N_FACTS + 2];
+                            kd.held += 1;
+                            let x: Vec<usize> = (0..open.len()).filter(|&k| fails[k] > 0).collect();
+                            kd.share += x.len() as f64 / n0;
+                            kd.share_w += x.iter().map(|&k| open[k].count as f64).sum::<f64>() / w0;
+                            if true_fails > 0 && fails.iter().any(|&f| f == 0) {
+                                kd.hard_deleted += 1;
+                            }
+                        }
                     }
                     let rk = if k == RequestKind::Replace { ReqKind::Replace } else { ReqKind::Turn };
                     let truth = if players[seat].wants_truth() { env::builtin::slot_truth(env.slot(0), seat) } else { None };
@@ -249,6 +324,10 @@ fn run_thread(a: &Args, pool: Arc<TeamPool>, t: usize, n: usize, t0: Instant) ->
                 last = [[0; 6]; 2];
                 out.kinds[N_FACTS].recorded += (last_speed[0] + last_speed[1]) as u64;
                 last_speed = [0; 2];
+                out.kinds[N_FACTS + 1].recorded += (last_one[0] + last_one[1]) as u64;
+                last_one = [0; 2];
+                out.kinds[N_FACTS + 2].recorded += (last_damage[0] + last_damage[1]) as u64;
+                last_damage = [0; 2];
             }
         }
     }
@@ -277,7 +356,7 @@ fn main() {
             .collect();
         hs.into_iter().map(|h| h.join().expect("thread")).collect()
     });
-    let mut all = Out { kinds: vec![Kind::default(); N_FACTS + 1], ..Out::default() };
+    let mut all = Out { kinds: vec![Kind::default(); N_FACTS + 3], ..Out::default() };
     for o in outs {
         all.games += o.games;
         all.decisions += o.decisions;
@@ -301,6 +380,9 @@ fn main() {
             y.share_w += x.share_w;
             y.deleted += x.deleted;
             y.examples.extend(x.examples);
+            y.hard_deleted += x.hard_deleted;
+            y.verdicts += x.verdicts;
+            y.no_verdict += x.no_verdict;
         }
     }
     let r4 = |x: f64| (x * 10000.0).round() / 10000.0;
@@ -330,8 +412,19 @@ fn main() {
         e.set("share", r4(x.share / x.held.max(1) as f64));
         e.set("share_weighted", r4(x.share_w / x.held.max(1) as f64));
         e.set("deleted", x.deleted as i64);
-        e.set("examples", Json::Arr(x.examples.iter().take(5).map(|s| Json::from(s.as_str())).collect()));
-        ks.set(&if k == N_FACTS { "speed".to_string() } else { fact_name(k) }, e);
+        if k == N_FACTS + 2 {
+            e.set("hard_deleted", x.hard_deleted as i64);
+            e.set("verdicts", x.verdicts as i64);
+            e.set("no_verdict", x.no_verdict as i64);
+        }
+        e.set("examples", Json::Arr(x.examples.iter().take(if k == N_FACTS + 2 { 40 } else { 5 }).map(|s| Json::from(s.as_str())).collect()));
+        let name = match k {
+            k if k == N_FACTS => "speed".to_string(),
+            k if k == N_FACTS + 1 => "speed_one".to_string(),
+            k if k == N_FACTS + 2 => "damage".to_string(),
+            k => fact_name(k),
+        };
+        ks.set(&name, e);
     }
     o.set("kinds", ks);
     o.set("errors", Json::Arr(all.errors.iter().take(5).map(|s| Json::from(s.as_str())).collect()));

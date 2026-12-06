@@ -370,6 +370,8 @@ pub struct Battle {
     pub facts: crate::facts::Facts,
     /// turn order against speed (`speed.rs`)
     pub speed: crate::speed::SpeedFacts,
+    /// damaging hits between the actives (`facts_damage.rs`, 0.9.0.dev13)
+    pub damage: crate::facts_damage::DamageFacts,
 }
 
 /// The key of a battle tag (`Battle::key`): FNV-1a over its bytes.

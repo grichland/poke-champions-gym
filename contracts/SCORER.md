@@ -597,8 +597,8 @@ fit the turn order seen, the id ends in `-s` and four hex digits of the repairs 
 
 **Draws (0.5.3).** Per opposing Pokémon, the worlds holding it are laid one after another on [0, 1), each
 over a length its weight's share (in an order of its own per Pokémon, from the battle's key), and its point
-is the middle of its length, all moved by one offset; its builds are laid on [0, 1) by count, grouped by
-item. A world takes the build under its point; when that build is excluded (a reveal, an evidence check,
+is the middle of its length, all moved by one offset; its builds are laid on [0, 1) by count (times the
+damage facts' factor, CG 0.9.0.dev13: below), grouped by item. A world takes the build under its point; when that build is excluded (a reveal, an evidence check,
 Item Clause), the point's place inside that build's interval is read on [0, 1) again, until a build that
 passes. So each build's share of the worlds' weight is its count share among the builds that pass, within
 about one world's weight (the exponential race of 0.5.2 and before drew each world on its own: 16 worlds gave
@@ -625,6 +625,21 @@ move's first hit took it from surely full HP to 0 with no Focus Sash row); optio
 world's id is unchanged by a replaced item; a new fact can change a member's build without a reveal, as a
 speed fact can.
 
+**More evidence (CG 0.9.0.dev13; the contract's fields unchanged).** A turn where their plain move came first
+and ours, whose recorded choice was a plain move of the same priority, was stopped before it acted (it
+fainted in their move's rows, flinched, or could not move) is a turn-order fact too (lookahead option
+`speed_one`). When no nature and Speed points fit a member's speed facts, a drawn build whose item was not
+shown, with four damaging moves, of a species the table shows with a Choice item and with no Choice Scarf
+known on another of theirs is given a Choice Scarf before the facts are dropped (`scarf`: the member's
+`repaired` names `item_before` and `item`, and the id's `-s` part changes with it); points a repair frees go
+to HP, then Def, then SpD (`speedhp`). Damage facts (`damage`): each damaging hit between the actives with its
+context (the newest four per Pokémon); a build that could not have dealt or taken it by CG's damage estimate
+over the whole roll range has its count in the draws multiplied by 0.05 per hit it fails. The factor is the
+build's own, so a reveal of another Pokémon moves no interval; a new hit can move a world's build without a
+reveal, as a speed fact can. `damage_hard=1` excludes such builds instead while another passes every hit.
+With `speed_one=0,scarf=0,speedhp=0,damage=0` the worlds and the batches are those of CG 0.9.0.dev11 bit for
+bit (the digests in `env/tests/scorer_budget.rs` and `scorer_depth.rs`).
+
 **History: CG sends it; the scorer keeps nothing.** A scorer declares how many earlier requests it wants
 (`history`, default 0; a network reading its last 16 decisions asks for 15). At every call, for every
 current world, CG puts up to that many earlier requests of ours in this battle before the world's root,
@@ -644,8 +659,9 @@ history, the root, then the leaf.
 - **Where the store lives**: in the player (`LookaheadPlayer`, kept only when the scorer wants a history),
   one entry per battle and side: the key is `Battle::key` with a hash of our team as brought to preview, so
   one player on both seats of a game keeps the two apart (unless both seats brought the very same six: then
-  they share an entry, a known limit). An entry holds our Battle and request kind at each request, 3,401
-  bytes each (with the evidence facts the Battle holds); a battle of 30 requests of ours is about 102 KB.
+  they share an entry, a known limit). An entry holds our Battle and request kind at each request, about
+  5.3 KB each (with the evidence facts the Battle holds; 3,401 bytes before CG 0.9.0.dev13's damage and
+  one-sided speed facts); a battle of 30 requests of ours is about 160 KB.
 - **When an entry is cut or dropped**: a request equal to a stored one (a resend, a replay, the same game
   played again with the same seed) cuts the entry back to that request, so what follows is stored again in
   order; a request of an earlier turn than the last stored one starts the entry afresh; a team preview drops

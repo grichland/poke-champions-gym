@@ -155,6 +155,13 @@ const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2", 30, 5), ("lo
 /// alone): (0xe807cf078afbc222, 207), (0xdc239daa09fd11dd, 108) and (0x80c720833ebe4e54, 109).
 const GOLDEN_CACHED: &[(u64, usize)] = &[(0x1f5bf73d89124608, 227), (0xbd0ace72dd81c9ce, 104), (0x53d4900d6de085c6, 104)];
 
+/// `GOLDEN` and `GOLDEN_CACHED` are 0.9.0.dev11's values, now with the evidence of 0.9.0.dev13 off
+/// (`DEV13_OFF`); `GOLDEN_13` and `GOLDEN_CACHED_13` are those with it on (the default).
+const DEV13_OFF: &str = "speed_one=0,scarf=0,speedhp=0,damage=0";
+/// The one-world case moves too: its fill reads the one-sided speed facts and puts freed points into HP.
+const GOLDEN_13: &[(u64, usize)] = &[(0x7ebd7bedf4fd4ecc, 227), (0x5b5f78a7fb1f2efc, 104), (0xf7582c784cb98f11, 104)];
+const GOLDEN_CACHED_13: &[(u64, usize)] = &[(0x4dfab47afed9032d, 227), (0xdd113f6aea826476, 104), (0x58d930da125a77c8, 104)];
+
 /// `name` with options added.
 fn with(name: &str, extra: &str) -> String {
     format!("{}{}{}", name, if name.contains('@') { "," } else { "@" }, extra)
@@ -166,15 +173,28 @@ fn with(name: &str, extra: &str) -> String {
 /// digests of `GOLDEN_CACHED`.
 #[test]
 fn depth_one_is_unchanged() {
-    for (extra, want) in [("threads=1", GOLDEN), ("threads=3", GOLDEN), ("cache=1,threads=1", GOLDEN_CACHED), ("cache=1,threads=4", GOLDEN_CACHED)] {
-        let got: Vec<(u64, usize)> = GOLDEN_CASES.iter().map(|(name, games, seed)| golden_digest(&with(name, extra), *games, *seed)).collect();
+    let mut bad = Vec::new();
+    let cases = [
+        ("threads=1".to_string(), GOLDEN_13),
+        ("threads=3".to_string(), GOLDEN_13),
+        ("cache=1,threads=1".to_string(), GOLDEN_CACHED_13),
+        ("cache=1,threads=4".to_string(), GOLDEN_CACHED_13),
+        (format!("{},threads=1", DEV13_OFF), GOLDEN),
+        (format!("{},threads=3", DEV13_OFF), GOLDEN),
+        (format!("{},cache=1,threads=1", DEV13_OFF), GOLDEN_CACHED),
+    ];
+    for (extra, want) in cases {
+        let got: Vec<(u64, usize)> = GOLDEN_CASES.iter().map(|(name, games, seed)| golden_digest(&with(name, &extra), *games, *seed)).collect();
         for ((name, _, _), got) in GOLDEN_CASES.iter().zip(&got) {
-            println!("{} -> {:#018x} over {} decisions", with(name, extra), got.0, got.1);
+            println!("{} -> {:#018x} over {} decisions", with(name, &extra), got.0, got.1);
         }
         for (((name, _, _), got), want) in GOLDEN_CASES.iter().zip(&got).zip(want) {
-            assert_eq!(got, want, "{}", with(name, extra));
+            if got != want {
+                bad.push(with(name, &extra));
+            }
         }
     }
+    assert!(bad.is_empty(), "{:?}", bad);
 }
 
 /// With the Sitrus Berry and Focus Sash checks and the Item Clause replacement off (and `keepswitches=0`),
@@ -184,7 +204,7 @@ fn depth_one_is_unchanged() {
 fn depth_one_with_the_world_options_off_is_as_before() {
     for t in ["threads=1", "threads=3"] {
         for ((name, games, seed), want) in GOLDEN_CASES.iter().zip(WORLDS_OFF_GOLDEN) {
-            let off = with(name, &format!("berry=0,sash=0,clause=0,keepswitches=0,{}", t));
+            let off = with(name, &format!("berry=0,sash=0,clause=0,keepswitches=0,{},{}", DEV13_OFF, t));
             let got = golden_digest(&off, *games, *seed);
             println!("{} -> {:#018x} over {} decisions", off, got.0, got.1);
             assert_eq!(&got, want, "{}", off);

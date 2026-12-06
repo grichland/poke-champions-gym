@@ -64,7 +64,10 @@
 //!   the notes (`dropped`) and counted (`facts_dropped`). `speed=0|1`: turn order against speed
 //!   (`battle::speed`); `speedfix=0|1`: when every build passing the other checks fails it, the build drawn
 //!   gets the nearest nature and Speed points that fit (`speedfix`, notes `repaired`), else the speed facts
-//!   are dropped.
+//!   are dropped. 0.9.0.dev13: `speed_one=0|1` (one-sided turn orders: ours stopped before acting),
+//!   `scarf=0|1` (the repair may give a Choice Scarf before dropping the facts), `speedhp=0|1` (freed points
+//!   to HP), `damage=0|1` (damage facts down-weight builds that cannot explain a hit, `worlds::Strata`) and
+//!   `damage_hard=0|1` (exclude them instead); rule counts `damage` and `speed_item`.
 //! - Search notes: `analyse` returns every world's guess, replies, one-turn matrix and scores; after a
 //!   decision `search_notes` gives them as JSON (a live reply's `notes.search`, contracts/LIVE.md), with
 //!   what the table was made from (`table`) and, with worlds, each opposing Pokemon's item shares across the
@@ -244,7 +247,7 @@ impl Default for Config {
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, movefix 0|1, clause 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1 and keepourswitches 0|1 (with a scorer); and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, speed_one 0|1, scarf 0|1, speedhp 0|1, damage 0|1, damage_hard 0|1, movefix 0|1, clause 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1 and keepourswitches 0|1 (with a scorer); and sets, oracle";
 
 /// Deepest search with a scorer.
 pub const MAX_SCORER_DEPTH: u8 = 4;
@@ -260,8 +263,8 @@ impl Config {
     /// read here), `recent` and `since` (the table's date filter; a builds file it leaves empty is refused),
     /// `megaonly`, `unseen`, `onemega`, `lead` (species ids joined by `+`); `checks` (every
     /// evidence check), then `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `berry`,
-    /// `sash`, `speed` and `speedfix` (each, whatever their order); `movefix` and `clause` (not touched by
-    /// `checks`); with a scorer `blend`,
+    /// `sash`, `speed`, `speedfix`, `speed_one`, `scarf`, `speedhp` and `damage` (each, whatever their order);
+    /// `movefix`, `clause` and `damage_hard` (not touched by `checks`); with a scorer `blend`,
     /// `rowsfirst`, `rootkeep`, `keeptheirs`, `mass`, `keepours`, `budget_ms`, `previewscorer`, `previewms`, `previewdraws`,
     /// `previewplayouts`, `previewturns`, `threads`, `cache`, `keepswitches` and `keepourswitches`;
     /// the rule masks (`masks::KEYS`,
@@ -276,8 +279,8 @@ impl Config {
         }
         let mut c = Config::default();
         let mut masks: Vec<(&str, &str)> = Vec::new();
-        let (mut all, mut each): (Option<bool>, [Option<bool>; 9]) = (None, [None; 9]);
-        let (mut movefix, mut clause): (Option<bool>, Option<bool>) = (None, None);
+        let (mut all, mut each): (Option<bool>, [Option<bool>; 13]) = (None, [None; 13]);
+        let (mut movefix, mut clause, mut damage_hard): (Option<bool>, Option<bool>, Option<bool>) = (None, None, None);
         let (mut recent, mut since): (Option<usize>, Option<String>) = (None, None);
         for kv in opts.split(',').filter(|s| !s.trim().is_empty()) {
             let (k, v) = kv.split_once('=').map(|(k, v)| (k.trim(), v.trim())).ok_or_else(|| format!("lookahead option {:?}: need key=value", kv))?;
@@ -309,6 +312,11 @@ impl Config {
                 "speedfix" => each[6] = Some(int(0, 1)? == 1),
                 "berry" => each[7] = Some(int(0, 1)? == 1),
                 "sash" => each[8] = Some(int(0, 1)? == 1),
+                "speed_one" => each[9] = Some(int(0, 1)? == 1),
+                "scarf" => each[10] = Some(int(0, 1)? == 1),
+                "speedhp" => each[11] = Some(int(0, 1)? == 1),
+                "damage" => each[12] = Some(int(0, 1)? == 1),
+                "damage_hard" => damage_hard = Some(int(0, 1)? == 1),
                 "movefix" => movefix = Some(int(0, 1)? == 1),
                 "clause" => clause = Some(int(0, 1)? == 1),
                 "rowsfirst" => c.rowsfirst = int(0, 1)? == 1,
@@ -371,6 +379,11 @@ impl Config {
             sash: each[8].or(all).unwrap_or(d.sash),
             movefix: movefix.unwrap_or(d.movefix),
             clause: clause.unwrap_or(d.clause),
+            speed_one: each[9].or(all).unwrap_or(d.speed_one),
+            scarf: each[10].or(all).unwrap_or(d.scarf),
+            speedhp: each[11].or(all).unwrap_or(d.speedhp),
+            damage: each[12].or(all).unwrap_or(d.damage),
+            damage_hard: damage_hard.unwrap_or(d.damage_hard),
         };
         for (name, given) in [("builds", c.builds.is_some()), ("brings", c.brings.is_some())] {
             if given && c.worlds < 2 {
@@ -663,14 +676,14 @@ fn fill_world(b: &Battle, fill: u8, table: &BuildTable, checks: crate::worlds::C
     let free = crate::from_battle::items_may_move(b);
     let mut three: Vec<u8> = guesses.iter().map(|g| g.slot).collect();
     three.sort();
-    let mut members: Vec<Member> = guesses.into_iter().enumerate().map(|(k, g)| Member { slot: g.slot, shown: shown.get(k).copied().unwrap_or(false), guess: g, given: true, passed_over: 0, reasons: [0; crate::worlds::N_EXCLUSIONS], dropped: 0, repaired: None, speed_dropped: 0, build: crate::complete::BuildKind::Given, movefix: Vec::new(), topped: false, replaced: None, kinds: 0 }).collect();
+    let mut members: Vec<Member> = guesses.into_iter().enumerate().map(|(k, g)| Member { slot: g.slot, shown: shown.get(k).copied().unwrap_or(false), guess: g, given: true, passed_over: 0, reasons: [0; crate::worlds::N_EXCLUSIONS], dropped: 0, repaired: None, speed_dropped: 0, build: crate::complete::BuildKind::Given, movefix: Vec::new(), topped: false, replaced: None, kinds: 0, damage: Default::default() }).collect();
     let mut drawn: Vec<ItemId> = Vec::new();
     for &slot in &three {
         let Some(mem) = members.iter_mut().find(|x| x.slot == slot) else { continue };
         let m = &opp.team[slot as usize];
-        let speed: Vec<battle::speed::SpeedFact> = if checks.speed && !free { b.speed.of(slot as usize).copied().collect() } else { Vec::new() };
+        let speed: Vec<battle::speed::SpeedFact> = crate::worlds::speed_facts(b, slot as usize, checks, free);
         let hard = crate::worlds::hard_items(b, slot, checks, free);
-        let cx = crate::complete::Ctx { prior: table.prior(), fill, facts: b.facts.mons[slot as usize] & checks.mask(), speed: &speed, speedfix: checks.speedfix, free, hard: &hard };
+        let cx = crate::complete::Ctx { prior: table.prior(), fill, facts: b.facts.mons[slot as usize] & checks.mask(), speed: &speed, speedfix: checks.speedfix, speedhp: checks.speedhp, free, hard: &hard };
         let mut taken = crate::worlds::known_items(b, slot);
         taken.extend(drawn.iter().copied());
         if players::view::opp_build(slot as usize).is_none() {
@@ -703,7 +716,7 @@ pub fn world_problems(b: &Battle, w: &World) -> Vec<String> {
 /// unless a bug; team preview's worlds with a scorer counted too); team previews with a scorer that fell
 /// back to the matchup preview, or with `previewplayouts` to section 2.2's pick after a failed playout call
 /// (`preview_fallback`, not in `fallback`).
-pub const RULES: &[&str] = &["decisions", "single", "search", "search_replace", "depth2", "fallback", "preview", "worlds", "facts_dropped", "builds_given", "builds_exact", "builds_matched", "builds_generated", "builds_topped", "builds_incomplete", "preview_fallback", "excl_sitrus_berry", "excl_focus_sash", "excl_item_clause", "items_replaced"];
+pub const RULES: &[&str] = &["decisions", "single", "search", "search_replace", "depth2", "fallback", "preview", "worlds", "facts_dropped", "builds_given", "builds_exact", "builds_matched", "builds_generated", "builds_topped", "builds_incomplete", "preview_fallback", "excl_sitrus_berry", "excl_focus_sash", "excl_item_clause", "items_replaced", "damage", "speed_item"];
 const R_DECISIONS: usize = 0;
 const R_SINGLE: usize = 1;
 const R_SEARCH: usize = 2;
@@ -722,6 +735,10 @@ const R_PREVIEW_FALLBACK: usize = 15;
 /// (`Member::kinds`), and a world gave it a replaced item (`Member::replaced`)
 const R_EXCL: usize = 16;
 const R_REPLACED: usize = 19;
+/// per decision and opposing Pokemon: its damage facts down-weighted or excluded a candidate (0.9.0.dev13)
+const R_DAMAGE: usize = 20;
+/// per decision and opposing Pokemon: a build drawn holds the Choice Scarf the speed repair gave it
+const R_SPEED_ITEM: usize = 21;
 
 /// The last decision's search, for `search_notes`.
 struct Last {
@@ -1118,7 +1135,17 @@ fn member_json(opp: &battle::SideState, m: &Member) -> Json {
     if m.speed_dropped > 0 {
         dropped.push(Json::from("speed"));
     }
+    if m.damage.dropped {
+        dropped.push(Json::from("damage"));
+    }
     x.set("dropped", dropped);
+    if m.damage.facts > 0 {
+        let mut d = Json::obj();
+        d.set("facts", m.damage.facts as i64);
+        d.set("down", m.damage.down as i64);
+        d.set("fails", m.damage.fails.map_or(Json::Null, |f| Json::from(f as i64)));
+        x.set("damage", d);
+    }
     if let Some(r) = &m.repaired {
         let pts = |p: &[u8; 6]| Json::from(p.iter().map(|&v| Json::from(v as i64)).collect::<Vec<_>>());
         let mut f = Json::obj();
@@ -1127,6 +1154,10 @@ fn member_json(opp: &battle::SideState, m: &Member) -> Json {
         f.set("nature", NATURES[r.nature as usize % NATURES.len()].id);
         f.set("points", pts(&r.points));
         f.set("donor", r.donor.map_or(Json::Null, |d| Json::from(["hp", "atk", "def", "spa", "spd", "spe"][d])));
+        if r.item_changed() {
+            f.set("item_before", if r.item_before.is_none() { "" } else { r.item_before.id() });
+            f.set("item", r.item.id());
+        }
         x.set("repaired", f);
     }
     x
@@ -2178,9 +2209,11 @@ impl LookaheadPlayer {
         // per opposing Pokemon, the item rules and checks of 0.9.0.dev11 that acted on its candidates
         let mut kinds = [0u32; 6];
         let mut replaced = [false; 6];
+        let mut scarf = [false; 6];
         for m in worlds.iter().flat_map(|w| w.members.iter()) {
             kinds[m.slot as usize % 6] |= m.kinds;
             replaced[m.slot as usize % 6] |= m.replaced.is_some();
+            scarf[m.slot as usize % 6] |= m.repaired.map_or(false, |r| r.item_changed());
         }
         use crate::worlds::{kind_bit, Exclusion};
         for i in 0..6 {
@@ -2191,6 +2224,12 @@ impl LookaheadPlayer {
             }
             if replaced[i] {
                 self.fired.hit(R_REPLACED);
+            }
+            if kinds[i] & kind_bit(Exclusion::Damage) != 0 {
+                self.fired.hit(R_DAMAGE);
+            }
+            if scarf[i] {
+                self.fired.hit(R_SPEED_ITEM);
             }
         }
         for w in &worlds {
