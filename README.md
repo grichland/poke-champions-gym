@@ -86,6 +86,36 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
 
+### 0.9.0.dev13 (unreleased)
+
+Two options of the deeper search with a scorer, both off by default (the search of 0.9.0.dev12 bit for bit: every
+pinned digest holds; SCORER.md 0.7.2):
+
+- **`innerblend`** (default `blend`): the blend of the values backed up below the root. With `blend=0.5` the
+  worst-case term is applied again at every turn searched, so at depth 3 a rare reply two turns ahead pulls a
+  line down twice: in pcsa's run 20261205-174747, battle 3, turn 4 (Skarmory at +2 Def), switching to Golisopod
+  scored 0.342 against Gholdengo's 0.314 although the network preferred Gholdengo at depths 1 and 2 and the mean
+  favoured it at depth 3. The root keeps `blend` (its replies, its own replacements, the one-turn scores that
+  rank `rootkeep`); `innerblend` takes the positions of ours from the second turn on and the opponent's
+  replacements in their lines. It asks no other position: no cost. Replayed with pcsa's network
+  (`budget_ms=0`, the live options of the time), bug 3 reproduces the live scores exactly at the default and
+  picks Gholdengo with `blend=0.5,innerblend=0.8` (0.450 against 0.421) or `innerblend=1` (0.525 against 0.471),
+  with the builds as played and with pcsa's current ones; `blend=0.8` throughout, pcsa's config now, also picks
+  it (0.501 against 0.447). Which pcsa should play is its A/B (`bench/results/2026-12-06-innerblend-rootmargin.md`).
+- **`rootmargin`** and **`rootmax`** (default 0 and 6): from depth 3 the root is pruned to the best `rootkeep`
+  actions by their one-turn scores, which sit well below the deeper scores and rank them noisily (pcsa's
+  findings: a near tie at the cut is settled by one turn). With `rootmargin` above 0 every root action within
+  it of the best one-turn score is searched deeper too, up to `rootmax` in all; `notes.search.scorer` counts
+  them (`root_margin_added`). The choice was already made among the actions searched to the depth reached
+  only (an action not kept shows its one-turn score in `notes.search` for information, `kept` false); that
+  rule stands and is now stated in SCORER.md and the options table. Measured with Material (87 decisions,
+  depth 3): the pruned root (`rootkeep=3`) chooses otherwise than a search of every root action in 14; `rootmargin=0.05`
+  recovers 3 of them for 12% more positions, 0.1 recovers 8 for 36%, 0.2 recovers 12 for 64% (every root
+  action: 89%). On pcsa's flagged positions no choice changes at 0.05 or 0.1 when depth 3 is reached, and at the
+  emboar decision the extra positions pushed level 3 past the memory bound of the replay. So the default
+  stays 0 until an A/B under the live budget says otherwise; `rootmax` 6 caps the cost at about twice
+  `rootkeep=3`'s.
+
 ### 0.9.0.dev12
 
 Three fixes for live play with a scorer (`bench/results/2026-12-05-dev12.md`):
@@ -863,7 +893,10 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `movefix` | 0, 1 (1) | when no build of the table agrees with the revealed moves: 1, the builds that agree by function (a damaging move for a damaging move of its type, a non-damaging move for a non-damaging one; each revealed move in its own slot of that function, the rest kept; item, ability and Mega must agree), marked `build: "matched"` with the swaps in `movefix` in `notes.search`; 0, the fill's complete build instead (never an incomplete one). Not touched by `checks` |
 | `clause` | 0, 1 (1) | Item Clause without exception, in every world: no member holds an item another of theirs holds or had (shown, used up, knocked off, its Mega Stone) while items cannot have changed hands (its holder holds it in every world; once items may have moved, that part is dropped when it leaves nothing, as before), nor one a teammate drew in that world (always: the draws are the team as brought); when every build that passes the checks breaks it, the build drawn keeps its moves, ability (unless only its Mega form has it), nature and points and its item is replaced by the fill's next choice that agrees with the evidence and speed facts (a speed repair is made again for the new item; when none fits, the speed facts are dropped) (`notes.search` member `replaced`); 0, the rule of 0.9.0.dev9 to dev10 (dropped when it leaves nothing). Not touched by `checks` (0.9.0.dev11) |
 | `blend` | 0..1 (0.8) | with a scorer: the share of an action's score taken from its values weighted by the opponent's odds; the rest is its worst value |
-| `rootkeep` | 1..11 (3) | with a scorer at depth 3 and up: the root actions searched deeper, the best by their one-turn score; only they can be chosen (the others keep their one-turn score in `notes.search`) |
+| `innerblend` | 0..1 (`blend`) | with a scorer at depth 2 and up: the blend of the values backed up below the root (the second turn on: each position of ours searched further, and the opponent's replacements in its lines); the root keeps `blend`. Above `blend` it keeps the root's caution without applying the worst-case term again at every turn; it changes no position asked, so it costs nothing (SCORER.md 0.7.2 section 2.1 step 6; 0.9.0.dev13) |
+| `rootkeep` | 1..11 (3) | with a scorer at depth 3 and up: the root actions searched deeper, the best by their one-turn score; only they can be chosen (the others keep their one-turn score in `notes.search`, for information: it is not compared with the deeper scores) |
+| `rootmargin` | 0..1000 (0) | with a scorer where the root is pruned: besides the best `rootkeep`, every root action whose one-turn score is within this of the best one-turn score (on the scorer's scale) is searched deeper too and can be chosen, the best first, up to `rootmax` in all; `notes.search` counts them (`root_margin_added`); 0: the best `rootkeep` alone (SCORER.md 0.7.2 section 2.1 step 5; 0.9.0.dev13) |
+| `rootmax` | 1..11 (6) | with `rootmargin`: at most this many root actions searched deeper in all (never fewer than `rootkeep`) |
 | `keeptheirs` | 1..14 (3) | with a scorer at depth 3 and up: at most this many opposing choices kept at each position searched further, likeliest first by that position's odds ... |
 | `mass` | above 0 to 1 (0.9) | ... until their odds reach this share; plus, per action of ours kept, its worst reply by the built-in reward one step ahead (the guard, which uses `share`) |
 | `keepours` | 1..11 (2) | with a scorer at depth 3 and up: our actions kept at each position below the root, the best by the scorer's odds of our actions (`ours`); without them, by the built-in one-turn worst case |

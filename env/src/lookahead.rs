@@ -94,10 +94,12 @@
 //!   given, depth 1 unless given. Depth 2..=4 (`MAX_SCORER_DEPTH`; 5 refused): the leaves that are
 //!   positions of ours searched one turn further the same way, one call per level, every position's own odds
 //!   onto its choices; depth 2 unpruned; from depth 3 the best `rootkeep` root actions by their depth-1
-//!   score (only they can be chosen), at every expanded position the opponent's likeliest choices up to
+//!   score, with `rootmargin` also those within it of the best (at most `rootmax`; only they can be chosen),
+//!   at every expanded position the opponent's likeliest choices up to
 //!   `mass` (at most `keeptheirs`) plus per kept action its worst reply by the built-in position one step
 //!   ahead (`share`), below the root our best `keepours` actions by the scorer's odds of ours (else by the
-//!   built-in one-step worst case); values backed up as the blend over kept replies and the best kept action;
+//!   built-in one-step worst case); values backed up as the blend over kept replies and the best kept action
+//!   (below the root the blend `innerblend`, default `blend`);
 //!   `budget_ms` (default 7000, 0 none) stops searching deeper when spent (deterministic only with 0). Our
 //!   requests are stored per battle for the history (`record`; only when the scorer wants one).
 //! - No State (a replace request before its rows with nobody left, ...): max damage decides.
@@ -181,12 +183,23 @@ pub struct Config {
     /// with a scorer: the share of an action's score taken from its odds-weighted values (the rest: its
     /// worst value), 0..=1 (default 0.8)
     pub blend: f64,
+    /// with a scorer at depth 2 and up: the blend of the values backed up below the root (from the second
+    /// turn on: each position of ours searched further, and the opponent's replacements inside its lines),
+    /// 0..=1; None (default): `blend`. The root keeps `blend` (contracts/SCORER.md section 2.1 step 6)
+    pub innerblend: Option<f64>,
     /// with a scorer: the environment's order, for our replace requests inside a line (`between`): false
     /// (default) the live order, a replace request before the rows of its turn; true the rows first
     pub rowsfirst: bool,
     /// with a scorer at depth 3 and up: root actions searched deeper, the best by their depth-1 score, 1..=11
     /// (default 3)
     pub rootkeep: u8,
+    /// with a scorer where the root is pruned: besides the best `rootkeep`, every root action whose depth-1
+    /// score is within this of the best one's (on the scorer's scale) is searched deeper too, ...
+    /// (default 0: none)
+    pub rootmargin: f64,
+    /// ... the best first, until this many root actions are kept in all (never fewer than `rootkeep`),
+    /// 1..=11 (default 6)
+    pub rootmax: u8,
     /// with a scorer at depth 3 and up: the opponent's choices kept per searched position, by its odds, at
     /// most this many, 1..=14 (default 3) ...
     pub keeptheirs: u8,
@@ -246,12 +259,12 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, rowsfirst: false, rootkeep: 3, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), threads: 0, cache: false, keepswitches: false, keepourswitches: false, memory_mb: default_memory_mb(), given: Vec::new(), checks: crate::worlds::Checks::default() }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, innerblend: None, rowsfirst: false, rootkeep: 3, rootmargin: 0.0, rootmax: 6, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), threads: 0, cache: false, keepswitches: false, keepourswitches: false, memory_mb: default_memory_mb(), given: Vec::new(), checks: crate::worlds::Checks::default() }
     }
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, movefix 0|1, clause 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1, keepourswitches 0|1 and memory_mb 0..1048576 (with a scorer); and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, movefix 0|1, clause 0|1, blend 0..1, innerblend 0..1, rowsfirst 0|1, rootkeep 1..11, rootmargin 0..1000, rootmax 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1, keepourswitches 0|1 and memory_mb 0..1048576 (with a scorer); and sets, oracle";
 
 /// Deepest search with a scorer.
 pub const MAX_SCORER_DEPTH: u8 = 4;
@@ -280,8 +293,8 @@ impl Config {
     /// `megaonly`, `unseen`, `onemega`, `lead` (species ids joined by `+`); `checks` (every
     /// evidence check), then `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `berry`,
     /// `sash`, `speed` and `speedfix` (each, whatever their order); `movefix` and `clause` (not touched by
-    /// `checks`); with a scorer `blend`,
-    /// `rowsfirst`, `rootkeep`, `keeptheirs`, `mass`, `keepours`, `budget_ms`, `previewscorer`, `previewms`, `previewdraws`,
+    /// `checks`); with a scorer `blend`, `innerblend`,
+    /// `rowsfirst`, `rootkeep`, `rootmargin`, `rootmax`, `keeptheirs`, `mass`, `keepours`, `budget_ms`, `previewscorer`, `previewms`, `previewdraws`,
     /// `previewplayouts`, `previewturns`, `threads`, `cache`, `keepswitches`, `keepourswitches` and `memory_mb`;
     /// the rule masks (`masks::KEYS`,
     /// `masks::Rules::from_options`).
@@ -318,6 +331,7 @@ impl Config {
                 "unseen" => c.unseen = int(0, 1)? == 1,
                 "onemega" => c.onemega = int(0, 1)? == 1,
                 "blend" => c.blend = real(&|x| (0.0..=1.0).contains(&x), "a number 0..1")?,
+                "innerblend" => c.innerblend = Some(real(&|x| (0.0..=1.0).contains(&x), "a number 0..1")?),
                 "checks" => all = Some(int(0, 1)? == 1),
                 "choice_lock" => each[0] = Some(int(0, 1)? == 1),
                 "entry" => each[1] = Some(int(0, 1)? == 1),
@@ -332,6 +346,8 @@ impl Config {
                 "clause" => clause = Some(int(0, 1)? == 1),
                 "rowsfirst" => c.rowsfirst = int(0, 1)? == 1,
                 "rootkeep" => c.rootkeep = int(1, 11)? as u8,
+                "rootmargin" => c.rootmargin = real(&|x| (0.0..=1000.0).contains(&x), "a number 0..1000")?,
+                "rootmax" => c.rootmax = int(1, 11)? as u8,
                 "keeptheirs" => c.keeptheirs = int(1, 14)? as u8,
                 "keepours" => c.keepours = int(1, 11)? as u8,
                 "mass" => c.mass = real(&|x| x > 0.0 && x <= 1.0, "a number above 0, at most 1")?,
@@ -1186,6 +1202,20 @@ fn top(scores: &[Option<f64>], k: usize) -> Vec<usize> {
     order
 }
 
+/// The root actions searched deeper when the root is pruned (contracts/SCORER.md section 2.1 step 5): the best
+/// `rootkeep` by their depth-1 scores (ties to the lower index), then, with `margin` above 0, every other whose
+/// score is within `margin` of the best one's, the best first, until `max` are kept in all (never fewer than
+/// `rootkeep`).
+pub fn root_order(scores: &[Option<f64>], rootkeep: usize, margin: f64, max: usize) -> Vec<usize> {
+    let mut order = top(scores, rootkeep.max(if margin > 0.0 { max } else { 0 }));
+    if order.len() > rootkeep {
+        let best = scores[order[0]].unwrap();
+        let within = order[rootkeep..].iter().take_while(|&&i| scores[i].unwrap() >= best - margin).count();
+        order.truncate(rootkeep + within);
+    }
+    order
+}
+
 /// Per action, the weighted mean of the worlds' scores that exist (the weights of those renormalised).
 fn mean_scores(per_world: &[Vec<Option<f64>>], weights: &[f64], n: usize) -> Vec<Option<f64>> {
     (0..n)
@@ -1684,6 +1714,8 @@ pub struct Scored {
     /// our replace requests inside lines (`between` positions)
     pub between: usize,
     pub blend: f64,
+    /// the blend below the root (`innerblend`, else `blend`)
+    pub innerblend: f64,
     pub scale: (f64, f64),
     /// building the positions' arrays and in the scorer
     pub obs_ms: f64,
@@ -1711,6 +1743,9 @@ pub struct Scored {
     pub pruned_root: usize,
     pub pruned_ours: usize,
     pub our_switches_added: usize,
+    /// root actions searched deeper besides the best `rootkeep`, their depth-1 scores within `rootmargin`
+    /// of the best (at most `rootmax` kept in all)
+    pub root_margin_added: usize,
     /// positions where our odds were missing and the built-in one-turn worst case ranked our actions
     pub ours_missing: usize,
     /// the time budget or the memory bound stopped the search (a level dropped; `budget.cut_reason` says which)
@@ -2540,6 +2575,8 @@ impl LookaheadPlayer {
         c[S_CACHE_HITS] += hits1 as u64;
         let (mut ended, mut replaced, mut capped, mut between, mut hits) = (ended, replaced, capped, between, hits1);
         let blend = self.cfg.blend;
+        // below the root (the second turn on) the values are backed up with `innerblend` (section 2.1 step 6)
+        let inner = self.cfg.innerblend.unwrap_or(blend);
         let mut vals: Vec<f64> = values.iter().map(|&x| x as f64).collect();
         // the depth-1 search: per world the root's odds and each action's score
         let p_root: Vec<Vec<f64>> = wds.iter().map(|wd| reply_odds(&odds[wd.root * N_OPP..(wd.root + 1) * N_OPP], &wd.entries)).collect();
@@ -2554,10 +2591,10 @@ impl LookaheadPlayer {
         let mut kept_root = vec![true; ours.len()];
         let mut root_keep: Vec<Vec<Option<Vec<usize>>>> = vec![vec![None; ours.len()]; wds.len()];
         let (mut level_positions, mut level_expanded) = (vec![m], Vec::new());
-        let (mut tally, mut pruned_root, mut budget_stopped) = (Tally::default(), 0usize, false);
+        let (mut tally, mut pruned_root, mut root_margin_added, mut budget_stopped) = (Tally::default(), 0usize, 0usize, false);
         let mut cut: Option<String> = None;
         if depth >= 2 {
-            let rootkeep = self.cfg.rootkeep as usize;
+            let (rootkeep, rootmargin, rootmax) = (self.cfg.rootkeep as usize, self.cfg.rootmargin, self.cfg.rootmax as usize);
             // the root searched deeper, pruned (`pr`) or not: its kept actions, per world and kept action its
             // kept replies, the leaves they lead to, and the counts
             struct RootCut {
@@ -2566,11 +2603,14 @@ impl LookaheadPlayer {
                 frontier: Vec<usize>,
                 t: Tally,
                 pruned_root: usize,
+                margin_added: usize,
             }
             let cut_root = |pr: bool, steps: &mut u64| -> RootCut {
-                let mut rc = RootCut { kept_root: vec![true; ours.len()], root_keep: Vec::with_capacity(wds.len()), frontier: Vec::new(), t: Tally::default(), pruned_root: 0 };
+                let mut rc = RootCut { kept_root: vec![true; ours.len()], root_keep: Vec::with_capacity(wds.len()), frontier: Vec::new(), t: Tally::default(), pruned_root: 0, margin_added: 0 };
                 if pr {
-                    let order = top(&mean_scores(&first, &weights, ours.len()), rootkeep);
+                    let one = mean_scores(&first, &weights, ours.len());
+                    let order = root_order(&one, rootkeep, rootmargin, rootmax);
+                    rc.margin_added = order.len().saturating_sub(rootkeep);
                     rc.kept_root = (0..ours.len()).map(|i| order.contains(&i)).collect();
                     rc.pruned_root = ours.len() - order.len();
                 }
@@ -2593,7 +2633,7 @@ impl LookaheadPlayer {
             let rc = cut_root(prune, &mut steps);
             let mut frontier = rc.frontier;
             (kept_root, root_keep) = (rc.kept_root, rc.root_keep);
-            (tally, pruned_root) = (rc.t, rc.pruned_root);
+            (tally, pruned_root, root_margin_added) = (rc.t, rc.pruned_root, rc.margin_added);
             level_expanded.push(wds.len());
             let mut kept_g: Vec<Option<Box<Kept>>> = kept;
             kept_g.resize_with(m, || None);
@@ -2638,7 +2678,7 @@ impl LookaheadPlayer {
                 let build_rate = self.timing.build_rate();
                 let level_ms = |positions: f64| positions * (build_rate + per_pos) + per_call;
                 // degrading before dropping: depth 2's level 2 searched with the depth-3 pruning
-                let degrade = |frontier: &mut Vec<usize>, kept_root: &mut Vec<bool>, root_keep: &mut Vec<Vec<Option<Vec<usize>>>>, steps: &mut u64, kept_g: &[Option<Box<Kept>>]| -> Option<(Tally, usize)> {
+                let degrade = |frontier: &mut Vec<usize>, kept_root: &mut Vec<bool>, root_keep: &mut Vec<Vec<Option<Vec<usize>>>>, steps: &mut u64, kept_g: &[Option<Box<Kept>>]| -> Option<(Tally, usize, usize)> {
                     let rc = cut_root(true, steps);
                     let positions = size(&rc.frontier, kept_g, true, None);
                     if !fits(level_ms(positions)) || !mem_fits(positions) {
@@ -2646,15 +2686,15 @@ impl LookaheadPlayer {
                     }
                     *frontier = rc.frontier;
                     (*kept_root, *root_keep) = (rc.kept_root, rc.root_keep);
-                    Some((rc.t, rc.pruned_root))
+                    Some((rc.t, rc.pruned_root, rc.margin_added))
                 };
                 let predicted = size(&frontier, &kept_g, lprune, per_expanded);
                 let (time_ok, mem_ok) = (fits(level_ms(predicted)), mem_fits(predicted));
                 if !(time_ok && mem_ok) {
                     cut_reason = Some(if mem_ok { "time" } else { "memory" });
                     match (level == 2 && !lprune).then(|| degrade(&mut frontier, &mut kept_root, &mut root_keep, &mut steps, &kept_g)).flatten() {
-                        Some((t, pr)) => {
-                            (tally, pruned_root) = (t, pr);
+                        Some((t, pr, ma)) => {
+                            (tally, pruned_root, root_margin_added) = (t, pr, ma);
                             lprune = true;
                             cut = Some("pruned_level_2".into());
                         }
@@ -2718,8 +2758,8 @@ impl LookaheadPlayer {
                     drop(parts);
                     cut_reason = Some(if stop.by_mem.load(std::sync::atomic::Ordering::Relaxed) { "memory" } else { "time" });
                     if level == 2 && !lprune {
-                        if let Some((t, pr)) = degrade(&mut frontier, &mut kept_root, &mut root_keep, &mut steps, &kept_g) {
-                            (tally, pruned_root) = (t, pr);
+                        if let Some((t, pr, ma)) = degrade(&mut frontier, &mut kept_root, &mut root_keep, &mut steps, &kept_g) {
+                            (tally, pruned_root, root_margin_added) = (t, pr, ma);
                             lprune = true;
                             cut = Some("pruned_level_2".into());
                             continue;
@@ -2808,13 +2848,14 @@ impl LookaheadPlayer {
                     dedupe(&mut frontier);
                 }
             }
-            // the values backed up, deepest first: a position's value is its best kept action's score
+            // the values backed up, deepest first: a position's value is its best kept action's score, each
+            // action's the blend `innerblend` over its kept replies (the positions of ours below the root)
             for e in exps.iter().rev() {
                 let mut best: Option<f64> = None;
                 for (_, cols) in &e.rows {
-                    let row: Vec<f64> = cols.iter().map(|(_, d)| pair_value(d, &vals, blend)).collect();
+                    let row: Vec<f64> = cols.iter().map(|(_, d)| pair_value(d, &vals, inner)).collect();
                     let pk: Vec<f64> = cols.iter().map(|(j, _)| e.p[*j]).collect();
-                    if let Some(s) = blended(&row, &pk, blend) {
+                    if let Some(s) = blended(&row, &pk, inner) {
                         best = Some(best.map_or(s, |x: f64| x.max(s)));
                     }
                 }
@@ -2889,6 +2930,7 @@ impl LookaheadPlayer {
             capped,
             ended,
             blend,
+            innerblend: inner,
             scale,
             obs_ms,
             scorer_ms,
@@ -2905,6 +2947,7 @@ impl LookaheadPlayer {
             pruned_root,
             pruned_ours: tally.pruned_ours,
             our_switches_added: tally.our_switches_added,
+            root_margin_added,
             ours_missing: tally.ours_missing,
             budget_stopped,
             budget: bnote,
@@ -3068,6 +3111,7 @@ impl LookaheadPlayer {
             x.set("value", score(sd.value));
             x.set("scale", vec![Json::from(sd.scale.0), Json::from(sd.scale.1)]);
             x.set("blend", sd.blend);
+            x.set("innerblend", sd.innerblend);
             x.set("positions", sd.positions as i64);
             x.set("history", sd.history as i64);
             x.set("between", sd.between as i64);
@@ -3092,6 +3136,7 @@ impl LookaheadPlayer {
             x.set("pruned_root", sd.pruned_root as i64);
             x.set("pruned_ours", sd.pruned_ours as i64);
             x.set("our_switches_added", sd.our_switches_added as i64);
+            x.set("root_margin_added", sd.root_margin_added as i64);
             x.set("threads", sd.threads as i64);
             x.set("ours_missing", sd.ours_missing as i64);
             x.set("budget_stopped", sd.budget_stopped);

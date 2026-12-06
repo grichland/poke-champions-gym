@@ -1,0 +1,119 @@
+== 2026-12-06T01:54:23  [C:\Users\grich\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g4b.sh
+     Running tests\game.rs (target\release\build\env/d3310133593c28e6\out\game-d3310133593c28e6.exe)
+
+running 2 tests
+test forks_with_other_seeds_diverge ... ok
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests\labels.rs (target\release\build\env/24b04804c93e8ac8\out\labels-24b04804c93e8ac8.exe)
+
+running 2 tests
+test locked_opponents_are_forced ... ok
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.09s
+
+     Running tests\map_some_games.rs (target\release\build\env/2dd14062e6a584cb\out\map_some_games-2dd14062e6a584cb.exe)
+
+running 1 test
+test subsets_match_the_full_map ... ok
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+     Running tests\mechanics.rs (target\release\build\env/89a3ee13da486110\out\mechanics-89a3ee13da486110.exe)
+
+running 13 tests
+test abilities_changed_kept_and_restored ... ok
+--
+test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.63s
+
+     Running tests\observe.rs (target\release\build\env/f89694ece54ce5c8\out\observe-f89694ece54ce5c8.exe)
+
+running 4 tests
+test manual_pickers_wait_at_preview ... ok
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+     Running tests\oracle.rs (target\release\build\env/aeb7a13c36a3f60d\out\oracle-aeb7a13c36a3f60d.exe)
+
+running 9 tests
+test a_revealed_move_left_out_is_counted ... ok
+--
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.81s
+
+     Running tests\order_agreement.rs (target\release\build\env/311b94e39f97dfbc\out\order_agreement-311b94e39f97dfbc.exe)
+
+running 3 tests
+test decision_type_agrees ... ok
+--
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.52s
+
+     Running tests\ports.rs (target\release\build\env/dcf1c7829af10dd6\out\ports-dcf1c7829af10dd6.exe)
+
+running 4 tests
+test best_matchup_rules_fire ... ok
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.26s
+
+     Running tests\replace_order.rs (target\release\build\env/6f1c334bc4c931d1\out\replace_order-6f1c334bc4c931d1.exe)
+
+running 3 tests
+test both_orders_give_the_same_battles_on_the_shipped_pool ... ok
+--
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.02s
+
+     Running tests\restore.rs (target\release\build\env/4b82e5c4d6106874\out\restore-4b82e5c4d6106874.exe)
+
+running 5 tests
+test restore_into_a_game_its_pickers_just_started ... ok
+--
+error: test failed, to rerun pass `-p env --test restore`
+
+Caused by:
+  process didn't exit successfully: `C:\Users\grich\Code\cg-innerblend\target\release\build\env/4b82e5c4d6106874\out\restore-4b82e5c4d6106874.exe --test-threads=2` (exit code: 0xc0000409, STATUS_STACK_BUFFER_OVERRUN)
+--
+     Running tests\sets_mega.rs (target\release\build\env/57d1a8d7d1064805\out\sets_mega-57d1a8d7d1064805.exe)
+
+running 1 test
+test a_megas_shown_ability_keeps_the_common_build ... ok
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests\speed_check.rs (target\release\build\env/3135a449f968523d\out\speed_check-3135a449f968523d.exe)
+
+running 3 tests
+test speed_chain_agrees ... ok
+--
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.44s
+
+     Running tests\style_pilots.rs (target\release\build\env/13c01637e4ea3f20\out\style_pilots-13c01637e4ea3f20.exe)
+
+running 12 tests
+test c1_takes_a_free_ko ... ok
+--
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.39s
+
+     Running tests\teams.rs (target\release\build\env/c38b5b96883b33c2\out\teams-c38b5b96883b33c2.exe)
+
+running 5 tests
+test dropped_teams_keep_index_and_reason ... ok
+--
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests\threads.rs (target\release\build\env/273225df8700fe39\out\threads-273225df8700fe39.exe)
+
+running 2 tests
+test threads_give_the_same_checks ... ok
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.84s
+
+     Running tests\world_quality.rs (target\release\build\env/9d9cb5dbf03ee77a\out\world_quality-9d9cb5dbf03ee77a.exe)
+
+running 11 tests
+test a_replaced_item_meets_the_speed_facts ... ok
+--
+test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+error: 1 target failed:
+    `-p env --test restore`
+== exit 0 (0x00000000) after 64 s; peak process commit 4096 MB, peak job commit 4197 MB

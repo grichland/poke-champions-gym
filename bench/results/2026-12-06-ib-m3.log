@@ -1,0 +1,14 @@
+== 2026-12-06T01:33:55  [C:\Users\grich\Code\cg-innerblend]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-m3.sh
+### CG_MEASURE=12,3,200 CG_MEASURE_OPTS=,blend=0.5,unseen=1
+test measure_root_margin ... 87 decisions (12 games, 3 worlds),blend=0.5,unseen=1
+| arm | root actions searched (mean) | decisions with an action added | positions (sum) | x rootmargin=0 | ms (sum) | choice differs from rootmargin=0 | agrees with rootkeep=11 |
+|---|---|---|---|---|---|---|---|
+| rootmargin=0,rootmax=6 | 2.87 | 0 | 462793 | 1.00 | 44209 | 0 | 73 of 87 |
+| rootmargin=0.02,rootmax=6 | 2.91 | 3 | 465374 | 1.01 | 44592 | 0 | 73 of 87 |
+| rootmargin=0.05,rootmax=6 | 3.16 | 19 | 517229 | 1.12 | 58039 | 3 | 76 of 87 |
+| rootmargin=0.1,rootmax=6 | 3.62 | 34 | 628835 | 1.36 | 70162 | 8 | 81 of 87 |
+| rootmargin=0.2,rootmax=6 | 4.24 | 55 | 761055 | 1.64 | 87289 | 12 | 85 of 87 |
+| rootmargin=0.1,rootmax=11 | 3.68 | 34 | 640056 | 1.38 | 75212 | 9 | 82 of 87 |
+| rootkeep=11 | 5.01 | 72 | 876074 | 1.89 | 71856 | 14 | 87 of 87 |
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 451.46s
+== exit 0 after 458 s

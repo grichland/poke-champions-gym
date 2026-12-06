@@ -1,0 +1,45 @@
+== 2026-12-06T01:49:11  [C:\Users\grich\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g2a.sh
+     Running tests\scorer.rs (target\release\build\env/8e7c373350166aaf\out\scorer-8e7c373350166aaf.exe)
+
+running 10 tests
+--
+thread 'a_panic_keeps_the_scorer' (25716) panicked at env\tests\scorer.rs:732:13:
+boom
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+--
+HistoryRun { searched: 397, matched: 18993, after: 44876, leaves: 98344, hist: 25795, betweens: 15405, with_prev: 23475, digests: [] }
+test history_and_lines_played_on ... ok
+replace before rows false: compared 2654 turn requests (613 through replacements) and 319 replace requests of ours between, under a disguise 3, differences 0
+--
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.20s
+
+     Running tests\scorer_depth.rs (target\release\build\env/a17ee7a5b8cce1b7\out\scorer_depth-a17ee7a5b8cce1b7.exe)
+
+running 17 tests
+--
+lookahead@threads=2,threads=1 -> 0xc94f4a82291c338b over 227 decisions
+lookahead@threads=2,worlds=2,samples=2,threads=1 -> 0xf1a6f7a79b5b3099 over 104 decisions
+lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1,threads=1 -> 0xb5ede91d8ef078ab over 104 decisions
+lookahead@threads=2,threads=3 -> 0xc94f4a82291c338b over 227 decisions
+lookahead@threads=2,worlds=2,samples=2,threads=3 -> 0xf1a6f7a79b5b3099 over 104 decisions
+lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1,threads=3 -> 0xb5ede91d8ef078ab over 104 decisions
+test deeper_search_is_deterministic ... ok
+lookahead@threads=2,cache=1,threads=1 -> 0x1f5bf73d89124608 over 227 decisions
+lookahead@threads=2,worlds=2,samples=2,cache=1,threads=1 -> 0xbd0ace72dd81c9ce over 104 decisions
+lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1,cache=1,threads=1 -> 0x53d4900d6de085c6 over 104 decisions
+lookahead@threads=2,berry=0,sash=0,clause=0,keepswitches=0,threads=1 -> 0xb3672cb831f7a9ad over 227 decisions
+lookahead@threads=2,cache=1,threads=4 -> 0x1f5bf73d89124608 over 227 decisions
+lookahead@threads=2,worlds=2,samples=2,cache=1,threads=4 -> 0xbd0ace72dd81c9ce over 104 decisions
+lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1,cache=1,threads=4 -> 0x53d4900d6de085c6 over 104 decisions
+test depth_one_is_unchanged ... ok
+lookahead@threads=2,worlds=2,samples=2,berry=0,sash=0,clause=0,keepswitches=0,threads=1 -> 0x753bc1280cf4cb2f over 104 decisions
+lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1,berry=0,sash=0,clause=0,keepswitches=0,threads=1 -> 0xb5ede91d8ef078ab over 104 decisions
+lookahead@threads=2,berry=0,sash=0,clause=0,keepswitches=0,threads=3 -> 0xb3672cb831f7a9ad over 227 decisions
+lookahead@threads=2,worlds=2,samples=2,berry=0,sash=0,clause=0,keepswitches=0,threads=3 -> 0x753bc1280cf4cb2f over 104 decisions
+lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1,berry=0,sash=0,clause=0,keepswitches=0,threads=3 -> 0xb5ede91d8ef078ab over 104 decisions
+test depth_one_with_the_world_options_off_is_as_before ... ok
+decisions checked 66 (11 replace), positions searched a second turn 1353
+--
+test result: ok. 16 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 41.67s
+
+== exit 0 (0x00000000) after 73 s; peak process commit 1636 MB, peak job commit 1736 MB
