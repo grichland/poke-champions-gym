@@ -1,0 +1,11 @@
+﻿== 2026-12-05T23:13:49  [C:\Users\grich\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-sizes.sh
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.05s
+     Running tests\search_speed.rs (target\release\build\env/aa0b28acfc40510c\out\search_speed-aa0b28acfc40510c.exe)
+
+running 1 test
+test the_options ... bytes: State 3328, Battle 3432, Views 8328
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+== exit 0 (0x00000000) after 1 s; peak process commit 69 MB, peak job commit 105 MB

@@ -1,0 +1,35 @@
+﻿== 2026-12-05T23:24:14  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-mem.sh
+    Finished `release` profile [optimized + debuginfo] target(s) in 10.23s
+     Running tests\memory.rs (target\release\build\env/1d291f3bac715b9d\out\memory-1d291f3bac715b9d.exe)
+
+running 5 tests
+kept leaves: 414, mean 15753 bytes, most 20329 (KEPT_BYTES 16384)
+
+thread 'a_kept_leaf' (20592) panicked at env\tests\memory.rs:160:5:
+20329 > 16384
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test a_kept_leaf ... FAILED
+held after each game (MiB): [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+peak in each game (MiB): [239.5, 171.1, 145.2, 264.1, 148.6, 185.7, 242.3, 240.5, 139.7, 179.0, 181.0, 244.6]
+test a_player_does_not_grow ... ok
+lookahead@depth=4,worlds=8,budget_ms=0,threads=2,keeptheirs=14,mass=1,keepswitches=1,memory_mb=48: 4 decisions, 4 cut, 0 with worlds left out, most 25.5 MiB, scorer_memory 5
+
+thread 'the_bound_holds' (32600) panicked at env\tests\memory.rs:239:9:
+4 4 0 5
+test the_bound_holds ... FAILED
+test the_option ... ok
+lookahead@depth=2,worlds=6,budget_ms=0,threads=1,memory_mb=0: 12 decisions, most 253.6 MiB, used / estimated at most 0.95
+lookahead@depth=3,worlds=6,budget_ms=0,threads=2,memory_mb=0,keeptheirs=14,mass=1,keepswitches=1: 12 decisions, most 503.3 MiB, used / estimated at most 0.94
+lookahead@depth=3,worlds=1,budget_ms=0,threads=1,memory_mb=0,keepours=11,keeptheirs=14,mass=1: 12 decisions, most 467.4 MiB, used / estimated at most 0.95
+test the_estimate_holds ... ok
+
+failures:
+
+failures:
+    a_kept_leaf
+    the_bound_holds
+
+test result: FAILED. 3 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 44.34s
+
+error: test failed, to rerun pass `-p env --test memory`
+== exit 0 (0x00000000) after 55 s; peak process commit 527 MB, peak job commit 632 MB

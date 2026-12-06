@@ -1,0 +1,12 @@
+﻿== 2026-12-05T23:07:50  [C:\Users\grich\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproA.sh
+champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg11\champions_gym\__init__.py 0.9.0.dev11
+t4 v0 worlds=12,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 8 (logged 8) {'1': 0.1104, '8': 0.3179, '10': 0.2957} depth 3 pos 4353 1.0s
+    mem ws 842 MB (peak 954), commit 1278 MB (peak 1427) budget {'cut': None, 'first_over': False, 'ms': 0, 'predicted_ms': 871.42, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.2113}
+t4 v1 worlds=48,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 8 (logged 8) {'1': 0.0814, '8': 0.3106, '10': 0.2934} depth 3 pos 17262 7.9s
+    mem ws 1038 MB (peak 1871), commit 1542 MB (peak 2425) budget {'cut': None, 'first_over': False, 'ms': 0, 'predicted_ms': 7407.42, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.4022}
+t4 v2 worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 10 (logged 8) {'1': 0.1259, '8': 0.3877, '10': 0.4057} depth 3 pos 17983 8.8s
+    mem ws 1018 MB (peak 1890), commit 1583 MB (peak 2425) budget {'cut': None, 'first_over': False, 'ms': 0, 'predicted_ms': 8665.92, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.4396}
+t4 v3 worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 10 (logged 8) {'1': 0.1307, '8': 0.43, '10': 0.4568} depth 3 pos 75034 35.2s
+    mem ws 2386 MB (peak 6228), commit 2954 MB (peak 6747) budget {'cut': None, 'first_over': False, 'ms': 0, 'predicted_ms': 32598.38, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.4238}
+anomalies [{'source': 'session', 'at': 10, 'what': 'seq 3: multi chose -1 outside the legal set'}, {'source': 'python', 'at': None, 'what': "seq 3: player multi raised KeyError: 'scorer'"}]
+== exit 0 (0x00000000) after 69 s; peak process commit 8079 MB, peak job commit 8168 MB

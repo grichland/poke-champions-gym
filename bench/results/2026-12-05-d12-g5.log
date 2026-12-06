@@ -1,0 +1,14 @@
+﻿== 2026-12-05T23:59:37  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-g5.sh
+     Running tests\search_speed.rs (target\release\build\env/aa0b28acfc40510c\out\search_speed-aa0b28acfc40510c.exe)
+
+running 7 tests
+test every_opposing_switch_is_kept ... ok
+--
+error: test failed, to rerun pass `-p env --test search_speed`
+
+Caused by:
+  process didn't exit successfully: `C:\Users\grich\Code\poke-champions-gym\target\release\build\env/aa0b28acfc40510c\out\search_speed-aa0b28acfc40510c.exe --test-threads=2` (exit code: 0xc0000409, STATUS_STACK_BUFFER_OVERRUN)
+--
+error: 1 target failed:
+    `-p env --test search_speed`
+== exit 0 (0x00000000) after 55 s; peak process commit 6136 MB, peak job commit 6235 MB

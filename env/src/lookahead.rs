@@ -226,11 +226,18 @@ pub struct Config {
     /// read only the arrays and the batch's invariants; the scores are the same either way)
     pub cache: bool,
     /// with a scorer, at every pruned position: every switch of the opponent is kept besides the replies
-    /// `keeptheirs` and `mass` keep (default 1; 0: pruned as moves are)
+    /// `keeptheirs` and `mass` keep (default 0, pruned as moves are; 1: kept, which makes a depth-3 tree up
+    /// to about 4 times larger)
     pub keepswitches: bool,
     /// with a scorer, at pruned positions below the root: our switches are kept besides our `keepours`
     /// best actions (default 0)
     pub keepourswitches: bool,
+    /// with a scorer: the memory a decision's turn search may take, in MiB (contracts/SCORER.md section 2.1
+    /// step 10): its positions, arrays, kept leaves and the scorer's share per position, estimated before
+    /// each call and checked while a level is built; a level that would not fit is pruned (depth 2's level
+    /// 2) or dropped, a first call that would not fit leaves out its last worlds. 0: no limit; default
+    /// `default_memory_mb` (`CG_LOOKAHEAD_MEMORY_MB` when set, else 4096)
+    pub memory_mb: u32,
     /// the option keys the name gave
     pub given: Vec<String>,
     /// evidence checks used with worlds, and `movefix` (`worlds::Checks`)
@@ -239,15 +246,27 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, rowsfirst: false, rootkeep: 3, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), threads: 0, cache: false, keepswitches: true, keepourswitches: false, given: Vec::new(), checks: crate::worlds::Checks::default() }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, rowsfirst: false, rootkeep: 3, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), threads: 0, cache: false, keepswitches: false, keepourswitches: false, memory_mb: default_memory_mb(), given: Vec::new(), checks: crate::worlds::Checks::default() }
     }
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, movefix 0|1, clause 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1 and keepourswitches 0|1 (with a scorer); and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, movefix 0|1, clause 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1, keepourswitches 0|1 and memory_mb 0..1048576 (with a scorer); and sets, oracle";
 
 /// Deepest search with a scorer.
 pub const MAX_SCORER_DEPTH: u8 = 4;
+
+/// The default of `memory_mb` when `CG_LOOKAHEAD_MEMORY_MB` is not set: with the process (Python, the
+/// network) about 1.5 GB, a decision's search with pcsa's network then stays under 6 GB.
+pub const DEFAULT_MEMORY_MB: u32 = 4096;
+/// The largest `memory_mb` (1 TiB).
+pub const MAX_MEMORY_MB: u32 = 1 << 20;
+
+/// The default of `memory_mb`: the environment variable `CG_LOOKAHEAD_MEMORY_MB` (0..=`MAX_MEMORY_MB`, 0:
+/// no limit) when it is set, else `DEFAULT_MEMORY_MB`.
+pub fn default_memory_mb() -> u32 {
+    std::env::var("CG_LOOKAHEAD_MEMORY_MB").ok().and_then(|v| v.trim().parse::<u32>().ok()).filter(|m| *m <= MAX_MEMORY_MB).unwrap_or(DEFAULT_MEMORY_MB)
+}
 
 impl Config {
     /// The options a built-in name stands for; None when it is not a lookahead name or an option is bad.
@@ -263,7 +282,7 @@ impl Config {
     /// `sash`, `speed` and `speedfix` (each, whatever their order); `movefix` and `clause` (not touched by
     /// `checks`); with a scorer `blend`,
     /// `rowsfirst`, `rootkeep`, `keeptheirs`, `mass`, `keepours`, `budget_ms`, `previewscorer`, `previewms`, `previewdraws`,
-    /// `previewplayouts`, `previewturns`, `threads`, `cache`, `keepswitches` and `keepourswitches`;
+    /// `previewplayouts`, `previewturns`, `threads`, `cache`, `keepswitches`, `keepourswitches` and `memory_mb`;
     /// the rule masks (`masks::KEYS`,
     /// `masks::Rules::from_options`).
     pub fn check(name: &str) -> Result<Config, String> {
@@ -331,6 +350,7 @@ impl Config {
                 "cache" => c.cache = int(0, 1)? == 1,
                 "keepswitches" => c.keepswitches = int(0, 1)? == 1,
                 "keepourswitches" => c.keepourswitches = int(0, 1)? == 1,
+                "memory_mb" => c.memory_mb = int(0, MAX_MEMORY_MB as u64)? as u32,
                 "lead" => {
                     let ids: Option<Vec<SpeciesId>> = v.split('+').map(|x| SpeciesId::from_id(x.trim())).collect();
                     c.lead = ids.filter(|l| !l.is_empty()).ok_or_else(|| bad("species ids joined by +"))?;
@@ -777,8 +797,9 @@ pub struct LookaheadPlayer {
 /// position), previews the time limit stopped, positions where our odds were missing (the built-in one-turn
 /// worst case chose our action), replace requests of a playout where the engine's first replacement stood in
 /// for ours (`replace_fixed`). Then (`cache`) positions of the turn search the transposition cache found
-/// again (not asked again).
-pub const SCORER_COUNTS: &[&str] = &["scorer_decisions", "scorer_calls", "scorer_positions", "scorer_ended", "scorer_obs_us", "scorer_us", "scorer_errors", "scorer_history", "scorer_replaced", "scorer_capped", "scorer_levels", "scorer_expanded", "scorer_guard", "scorer_ours_missing", "scorer_budget", "scorer_previews", "scorer_preview_positions", "scorer_preview_obs_us", "scorer_preview_us", "scorer_preview_errors", "scorer_preview_budget", "scorer_playout_previews", "scorer_playouts", "scorer_playout_calls", "scorer_playout_positions", "scorer_playout_obs_us", "scorer_playout_us", "scorer_playout_capped", "scorer_playout_cut", "scorer_playout_budget", "scorer_playout_ours_missing", "scorer_playout_replace_fixed", "scorer_cache_hits"];
+/// again (not asked again). Then (`memory_mb`) decisions the memory bound cut (a level pruned or dropped, worlds
+/// left out of the first call).
+pub const SCORER_COUNTS: &[&str] = &["scorer_decisions", "scorer_calls", "scorer_positions", "scorer_ended", "scorer_obs_us", "scorer_us", "scorer_errors", "scorer_history", "scorer_replaced", "scorer_capped", "scorer_levels", "scorer_expanded", "scorer_guard", "scorer_ours_missing", "scorer_budget", "scorer_previews", "scorer_preview_positions", "scorer_preview_obs_us", "scorer_preview_us", "scorer_preview_errors", "scorer_preview_budget", "scorer_playout_previews", "scorer_playouts", "scorer_playout_calls", "scorer_playout_positions", "scorer_playout_obs_us", "scorer_playout_us", "scorer_playout_capped", "scorer_playout_cut", "scorer_playout_budget", "scorer_playout_ours_missing", "scorer_playout_replace_fixed", "scorer_cache_hits", "scorer_memory"];
 const S_DECISIONS: usize = 0;
 const S_CALLS: usize = 1;
 const S_POSITIONS: usize = 2;
@@ -812,6 +833,7 @@ const S_PLAYOUT_BUDGET: usize = 29;
 const S_PLAYOUT_OURS_MISSING: usize = 30;
 const S_PLAYOUT_REPLACE_FIXED: usize = 31;
 const S_CACHE_HITS: usize = 32;
+const S_MEMORY: usize = 33;
 
 impl LookaheadPlayer {
     pub fn new(cfg: Config) -> LookaheadPlayer {
@@ -1474,30 +1496,32 @@ impl PlayOn {
     }
 }
 
-/// Each world's part of a call built by `f`, in world order: without a pool on one PlayOn in turn (up to the
-/// first failure), else each world on its own PlayOn on the pool's threads (`hint`: the rows expected per
-/// world). Returns the PlayOns (one, or one per world) and the results.
+/// Each world's part of a call built by `f`, in world order, each world on its own PlayOn (`hint`: the
+/// rows expected for it), its arrays then cut to its positions (`scorer::shrink`: `join` copies them with
+/// no spare room beside): on the pool's threads, or without one in turn up to the first failure. Returns
+/// the PlayOns and the results.
 fn build_worlds<T: Send>(pool: Option<&crate::pool::Pool>, hint: &[usize], scale: (f64, f64), keep: bool, f: &(dyn Fn(usize, &mut PlayOn) -> Result<T, String> + Sync)) -> (Vec<PlayOn>, Vec<Result<T, String>>) {
+    let one = |w: usize| {
+        let mut pl = PlayOn::new(hint[w], scale, keep);
+        let r = f(w, &mut pl);
+        let m = pl.pos.len();
+        crate::scorer::shrink(&mut pl.obs, m);
+        (pl, r)
+    };
     match pool {
-        Some(p) if hint.len() > 1 && p.threads() > 1 => par_map(Some(p), hint.len(), &|w| {
-            let mut pl = PlayOn::new(hint[w], scale, keep);
-            let r = f(w, &mut pl);
-            (pl, r)
-        })
-        .into_iter()
-        .unzip(),
+        Some(p) if hint.len() > 1 && p.threads() > 1 => par_map(Some(p), hint.len(), &one).into_iter().unzip(),
         _ => {
-            let mut pl = PlayOn::new(hint.iter().sum(), scale, keep);
-            let mut out = Vec::with_capacity(hint.len());
+            let (mut parts, mut out) = (Vec::with_capacity(hint.len()), Vec::with_capacity(hint.len()));
             for w in 0..hint.len() {
-                let r = f(w, &mut pl);
+                let (pl, r) = one(w);
                 let bad = r.is_err();
+                parts.push(pl);
                 out.push(r);
                 if bad {
                     break;
                 }
             }
-            (vec![pl], out)
+            (parts, out)
         }
     }
 }
@@ -1505,7 +1529,8 @@ fn build_worlds<T: Send>(pool: Option<&crate::pool::Pool>, hint: &[usize], scale
 /// The PlayOns of `build_worlds` as one, in world order: their arrays one after the other (copied side by
 /// side on `pool`), their positions with each world's rows moved past the worlds before it (`prev`, and with
 /// `roots` `root_index` too), the leaves kept, the counts summed. Also per world the index of its first row
-/// in the call (all 0 when the worlds were built on one PlayOn: their indices are the call's already).
+/// in the call (0 for the one world of a call of one). The copy stands beside the parts (cut to their
+/// positions by `build_worlds`) only while it is made: twice the arrays at most (`memory_mb`).
 fn join(mut parts: Vec<PlayOn>, worlds: usize, roots: bool, pool: Option<&crate::pool::Pool>) -> (PlayOn, Vec<usize>) {
     if parts.len() == 1 {
         let mut pl = parts.pop().unwrap();
@@ -1635,6 +1660,13 @@ pub struct BudgetNote {
     pub scorer_ms_per_call: Option<f64>,
     /// the first call (always made) was predicted not to fit in the budget
     pub first_over: bool,
+    /// what made `cut` (or left worlds out): "time" (`budget_ms`) or "memory" (`memory_mb`); None: nothing
+    pub cut_reason: Option<String>,
+    /// the memory bound (`memory_mb`; 0: none), the search's estimated peak in MiB (its largest call), and
+    /// the worlds the bound left out of the first call (its last ones)
+    pub memory_mb: u32,
+    pub memory_estimated_mb: f64,
+    pub worlds_left_out: usize,
 }
 
 /// What a scorer's search adds to its `Analysis`.
@@ -1681,7 +1713,7 @@ pub struct Scored {
     pub our_switches_added: usize,
     /// positions where our odds were missing and the built-in one-turn worst case ranked our actions
     pub ours_missing: usize,
-    /// the time budget stopped the search (a level dropped)
+    /// the time budget or the memory bound stopped the search (a level dropped; `budget.cut_reason` says which)
     pub budget_stopped: bool,
     /// what the time budget did
     pub budget: BudgetNote,
@@ -1975,28 +2007,75 @@ fn cut_world(cx: &Ctx, wd: &Wd, st: &State, ws: u64, p: &[f64], ours: &[Option<C
 }
 
 /// Shared by a level's builders: the budget's check before each position searched further (`fits` given the
-/// positions built so far in the level by all of them), and the stop once it fails.
+/// positions built so far in the level by all of them), the memory bound's (`mem`, always on), and the stop
+/// once either fails (`by_mem`: the memory bound's).
 struct Stop<'a> {
     on: bool,
     flag: std::sync::atomic::AtomicBool,
     built: std::sync::atomic::AtomicUsize,
     fits: &'a (dyn Fn(usize) -> bool + Sync),
+    mem: &'a (dyn Fn(usize) -> bool + Sync),
+    by_mem: std::sync::atomic::AtomicBool,
 }
 
 impl Stop<'_> {
     fn halt(&self) -> bool {
         use std::sync::atomic::Ordering::Relaxed;
-        if !self.on {
-            return false;
-        }
         if self.flag.load(Relaxed) {
             return true;
         }
-        if !(self.fits)(self.built.load(Relaxed)) {
+        let k = self.built.load(Relaxed);
+        if !(self.mem)(k) {
+            self.by_mem.store(true, Relaxed);
+            self.flag.store(true, Relaxed);
+            return true;
+        }
+        if self.on && !(self.fits)(k) {
             self.flag.store(true, Relaxed);
             return true;
         }
         false
+    }
+}
+
+/// The memory bound (`memory_mb`, contracts/SCORER.md section 2.1 step 10), per position asked and kept to
+/// the decision's end: its value, odds and our odds, its world, its share of the lines' nodes (bytes).
+const HELD_BYTES: f64 = 256.0;
+/// Per position of a call beside its arrays while it is built and asked: its `Position`, the scorer's
+/// answers (bytes).
+const CALL_BYTES: f64 = 256.0;
+/// Per leaf kept for a deeper search (`Kept`: its State, our Views and what they hold; measured in
+/// env/tests/memory.rs at 15.4 KiB on average and 19.9 KiB at most, with room).
+pub const KEPT_BYTES: usize = 24 * 1024;
+/// The first call's lines through replacements, unknown before it is built: this share of its pairs'
+/// positions allowed for them.
+const REPLACE_ROOM: f64 = 1.5;
+
+/// A decision's memory bound in bytes (`cap`; infinite: none), the scorer's bytes per position of a call
+/// (`Scorer::position_bytes`) and the share of a call's worlds being built at once (threads over worlds).
+#[derive(Clone, Copy, Debug)]
+struct Mem {
+    cap: f64,
+    scorer: f64,
+    at_once: f64,
+}
+
+impl Mem {
+    /// The estimated peak of a call of `n` positions (`keep`: its leaves kept for a deeper search) after
+    /// `held` positions asked in the decision, `k_prev` leaves of the call before still kept (until this
+    /// call is built): the larger of its building (each world's part growing, up to 3 times its arrays, then
+    /// the parts copied together: twice the arrays; the earlier leaves kept) and its asking (the arrays,
+    /// the scorer's share per position).
+    fn need(&self, held: usize, k_prev: usize, n: f64, keep: bool) -> f64 {
+        let a = crate::scorer::ARRAY_BYTES as f64;
+        let kept = if keep { KEPT_BYTES as f64 } else { 0.0 };
+        let build = k_prev as f64 * KEPT_BYTES as f64 + n * (a * (2.0 + self.at_once) + CALL_BYTES + kept);
+        let call = n * (a + CALL_BYTES + self.scorer + kept);
+        held as f64 * HELD_BYTES + build.max(call)
+    }
+
+    fn fits(&self, held: usize, k_prev: usize, n: f64, keep: bool) -> bool {
+        self.need(held, k_prev, n, keep) <= self.cap
     }
 }
 
@@ -2380,13 +2459,27 @@ impl LookaheadPlayer {
         let pool = pool.as_deref();
         let t0 = Instant::now();
         let history = self.history_of(b, kind, sc.history());
-        // the threads this decision builds on: the pool's, at most one per world (one world: the calling
-        // thread alone)
-        let threads = if states.len() > 1 { pool.map_or(1, |p| p.threads().min(states.len())) } else { 1 };
         let cx = Ctx { n, shown, share: self.cfg.share, mass: self.cfg.mass, keeptheirs: self.cfg.keeptheirs as usize, keepours: self.cfg.keepours as usize, switches: self.cfg.keepswitches, our_switches: self.cfg.keepourswitches, cache: self.cfg.cache, rowsfirst: self.cfg.rowsfirst };
         // call 1, the worlds side by side: per world its history, its root and the root's lines
         let hint: Vec<usize> = states.iter().map(|(st, _, _)| 1 + history.len() + ours.len() * side_choices(st, 1, shown.as_ref()).len() * n).collect();
-        let (parts, built) = build_worlds(pool, &hint, scale, depth >= 2, &|w, pl| {
+        // the memory bound (contracts/SCORER.md section 2.1 step 10): the first call's positions are known
+        // before it is built but for the lines through replacements (`REPLACE_ROOM`); its last worlds are
+        // left out while it would not fit (one world at least)
+        let cap = if self.cfg.memory_mb == 0 { f64::INFINITY } else { self.cfg.memory_mb as f64 * 1048576.0 };
+        let mut mem = Mem { cap, scorer: sc.position_bytes() as f64, at_once: 1.0 };
+        let mut k = states.len();
+        let at_once = |k: usize| pool.map_or(1, |p| p.threads()).min(k) as f64 / k.max(1) as f64;
+        let first_fits = |k: usize| Mem { at_once: at_once(k), ..mem }.fits(0, 0, hint[..k].iter().sum::<usize>() as f64 * REPLACE_ROOM, depth >= 2);
+        while k > 1 && !first_fits(k) {
+            k -= 1;
+        }
+        let worlds_left_out = states.len() - k;
+        let (states, hint) = (&states[..k], &hint[..k]);
+        mem.at_once = at_once(k);
+        // the threads this decision builds on: the pool's, at most one per world (one world: the calling
+        // thread alone)
+        let threads = if states.len() > 1 { pool.map_or(1, |p| p.threads().min(states.len())) } else { 1 };
+        let (mut parts, built) = build_worlds(pool, hint, scale, depth >= 2, &|w, pl| {
             let (st, ws, wi) = &states[w];
             root_world(&cx, b, kind, &history, w, st, *ws, &worlds[*wi], &acts, ours, pl)
         });
@@ -2394,6 +2487,18 @@ impl LookaheadPlayer {
         for r in built {
             wds.push(r?);
         }
+        // built, the first call's last worlds are left out while it does not fit after all (its lines through
+        // replacements past `REPLACE_ROOM`)
+        if parts.len() > 1 {
+            let mut k = parts.len();
+            while k > 1 && !mem.fits(0, 0, parts[..k].iter().map(|p| p.pos.len()).sum::<usize>() as f64, depth >= 2) {
+                k -= 1;
+            }
+            parts.truncate(k);
+            wds.truncate(k);
+        }
+        let worlds_left_out = worlds_left_out + states.len() - wds.len();
+        let states = &states[..wds.len()];
         let (pl, firsts) = join(parts, wds.len(), true, pool);
         for (wd, &f) in wds.iter_mut().zip(&firsts) {
             wd.root += f;
@@ -2412,7 +2517,9 @@ impl LookaheadPlayer {
         let elapsed = move || started.elapsed().as_secs_f64() * 1000.0;
         let margin = budget_margin(budget);
         let fits = |need_ms: f64| budget == 0 || elapsed() + need_ms + margin <= budget as f64;
-        let mut bnote = BudgetNote { ms: budget, ..Default::default() };
+        let mut bnote = BudgetNote { ms: budget, memory_mb: self.cfg.memory_mb, worlds_left_out, ..Default::default() };
+        let mut cut_reason: Option<&'static str> = (worlds_left_out > 0).then_some("memory");
+        let mut mem_peak = mem.need(0, 0, m as f64, depth >= 2);
         self.timing.build(m, obs_ms);
         // the first call is always made
         if let Some(p) = self.timing.predict(m as f64) {
@@ -2518,6 +2625,14 @@ impl LookaheadPlayer {
                 }
                 let level = reached + 1;
                 let mut lprune = prune;
+                // the leaves kept that this level does not search further are done with
+                let mut on = vec![false; kept_g.len()];
+                frontier.iter().for_each(|&g| on[g] = true);
+                kept_g.iter_mut().zip(&on).filter(|(_, &o)| !o).for_each(|(k, _)| *k = None);
+                // the memory bound: the level's positions (kept for a deeper search below the last level)
+                // beside the positions asked so far and the frontier's leaves, kept until the level is built
+                let (held, k_prev, keep_new) = (vals.len(), kept_g.iter().filter(|k| k.is_some()).count(), level < depth);
+                let mem_fits = |positions: f64| mem.fits(held, k_prev, positions, keep_new);
                 // the level's predicted ms: building its positions and the scorer's call
                 let (per_call, per_pos) = self.timing.rates().unwrap_or((0.0, 0.0));
                 let build_rate = self.timing.build_rate();
@@ -2525,14 +2640,18 @@ impl LookaheadPlayer {
                 // degrading before dropping: depth 2's level 2 searched with the depth-3 pruning
                 let degrade = |frontier: &mut Vec<usize>, kept_root: &mut Vec<bool>, root_keep: &mut Vec<Vec<Option<Vec<usize>>>>, steps: &mut u64, kept_g: &[Option<Box<Kept>>]| -> Option<(Tally, usize)> {
                     let rc = cut_root(true, steps);
-                    if !fits(level_ms(size(&rc.frontier, kept_g, true, None))) {
+                    let positions = size(&rc.frontier, kept_g, true, None);
+                    if !fits(level_ms(positions)) || !mem_fits(positions) {
                         return None;
                     }
                     *frontier = rc.frontier;
                     (*kept_root, *root_keep) = (rc.kept_root, rc.root_keep);
                     Some((rc.t, rc.pruned_root))
                 };
-                if !fits(level_ms(size(&frontier, &kept_g, lprune, per_expanded))) {
+                let predicted = size(&frontier, &kept_g, lprune, per_expanded);
+                let (time_ok, mem_ok) = (fits(level_ms(predicted)), mem_fits(predicted));
+                if !(time_ok && mem_ok) {
+                    cut_reason = Some(if mem_ok { "time" } else { "memory" });
                     match (level == 2 && !lprune).then(|| degrade(&mut frontier, &mut kept_root, &mut root_keep, &mut steps, &kept_g)).flatten() {
                         Some((t, pr)) => {
                             (tally, pruned_root) = (t, pr);
@@ -2559,7 +2678,16 @@ impl LookaheadPlayer {
                     for &g in &frontier {
                         by_world[pos_world[g] as usize].push(g);
                     }
-                    let stop = Stop { on: budget > 0, flag: Default::default(), built: Default::default(), fits: &fits_built };
+                    // the memory bound checked with room for the positions searched further at that
+                    // moment on every thread (a position each)
+                    let room = (match (lprune, per_expanded) {
+                        (true, Some(x)) => x,
+                        (true, None) => roots_children * pruned_share,
+                        (false, _) => roots_children,
+                    } * threads as f64)
+                        .ceil();
+                    let mem_built = |k: usize| mem_fits(k as f64 + room);
+                    let stop = Stop { on: budget > 0, flag: Default::default(), built: Default::default(), fits: &fits_built, mem: &mem_built, by_mem: Default::default() };
                     let hint: Vec<usize> = by_world.iter().map(|f| f.len() * 4).collect();
                     let (parts, outs) = build_worlds(pool, &hint, scale, level < depth, &|w, pl| expand_world(&cx, w, &wds[w], &by_world[w], &kept_g, &odds, &ours_odds, &gave_g, level, lprune, &stop, pl));
                     let mut got: Vec<LevelOut> = Vec::with_capacity(outs.len());
@@ -2587,6 +2715,8 @@ impl LookaheadPlayer {
                         break (parts, new_exps, expanded, t);
                     }
                     steps += parts.iter().map(|p| p.steps).sum::<u64>();
+                    drop(parts);
+                    cut_reason = Some(if stop.by_mem.load(std::sync::atomic::Ordering::Relaxed) { "memory" } else { "time" });
                     if level == 2 && !lprune {
                         if let Some((t, pr)) = degrade(&mut frontier, &mut kept_root, &mut root_keep, &mut steps, &kept_g) {
                             (tally, pruned_root) = (t, pr);
@@ -2617,6 +2747,7 @@ impl LookaheadPlayer {
                     kept_g[g] = None;
                 }
                 let m2 = pos.len();
+                mem_peak = mem_peak.max(mem.need(held, k_prev, m2 as f64, keep_new));
                 level_expanded.push(expanded);
                 if expanded > 0 {
                     per_expanded = Some(m2 as f64 / expanded as f64);
@@ -2703,7 +2834,10 @@ impl LookaheadPlayer {
             bnote.scorer_ms_per_position = Some(r);
         }
         bnote.cut = cut;
+        bnote.cut_reason = cut_reason.map(String::from);
+        bnote.memory_estimated_mb = mem_peak / 1048576.0;
         let c = &mut self.scorer_counts.n;
+        c[S_MEMORY] += (cut_reason == Some("memory")) as u64;
         c[S_LEVELS] += reached as u64;
         c[S_GUARD] += tally.guard_added as u64;
         c[S_OURS_MISSING] += tally.ours_missing as u64;
@@ -2973,6 +3107,10 @@ impl LookaheadPlayer {
             y.set("scorer_ms_per_position", bn.scorer_ms_per_position.filter(|v| v.is_finite()).map_or(Json::Null, |v| Json::from((v * 1e4).round() / 1e4)));
             y.set("scorer_ms_per_call", r2(bn.scorer_ms_per_call));
             y.set("first_over", bn.first_over);
+            y.set("cut_reason", bn.cut_reason.as_deref().map_or(Json::Null, Json::from));
+            y.set("memory_mb", bn.memory_mb as i64);
+            y.set("memory_estimated_mb", (bn.memory_estimated_mb * 10.0).round() / 10.0);
+            y.set("worlds_left_out", bn.worlds_left_out as i64);
             o.set("budget", y);
             // the transposition cache (contracts/SCORER.md section 2.1)
             let mut z = Json::obj();

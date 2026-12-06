@@ -1,6 +1,6 @@
 # CG scorer contract
 
-Version 0.7, draft, 5 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
+Version 0.7.1, draft, 5 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
 returns, and how `lookahead` plays with it. Written for whoever wraps a trained network as a scorer: the
 network reads only the observation arrays of `contracts/MODEL.md` (0.7).
 
@@ -39,6 +39,13 @@ times the positions at depth 3: section 2.1 step 5); `keepourswitches` (default 
 besides our `keepours` best. 0.7 is CG 0.9.0.dev11's, which also changes the worlds (Item Clause without
 exception, the evidence facts `sitrus_berry` and `focus_sash`: section 7, "Item rules") and a playout's
 refused replacement (section 2.3 step 2, `replace_fixed`).
+0.7.1 (CG 0.9.0.dev12) bounds a decision's **memory** (`memory_mb`, default 4096 MiB or the environment
+variable `CG_LOOKAHEAD_MEMORY_MB`; section 2.1 step 10): a level that would not fit is pruned or dropped as
+the time budget does, a first call that would not fit leaves out its last worlds, `notes.search.budget` says
+so (`cut_reason` "memory", `memory_mb`, `memory_estimated_mb`, `worlds_left_out`) and `scorer_memory` counts
+it; a scorer may give its memory per position (`memory_per_position`, section 8; Rust
+`Scorer::position_bytes`). **`keepswitches` defaults to 0 again** (until tuning shows it helps; 1 is 0.7's
+search).
 
 ## 1. What a scorer is
 
@@ -115,7 +122,7 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
    - `keeptheirs` (default 3, 1..14) and `mass` (default 0.9, above 0 to 1): at every expanded position (the
      root included, for its kept actions) the opponent's choices are kept most likely first (ties to the lower
      index) until their odds reach `mass` or `keeptheirs` are kept (at least one).
-   - **Their switches** (0.7, `keepswitches`, default 1, 0 or 1): at every pruned position (depth 3 and up,
+   - **Their switches** (0.7, `keepswitches`, 0 or 1, default 0 since 0.7.1: 1 in 0.7): at every pruned position (depth 3 and up,
      and depth 2's level 2 when the budget prunes it, step 7), the root included, **every switch** among the
      opponent's choices there is kept besides the choices `keeptheirs` and `mass` keep, for every kept action
      of ours; their moves (Mega moves included) are pruned as before. We are more likely to be wrong about a
@@ -233,6 +240,33 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
    lines from one position that end the same whatever one side chose (a faster side's knock-out before the
    other moves, a move that fails), and the same replacement after them. `notes.search.cache` (section 9)
    and the count `scorer_cache_hits` say how often.
+10. **Memory bound** (0.7.1, `memory_mb`, 0..1048576 MiB, 0 = none; default 4096, or the environment variable
+   `CG_LOOKAHEAD_MEMORY_MB` when set). A decision's turn search holds, per call, the positions' arrays
+   (8,334 bytes a position, `scorer::ARRAY_BYTES`), the leaves kept to be searched further (their State and
+   our view, at most 24 KiB each, `lookahead::KEPT_BYTES`), a little per position asked (its values and odds,
+   its lines' nodes), and while the scorer reads a call, the scorer's own memory per position
+   (`Scorer::position_bytes`; the Python binding: the batch's copy into bytes plus the scorer's
+   `memory_per_position`, else 96 KiB, about pcsa's network's 63 to 77 KiB measured with room). Before each
+   call CG estimates its peak: the larger of its building (the parts of the worlds growing, then put together:
+   twice the arrays, the frontier's kept leaves still held) and its asking (the arrays and the scorer's share),
+   beside what earlier calls left (the positions asked, the frontier's leaves).
+   - **The first call**: its positions are known before it is built but for the lines through replacements
+     (half again allowed for them); while it would not fit, its last worlds are left out (one is always kept:
+     at most about 2,500 positions with `samples=16`). Built, it is checked again with its real size, and
+     worlds still left out if needed. `worlds_left_out` counts them.
+   - **Later levels**, as the time budget's (step 7): a level whose predicted size does not fit is pruned at
+     depth 2 (`pruned_level_2`) or dropped (`dropped_level_N`); while it is built, before each position
+     searched further, the positions built so far (with room for one position searched further per builder
+     thread) are checked, and the building stops when they would no longer fit. The leaves not searched
+     further are freed as each level starts.
+   - `notes.search.budget.cut_reason` is "memory" when the bound made the cut or left worlds out ("time" for
+     the budget), `memory_estimated_mb` the search's estimated peak (its largest call), and `scorer_memory`
+     counts the decisions the bound cut. Without a cut the search is unchanged, bit for bit.
+   Measured (bench/results/2026-12-05-dev12.md): the peak allocated in a decision stays under the estimate
+   (at most 0.95 of it, `env/tests/memory.rs`), and with pcsa's network the whole Python process stays under
+   3 GB with the default in the worst cases that crashed 0.9.0.dev11 (depth 4, 24 worlds, `keepswitches=1`,
+   no budget: 0.9.0.dev11 grew past what the machine could commit, and torch then wrote to memory it could
+   not commit: an access violation, exit 139).
 
 Held by `env/tests/search_speed.rs` (0.7): on 2, 3 and 4 threads every batch, score, matrix and count of
 depth 2, 3 and 4 equals one thread's (with and without the cache and `keepswitches`); the cache changes no
@@ -516,7 +550,9 @@ real request's in 315 of 315 (`False`) and 302 of 302 (`True`).
 
 Rust: `Scorer::score(&mut self, batch, values, odds)` fills, both arriving zeroed, `values` f32 [N] and
 `odds` f32 [N, 14]; `Scorer::scale() -> (bottom, top)`; `Scorer::history()` (section 7, default 0);
-`Scorer::notes()`, its own notes on the last call as JSON text (default none). The search calls
+`Scorer::notes()`, its own notes on the last call as JSON text (default none); `Scorer::position_bytes()`
+(0.7.1, default 0), the memory one of its calls takes per position beside the batch (section 2.1 step 10).
+The search calls
 `Scorer::score_with_ours(&mut self, batch, values, odds, ours) -> Result<bool, _>`, which also may fill `ours`
 f32 [N, 14] (arriving zeroed) and returns whether it did; its default calls `score` and returns false, so a
 scorer of 0.3 works unchanged. Python: section 8.
@@ -684,6 +720,9 @@ lookahead name may also hold `builds` and `brings`. The scorer object:
 
 - `scale`: (bottom, top), or a method returning it (required);
 - `history`: an int or a method (optional, default 0);
+- `memory_per_position` (0.7.1, optional): the bytes one of its calls takes per position of the batch, beyond
+  the batch's arrays (its own copies and working memory), for `memory_mb` (section 2.1 step 10); default
+  96 KiB;
 - `info`: a dict or a method (optional): checked as a policy's (`champions_gym.neural.check_info`: `contract`
   "0.7", `layout_hash`, `shapes` and `vocab` must all agree with this build; a mismatch raises
   `ModelMismatch`);
@@ -784,7 +823,9 @@ request's source is `mix_seed(seed, battle.decision)`).
   decision's ms predicted before its last call (null when the scorer had never been called before),
   `cut` null, `"pruned_level_2"` or `"dropped_level_N"` (section 2.1 step 7), `scorer_ms_per_position` and
   `scorer_ms_per_call` the scorer's rates as predicted after the decision, `first_over` the first call was
-  predicted not to fit;
+  predicted not to fit; 0.7.1: `cut_reason` null, "time" or "memory" (what made the cut or left worlds out),
+  `memory_mb` the bound (0: none), `memory_estimated_mb` the search's estimated peak in MiB, `worlds_left_out`
+  the worlds the bound left out of the first call (section 2.1 step 10);
 - `notes.search.cache` (0.7, beside `budget`): `on` (`cache`), `positions_unique` the positions asked (=
   `scorer.positions`), `hits` the positions the transposition cache found again in a world and call and
   did not ask again, `positions_total` their sum (section 2.1 step 9; the lines inside a shared subtree are
@@ -806,7 +847,7 @@ in the scorer), `scorer_playout_capped`, `scorer_playout_cut`, `scorer_playout_b
 stopped) and `scorer_playout_ours_missing`; a failed playout call counts in `scorer_preview_errors` and
 `preview_fallback` (section 2.3 step 9). 0.7 appends `scorer_playout_replace_fixed` (CG 0.9.0.dev11: the
 playouts' `replace_fixed` summed, section 2.3 step 2) and `scorer_cache_hits` (the turn search's
-`cache.hits` summed).
+`cache.hits` summed). 0.7.1 appends `scorer_memory` (decisions the memory bound cut, section 2.1 step 10).
 
 **The team preview's notes (0.5).** With a scorer the picks reply carries `notes.search` too:
 
@@ -957,7 +998,7 @@ reaches 2.5 turns on average (level 3 dropped in 5 of 10 decisions), against 3 w
 
 | Item | Value |
 |---|---|
-| Contract | 0.7, 5 Dec 2026, draft: the worlds' positions built in parallel (`threads`), the transposition cache (`cache`), every opposing switch kept at a pruned position (`keepswitches`, default 1) and `keepourswitches` (section 2.1 steps 5, 8, 9); with CG 0.9.0.dev11 also Item Clause without exception and the evidence facts `sitrus_berry` and `focus_sash` in the worlds (section 7), and a refused replacement in a playout played by the engine's first (section 2.3 step 2, `replace_fixed`, `scorer_playout_replace_fixed`). 0.6 (same day): team preview by playouts (section 2.3), `previewplayouts` and `previewturns`. 0.5.3 (same day): worlds follow the table's counts, `table` and `item_shares` in the notes, `recent` and `since`. 0.5.2 (4 Dec): `previewdraws` at team preview. 0.5.1 (same day): the budget predicts the scorer's time, depth 2 prunes before it drops, `notes.search.budget`. 0.5 (same day): team preview with the scorer (section 2.2), the batch field `preview`. 0.4 (same day): depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
+| Contract | 0.7.1, 5 Dec 2026, draft (CG 0.9.0.dev12): the memory bound (`memory_mb`, `CG_LOOKAHEAD_MEMORY_MB`, section 2.1 step 10; `cut_reason`, `memory_mb`, `memory_estimated_mb`, `worlds_left_out` in `notes.search.budget`, the count `scorer_memory`, the scorer's `memory_per_position`), `keepswitches` default 0 again. 0.7 (same day): the worlds' positions built in parallel (`threads`), the transposition cache (`cache`), every opposing switch kept at a pruned position (`keepswitches`, default 1) and `keepourswitches` (section 2.1 steps 5, 8, 9); with CG 0.9.0.dev11 also Item Clause without exception and the evidence facts `sitrus_berry` and `focus_sash` in the worlds (section 7), and a refused replacement in a playout played by the engine's first (section 2.3 step 2, `replace_fixed`, `scorer_playout_replace_fixed`). 0.6 (same day): team preview by playouts (section 2.3), `previewplayouts` and `previewturns`. 0.5.3 (same day): worlds follow the table's counts, `table` and `item_shares` in the notes, `recent` and `since`. 0.5.2 (4 Dec): `previewdraws` at team preview. 0.5.1 (same day): the budget predicts the scorer's time, depth 2 prunes before it drops, `notes.search.budget`. 0.5 (same day): team preview with the scorer (section 2.2), the batch field `preview`. 0.4 (same day): depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
 | Observation | `contracts/MODEL.md` 0.7 |
 | Live replies | `contracts/LIVE.md` 0.10 (`notes.search`) |
 

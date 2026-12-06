@@ -129,8 +129,8 @@ fn the_budget_is_kept() {
         if depth == 2 {
             // the full level 2 (thousands of positions) does not fit in 600 ms: it is pruned more often than
             // dropped (pruned 16 of 30 and dropped 6 with the 874 teams; 14 and 7 with the shipped pool of
-            // 0.9.0.dev11; with `keepswitches`, the default, the pruned level is larger: it is dropped a little
-            // more often)
+            // 0.9.0.dev11, with `keepswitches=1`, then the default: the pruned level is larger, it is dropped a
+            // little more often)
             assert!(pruned > n / 3 && pruned > dropped, "{} of {}, {} dropped", pruned, n, dropped);
         } else {
             assert!(dropped > n / 2, "{} of {}", dropped, n);
@@ -322,31 +322,32 @@ fn no_budget_with_the_world_options_off_is_as_before() {
     }
 }
 
-/// The digests of `DIGEST_CASES` as named (`keepswitches=1`, the default since contract 0.7), on one thread
-/// and on four. Depth 2 prunes nothing without a budget. On the 874 teams they are those with
-/// `keepswitches=0` (at depth 3 with `unseen=0` the opponent in those decisions never had a switch to choose:
-/// no switch at any root, `switches_added` 0); `keepswitches=1` is pinned by `UNSEEN_CASE` below. On the
-/// shipped pool the depth-3 case meets switches to keep: its digest differs from the one with
-/// `keepswitches=0`.
-const DIGESTS_NOW: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0xbcd9165d05136236, 16)];
+/// The digests of `DIGEST_CASES` with `keepswitches=1` (the default from contract 0.7 to 0.9.0.dev11; the
+/// default is 0 again since 0.9.0.dev12, so `DIGEST_CASES` as named give `DIGESTS`), on one thread and on
+/// four. Depth 2 prunes nothing without a budget. On the 874 teams they are those with `keepswitches=0` (at
+/// depth 3 with `unseen=0` the opponent in those decisions never had a switch to choose: no switch at any
+/// root, `switches_added` 0); `keepswitches=1` is pinned by `UNSEEN_CASE` below too. On the shipped pool the
+/// depth-3 case meets switches to keep: its digest differs from the one with `keepswitches=0`.
+const DIGESTS_KEEPSWITCHES: &[(u64, usize)] = &[(0x5e2322d8bd511e13, 13), (0xbcd9165d05136236, 16)];
 
 /// pcsa's shape under the default options: `unseen=1` (their switches to any member of a world's three),
 /// depth 3, three worlds, no budget, so that `keepswitches=1` keeps switches the odds did not.
 const UNSEEN_CASE: (&str, u64, u64) = ("lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0", 2, 57);
 
-/// `UNSEEN_CASE` with `keepswitches=0`, and as named (`keepswitches=1`), on any number of threads, on the
+/// `UNSEEN_CASE` with `keepswitches=0` (as named since 0.9.0.dev12), and with `keepswitches=1`, on any number of threads, on the
 /// shipped pool with the world quality of 0.9.0.dev11. On the 874 teams with `berry=0,sash=0,clause=0`
 /// (contract 0.7 alone): 0xf9148f3c7e85837f and 0x31976c9b533b7c58, over 19 decisions each (the same with
 /// the world options on). On the shipped pool with `berry=0,sash=0,clause=0,keepswitches=0`:
 /// 0x37965d166eb4cdf8 over 19.
 const UNSEEN_DIGESTS: [(u64, usize); 2] = [(0x59fa411f7dc77852, 19), (0x5f30b1a2b8523c96, 19)];
 
-/// `keepswitches=1` pinned: `UNSEEN_CASE`'s digest as named differs from its digest with `keepswitches=0`, and
-/// both are pinned, on one thread and on four.
+/// `keepswitches=1` pinned: `UNSEEN_CASE`'s digest with it differs from its digest with `keepswitches=0`, and
+/// both are pinned, on one thread and on four; as named (the default, `keepswitches=0` since 0.9.0.dev12) it
+/// is the one with `keepswitches=0`.
 #[test]
 fn every_switch_kept_is_pinned() {
     let (name, games, seed) = UNSEEN_CASE;
-    for (extra, want) in [(",keepswitches=0", UNSEEN_DIGESTS[0]), ("", UNSEEN_DIGESTS[1])] {
+    for (extra, want) in [(",keepswitches=0", UNSEEN_DIGESTS[0]), ("", UNSEEN_DIGESTS[0]), (",keepswitches=1", UNSEEN_DIGESTS[1])] {
         for t in [1, 4] {
             let got = budget_zero_digest(&format!("{}{},threads={}", name, extra, t), games, seed);
             println!("{}{},threads={} -> {:#018x} over {} decisions", name, extra, t, got.0, got.1);
@@ -356,16 +357,17 @@ fn every_switch_kept_is_pinned() {
     assert_ne!(UNSEEN_DIGESTS[0].0, UNSEEN_DIGESTS[1].0);
 }
 
-/// With `cache=1` as well, on one thread and on four (fewer positions in the batches, the same scores). On the
+/// With `cache=1` and `keepswitches=1`, on one thread and on four (fewer positions in the batches, the same scores as `DIGESTS_KEEPSWITCHES`). On the
 /// 874 teams with `berry=0,sash=0,clause=0` (contract 0.7 alone): 0x607758b96512cfa2 over 12 decisions and
 /// 0x11b7625208e81195 over 15.
 const DIGESTS_CACHED: &[(u64, usize)] = &[(0x93ef9cc353d43d4e, 13), (0xe1701fe3b31e67c9, 16)];
 
 /// With no budget the deeper search is the one before the budget's prediction, bit for bit, on one thread
-/// or several, with `keepswitches=0`; as named and with `cache=1`, on one thread or four, the digests of 0.7.
+/// or several, with `keepswitches=0` and as named (the default since 0.9.0.dev12, with `memory_mb`'s default
+/// bound); with `keepswitches=1`, alone and with `cache=1`, on one thread or four, the digests of 0.7.
 #[test]
 fn no_budget_is_unchanged() {
-    for (extra, want, threads) in [(",keepswitches=0", DIGESTS, [1, 3]), ("", DIGESTS_NOW, [1, 4]), (",cache=1", DIGESTS_CACHED, [1, 4])] {
+    for (extra, want, threads) in [(",keepswitches=0", DIGESTS, [1, 3]), ("", DIGESTS, [1, 4]), (",keepswitches=1", DIGESTS_KEEPSWITCHES, [1, 4]), (",cache=1,keepswitches=1", DIGESTS_CACHED, [1, 4])] {
         for t in threads {
             let got: Vec<(u64, usize)> = DIGEST_CASES.iter().map(|(name, games, seed)| budget_zero_digest(&format!("{}{},threads={}", name, extra, t), *games, *seed)).collect();
             for ((name, _, _), got) in DIGEST_CASES.iter().zip(&got) {

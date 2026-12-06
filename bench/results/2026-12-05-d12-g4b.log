@@ -1,0 +1,114 @@
+﻿== 2026-12-05T23:57:05  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-g4b.sh
+     Running tests\game.rs (target\release\build\env/20da227f3ca5210d\out\game-20da227f3ca5210d.exe)
+
+running 2 tests
+test forks_with_other_seeds_diverge ... ok
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests\labels.rs (target\release\build\env/a841e972583e0039\out\labels-a841e972583e0039.exe)
+
+running 2 tests
+test locked_opponents_are_forced ... ok
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.62s
+
+     Running tests\map_some_games.rs (target\release\build\env/3374b1763471533a\out\map_some_games-3374b1763471533a.exe)
+
+running 1 test
+test subsets_match_the_full_map ... ok
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests\mechanics.rs (target\release\build\env/ae54e61e17483977\out\mechanics-ae54e61e17483977.exe)
+
+running 13 tests
+test abilities_changed_kept_and_restored ... ok
+--
+test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.97s
+
+     Running tests\observe.rs (target\release\build\env/5ac09fabc065bd8c\out\observe-5ac09fabc065bd8c.exe)
+
+running 4 tests
+test manual_pickers_wait_at_preview ... ok
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.45s
+
+     Running tests\oracle.rs (target\release\build\env/a10647f306501fa7\out\oracle-a10647f306501fa7.exe)
+
+running 9 tests
+test a_revealed_move_left_out_is_counted ... ok
+--
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.41s
+
+     Running tests\order_agreement.rs (target\release\build\env/4b2fa437a5a00c54\out\order_agreement-4b2fa437a5a00c54.exe)
+
+running 3 tests
+test decision_type_agrees ... ok
+--
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.96s
+
+     Running tests\ports.rs (target\release\build\env/dab1e45a7e241ad7\out\ports-dab1e45a7e241ad7.exe)
+
+running 4 tests
+test best_matchup_rules_fire ... ok
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.53s
+
+     Running tests\replace_order.rs (target\release\build\env/2c1752fa01c04693\out\replace_order-2c1752fa01c04693.exe)
+
+running 3 tests
+test both_orders_give_the_same_battles_on_the_shipped_pool ... ok
+--
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.14s
+
+     Running tests\restore.rs (target\release\build\env/bc145ff6d7b46404\out\restore-bc145ff6d7b46404.exe)
+
+running 5 tests
+test restore_into_a_game_its_pickers_just_started ... ok
+--
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 58.62s
+
+     Running tests\sets_mega.rs (target\release\build\env/642713cb17ee3ce3\out\sets_mega-642713cb17ee3ce3.exe)
+
+running 1 test
+test a_megas_shown_ability_keeps_the_common_build ... ok
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests\speed_check.rs (target\release\build\env/f9d0190dfd1fbab5\out\speed_check-f9d0190dfd1fbab5.exe)
+
+running 3 tests
+test speed_chain_agrees ... ok
+--
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+     Running tests\style_pilots.rs (target\release\build\env/b704bb24bcb8ce77\out\style_pilots-b704bb24bcb8ce77.exe)
+
+running 12 tests
+test c1_takes_a_free_ko ... ok
+--
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 44.13s
+
+     Running tests\teams.rs (target\release\build\env/8b1adca1af649ddf\out\teams-8b1adca1af649ddf.exe)
+
+running 5 tests
+test dropped_teams_keep_index_and_reason ... ok
+--
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests\threads.rs (target\release\build\env/b85dc511d56ba6c8\out\threads-b85dc511d56ba6c8.exe)
+
+running 2 tests
+test threads_give_the_same_checks ... ok
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.25s
+
+     Running tests\world_quality.rs (target\release\build\env/4c04f0a0c17d0e37\out\world_quality-4c04f0a0c17d0e37.exe)
+
+running 11 tests
+test a_replaced_item_meets_the_speed_facts ... ok
+--
+test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+== exit 0 (0x00000000) after 151 s; peak process commit 5851 MB, peak job commit 5951 MB

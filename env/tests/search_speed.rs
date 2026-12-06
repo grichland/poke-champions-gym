@@ -105,7 +105,11 @@ impl Scorer for Rec {
                 }
             }
         }
-        self.seen.lock().unwrap().push(b.clone());
+        // kept only when the caller holds the list (a test that drops it keeps no batches: their arrays are
+        // gigabytes over a depth-4 test)
+        if Arc::strong_count(&self.seen) > 1 {
+            self.seen.lock().unwrap().push(b.clone());
+        }
         Ok(self.ours.is_some())
     }
 }
@@ -139,12 +143,12 @@ fn run(name: &str, bs: &[(Battle, ReqKind, bool)], take: usize) -> (Vec<String>,
 
 /// The worlds built side by side give the very search of one thread: every batch (positions and arrays),
 /// score, matrix, count and step, at depth 2, 3 and 4 with no budget, for 2, 3 and 4 threads (as named,
-/// with the cache, and without `keepswitches`).
+/// with the cache, and with `keepswitches`).
 #[test]
 fn threads_give_the_same_search() {
     let bs = battles(6, 61);
     for (depth, take) in [(2u8, 10usize), (3, 8), (4, 4)] {
-        for extra in ["", ",cache=1", ",keepswitches=0"] {
+        for extra in ["", ",cache=1", ",keepswitches=1"] {
             let name = |t: usize| format!("lookahead@depth={},worlds=4,unseen=1,blend=0.5,budget_ms=0,previewscorer=0,threads={}{}", depth, t, extra);
             let one = run(&name(1), &bs, take);
             assert_eq!(one.0.len(), take);
@@ -222,7 +226,7 @@ fn the_cache_changes_only_the_positions() {
     assert_eq!(sc.get("threads").and_then(|x| x.as_f64()), Some(2.0));
 }
 
-/// `keepswitches=1` (the default) with the opponent's switches at no odds: at every pruned position every
+/// `keepswitches=1` with the opponent's switches at no odds: at every pruned position every
 /// switch of theirs is kept for every kept action of ours (at the root: exactly, by the notes; below it: by
 /// the replies the batches hold), each kept reply taking its own odds in the blend; `keepswitches=0` prunes
 /// them as moves (only the guard may keep one).
@@ -294,13 +298,13 @@ fn every_opposing_switch_is_kept() {
     assert!(seen_children[1] > 2 * seen_children[0], "{:?}", seen_children);
 }
 
-/// With `keepswitches=1` (the default) their moves are still pruned: at every pruned position, per kept action
+/// With `keepswitches=1` their moves are still pruned: at every pruned position, per kept action
 /// of ours, the opposing replies kept that are not switches are at most `keeptheirs` + 1 (the guard's), at
 /// the root (by the notes) and below it (by the batches); and the root does leave moves out.
 #[test]
 fn moves_are_still_pruned() {
     let bs = battles(3, 83);
-    let (mut p, _, seen) = player("lookahead@depth=3,worlds=2,unseen=1,budget_ms=0,keeptheirs=2,cache=0,threads=2", false, None);
+    let (mut p, _, seen) = player("lookahead@depth=3,worlds=2,unseen=1,budget_ms=0,keeptheirs=2,cache=0,threads=2,keepswitches=1", false, None);
     let (mut roots, mut cut, mut groups, mut with_switch) = (0usize, 0usize, 0usize, 0usize);
     for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(30) {
         seen.lock().unwrap().clear();
@@ -394,9 +398,9 @@ fn our_switches_are_kept_when_asked() {
 #[test]
 fn the_options() {
     let d = Config::default();
-    assert_eq!((d.threads, d.cache, d.keepswitches, d.keepourswitches), (0, false, true, false));
-    let c = Config::parse("lookahead@threads=3,cache=1,keepswitches=0,keepourswitches=1").unwrap();
-    assert_eq!((c.threads, c.cache, c.keepswitches, c.keepourswitches), (3, true, false, true));
+    assert_eq!((d.threads, d.cache, d.keepswitches, d.keepourswitches), (0, false, false, false));
+    let c = Config::parse("lookahead@threads=3,cache=1,keepswitches=1,keepourswitches=1").unwrap();
+    assert_eq!((c.threads, c.cache, c.keepswitches, c.keepourswitches), (3, true, true, true));
     for bad in ["threads=0", "threads=65", "cache=2", "keepswitches=x", "keepourswitches=2"] {
         let e = Config::check(&format!("lookahead@{}", bad)).unwrap_err();
         assert!(e.contains(bad.split('=').next().unwrap()), "{}: {}", bad, e);

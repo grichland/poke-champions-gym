@@ -1,0 +1,26 @@
+﻿== 2026-12-05T23:36:28  [C:\Users\grich\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproA.sh
+champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12\champions_gym\__init__.py 0.9.0.dev11
+    call 3: 3528 positions, commit before 1082 MB, max during 1334 MB (+252 MB, 73.1 KB/position)
+t4 v0 worlds=12,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 8 (logged 8) {'1': 0.1104, '8': 0.3179, '10': 0.2957} depth 3 pos 4353 1.9s
+    mem ws 632 MB (peak 904), commit 1039 MB (peak 1334) budget {'cut': None, 'cut_reason': None, 'first_over': False, 'memory_estimated_mb': 388.1, 'memory_mb': 4096, 'ms': 0, 'predicted_ms': 1456.28, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.3983, 'worlds_left_out': 0}
+    call 1: 1188 positions, commit before 1076 MB, max during 1138 MB (+62 MB, 53.4 KB/position)
+    call 2: 2072 positions, commit before 1173 MB, max during 1253 MB (+80 MB, 39.5 KB/position)
+    call 3: 14002 positions, commit before 1310 MB, max during 2358 MB (+1048 MB, 76.6 KB/position)
+t4 v1 worlds=48,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 8 (logged 8) {'1': 0.0814, '8': 0.3106, '10': 0.2934} depth 3 pos 17262 7.5s
+    mem ws 1006 MB (peak 1843), commit 1438 MB (peak 2358) budget {'cut': None, 'cut_reason': None, 'first_over': False, 'memory_estimated_mb': 1540.2, 'memory_mb': 4096, 'ms': 0, 'predicted_ms': 6405.91, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.4107, 'worlds_left_out': 0}
+    call 2: 1520 positions, commit before 1037 MB, max during 1240 MB (+203 MB, 136.8 KB/position)
+    call 3: 15872 positions, commit before 1319 MB, max during 2363 MB (+1044 MB, 67.4 KB/position)
+t4 v2 worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 10 (logged 8) {'1': 0.1259, '8': 0.3877, '10': 0.4057} depth 3 pos 17983 7.0s
+    mem ws 1066 MB (peak 1872), commit 1579 MB (peak 2363) budget {'cut': None, 'cut_reason': None, 'first_over': False, 'memory_estimated_mb': 1745.5, 'memory_mb': 4096, 'ms': 0, 'predicted_ms': 5814.86, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.3599, 'worlds_left_out': 0}
+    call 2: 3351 positions, commit before 1234 MB, max during 1422 MB (+188 MB, 57.4 KB/position)
+t4 v3 worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 10 (logged 8) {'1': 0.0055, '8': 0.4116, '10': 0.5164} depth 2 pos 3942 1.2s
+    mem ws 665 MB (peak 1872), commit 1089 MB (peak 2363) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 447.1, 'memory_mb': 4096, 'ms': 0, 'predicted_ms': 1165.24, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.2751, 'worlds_left_out': 0}
+    call 2: 7869 positions, commit before 1294 MB, max during 1837 MB (+543 MB, 70.7 KB/position)
+t4 v4 worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 10 (logged 8) {'1': -0.0117, '8': 0.2895, '10': 0.4319} depth 2 pos 8460 2.7s
+    mem ws 840 MB (peak 1872), commit 1289 MB (peak 2363) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 1049.7, 'memory_mb': 4096, 'ms': 0, 'predicted_ms': 2161.26, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.2896, 'worlds_left_out': 0}
+    call 2: 1861 positions, commit before 1337 MB, max during 1352 MB (+15 MB, 8.3 KB/position)
+    call 3: 23350 positions, commit before 1480 MB, max during 2981 MB (+1501 MB, 65.8 KB/position)
+t4 v5 worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 10 (logged 8) {'1': 0.1258, '8': 0.3826, '10': 0.3961} depth 3 pos 25802 9.1s
+    mem ws 1040 MB (peak 2487), commit 1529 MB (peak 2981) budget {'cut': None, 'cut_reason': None, 'first_over': False, 'memory_estimated_mb': 2567.7, 'memory_mb': 4096, 'ms': 0, 'predicted_ms': 7367.13, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.3296, 'worlds_left_out': 0}
+anomalies []
+== exit 0 (0x00000000) after 33 s; peak process commit 2981 MB, peak job commit 3071 MB

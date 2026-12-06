@@ -27,7 +27,9 @@
 //!   Pokemon used one of them last turn (the last turn's record).
 //! - `noboostko`: setup moves (`track::is_setup`) while their active's best shown move, at the fixed roll
 //!   times its accuracy and hits, takes our current HP or more; setup that raises only Defense, Sp. Def or
-//!   evasion stays open.
+//!   evasion stays open. A move that fails against a status move (`movefx::fails_into_status`: Sucker
+//!   Punch, Upper Hand, Counter, Mirror Coat, Metal Burst, Comeuppance) is no KO line here: setup moves are
+//!   status moves.
 //! - `maxboosts` N / `maxheals` N: the same Pokemon used setup moves / recovery moves (`track::is_recovery`:
 //!   a status move that heals or drains) N turns in a row: those moves are closed.
 //! - `maxsame` N: the same Pokemon used the same move N turns in a row against the same opposing active: that
@@ -497,7 +499,8 @@ pub fn closed(rules: &Rules, b: &Battle, kind: ReqKind) -> Vec<(usize, Rule)> {
     if rules.boost_ko {
         if let Some(f) = &foe_info {
             if hp > 0.0 {
-                let best = field_moves(b, f.w).iter().flatten().map(|&mv| estimate(&field, &f.fighter, mv, &me_f, Some(b)).expected() / hp).fold(0.0f32, f32::max);
+                // setup moves are status moves: Sucker Punch and its like fail against them (no KO line)
+                let best = field_moves(b, f.w).iter().flatten().filter(|&&mv| !cg_engine::sim::movefx::fails_into_status(mv)).map(|&mv| estimate(&field, &f.fighter, mv, &me_f, Some(b)).expected() / hp).fold(0.0f32, f32::max);
                 if best >= 1.0 {
                     let bad = per_slot(&|mv| {
                         let r = t.raises[mv.0 as usize];

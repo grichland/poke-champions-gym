@@ -1,0 +1,5 @@
+﻿== 2026-12-05T23:07:21  [C:\Users\grich\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-snap11.sh
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.87s
+python-ext.sh: wrote python/champions_gym/_cg.cp312-win_amd64.pyd
+snapshot in /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12/cg11
+== exit 0 (0x00000000) after 2 s; peak process commit 69 MB, peak job commit 118 MB

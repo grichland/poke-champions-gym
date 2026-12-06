@@ -126,7 +126,19 @@ pub trait Scorer: Send {
     fn notes(&mut self) -> Option<String> {
         None
     }
+    /// The memory one of its calls takes per position of the batch, in bytes, beside the batch the search
+    /// holds (its copies of the arrays, its working memory): what `memory_mb` counts for the scorer
+    /// (contracts/SCORER.md section 2.1 step 10). Default 0 (a scorer that reads the batch in place).
+    fn position_bytes(&self) -> usize {
+        0
+    }
 }
+
+/// The bytes of one position's arrays in an `ObsArrays` (every array's share of one entry).
+pub const ARRAY_BYTES: usize = {
+    use crate::observe::{ROWS_LEN, ROW_IDS_LEN};
+    ROWS_LEN * 4 + ROW_IDS_LEN * 4 + obs::FIELD * 4 + obs::LAST * 4 + obs::LAST_IDS * 4 + obs::MASK + N_OPP * 4 + obs::PREVIEW * 4 + obs::PREVIEW + 1 + 1 + 8 + 4
+};
 
 /// The value of a finished game on the scale: top for a win of side `us`, bottom for a loss, the middle
 /// otherwise (a tie).
@@ -366,6 +378,25 @@ pub fn truncate(o: &mut ObsArrays, n: usize) {
     o.kind.truncate(n);
     o.decision.truncate(n);
     o.set_fallbacks.truncate(n);
+}
+
+/// Keeps the first `n` entries of `o` and gives back the memory past them (a part built with room to grow,
+/// before `concat` copies it: the copy then never stands beside spare room).
+pub fn shrink(o: &mut ObsArrays, n: usize) {
+    truncate(o, n);
+    o.rows.shrink_to_fit();
+    o.row_ids.shrink_to_fit();
+    o.field.shrink_to_fit();
+    o.last.shrink_to_fit();
+    o.last_ids.shrink_to_fit();
+    o.mask.shrink_to_fit();
+    o.opp_prior.shrink_to_fit();
+    o.opp_preview.shrink_to_fit();
+    o.opp_preview_seen.shrink_to_fit();
+    o.seat.shrink_to_fit();
+    o.kind.shrink_to_fit();
+    o.decision.shrink_to_fit();
+    o.set_fallbacks.shrink_to_fit();
 }
 
 /// The first `n` entries of each of `parts`, one part after the other, in one `ObsArrays`; the parts are

@@ -1,0 +1,9 @@
+﻿== 2026-12-05T23:14:53  [C:\Users\grich\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproDm.sh
+champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg11\champions_gym\__init__.py 0.9.0.dev11
+    call 2: 8222 positions, commit before 1242 MB, max during 1242 MB (+0 MB, 0.0 KB/position)
+    call 3: 212538 positions, commit before 4452 MB, max during 4516 MB (+64 MB, 0.3 KB/position)
+t4 v0 worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 10 (logged 8) {'1': -0.0454, '8': 0.0705, '10': 0.1981} depth 3 pos 221351 5.3s
+    mem ws 547 MB (peak 4229), commit 985 MB (peak 4674) budget {'cut': None, 'first_over': False, 'ms': 0, 'predicted_ms': 4930.55, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.0036}
+anomalies []
+python exit 0
+== exit 0 (0x00000000) after 8 s; peak process commit 4675 MB, peak job commit 4770 MB

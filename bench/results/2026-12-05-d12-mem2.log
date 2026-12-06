@@ -1,0 +1,31 @@
+﻿== 2026-12-05T23:25:26  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-mem.sh
+    Finished `release` profile [optimized + debuginfo] target(s) in 1m 12s
+     Running tests\memory.rs (target\release\build\env/1d291f3bac715b9d\out\memory-1d291f3bac715b9d.exe)
+
+running 5 tests
+kept leaves: 414, mean 15753 bytes, most 20329 (KEPT_BYTES 24576)
+test a_kept_leaf ... ok
+held after each game (MiB): [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+peak in each game (MiB): [238.4, 173.0, 150.5, 271.2, 146.9, 186.4, 242.8, 241.5, 139.6, 177.8, 180.6, 242.2]
+test a_player_does_not_grow ... ok
+lookahead@depth=4,worlds=8,budget_ms=0,threads=2,keeptheirs=14,mass=1,keepswitches=1,memory_mb=48: 10 decisions, 8 cut, 0 with worlds left out, most 34.7 MiB, scorer_memory 9
+
+thread 'the_bound_holds' (29516) panicked at env\tests\memory.rs:220:13:
+BudgetNote { ms: 0, predicted_ms: None, cut: Some("dropped_level_2"), scorer_ms_per_position: Some(0.00014928684627575278), scorer_ms_per_call: Some(0.0), first_over: false, cut_reason: Some("memory"), memory_mb: 24, memory_estimated_mb: 25.237347151103776, worlds_left_out: 5 }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test the_bound_holds ... FAILED
+test the_option ... ok
+lookahead@depth=2,worlds=6,budget_ms=0,threads=1,memory_mb=0: 12 decisions, most 253.6 MiB, used / estimated at most 0.94
+lookahead@depth=3,worlds=6,budget_ms=0,threads=2,memory_mb=0,keeptheirs=14,mass=1,keepswitches=1: 12 decisions, most 503.3 MiB, used / estimated at most 0.88
+lookahead@depth=3,worlds=1,budget_ms=0,threads=1,memory_mb=0,keepours=11,keeptheirs=14,mass=1: 12 decisions, most 467.4 MiB, used / estimated at most 0.94
+test the_estimate_holds ... ok
+
+failures:
+
+failures:
+    the_bound_holds
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 52.53s
+
+error: test failed, to rerun pass `-p env --test memory`
+== exit 0 (0x00000000) after 126 s; peak process commit 799 MB, peak job commit 906 MB

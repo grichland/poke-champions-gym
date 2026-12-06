@@ -1,0 +1,80 @@
+﻿== 2026-12-05T23:47:21  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-g2.sh
+     Running tests\scorer.rs (target\release\build\env/f8cc4843d02b2391\out\scorer-f8cc4843d02b2391.exe)
+
+running 10 tests
+--
+thread 'a_panic_keeps_the_scorer' (17020) panicked at env\tests\scorer.rs:732:13:
+boom
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+--
+HistoryRun { searched: 397, matched: 18993, after: 44876, leaves: 98344, hist: 25795, betweens: 15405, with_prev: 23475, digests: [] }
+ok
+test history_store_on_a_rerun_and_both_seats ... ok
+--
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 56.90s
+
+     Running tests\scorer_budget.rs (target\release\build\env/06453a637afadf66\out\scorer_budget-06453a637afadf66.exe)
+
+running 7 tests
+test every_switch_kept_is_pinned ... lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=0,threads=1 -> 0x59fa411f7dc77852 over 19 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=0,threads=4 -> 0x59fa411f7dc77852 over 19 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,threads=1 -> 0x59fa411f7dc77852 over 19 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,threads=4 -> 0x59fa411f7dc77852 over 19 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,threads=1 -> 0x5f30b1a2b8523c96 over 19 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,threads=4 -> 0x5f30b1a2b8523c96 over 19 decisions
+ok
+test no_budget_is_unchanged ... lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,keepswitches=0,threads=1 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,keepswitches=0,threads=1 -> 0x5b0473c737162d3f over 16 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,keepswitches=0,threads=3 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,keepswitches=0,threads=3 -> 0x5b0473c737162d3f over 16 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,threads=1 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,threads=1 -> 0x5b0473c737162d3f over 16 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,threads=4 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,threads=4 -> 0x5b0473c737162d3f over 16 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,keepswitches=1,threads=1 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,keepswitches=1,threads=1 -> 0xbcd9165d05136236 over 16 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,keepswitches=1,threads=4 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,keepswitches=1,threads=4 -> 0xbcd9165d05136236 over 16 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,cache=1,keepswitches=1,threads=1 -> 0x93ef9cc353d43d4e over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,cache=1,keepswitches=1,threads=1 -> 0xe1701fe3b31e67c9 over 16 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,cache=1,keepswitches=1,threads=4 -> 0x93ef9cc353d43d4e over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,cache=1,keepswitches=1,threads=4 -> 0xe1701fe3b31e67c9 over 16 decisions
+ok
+test no_budget_with_the_world_options_off_is_as_before ... lookahead@berry=0,sash=0,clause=0,keepswitches=0,threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,threads=1 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@berry=0,sash=0,clause=0,keepswitches=0,threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,threads=1 -> 0xd2b86932bbea1af2 over 16 decisions
+lookahead@berry=0,sash=0,clause=0,keepswitches=0,threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,threads=3 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@berry=0,sash=0,clause=0,keepswitches=0,threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,threads=3 -> 0xd2b86932bbea1af2 over 16 decisions
+ok
+test the_budget_is_kept ... depth 2 threads 1: 30 decisions, slowest 361.3 ms, cut 21 (level 2 pruned 14, dropped 7), searched deeper 23
+--
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 167.23s
+
+     Running tests\scorer_depth.rs (target\release\build\env/1d124618350a305a\out\scorer_depth-1d124618350a305a.exe)
+
+running 12 tests
+--
+test depth_one_is_unchanged ... lookahead@threads=2,threads=1 -> 0xc94f4a82291c338b over 227 decisions
+lookahead@threads=2,worlds=2,samples=2,threads=1 -> 0xf1a6f7a79b5b3099 over 104 decisions
+lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1,threads=1 -> 0xb5ede91d8ef078ab over 104 decisions
+lookahead@threads=2,threads=3 -> 0xc94f4a82291c338b over 227 decisions
+lookahead@threads=2,worlds=2,samples=2,threads=3 -> 0xf1a6f7a79b5b3099 over 104 decisions
+lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1,threads=3 -> 0xb5ede91d8ef078ab over 104 decisions
+lookahead@threads=2,cache=1,threads=1 -> 0x1f5bf73d89124608 over 227 decisions
+lookahead@threads=2,worlds=2,samples=2,cache=1,threads=1 -> 0xbd0ace72dd81c9ce over 104 decisions
+lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1,cache=1,threads=1 -> 0x53d4900d6de085c6 over 104 decisions
+lookahead@threads=2,cache=1,threads=4 -> 0x1f5bf73d89124608 over 227 decisions
+lookahead@threads=2,worlds=2,samples=2,cache=1,threads=4 -> 0xbd0ace72dd81c9ce over 104 decisions
+lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1,cache=1,threads=4 -> 0x53d4900d6de085c6 over 104 decisions
+ok
+test depth_one_with_the_world_options_off_is_as_before ... lookahead@threads=2,berry=0,sash=0,clause=0,keepswitches=0,threads=1 -> 0xb3672cb831f7a9ad over 227 decisions
+lookahead@threads=2,worlds=2,samples=2,berry=0,sash=0,clause=0,keepswitches=0,threads=1 -> 0x753bc1280cf4cb2f over 104 decisions
+lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1,berry=0,sash=0,clause=0,keepswitches=0,threads=1 -> 0xb5ede91d8ef078ab over 104 decisions
+lookahead@threads=2,berry=0,sash=0,clause=0,keepswitches=0,threads=3 -> 0xb3672cb831f7a9ad over 227 decisions
+lookahead@threads=2,worlds=2,samples=2,berry=0,sash=0,clause=0,keepswitches=0,threads=3 -> 0x753bc1280cf4cb2f over 104 decisions
+lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1,berry=0,sash=0,clause=0,keepswitches=0,threads=3 -> 0xb5ede91d8ef078ab over 104 decisions
+ok
+test depth_three_plays_games ... {"builds_exact": 219, "builds_generated": 0, "builds_given": 0, "builds_incomplete": 0, "builds_matched": 0, "builds_topped": 0, "decisions": 49, "depth2": 0, "excl_focus_sash": 0, "excl_item_clause": 7, "excl_sitrus_berry": 4, "facts_dropped": 0, "fallback": 0, "items_replaced": 0, "mask_boost_ko": 0, "mask_boosts": 0, "mask_double_protect": 0, "mask_failing_status": 0, "mask_heals": 0, "mask_mirror": 0, "mask_null_move": 0, "mask_redundant_field": 0, "mask_same_move": 0, "mask_switches": 0, "mask_wasted_self": 0, "preview": 6, "preview_fallback": 0, "scorer_budget": 0, "scorer_cache_hits": 0, "scorer_calls": 124, "scorer_capped": 0, "scorer_decisions": 43, "scorer_ended": 6021, "scorer_errors": 0, "scorer_expanded": 20935, "scorer_guard": 10940, "scorer_history": 0, "scorer_levels": 126, "scorer_memory": 0, "scorer_obs_us": 8412658, "scorer_ours_missing": 20732, "scorer_playout_budget": 0, "scorer_playout_calls": 0, "scorer_playout_capped": 0, "scorer_playout_cut": 0, "scorer_playout_obs_us": 0, "scorer_playout_ours_missing": 0, "scorer_playout_positions": 0, "scorer_playout_previews": 0, "scorer_playout_replace_fixed": 0, "scorer_playout_us": 0, "scorer_playouts": 0, "scorer_positions": 165978, "scorer_preview_budget": 0, "scorer_preview_errors": 0, "scorer_preview_obs_us": 831316, "scorer_preview_positions": 21600, "scorer_preview_us": 13137, "scorer_previews": 6, "scorer_replaced": 60013, "scorer_us": 18687, "search": 37, "search_replace": 6, "single": 6, "worlds": 43}
+--
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 106.60s
+
+== exit 0 (0x00000000) after 332 s; peak process commit 1635 MB, peak job commit 1736 MB

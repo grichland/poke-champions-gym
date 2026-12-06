@@ -669,6 +669,48 @@ def test_preview_and_seed_in_a_session():
         assert len(n["options"]) * n["world_count"] == n["scorer"]["positions"] and "actions" not in n
 
 
+class Big(Material):
+    """Material declaring a large memory per position (`memory_per_position`, SCORER.md 0.7.1 section 2.1 step 10),
+    its batches kept."""
+
+    memory_per_position = 256 << 10
+
+    def __init__(self):
+        super().__init__()
+        self.batches = []
+
+    def score(self, b):
+        self.batches.append(b)
+        return super().score(b)
+
+
+def test_the_memory_bound():
+    """`memory_mb` with a Python scorer: its `memory_per_position` counts, a level that would not fit is dropped
+    and the notes and counts say so; 0 is no bound; a bad `memory_per_position` is refused."""
+    p = Noted("lookahead@depth=3,worlds=4,budget_ms=0,memory_mb=64", Big())
+    cg.play_games(p, "tower", 1, seed=8, batch=1)
+    assert p.seen and not p.errors
+    cut = [n for n, _, _ in p.seen if n["budget"]["cut_reason"] == "memory"]
+    assert cut and p.counts()["scorer_memory"] == len(cut)
+    for n, _, _ in p.seen:
+        b = n["budget"]
+        assert b["memory_mb"] == 64 and b["memory_estimated_mb"] <= 64, b
+    p = Noted("lookahead@depth=3,worlds=4,budget_ms=0,memory_mb=0", Big())
+    cg.play_games(p, "tower", 1, seed=8, batch=1)
+    assert all(n["budget"]["cut_reason"] is None and n["budget"]["memory_mb"] == 0 for n, _, _ in p.seen)
+    assert p.counts()["scorer_memory"] == 0
+
+    class Bad(Material):
+        memory_per_position = -1
+
+    try:
+        ScorerPlayer("lookahead@depth=2", scorer=Bad())
+    except Exception as e:
+        assert "memory_per_position" in str(e)
+    else:
+        raise AssertionError("a negative memory_per_position was taken")
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     failed = 0
@@ -681,3 +723,4 @@ if __name__ == "__main__":
             print("FAIL", name, type(e).__name__, e)
     print("%d passed, %d failed" % (len(tests) - failed, failed))
     sys.exit(1 if failed else 0)
+

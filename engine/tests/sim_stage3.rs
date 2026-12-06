@@ -309,3 +309,39 @@ fn gravity_grounds_and_disables() {
     st.step([mv_choice(1), mv_choice(1)], &mut o).unwrap();
     assert!(st.sides[1].mons[0].hp < st.sides[1].mons[0].maxhp, "grounded: Earthquake hits");
 }
+
+/// `movefx::fails_into_status` is exactly the dex's damaging moves that fail against a Pokémon using a status
+/// move but hit one using an attack (Sucker Punch, Upper Hand, the counters...): every damaging move of the
+/// dex used by a fast Garchomp against a slow Snorlax that uses Swords Dance, Quick Attack (physical,
+/// priority) or Vacuum Wave (special, priority).
+#[test]
+fn moves_that_fail_into_a_status_move() {
+    let us: &[&str] = &["swordsdance", "quickattack", "vacuumwave"];
+    let (mut found, mut wrong) = (Vec::new(), Vec::new());
+    for (i, d) in MOVES.iter().enumerate() {
+        let m = MoveId(i as u16);
+        if d.category == Category::Status || d.id == "struggle" {
+            continue;
+        }
+        let lost = |ours: u8| -> u16 {
+            let mut o = Script::default();
+            let mine: &[&str] = &[d.id];
+            let mut st = battle([("garchomp", mine), ("garchomp", mine), ("garchomp", mine)], [("snorlax", us), ("snorlax", us), ("snorlax", us)], &mut o);
+            let hp = st.sides[1].mons[0].hp;
+            if st.step([mv_choice(0), mv_choice(ours)], &mut o).is_err() {
+                return 0;
+            }
+            hp.saturating_sub(st.sides[1].mons[0].hp)
+        };
+        let (status, phys, spec) = (lost(0), lost(1), lost(2));
+        if status == 0 && phys.max(spec) > 0 {
+            found.push(d.id);
+        }
+        if cg_engine::sim::movefx::fails_into_status(m) != (status == 0 && phys.max(spec) > 0) {
+            wrong.push(format!("{}: {} against Swords Dance, {} / {} against the attacks", d.id, status, phys, spec));
+        }
+    }
+    println!("fail into a status move: {:?}", found);
+    assert!(wrong.is_empty(), "{:?}", wrong);
+    assert!(found.contains(&"suckerpunch") && found.contains(&"upperhand"), "{:?}", found);
+}

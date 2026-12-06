@@ -1,0 +1,218 @@
+﻿== 2026-12-05T23:11:32  [C:\Users\grich\Code\poke-champions-gym] job limit 3000 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproC.sh
+(lldb) target create "C:\\Users\\grich\\AppData\\Local\\Programs\\Python\\Python312\\python.exe"
+Current executable set to 'C:\Users\grich\AppData\Local\Programs\Python\Python312\python.exe' (x86_64).
+(lldb) settings set -- target.run-args  "-u" "C:\\Users\\grich\\AppData\\Local\\Temp\\claude\\a26761ed2291e947\\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\\scratchpad\\d12\\replay.py" "C:\\Users\\grich\\Code\\pcsa\\output\\runs\\20261205-174747-run\\battle-3\\cg-messages.jsonl" "C:\\Users\\grich\\AppData\\Local\\Temp\\claude\\a26761ed2291e947\\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\\scratchpad\\d12\\out-b" "--turns" "4" "--tag" "b-" "--norecord" "--variants" "worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1,unseen=1,budget_ms=0,threads=2,keepswitches=0,berry=0,sash=0,clause=0,keepours=11"
+(lldb) run
+champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6
+[24;80H6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg11\champions_gym\__init__.py 0.9.0
+[24;80H0.dev11
+Process 5220 launched: 'C:\Users\grich\AppData\Local\Programs\Python\Python312\python.exe' (x86_64)
+Process 5220 stopped
+* thread #12, stop reason = Exception 0xc0000005 encountered at address 0x7ffceb1a06dc: Access violation writing location 0x5e764833800
+      frame #0: 0x00007ffceb1a06dc vcruntime140.dll`__NLG_Return2 + 3708
+vcruntime140.dll`__NLG_Return2:
+->  0x7ffceb1a06dc <+3708>: vmovdqu %ymm1, -0x80(%rcx,%r9)
+    0x7ffceb1a06e3 <+3715>: vmovdqu -0x60(%rdx,%r9), %ymm1
+    0x7ffceb1a06ea <+3722>: vmovdqu %ymm1, -0x60(%rcx,%r9)
+    0x7ffceb1a06f1 <+3729>: vmovdqu -0x40(%rdx,%r9), %ymm1
+(lldb) bt 40
+* thread #12, stop reason = Exception 0xc0000005 encountered at address 0x7ffceb1a06dc: Access violation writing location 0x5e764833800
+  * frame #0: 0x00007ffceb1a06dc vcruntime140.dll`__NLG_Return2 + 3708
+    frame #1: 0x00007ffb7bab70eb torch_cpu.dll`struct at::meta::structured_index_Tensor::precompute_out<1, 1> & at::meta::structured_index_Tensor::precompute_out<1, 1>::operator=(struct at::meta::structured_index_Tensor::precompute_out<1, 1> const &) + 27723
+    frame #2: 0x00007ffb7baab98b torch_cpu.dll`class at::Tensor at::native::_bincount_cpu(class at::Tensor const &, class std::optional<class at::Tensor> const &, __int64) + 18715
+    frame #3: 0x00007ffc64f6791d libiomp5md.dll`__kmp_invoke_microtask + 301
+    frame #4: 0x00007ffc64ee3763 libiomp5md.dll`__kmpc_threadprivate_register_vec + 1603
+    frame #5: 0x00007ffc64eac7d5 libiomp5md.dll`__kmp_fork_call + 32997
+    frame #6: 0x00007ffc64f0e9d1 libiomp5md.dll`__kmp_launch_worker + 321
+    frame #7: 0x00007ffd0da5dda7 kernel32.dll`BaseThreadInitThunk + 23
+    frame #8: 0x00007ffd0ec29c5c ntdll.dll`RtlUserThreadStart + 44
+(lldb) thread backtrace all -c 30
+  thread #1
+      frame #0: 0x00007ffceb1a070a vcruntime140.dll`__NLG_Return2 + 3754
+      frame #1: 0x00007ffb7bab70eb torch_cpu.dll`struct at::meta::structured_index_Tensor::precompute_out<1, 1> & at::meta::structured_index_Tensor::precompute_out<1, 1>::operator=(struct at::meta::structured_index_Tensor::precompute_out<1, 1> const &) + 27723
+      frame #2: 0x00007ffb7baab98b torch_cpu.dll`class at::Tensor at::native::_bincount_cpu(class at::Tensor const &, class std::optional<class at::Tensor> const &, __int64) + 18715
+      frame #3: 0x00007ffc64f6791d libiomp5md.dll`__kmp_invoke_microtask + 301
+      frame #4: 0x00007ffc64ee3763 libiomp5md.dll`__kmpc_threadprivate_register_vec + 1603
+      frame #5: 0x00007ffc64ea73e2 libiomp5md.dll`__kmp_fork_call + 11506
+      frame #6: 0x00007ffc64ee3805 libiomp5md.dll`_vcomp_fork + 117
+      frame #7: 0x00007ffb7baad84c torch_cpu.dll`class at::Tensor at::native::_bincount_cpu(class at::Tensor const &, class std::optional<class at::Tensor> const &, __int64) + 26588
+      frame #8: 0x00007ffb7bace050 torch_cpu.dll`class at::Tensor & at::native::index_select_out_cpu_(class at::Tensor const &, __int64, class at::Tensor const &, class at::Tensor &) + 2080
+      frame #9: 0x00007ffb7bacd7c8 torch_cpu.dll`class at::Tensor at::native::index_select_cpu_(class at::Tensor const &, __int64, class at::Tensor const &) + 280
+      frame #10: 0x00007ffb7c79e3ce torch_cpu.dll`class at::Tensor at::cpu::vdot(class at::Tensor const &, class at::Tensor const &) + 4830
+      frame #11: 0x00007ffb7c794f9b torch_cpu.dll`class at::Tensor & at::cpu::bitwise_xor_outf(class at::Tensor const &, class at::Tensor const &, class at::Tensor &) + 84251
+      frame #12: 0x00007ffb7bf31fdc torch_cpu.dll`class at::Tensor at::_ops::index_select::call(class at::Tensor const &, __int64, class at::Tensor const &) + 380
+      frame #13: 0x00007ffb7b8ba61d torch_cpu.dll`class at::Tensor at::native::embedding_symint(class at::Tensor const &, class at::Tensor const &, class c10::SymInt, bool, bool) + 717
+      frame #14: 0x00007ffb7c5d9e7b torch_cpu.dll`class at::Tensor & at::compositeexplicitautograd::view_copy_symint_outf(class at::Tensor const &, class c10::ArrayRef<class c10::SymInt>, class at::Tensor &) + 19051
+      frame #15: 0x00007ffb7c5a6fb0 torch_cpu.dll`class at::Tensor & at::compositeexplicitautograd::bucketize_outf(class c10::Scalar const &, class at::Tensor const &, bool, bool, class at::Tensor &) + 371568
+      frame #16: 0x00007ffb7c3e2d6a torch_cpu.dll`class at::Tensor & at::_ops::zeros_like_out::redispatch(class c10::DispatchKeySet, class at::Tensor const &, class std::optional<enum c10::MemoryFormat>, class at::Tensor &) + 281578
+      frame #17: 0x00007ffb7c477c10 torch_cpu.dll`class at::Tensor at::_ops::embedding::redispatch(class c10::DispatchKeySet, class at::Tensor const &, class at::Tensor const &, class c10::SymInt, bool, bool) + 208
+      frame #18: 0x00007ffb7e05d3d7 torch_cpu.dll`class std::vector<class at::Tensor, class std::allocator<class at::Tensor>> torch::autograd::UndefinedGradBackward::apply_with_saved(class std::vector<class at::Tensor, class std::allocator<class at::Tensor>> const &, class torch::dynamo::autograd::SwapSavedVariables &) + 4355751
+      frame #19: 0x00007ffb7e052d27 torch_cpu.dll`class std::vector<class at::Tensor, class std::allocator<class at::Tensor>> torch::autograd::UndefinedGradBackward::apply_with_saved(class std::vector<class at::Tensor, class std::allocator<class at::Tensor>> const &, class torch::dynamo::autograd::SwapSavedVariables &) + 4313079
+      frame #20: 0x00007ffb7c413471 torch_cpu.dll`class at::Tensor at::_ops::embedding::call(class at::Tensor const &, class at::Tensor const &, class c10::SymInt, bool, bool) + 545
+      frame #21: 0x00007ffc5b6ef720 torch_python.dll`class std::optional<class c10::SymInt> torch::PythonArgs::toSymIntOptional(int) + 18752
+      frame #22: 0x00007ffc5b75716e torch_python.dll`class std::optional<class c10::SymInt> torch::PythonArgs::toSymIntOptional(int) + 443278
+      frame #23: 0x00007ffc6b7879e4 python312.dll`PyThread_acquire_lock_timed + 1520
+      frame #24: 0x00007ffc6b7d2018 python312.dll`PyObject_Vectorcall + 1672
+      frame #25: 0x00007ffc6b7d19c5 python312.dll`PyObject_Vectorcall + 53
+      frame #26: 0x00007ffc6b7d2ea5 python312.dll`_PyEval_EvalFrameDefault + 2197
+      frame #27: 0x00007ffc6b7d103c python312.dll`_PyFunction_Vectorcall + 380
+      frame #28: 0x00007ffc6b7cbd8e python312.dll`_PyArg_CheckPositional + 978
+      frame #29: 0x00007ffc6b802815 python312.dll`PyObject_Call + 293
+  thread #2
+      frame #0: 0x00007ffd0ecca0b4 ntdll.dll`NtWaitForWorkViaWorkerFactory + 20
+      frame #1: 0x00007ffd0eb84d0e ntdll.dll`TpCallbackMayRunLong + 6670
+      frame #2: 0x00007ffd0da5dda7 kernel32.dll`BaseThreadInitThunk + 23
+      frame #3: 0x00007ffd0ec29c5c ntdll.dll`RtlUserThreadStart + 44
+  thread #3
+      frame #0: 0x00007ffd0ecca0b4 ntdll.dll`NtWaitForWorkViaWorkerFactory + 20
+      frame #1: 0x00007ffd0eb84d0e ntdll.dll`TpCallbackMayRunLong + 6670
+      frame #2: 0x00007ffd0da5dda7 kernel32.dll`BaseThreadInitThunk + 23
+      frame #3: 0x00007ffd0ec29c5c ntdll.dll`RtlUserThreadStart + 44
+  thread #4
+      frame #0: 0x00007ffd0ecca0b4 ntdll.dll`NtWaitForWorkViaWorkerFactory + 20
+      frame #1: 0x00007ffd0eb84d0e ntdll.dll`TpCallbackMayRunLong + 6670
+      frame #2: 0x00007ffd0da5dda7 kernel32.dll`BaseThreadInitThunk + 23
+      frame #3: 0x00007ffd0ec29c5c ntdll.dll`RtlUserThreadStart + 44
+  thread #7
+      frame #0: 0x00007ffd0ecc6f34 ntdll.dll`NtWaitForMultipleObjects + 20
+      frame #1: 0x00007ffd0c12ab53 KernelBase.dll`WaitForMultipleObjectsEx + 291
+      frame #2: 0x00007ffd0ce82aae combase.dll`InternalIrotGetObject3 + 5774
+      frame #3: 0x00007ffd0cf850fb combase.dll`CLSIDFromString + 2043
+      frame #4: 0x00007ffd0cf84e9f combase.dll`CLSIDFromString + 1439
+      frame #5: 0x00007ffd0da5dda7 kernel32.dll`BaseThreadInitThunk + 23
+      frame #6: 0x00007ffd0ec29c5c ntdll.dll`RtlUserThreadStart + 44
+  thread #8
+      frame #0: 0x00007ffd0ecca0b4 ntdll.dll`NtWaitForWorkViaWorkerFactory + 20
+      frame #1: 0x00007ffd0eb84d0e ntdll.dll`TpCallbackMayRunLong + 6670
+      frame #2: 0x00007ffd0da5dda7 kernel32.dll`BaseThreadInitThunk + 23
+      frame #3: 0x00007ffd0ec29c5c ntdll.dll`RtlUserThreadStart + 44
+  thread #11
+      frame #0: 0x00007ffd0ecca054 ntdll.dll`NtWaitForAlertByThreadId + 20
+      frame #1: 0x00007ffd0ebc18ee ntdll.dll`RtlSleepConditionVariableSRW + 478
+      frame #2: 0x00007ffd0c12ae38 KernelBase.dll`SleepConditionVariableSRW + 56
+      frame #3: 0x00007ffcf1a51b90 vcruntime140_threads.dll`cnd_wait + 96
+      frame #4: 0x00007ffb7ff77486 torch_cpu.dll`void torch::xpu::synchronize(__int64) + 14057878
+      frame #5: 0x00007ffd0bd7cd30 ucrtbase.dll`wcsrchr + 336
+      frame #6: 0x00007ffd0da5dda7 kernel32.dll`BaseThreadInitThunk + 23
+      frame #7: 0x00007ffd0ec29c5c ntdll.dll`RtlUserThreadStart + 44
+  thread #13, name = 'cg-worker-1'
+      frame #0: 0x00007ffd0ecca054 ntdll.dll`NtWaitForAlertByThreadId + 20
+      frame #1: 0x00007ffd0ebe8fd3 ntdll.dll`RtlWaitOnAddress + 531
+      frame #2: 0x00007ffd0c1edce8 KernelBase.dll`WaitOnAddress + 56
+      frame #3: 0x00007ffb67bfd582 _cg.cp312-win_amd64.pyd`std::sys::sync::futex::windows::wait_on_address::<u32> at windows.rs:67:9 [inlined]
+      frame #4: 0x00007ffb67bfd571 _cg.cp312-win_amd64.pyd`std::sys::sync::futex::windows::futex_wait::<u32> at windows.rs:87:5 [inlined]
+      frame #5: 0x00007ffb67bfd571 _cg.cp312-win_amd64.pyd`<std::sys::sync::condvar::futex::Condvar>::wait_optional_timeout at futex.rs:49:17 [inlined]
+      frame #6: 0x00007ffb67bfd560 _cg.cp312-win_amd64.pyd`<std::sys::sync::condvar::futex::Condvar>::wait at futex.rs:33:14
+      frame #7: 0x00007ffb67b09b60 _cg.cp312-win_amd64.pyd`<std::sync::poison::condvar::Condvar>::wait::<env::pool::Slot> at condvar.rs:128:24 [inlined]
+      frame #8: 0x00007ffb67b09b58 _cg.cp312-win_amd64.pyd`env::pool::worker at pool.rs:118:29 [inlined]
+      frame #9: 0x00007ffb67b09aa0 _cg.cp312-win_amd64.pyd`<env::pool::Pool>::new::{closure#0}::{closure#0} at pool.rs:55:92 [inlined]
+      frame #10: 0x00007ffb67b09aa0 _cg.cp312-win_amd64.pyd`std::sys::backtrace::__rust_begin_short_backtrace::<<env::pool::Pool>::new::{closure#0}::{closure#0}, ()> at backtrace.rs:166:18
+      frame #11: 0x00007ffb67b0bee1 _cg.cp312-win_amd64.pyd`std::thread::lifecycle::spawn_unchecked::<<env::pool::Pool>::new::{closure#0}::{closure#0}, ()>::{closure#1}::{closure#0} at lifecycle.rs:70:13 [inlined]
+      frame #12: 0x00007ffb67b0bed1 _cg.cp312-win_amd64.pyd`<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<env::pool::Pool>::new::{closure#0}::{closure#0}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once at unwind_safe.rs:275:9 [inlined]
+      frame #13: 0x00007ffb67b0beaa _cg.cp312-win_amd64.pyd`std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<env::pool::Pool>::new::{closure#0}::{closure#0}, ()>::{closure#1}::{closure#0}>, ()> at panicking.rs:573:43 [inlined]
+      frame #14: 0x00007ffb67b0be8d _cg.cp312-win_amd64.pyd`std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<env::pool::Pool>::new::{closure#0}::{closure#0}, ()>::{closure#1}::{closure#0}>> at panicking.rs:541:19 [inlined]
+      frame #15: 0x00007ffb67b0be8d _cg.cp312-win_amd64.pyd`std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<env::pool::Pool>::new::{closure#0}::{closure#0}, ()>::{closure#1}::{closure#0}>, ()> at panic.rs:359:14 [inlined]
+      frame #16: 0x00007ffb67b0be8d _cg.cp312-win_amd64.pyd`std::thread::lifecycle::spawn_unchecked::<<env::pool::Pool>::new::{closure#0}::{closure#0}, ()>::{closure#1} at lifecycle.rs:68:26 [inlined]
+      frame #17: 0x00007ffb67b0be75 _cg.cp312-win_amd64.pyd`<std::thread::lifecycle::spawn_unchecked<<env::pool::Pool>::new::{closure#0}::{closure#0}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} at function.rs:250:5
+      frame #18: 0x00007ffb67c28a53 _cg.cp312-win_amd64.pyd`<alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once at boxed.rs:2395:9 [inlined]
+      frame #19: 0x00007ffb67c28a4c _cg.cp312-win_amd64.pyd`<std::sys::thread::windows::Thread>::new::thread_start at windows.rs:58:13
+      frame #20: 0x00007ffd0da5dda7 kernel32.dll`BaseThreadInitThunk + 23
+      frame #21: 0x00007ffd0ec29c5c ntdll.dll`RtlUserThreadStart + 44
+* thread #12, stop reason = Exception 0xc0000005 encountered at address 0x7ffceb1a06dc: Access violation writing location 0x5e764833800
+  * frame #0: 0x00007ffceb1a06dc vcruntime140.dll`__NLG_Return2 + 3708
+    frame #1: 0x00007ffb7bab70eb torch_cpu.dll`struct at::meta::structured_index_Tensor::precompute_out<1, 1> & at::meta::structured_index_Tensor::precompute_out<1, 1>::operator=(struct at::meta::structured_index_Tensor::precompute_out<1, 1> const &) + 27723
+    frame #2: 0x00007ffb7baab98b torch_cpu.dll`class at::Tensor at::native::_bincount_cpu(class at::Tensor const &, class std::optional<class at::Tensor> const &, __int64) + 18715
+    frame #3: 0x00007ffc64f6791d libiomp5md.dll`__kmp_invoke_microtask + 301
+    frame #4: 0x00007ffc64ee3763 libiomp5md.dll`__kmpc_threadprivate_register_vec + 1603
+    frame #5: 0x00007ffc64eac7d5 libiomp5md.dll`__kmp_fork_call + 32997
+    frame #6: 0x00007ffc64f0e9d1 libiomp5md.dll`__kmp_launch_worker + 321
+    frame #7: 0x00007ffd0da5dda7 kernel32.dll`BaseThreadInitThunk + 23
+    frame #8: 0x00007ffd0ec29c5c ntdll.dll`RtlUserThreadStart + 44
+  thread #5
+      frame #0: 0x00007ffd0ecc6f34 ntdll.dll`NtWaitForMultipleObjects + 20
+      frame #1: 0x00007ffd0c12ab53 KernelBase.dll`WaitForMultipleObjectsEx + 291
+      frame #2: 0x00007ffd0c12aa21 KernelBase.dll`WaitForMultipleObjects + 17
+      frame #3: 0x00007ffc697996a3 libscipy_openblas64_-4e39871015dc1470c682dc512497ee22.dll`scipy_openblas_set_threads_callback_function64_ + 563
+  thread #9
+      frame #0: 0x00007ffd0ecca0b4 ntdll.dll`NtWaitForWorkViaWorkerFactory + 20
+      frame #1: 0x00007ffd0eb84d0e ntdll.dll`TpCallbackMayRunLong + 6670
+      frame #2: 0x00007ffd0da5dda7 kernel32.dll`BaseThreadInitThunk + 23
+      frame #3: 0x00007ffd0ec29c5c ntdll.dll`RtlUserThreadStart + 44
+(lldb) register read
+General Purpose Registers:
+     rax = 0x000005E764833800
+     rbx = 0x00000000000D0470
+     rcx = 0x000005E764833800
+     rdx = 0x000005E758694F00
+     rdi = 0x00000000001A08E0
+     rsi = 0x000005E75A010000
+     rbp = 0x0000004DE7D7F540
+     rsp = 0x0000004DE7D7F438
+      r8 = 0x0000000000000080
+      r9 = 0x0000000000000080
+     r10 = 0x00007FFCEB190000  
+     r11 = 0x00007FFCEB1A06D5  vcruntime140.dll`__NLG_Return2 + 3701
+     r12 = 0x0000004DE69E5768
+     r13 = 0x0000004DE69E5770
+     r14 = 0x0000004DE69E5760
+     r15 = 0x0000004DE69E5730
+     rip = 0x00007FFCEB1A06DC  vcruntime140.dll`__NLG_Return2 + 3708
+  eflags = 0b0000000000000000000000000000000000000000000000010000001000000000
+     eax = 0x64833800
+     ebx = 0x000D0470
+     ecx = 0x64833800
+     edx = 0x58694F00
+     edi = 0x001A08E0
+     esi = 0x5A010000
+     ebp = 0xE7D7F540
+     esp = 0xE7D7F438
+     r8d = 0x00000080
+     r9d = 0x00000080
+    r10d = 0xEB190000
+    r11d = 0xEB1A06D5
+    r12d = 0xE69E5768
+    r13d = 0xE69E5770
+    r14d = 0xE69E5760
+    r15d = 0xE69E5730
+      ax = 0x3800
+      bx = 0x0470
+      cx = 0x3800
+      dx = 0x4F00
+      di = 0x08E0
+      si = 0x0000
+      bp = 0xF540
+      sp = 0xF438
+     r8w = 0x0080
+     r9w = 0x0080
+    r10w = 0x0000
+    r11w = 0x06D5
+    r12w = 0x5768
+    r13w = 0x5770
+    r14w = 0x5760
+    r15w = 0x5730
+      ah = 0x38
+      bh = 0x04
+      ch = 0x38
+      dh = 0x4F
+      al = 0x00
+      bl = 0x70
+      cl = 0x00
+      dl = 0x00
+     dil = 0xE0
+     sil = 0x00
+     bpl = 0x40
+     spl = 0x38
+     r8l = 0x80
+     r9l = 0x80
+    r10l = 0x00
+    r11l = 0xD5
+    r12l = 0x68
+    r13l = 0x70
+    r14l = 0x60
+    r15l = 0x30
+
+(lldb) kill
+Process 5220 exited with status = 0 (0x00000000) 
+(lldb) (lldb) quit
+python exit 0
+== exit 0 (0x00000000) after 56 s; peak process commit 2918 MB, peak job commit 3184 MB

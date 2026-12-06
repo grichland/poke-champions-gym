@@ -63,6 +63,16 @@ fn no_handlers(mv: MoveId) -> bool {
     super::hooks::masks().moves[mv.0 as usize] == 0
 }
 
+/// The damaging moves that fail when their target uses a status move but can hit it when it attacks (the
+/// handlers below): Sucker Punch (onTry: the target must be about to use a damaging move), Upper Hand (a
+/// damaging priority move), and the moves that pay back damage taken this turn, Counter, Mirror Coat, Metal
+/// Burst and Comeuppance. Thunderclap has Sucker Punch's condition in Showdown but is not in the dex.
+/// engine/tests/sim_stage3.rs checks this list against every damaging move of the dex. For callers that ask
+/// whether a move can knock out a Pokémon that sets up (`env::masks`' `noboostko`).
+pub fn fails_into_status(mv: MoveId) -> bool {
+    [moves::SUCKERPUNCH, moves::UPPERHAND, moves::COUNTER, moves::MIRRORCOAT, moves::METALBURST, moves::COMEUPPANCE].contains(&mv)
+}
+
 fn is_two_turn(mv: MoveId) -> bool {
     [
         moves::BOUNCE,

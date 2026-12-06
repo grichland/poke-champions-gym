@@ -299,6 +299,89 @@ fn setup_into_a_knockout() {
     assert!(shut(&t, "noboostko=1").is_empty());
 }
 
+/// Setup moves are status moves: Sucker Punch fails against them, so a Sucker Punch that would knock us out
+/// is no reason to close Nasty Plot (pcsa's live game of 5 Dec 2026, run 20261205-170015 battle 6 turn 10);
+/// a plain priority move or another attack that knocks us out still closes it.
+#[test]
+fn setup_into_sucker_punch() {
+    let me = || fill(vec![set("gholdengo", None, "goodasgold", &["shadowball", "nastyplot", "makeitrain", "recover"])]);
+    let low = |t: &mut T, frac: i32| {
+        let max = t.bt().sets[0].stats[0] as i32;
+        t.e(&hp_own("gholdengo", max, max / frac));
+    };
+    let mut t = T::new(me(), &["golisopod", "gengar", "dragonite", "snorlax", "weavile", "lucario"]);
+    t.e(&mv("opp", "golisopod", "suckerpunch"));
+    t.turn(2);
+    low(&mut t, 10);
+    assert!(acts(&shut(&t, "noboostko=1"), Rule::BoostKo).is_empty(), "only Sucker Punch knocks us out: Nasty Plot stays open");
+    t.e(&mv("opp", "golisopod", "aquajet"));
+    t.turn(3);
+    assert_eq!(acts(&shut(&t, "noboostko=1"), Rule::BoostKo), vec![1], "Aqua Jet knocks us out too");
+    // another attack (not a priority one) that knocks us out
+    let mut t = T::new(me(), &["golisopod", "gengar", "dragonite", "snorlax", "weavile", "lucario"]);
+    t.e(&mv("opp", "golisopod", "suckerpunch"));
+    t.e(&mv("opp", "golisopod", "liquidation"));
+    t.turn(2);
+    low(&mut t, 10);
+    assert_eq!(acts(&shut(&t, "noboostko=1"), Rule::BoostKo), vec![1], "Liquidation knocks us out");
+    // Bullet Punch
+    let mut t = T::new(me(), &["scizor", "gengar", "dragonite", "snorlax", "weavile", "lucario"]);
+    t.e(&mv("opp", "scizor", "bulletpunch"));
+    t.turn(2);
+    low(&mut t, 25);
+    assert_eq!(acts(&shut(&t, "noboostko=1"), Rule::BoostKo), vec![1], "Bullet Punch knocks us out");
+    // Upper Hand fails against a status move too
+    let mut t = T::new(me(), &["lucario", "gengar", "dragonite", "snorlax", "weavile", "scizor"]);
+    t.e(&mv("opp", "lucario", "upperhand"));
+    t.turn(2);
+    low(&mut t, 25);
+    assert!(acts(&shut(&t, "noboostko=1"), Rule::BoostKo).is_empty(), "Upper Hand alone: Nasty Plot stays open");
+}
+
+/// The Battle after the live messages of `env/tests/data/{file}` up to decision request `seq` (the messages
+/// CG was sent, and its team preview picks).
+fn replay(file: &str, seq: i64) -> Battle {
+    use battle::json::Json;
+    use battle::{Body, Builder, Input, Message, Picks};
+    let text = std::fs::read_to_string(format!("{}/tests/data/{}", env!("CARGO_MANIFEST_DIR"), file)).unwrap();
+    let mut b = Builder::new();
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let j = Json::parse(line).unwrap();
+        if j.get("type").is_none() {
+            b.apply(&Input::Picks(Picks::from_json(&j).unwrap()));
+            continue;
+        }
+        let m = Message::from_json(&j).unwrap();
+        let stop = matches!(&m.body, Body::DecisionRequest { seq: q, .. } if *q == seq);
+        b.apply(&Input::Msg(m));
+        if stop {
+            break;
+        }
+    }
+    assert!(b.anomalies.is_empty(), "{:?}", b.anomalies);
+    b.battle
+}
+
+/// Live, 5 Dec (pcsa run 20261205-170015 battle 6, decision request 10, turn 10): our full-HP Gholdengo
+/// against a +2 Mega Golisopod that had shown Swords Dance and Sucker Punch. `rules=1` closed Nasty Plot by
+/// `boost_ko` on the Sucker Punch line alone, and the search switched out. Sucker Punch fails against Nasty
+/// Plot: it stays open now (Recover, at full HP, is still closed by `wasted_self`).
+#[test]
+fn live_nasty_plot_into_sucker_punch() {
+    let b = replay("live_gholdengo_sucker_punch.jsonl", 10);
+    assert_eq!(b.turn, 10);
+    let me = b.sides[0].active.slot.unwrap() as usize;
+    assert_eq!(b.sides[0].team[me].species.map(|s| s.id()), Some("gholdengo"));
+    let foe = b.sides[1].active.slot.unwrap() as usize;
+    let shown: Vec<&str> = b.sides[1].team[foe].moves.iter().flatten().map(|m| m.id()).collect();
+    assert!(shown.contains(&"suckerpunch") && shown.contains(&"swordsdance"), "{:?}", shown);
+    let np = (0..4).find(|&i| b.sets[me].moves[i].map(|m| m.id()) == Some("nastyplot")).unwrap();
+    let c = closed(&rules("rules=1"), &b, ReqKind::Turn);
+    assert!(!c.iter().any(|x| x.0 == np), "Nasty Plot closed: {:?}", c);
+    assert!(acts(&c, Rule::BoostKo).is_empty(), "{:?}", c);
+    assert!(c.iter().any(|x| x.1 == Rule::WastedSelf), "{:?}", c);
+}
+
 #[test]
 fn status_free_mirrors() {
     let me = || fill(vec![set("primarina", None, "liquidvoice", &["moonblast", "sparklingaria", "calmmind", "haze"])]);

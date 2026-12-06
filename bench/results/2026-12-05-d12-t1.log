@@ -1,0 +1,77 @@
+﻿== 2026-12-05T23:30:37  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-t1.sh
+test both_sides_switch_into_hazards_at_once ... ok
+test critical_hit_ignores_a_screen ... ok
+test defog_blocked_by_protect_removes_nothing ... ok
+test future_sight_lands_on_a_replacement ... ok
+test gravity_grounds_and_disables ... ok
+test toxic_spikes_absorbed_by_a_grounded_poison_type ... ok
+test trick_room_reverses_order_and_keeps_ties ... ok
+test weather_set_on_the_turn_the_old_one_ends ... ok
+test wish_heals_the_pokemon_that_switched_in ... ok
+
+thread 'moves_that_fail_into_a_status_move' (12432) panicked at engine\tests\sim_stage3.rs:341:9:
+assertion `left == right` failed: comeuppance: 0 against Swords Dance, 46 / 24 against the attacks
+  left: false
+ right: true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test moves_that_fail_into_a_status_move ... FAILED
+
+failures:
+
+failures:
+    moves_that_fail_into_a_status_move
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p cg-engine --test sim_stage3`
+test status_that_cannot_land ... ok
+test switches_in_a_row_and_a_replacement ... ok
+test the_same_move_against_a_new_target_starts_a_new_run ... ok
+test the_same_move_needs_another_move_open ... ok
+test the_same_move_with_its_mega_copy ... ok
+test wasted_self_moves ... ok
+test no_closed_action_is_played ... ok
+
+failures:
+
+---- setup_into_sucker_punch stdout ----
+
+thread 'setup_into_sucker_punch' (5256) panicked at env\tests\masks.rs:326:5:
+assertion `left == right` failed: Leech Life knocks us out
+  left: []
+ right: [1]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    setup_into_sucker_punch
+
+test result: FAILED. 21 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.83s
+
+error: test failed, to rerun pass `-p env --test masks`
+peak in each game (MiB): [238.7, 173.0, 150.5, 271.2, 146.9, 186.4, 242.8, 241.5, 139.6, 177.8, 180.6, 242.2]
+test a_player_does_not_grow ... ok
+kept leaves: 414, mean 15753 bytes, most 20329 (KEPT_BYTES 24576)
+test a_kept_leaf ... ok
+lookahead@depth=4,worlds=8,budget_ms=0,threads=2,keeptheirs=14,mass=1,keepswitches=1,memory_mb=48: 10 decisions, 8 cut, 0 with worlds left out, most 34.7 MiB, scorer_memory 9
+lookahead@depth=3,worlds=24,budget_ms=0,threads=1,keepours=11,keeptheirs=14,mass=1,memory_mb=24: 10 decisions, 9 cut, 7 with worlds left out, most 15.2 MiB, scorer_memory 10
+
+thread 'the_bound_holds' (32632) panicked at env\tests\memory.rs:220:13:
+BudgetNote { ms: 0, predicted_ms: Some(44.316817394822), cut: Some("dropped_level_2"), scorer_ms_per_position: Some(0.0001079228034535297), scorer_ms_per_call: Some(0.0), first_over: false, cut_reason: Some("memory"), memory_mb: 32, memory_estimated_mb: 34.83612251281738, worlds_left_out: 63 }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test the_bound_holds ... FAILED
+test the_option ... ok
+lookahead@depth=2,worlds=6,budget_ms=0,threads=1,memory_mb=0: 12 decisions, most 253.6 MiB, used / estimated at most 0.94
+lookahead@depth=3,worlds=6,budget_ms=0,threads=2,memory_mb=0,keeptheirs=14,mass=1,keepswitches=1: 12 decisions, most 503.3 MiB, used / estimated at most 0.88
+lookahead@depth=3,worlds=1,budget_ms=0,threads=1,memory_mb=0,keepours=11,keeptheirs=14,mass=1: 12 decisions, most 467.4 MiB, used / estimated at most 0.94
+test the_estimate_holds ... ok
+
+failures:
+
+failures:
+    the_bound_holds
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 51.80s
+
+error: test failed, to rerun pass `-p env --test memory`
+== exit 0 (0x00000000) after 144 s; peak process commit 801 MB, peak job commit 907 MB

@@ -17,6 +17,11 @@ use std::sync::{Arc, Mutex};
 /// Failures kept for `errors()`: the last ones of this many, and the count of all.
 const KEEP_ERRORS: usize = 100;
 
+/// A Python scorer's memory per position of a call when it does not give its own (`memory_per_position`,
+/// bytes; contracts/SCORER.md section 2.1 step 10): pcsa's network measured 63-77 KiB per position in a call
+/// (bench/results/2026-12-05-dev12.md), with room.
+pub const DEFAULT_POSITION_BYTES: usize = 96 * 1024;
+
 /// The decisions max damage answered (`fallback`: a failed scorer call, a panic in the search, any other
 /// failed search) and the team previews the matchup preview answered (`preview_fallback`): how many, the
 /// last `KEEP_ERRORS` causes, and an interrupt to raise from the decision.
@@ -41,6 +46,10 @@ struct PyScorer {
     history: usize,
     notes: Option<String>,
     errors: Arc<Mutex<Failures>>,
+    /// its memory per position of a call (`Scorer::position_bytes`): the batch's copy made for Python (the
+    /// arrays and the position fields) and the scorer's own (`memory_per_position`, else
+    /// `DEFAULT_POSITION_BYTES`)
+    position_bytes: usize,
 }
 
 impl PyScorer {
@@ -143,6 +152,9 @@ impl Scorer for PyScorer {
     fn interrupted(&self) -> bool {
         self.errors.lock().unwrap_or_else(|x| x.into_inner()).interrupt.is_some()
     }
+    fn position_bytes(&self) -> usize {
+        self.position_bytes
+    }
 }
 
 /// `lookahead` with a Python scorer (contracts/SCORER.md). A request's search draws from a source seeded
@@ -172,7 +184,13 @@ impl PyScoredLookahead {
         let m = py.import("champions_gym.scorer")?;
         let (lo, hi, history): (f64, f64, usize) = m.getattr("_spec")?.call1((scorer.bind(py),))?.extract()?;
         let errors = Arc::new(Mutex::new(Failures::default()));
-        let s = PyScorer { obj: scorer, call: m.getattr("_score")?.unbind(), scale: (lo, hi), history, notes: None, errors: errors.clone() };
+        // what the scorer says one position of a call takes (bytes), if it says
+        let own: Option<usize> = match scorer.bind(py).getattr("memory_per_position") {
+            Ok(x) if !x.is_none() => Some(x.extract::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0 && *v < 1e12).ok_or_else(|| crate::err("scorer memory_per_position: need a number of bytes, 0 or more"))? as usize),
+            _ => None,
+        };
+        let position_bytes = env::scorer::ARRAY_BYTES + 13 * 4 + own.unwrap_or(DEFAULT_POSITION_BYTES);
+        let s = PyScorer { obj: scorer, call: m.getattr("_score")?.unbind(), scale: (lo, hi), history, notes: None, errors: errors.clone(), position_bytes };
         let p = LookaheadPlayer::with_scorer(cfg, Box::new(s)).map_err(crate::err)?;
         Ok(PyScoredLookahead { p: Mutex::new(p), seed, errors, name: name.to_string() })
     }

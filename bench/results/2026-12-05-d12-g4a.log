@@ -1,0 +1,100 @@
+﻿== 2026-12-05T23:56:07  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-g4a.sh
+     Running tests\batch.rs (target\release\build\env/28b3184260a5699a\out\batch-28b3184260a5699a.exe)
+
+running 5 tests
+test preview_layout_round_trips ... ok
+--
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.24s
+
+     Running tests\dated_teams.rs (target\release\build\env/8823c815fabda3fa\out\dated_teams-8823c815fabda3fa.exe)
+
+running 8 tests
+test a_pool_keeps_the_most_recent_teams ... ok
+--
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running tests\doubles_choices.rs (target\release\build\env/f681673e7d51cdec\out\doubles_choices-f681673e7d51cdec.exe)
+
+running 5 tests
+test a_hidden_trap_is_refused_and_then_shown ... ok
+--
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\doubles_commander.rs (target\release\build\env/382488f6cf92ea6e\out\doubles_commander-382488f6cf92ea6e.exe)
+
+running 2 tests
+test the_commanding_position_is_passed_and_shown ... ok
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.17s
+
+     Running tests\doubles_obs.rs (target\release\build\env/7de041f1c5b70623\out\doubles_obs-7de041f1c5b70623.exe)
+
+running 4 tests
+test layout_widths_and_shapes_agree ... ok
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.42s
+
+     Running tests\doubles_snapshot.rs (target\release\build\env/255086fc764a71cc\out\doubles_snapshot-255086fc764a71cc.exe)
+
+running 4 tests
+test many_cycles_end_every_restored_game ... ok
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.23s
+
+     Running tests\doubles_tower.rs (target\release\build\env/1565a4cbb00ffaa3\out\doubles_tower-1565a4cbb00ffaa3.exe)
+
+running 3 tests
+test tower_beats_random_and_max_damage ... ok
+--
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.60s
+
+     Running tests\emission.rs (target\release\build\env/cb34e63e645cf3d9\out\emission-cb34e63e645cf3d9.exe)
+
+running 12 tests
+test battles_agree_with_the_state_under_illusion ... ok
+--
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+     Running tests\enumerate.rs (target\release\build\env/20ac3d9f002982a8\out\enumerate-20ac3d9f002982a8.exe)
+
+running 5 tests
+test forcing_an_outcome_reproduces_it ... ok
+--
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.73s
+
+     Running tests\evidence.rs (target\release\build\env/10444e0ce9ea7cb1\out\evidence-10444e0ce9ea7cb1.exe)
+
+running 3 tests
+test each_fact_excludes_only_builds_it_contradicts ... ok
+--
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests\evidence_items.rs (target\release\build\env/96a0b18c9fdde009\out\evidence_items-96a0b18c9fdde009.exe)
+
+running 6 tests
+test leftovers_fact_excludes_leftovers_only ... ok
+--
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\field_agreement.rs (target\release\build\env/69ed8303f4db8fc1\out\field_agreement-69ed8303f4db8fc1.exe)
+
+running 3 tests
+test opp_trapped_agrees ... ok
+--
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.13s
+
+     Running tests\forms.rs (target\release\build\env/0196d5af6a72c162\out\forms-0196d5af6a72c162.exe)
+
+running 1 test
+test battle_form_is_the_state_form ... ok
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.68s
+
+     Running tests\from_battle.rs (target\release\build\env/1b1800e446e16a4b\out\from_battle-1b1800e446e16a4b.exe)
+
+running 4 tests
+test built_states_match_the_truth ... ok
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.17s
+
+== exit 0 (0x00000000) after 57 s; peak process commit 2145 MB, peak job commit 2246 MB

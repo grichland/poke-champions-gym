@@ -1,0 +1,51 @@
+﻿== 2026-12-05T23:52:59  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-g3.sh
+     Running tests\complete_builds.rs (target\release\build\env/25b17c54a481a1ef\out\complete_builds-25b17c54a481a1ef.exe)
+
+running 12 tests
+test a_short_build_from_a_file_is_topped_up ... ok
+--
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.06s
+
+     Running tests\lookahead.rs (target\release\build\env/0f2679dbb3945db8\out\lookahead-0f2679dbb3945db8.exe)
+
+running 27 tests
+test a_restart_gives_the_same_worlds ... ok
+--
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.19s
+
+     Running tests\masks.rs (target\release\build\env/447c5eed468c6f77\out\masks-447c5eed468c6f77.exe)
+
+running 22 tests
+test a_fallback_answer_stays_open ... ok
+--
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.47s
+
+     Running tests\memory.rs (target\release\build\env/1d291f3bac715b9d\out\memory-1d291f3bac715b9d.exe)
+
+running 5 tests
+test a_kept_leaf ... ok
+--
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.46s
+
+     Running tests\scorer_playouts.rs (target\release\build\env/c9e672ff1f2234c6\out\scorer_playouts-c9e672ff1f2234c6.exe)
+
+running 11 tests
+test a_failing_scorer_falls_back_to_section_2_2s_pick ... ok
+--
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 56.00s
+
+     Running tests\scorer_preview.rs (target\release\build\env/c5bec748e9c7fbd1\out\scorer_preview-c5bec748e9c7fbd1.exe)
+
+running 10 tests
+test a_failed_preview_falls_back_to_the_matchup_preview ... ok
+--
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.15s
+
+     Running tests\world_shares.rs (target\release\build\env/fa726b9829279de1\out\world_shares-fa726b9829279de1.exe)
+
+running 4 tests
+test a_builds_file_with_counts_is_followed ... ok
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+== exit 0 (0x00000000) after 128 s; peak process commit 1060 MB, peak job commit 1160 MB
