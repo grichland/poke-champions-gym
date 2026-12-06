@@ -254,7 +254,11 @@ default), and the shipped pool updated to pcsa's latest exports with 42 broken s
 
 `lookahead` against tower (`players_run`, 1000 games, 2 threads, seeds 4411 / 4412): 62.7% / 65.2% on 0.9.0.dev12's
 pool, 66.1% / 65.7% with the ladder update alone, 66.2% / 65.8% with the repairs too
-(`bench/results/2026-12-06-pool-dec5.md`); this build on the shipped pool: MERGED_WIN.
+(`bench/results/2026-12-06-pool-dec5.md`). This build (every part above) on the shipped pool, the same way: 66.6% /
+66.2% as named (the new evidence on), 66.2% / 65.8% with `speed_one=0,scarf=0,speedhp=0,damage=0` (the pool
+update's own rates) (`bench/results/2026-12-06-m13-win.jsonl`). The evidence gate on this build
+(`evidence_gate`, shipped pool, tower against max damage 1,600 games and lookahead against tower 400, 2 threads;
+`bench/results/2026-12-06-m13-ev-gate.jsonl`): no true build excluded or down-weighted by any kind.
 
 ### 0.9.0.dev12
 
