@@ -1100,6 +1100,11 @@ impl Builder {
         // the ability it has now acts on the way out; then an ability changed on the field (Trace, Skill
         // Swap, Transform) is the brought one again, known or not
         let now = if suppressed { None } else { mon.ability };
+        // a Natural Cure not shown cures silently
+        let can_cure = mon.species.or(mon.preview).map_or(true, |sp| sp.data().abilities.contains(&abilities::NATURALCURE));
+        if now.is_none() && !suppressed && mon.status != Status::None && can_cure && mon.base_ability.map_or(true, |a| a == abilities::NATURALCURE) {
+            mon.status_maybe_cured = true;
+        }
         mon.ability = mon.base_ability;
         mon.form = mon.form.map(form_off_field);
         match now.map(|a| a.id()) {
@@ -1728,6 +1733,7 @@ impl Builder {
         mon.status = s;
         mon.status_start = turn;
         mon.status_count = 0;
+        mon.status_maybe_cured = false;
         // Yawn stays to its end (the end of the turn after it began) even if the Pokémon fell asleep
         // otherwise; `turn` removes it
     }
@@ -1745,6 +1751,7 @@ impl Builder {
             }
             self.battle.mon_mut(w).status = Status::None;
             self.battle.mon_mut(w).status_count = 0;
+            self.battle.mon_mut(w).status_maybe_cured = false;
         }
         if let Some(x) = item {
             match ItemId::from_id(x).filter(|i| i.0 != 0) {

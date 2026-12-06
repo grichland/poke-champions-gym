@@ -159,8 +159,8 @@ const GOLDEN_CACHED: &[(u64, usize)] = &[(0x1f5bf73d89124608, 227), (0xbd0ace72d
 /// (`DEV13_OFF`); `GOLDEN_13` and `GOLDEN_CACHED_13` are those with it on (the default).
 const DEV13_OFF: &str = "speed_one=0,scarf=0,speedhp=0,damage=0";
 /// The one-world case moves too: its fill reads the one-sided speed facts and puts freed points into HP.
-const GOLDEN_13: &[(u64, usize)] = &[(0x7ebd7bedf4fd4ecc, 227), (0x5b5f78a7fb1f2efc, 104), (0xf7582c784cb98f11, 104)];
-const GOLDEN_CACHED_13: &[(u64, usize)] = &[(0x4dfab47afed9032d, 227), (0xdd113f6aea826476, 104), (0x58d930da125a77c8, 104)];
+const GOLDEN_13: &[(u64, usize)] = &[(0x7367880f243f5dd2, 227), (0x5b5f78a7fb1f2efc, 104), (0xf7582c784cb98f11, 104)];
+const GOLDEN_CACHED_13: &[(u64, usize)] = &[(0x2c47b9aca7a1a5a8, 227), (0xdd113f6aea826476, 104), (0x58d930da125a77c8, 104)];
 
 /// `name` with options added.
 fn with(name: &str, extra: &str) -> String {

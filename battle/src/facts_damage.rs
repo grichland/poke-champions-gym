@@ -8,14 +8,15 @@
 //! of a multi-hit move. HP as the game shows it: ours exact, theirs in percent. The context is snapshot at the
 //! move row: both forms, types, stat stages, abilities and items as shown, status, HP, the grounding,
 //! Charge and Flash Fire volatiles, a Glaive Rush not yet ended, a Roost this turn, a two-turn move's charge
-//! or Minimize (`dv`), weather (none under a shown Cloud Nine or Air Lock), terrain, Gravity,
+//! (`dv`), weather (none under a shown Cloud Nine or Air Lock), terrain, Gravity,
 //! Wonder Room, Magic Room and the screens on the target's side (Reflect, Light Screen, Aurora Veil). A
 //! critical hit (its row comes after the hit's) is marked; the HP taken is only a lower bound (`df::CAPPED`)
 //! when the target fainted or endured (a Focus Sash or Sturdy row, `endured_hit`).
 //!
 //! Nothing is read: from a log that is not clean (pending until the next commit point, like every fact),
 //! while an Illusion is possible (fainted or not) or ended in the hit, with either active transformed, an
-//! ability changed in its stay or Gastro Acid on it, types set by a row (Soak, Burn Up), a Substitute on the
+//! ability changed in its stay or Gastro Acid on it, a status a silent Natural Cure may have ended
+//! (`MonState::status_maybe_cured`), types set by a row (Soak, Burn Up), a Substitute on the
 //! target, a move that showed no effect (immune), an HP row a cause row right after gives to another source
 //! (Leech Seed), from a provisional copy.
 
@@ -37,13 +38,13 @@ pub mod dv {
     pub const GLAIVE: u8 = 1 << 5;
     /// it used Roost this turn (no Flying type until the turn's end)
     pub const ROOST: u8 = 1 << 6;
-    /// charging a two-turn move (Dig, Dive, Fly: some moves hit it for double) or Minimized
+    /// charging a two-turn move (Dig, Dive, Fly: some moves hit it for double)
     pub const AWAY: u8 = 1 << 7;
 }
 
 /// `DamageFact::flags` bits.
 pub mod df {
-    /// a critical hit (no check reads it)
+    /// a critical hit (`env::damage` gives it no verdict)
     pub const CRIT: u8 = 1 << 0;
     /// the HP taken is a lower bound: the target fainted or endured
     pub const CAPPED: u8 = 1 << 1;
@@ -169,7 +170,7 @@ fn side_of(b: &Battle, w: Who) -> DSide {
     if a.last_move == Some(moves::GLAIVERUSH) {
         vols |= dv::GLAIVE;
     }
-    if matches!(a.lock, Lock::Charging { .. }) || a.vols.iter().flatten().any(|v| v.cond.0 != 0 && v.cond.id() == "minimize") {
+    if matches!(a.lock, Lock::Charging { .. }) {
         vols |= dv::AWAY;
     }
     let now = &b.side(w.side).now;
@@ -209,6 +210,10 @@ fn open(b: &Battle, who: &Mon, mv: &str, called: bool) -> Option<Watch> {
         }
     }
     if has_vol(&b.side(target.side).active, conds::SUBSTITUTE) {
+        return None;
+    }
+    // a status a silent Natural Cure may have ended (burn, Guts, Facade, Hex): not known
+    if b.mon(user).status_maybe_cured || b.mon(target).status_maybe_cured {
         return None;
     }
     let (own, opp) = if user.side == Side::Own { (user, target) } else { (target, user) };

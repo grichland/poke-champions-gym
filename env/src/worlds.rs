@@ -58,7 +58,8 @@
 //! - Damage (`Checks::damage`, 0.9.0.dev13, `battle::facts_damage`, `damage`): per candidate (as repaired),
 //!   the damage facts it cannot explain; soft (default) each multiplies its count in the draws by
 //!   `damage::SOFT` (`Strata`); `Checks::damage_hard` excludes it (`Exclusion::Damage`). When no candidate
-//!   passing the other checks explains them all, nothing is excluded and the facts are named dropped.
+//!   passing the other checks explains them all, `damage_hard` excludes nothing and the facts are named
+//!   dropped (soft: the factors still count the facts each fails).
 //!
 //! To add a check: record its fact in `battle::facts` (a bit, the events that set it, where it stays
 //! silent), give it an `Exclusion` kind and a `Checks` switch here, test it in `fact_excludes`, and add its
@@ -367,8 +368,13 @@ pub fn speed_facts(b: &Battle, i: usize, checks: Checks, free: bool) -> Vec<Spee
 
 /// Whether the Scarf fallback may give candidate `c` of opposing Pokemon `m` (preview index `i`) a Choice
 /// Scarf: its item not shown (nor a Mega Stone it evolved with), four damaging moves, no Choice Scarf known
-/// on another of theirs (Item Clause), and a species the table shows with a Choice item (`cands`).
-pub fn scarf_allowed(b: &Battle, i: usize, m: &MonState, cands: &[Cand], c: &MonSpec) -> bool {
+/// on another of theirs (Item Clause), a species the table shows with a Choice item (`cands`), no Choice
+/// lock fact recorded (two different moves in one stay: no Choice item, whether that check is on or not),
+/// and the build with the Scarf passing every reveal and evidence fact in use (`facts`).
+pub fn scarf_allowed(b: &Battle, i: usize, m: &MonState, cands: &[Cand], c: &MonSpec, facts: u32) -> bool {
+    if b.facts.mons[i] & F_CHOICE_LOCK != 0 || excluded(m, facts, &MonSpec { item: items::CHOICESCARF, ..*c }, false).is_some() {
+        return false;
+    }
     let known = m.item != ItemState::Unknown || m.form.map_or(false, |f| f.data().is_mega);
     let moves = &c.moves[..(c.nmoves as usize).min(4)];
     let damaging = moves.len() >= 4 && moves.iter().all(|x| x.data().category != Category::Status);
@@ -404,7 +410,7 @@ pub fn speed_use(b: &Battle, i: usize, cands: &[Cand], facts: u32, checks: Check
         }
         // no nature and points fit: a Choice Scarf where one may be held
         if checks.scarf {
-            let repairs: Vec<Option<Repair>> = cands.iter().map(|c| if open(c) && scarf_allowed(b, i, m, cands, &c.spec) { scarf_repair(&c.spec, &sp, checks.speedhp) } else { None }).collect();
+            let repairs: Vec<Option<Repair>> = cands.iter().map(|c| if open(c) && scarf_allowed(b, i, m, cands, &c.spec, facts) { scarf_repair(&c.spec, &sp, checks.speedhp) } else { None }).collect();
             if repairs.iter().any(|r| r.is_some()) {
                 return SpeedUse { facts: sp, repairs: Some(repairs), dropped: 0 };
             }

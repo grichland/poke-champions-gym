@@ -245,3 +245,46 @@ fn battle_size() {
     println!("bytes: Battle {}, damage facts {}, one-sided speed facts {}, DamageFact {}", size_of::<Battle>(), size_of::<battle::facts_damage::DamageFacts>(), ones, size_of::<battle::facts_damage::DamageFact>());
     assert!(size_of::<battle::facts_damage::DamageFacts>() < 2600);
 }
+
+fn fighter(side: Side, sp: &str, nat: &str, pts: [u8; 6], ab: &str, it: Option<&str>) -> players::view::Fighter {
+    let s = SpeciesId::from_id(sp).unwrap();
+    players::view::Fighter { side, who: None, form: s, types: s.data().types, stats: players::view::build_stats(s, nature_from_id(nat).unwrap(), pts), boosts: Default::default(), ability: AbilityId::from_id(ab), item: it.and_then(ItemId::from_id), no_item: it.is_none(), status: Status::None, hp: 100.0, vols: 0, active: true }
+}
+
+/// The shared estimate, as the engine plays it (the review of 6 Dec): a Ground move into a Flying Iron Ball
+/// holder is neutral against the whole Pokemon, and a resist Berry is not eaten under Unnerve or As One.
+#[test]
+fn estimate_iron_ball_and_unnerve() {
+    use players::estimate::{estimate_mode, Mode};
+    let fv = players::view::FieldView::default();
+    let eq = MoveId::from_id("earthquake").unwrap();
+    let rhyperior = fighter(Side::Own, "rhyperior", "adamant", [32, 32, 0, 0, 2, 0], "solidrock", Some("leftovers"));
+    let corv = |it: &str| fighter(Side::Opp, "corviknight", "impish", [32, 0, 32, 0, 2, 0], "pressure", Some(it));
+    let ball = estimate_mode(&fv, &rhyperior, eq, &corv("ironball"), None, Mode::default());
+    assert_eq!(ball.effectiveness, 1.0, "neutral, not super effective on Steel");
+    assert!(estimate_mode(&fv, &rhyperior, eq, &corv("leftovers"), None, Mode::default()).is_zero(), "no Iron Ball: immune");
+    // grounded otherwise (Gravity): the Flying type is left out and Steel's weakness counts
+    let grav = players::view::FieldView { gravity: true, ..fv };
+    assert_eq!(estimate_mode(&grav, &rhyperior, eq, &corv("ironball"), None, Mode::default()).effectiveness, 2.0);
+    let bp = MoveId::from_id("bodypress").unwrap();
+    let corv_un = fighter(Side::Opp, "corviknight", "impish", [32, 0, 32, 0, 2, 0], "unnerve", Some("leftovers"));
+    let corv_pr = fighter(Side::Opp, "corviknight", "impish", [32, 0, 32, 0, 2, 0], "pressure", Some("leftovers"));
+    let mamo = fighter(Side::Own, "mamoswine", "hardy", [0, 3, 20, 0, 23, 20], "thickfat", Some("chopleberry"));
+    let bare = fighter(Side::Own, "mamoswine", "hardy", [0, 3, 20, 0, 23, 20], "thickfat", None);
+    let h = |a: &players::view::Fighter, d: &players::view::Fighter| estimate_mode(&fv, a, bp, d, None, Mode::default()).max;
+    assert_eq!(h(&corv_un, &mamo), h(&corv_un, &bare), "Unnerve: the berry is not eaten");
+    assert!(h(&corv_pr, &mamo) < h(&corv_pr, &bare), "without Unnerve it halves the hit");
+}
+
+/// The Scarf fallback gives no Choice Scarf to a Pokemon seen using two different moves in one stay.
+#[test]
+fn scarf_fallback_respects_the_choice_lock() {
+    let file = "live_dragapult_scarf.jsonl";
+    let mut b = replay(file, Some(6));
+    let d = slot(&b, "dragapult");
+    b.facts.mons[d] |= battle::facts::F_CHOICE_LOCK;
+    let ws = worlds(&b, "live_builds_cases.json", Checks::default());
+    for (_, m) in members(&ws, d) {
+        assert_ne!(item(m), cg_engine::sim::data::items::CHOICESCARF, "{:?}", m.guess);
+    }
+}

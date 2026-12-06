@@ -315,6 +315,11 @@ pub fn after_event(b: &mut Battle, e: &Event) {
             }
             _ => {
                 match e {
+                    // no effect on the target: an HP row that follows is another source's (Leech Seed)
+                    Event::Result { how: crate::event::Eff::Immune, .. } if h.clean => {
+                        h.off = true;
+                        h.clean = false;
+                    }
                     Event::Crit | Event::Result { .. } | Event::Hits { .. } => {}
                     Event::Hp { who, dir: crate::event::HpDir::Lost, .. } if h.clean && who_of(b, who) == Some(h.target) => {
                         h.landed = true;

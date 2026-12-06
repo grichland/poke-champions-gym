@@ -298,3 +298,49 @@ fn one_sided() {
     let t = ordered(&ko, Some("makeitrain"));
     assert_eq!(Builder::rebuild(&t.rec).battle.speed, t.b.battle.speed);
 }
+
+/// A silent Natural Cure (a species that can have it, no other ability shown) may have ended a status while
+/// it was out: back in, its speed is not known, and no turn gives a fact (the review of 6 Dec).
+#[test]
+fn natural_cure_may_end_a_status() {
+    let mut team = team();
+    team[0] = set("gholdengo", Some("choicescarf"), "goodasgold", ["makeitrain", "shadowball", "nastyplot", "recover"], 162);
+    let mut t = T { b: Builder::new(), rec: vec![] };
+    let preview: Vec<Option<String>> = ["altaria", "gengar", "corviknight", "rotomwash", "dragonite", "ditto"].iter().map(|s| Some(s.to_string())).collect();
+    t.input(Input::Msg(msg(Body::BattleStart { own_team: team, opp_preview: preview })));
+    t.input(Input::Picks(Picks { picks: vec![0, 1, 2] }));
+    let alt_move = r#"{"k":"move","side":"opp","mon":"altaria","move":"dragonpulse"}"#;
+    t.es(&[r#"{"k":"enter","side":"own","mon":"gholdengo"}"#, r#"{"k":"enter","side":"opp","mon":"altaria"}"#, &turn(1)]);
+    t.es(&[r#"{"k":"status","side":"opp","mon":"altaria","status":"par"}"#, alt_move, OWN_MOVE, &turn(2)]);
+    assert_eq!(facts(&t).len(), 1, "paralysed and known: a fact");
+    t.es(&[r#"{"k":"withdraw","side":"opp","mon":"altaria"}"#, r#"{"k":"enter","side":"opp","mon":"gengar"}"#, OWN_MOVE, &turn(3)]);
+    t.es(&[r#"{"k":"withdraw","side":"opp","mon":"gengar"}"#, r#"{"k":"enter","side":"opp","mon":"altaria"}"#, OWN_MOVE, &turn(4)]);
+    assert!(t.b.battle.sides[1].team[0].status_maybe_cured);
+    t.es(&[alt_move, OWN_MOVE, &turn(5)]);
+    assert_eq!(facts(&t).len(), 1, "no fact while the status may be gone");
+}
+
+/// The order of a turn in which we Mega Evolved was fixed with our ability before it (Stall's place):
+/// no fact that turn; nor when the only alternatives of ours had a lower priority than their move.
+#[test]
+fn a_mega_from_an_order_ability_and_slower_alternatives_are_silent() {
+    let mut team = team();
+    team[0] = set("sableye", Some("sablenite"), "stall", ["shadowball", "recover", "willowisp", "foulplay"], 125);
+    let mut t = T::from_team(team, [0, 1, 2], "sableye", "garchomp");
+    t.e(&turn(1));
+    t.es(&[r#"{"k":"mega","side":"own","mon":"sableye","form":"sableyemega"}"#, OPP_MOVE, r#"{"k":"move","side":"own","mon":"sableye","move":"shadowball"}"#, &turn(2)]);
+    assert!(facts(&t).is_empty());
+    // Trick Room (-7) among our moves: a stopped turn gives no one-sided fact
+    let mut team = team_with_trick_room();
+    let mut t = T::from_team(std::mem::take(&mut team), [0, 1, 2], "gholdengo", "garchomp");
+    t.e(&turn(1));
+    t.input(Input::Order(Order::Move { mv: "makeitrain".into(), mega: false }));
+    t.es(&[OPP_MOVE, OWN_KO[0], OWN_KO[1], &turn(2)]);
+    assert!(ones(&t).is_empty());
+}
+
+fn team_with_trick_room() -> Vec<SetMsg> {
+    let mut team = team();
+    team[0] = set("gholdengo", Some("choicescarf"), "goodasgold", ["makeitrain", "shadowball", "trickroom", "recover"], 162);
+    team
+}

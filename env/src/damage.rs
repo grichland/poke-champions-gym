@@ -14,7 +14,8 @@
 //!   does not follow (`PASS_ATTACKER`, `PASS_TARGET`, `PASS_FIELD`, `PASS_ITEMS`: Parental Bond, Liquid
 //!   Voice, Disguise, the Ruin abilities, Protosynthesis, Eviolite, Champions' Aura Guard and Fire Mane,
 //!   ...); a target whose last move was Glaive Rush, that used Roost this turn, is charging a two-turn move
-//!   (Dig, Dive, Fly) or Minimized; a pinch ability (Blaze, Torrent, Overgrow, Swarm, Defeatist) within two
+//!   (Dig, Dive, Fly), or with raised evasion against a move that doubles on Minimize; our Pokemon in a form
+//!   whose stats the Battle only approximates (a Mega whose nature and points were not read); a pinch ability (Blaze, Torrent, Overgrow, Swarm, Defeatist) within two
 //!   points of its threshold; Knock Off into a held Mega Stone or an item that does not act (Klutz, Magic
 //!   Room: Knock Off still reads it); a Mega Sol user's move under a weather or its Weather Ball. Facade
 //!   while asleep is taken at its plain power.
@@ -188,6 +189,15 @@ pub fn range(b: &Battle, f: &DamageFact, slot: u8, c: &MonSpec) -> Option<(u32, 
     // the target's Glaive Rush (double damage) or Roost this turn (its Flying type gone): not in the estimate
     let target = if f.by_them { &f.own } else { &f.opp };
     if target.vols & (dv::GLAIVE | dv::ROOST | dv::AWAY) != 0 {
+        return None;
+    }
+    // a move that doubles against a Minimized target, with the target's evasion raised: it may be Minimized
+    if f.mv.data().flags & flag::MINIMIZE != 0 && target.boosts[B_EVA] > 0 {
+        return None;
+    }
+    // our stats in a Mega form when our nature and points were not read: only approximate
+    let set = &b.sets[f.own_slot as usize % 6];
+    if set.stats[0] == 0 || (f.own.form != set.species && (set.nature.is_none() || set.points.is_none())) {
         return None;
     }
     let ours = own_fighter(b, f);
