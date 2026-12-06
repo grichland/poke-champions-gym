@@ -64,6 +64,9 @@ sightings, how many are dated, the date range, the date filter) and `item_shares
 item shares across the worlds next to the table's) to `notes.search` (section 3, "Search notes"). The worlds'
 builds are drawn so that their shares follow the table's counts (stratified over the worlds); world ids keep
 their form and meaning. Only fields were added; nothing the controller sends changes.
+Version 0.10, as CG 0.9.0.dev13 writes it, adds `seenweight` and `seen` to `notes.search.table` (section 3,
+"Search notes"): the lookahead option `seenweight` weights the live sightings of the pool's `pcsa-ladder` teams
+(their recorded `brings`) in the table. Only fields were added; nothing the controller sends changes.
 Changes bump the version; both sides record the version they speak.
 
 ## 1. Rules
@@ -330,7 +333,7 @@ State, or a repeated or replayed reply):
               "theirs": [{"kind":"move","move":"flamethrower","mega":false}, {"kind":"switch","mon":"rotomwash"}, ...],
               "matrix": [[1.5, -4.0, ...], ...], "scores": [3.1, null, ...]}, ...],
   "table": {"from": "builds", "sightings": 5919, "dated": 410, "first": "2026-12-02", "last": "2026-12-05",
-            "filter": "recent=500"},
+            "filter": "recent=500", "seenweight": null, "seen": 0},
   "item_shares": [{"mon": "glimmora", "slot": 0,
                    "items": [["focussash", 0.55, 0.547], ["glimmoranite", 0.36, 0.36], ["airballoon", 0.09, 0.093]]},
                   ...]}}
@@ -389,7 +392,11 @@ the world's final score per action. `closed` lists the actions a rule mask close
 `builds=` file), `pool` (the pool in use) or `shipped` (the shipped pool); `teams` (a pool, or a builds file
 that is a list of teams) or `sightings` (a builds file of species: each set's `count`, or its `dates`) counts
 what was read after the date filter, `dated` how many of those carry a date, `first` and `last` the date range
-(null when none is dated), and `filter` the lookahead options `recent`/`since` when given. `item_shares` (CG
+(null when none is dated), and `filter` the lookahead options `recent`/`since` when given. `seenweight` (CG
+0.9.0.dev13) is the lookahead option of that name, the weight of one live sighting (default 1; null when the
+table is a `builds=` file, which ignores it), and `seen` the sightings counted on top of the teams: per battle
+recorded in a `pcsa-ladder` team's `brings`, each member brought (0 with `seenweight=0` or no `brings`; README
+"Weighted teams, build alternatives and brings"). `item_shares` (CG
 0.9.0.dev9, with `worlds` 2 or more) lists each opposing Pokémon whose builds were drawn (`mon`, its preview
 `slot`): per item `[item, share across the worlds, share in the table]`, the worlds' share weighted by the
 worlds' weights over the worlds holding it, the table's by count among the builds that pass its reveals,

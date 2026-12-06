@@ -59,6 +59,12 @@ pub trait Player: Send {
     fn use_pool_dated(&mut self, teams: &[[MonSpec; 6]], _dates: &[Option<String>]) {
         self.use_pool(teams)
     }
+    /// `use_pool_dated` with what each team holds beyond one set per member (`TeamSets`: build alternatives
+    /// with shares, a live team's brings), for players that count builds (`lookahead`'s table). Default:
+    /// `use_pool_dated`.
+    fn use_pool_sets(&mut self, teams: &[[MonSpec; 6]], dates: &[Option<String>], _sets: &[TeamSets]) {
+        self.use_pool_dated(teams, dates)
+    }
     /// Reads the opponent's true sets where the caller has them (`choose_move_truth`). Default: no.
     fn wants_truth(&self) -> bool {
         false
@@ -72,6 +78,26 @@ pub trait Player: Send {
     /// nothing (players without a search).
     fn search_notes(&mut self) -> Option<battle::json::Json> {
         None
+    }
+}
+
+/// What one team of a pool holds beyond one set per member (pcsa request O): per member its build
+/// alternatives with shares normalised to sum 1 (empty: the plain set of the pool's team), whether it is a
+/// team pcsa met on the ladder (`source` "pcsa-ladder"), and per member in how many of its recorded battles
+/// (`brings`) it was brought.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TeamSets {
+    pub members: [Vec<(MonSpec, f64)>; 6],
+    pub ladder: bool,
+    pub brought: [u32; 6],
+    /// battles recorded (`brings` entries)
+    pub battles: u32,
+}
+
+impl TeamSets {
+    /// Nothing beyond the plain sets: no alternatives, no recorded brings.
+    pub fn is_plain(&self) -> bool {
+        self.members.iter().all(|m| m.is_empty()) && self.battles == 0
     }
 }
 

@@ -15,6 +15,9 @@ class GameRecord:
     winner: int  # 0 or 1; -1 tie or truncated
     turns: int
     truncated: bool
+    team_ids: Optional[tuple] = None  # pool indices of (seat 0's, seat 1's) team
+    team_names: Optional[tuple] = None  # their team objects' "id" (None without one)
+    team_builds: Optional[tuple] = None  # per team, the build alternative drawn per member (-1 a plain set)
 
 
 @dataclass
@@ -61,19 +64,24 @@ def play_games(
     rule: str = "battle",
     recent: Optional[int] = None,
     since: Optional[str] = None,
+    picker: Any = None,
 ) -> MatchResult:
     """`p0` plays seat 0 and `p1` seat 1 in `n_games` games, `batch` at a time. A Player may be given by
     the name of a built-in one (`BUILTIN_PLAYERS`). Each batch slot plays one game; slots that
     finished early are stepped with their first legal action until the batch is done. `teams`: a teams.json
     path, or None for the pool shipped with the package; `recent`, `since`: only its most recent teams
     (`BatchEnv`). Team preview: each Player's `teampreview` (a
-    built-in one's in Rust), or seeded random picks for a Player without one."""
+    built-in one's in Rust), or seeded random picks for a Player without one; `picker` (a `BatchEnv` picker,
+    or a pair) replaces them, e.g. ``"observed"`` or ``"observed:tower"`` (the teams' recorded brings).
+    Teams are drawn by the file's own ``"weight"`` when it gives them; each `GameRecord` carries the teams
+    played (`team_ids`, `team_names`, `team_builds`)."""
     players = (_player(p0, mix_seed(seed, 100)), _player(p1, mix_seed(seed, 101)))
     out = MatchResult()
     rnd = 0
     while len(out.games) < n_games:
         b = min(batch, n_games - len(out.games))
-        env = BatchEnv(teams, b, mix_seed(seed, rnd), team_mode, max_steps, rule, picker=(_picker(players[0]), _picker(players[1])), recent=recent, since=since)
+        pk = (_picker(players[0]), _picker(players[1])) if picker is None else picker
+        env = BatchEnv(teams, b, mix_seed(seed, rnd), team_mode, max_steps, rule, picker=pk, recent=recent, since=since)
         rnd += 1
         finished = [False] * b
         left = b
@@ -88,10 +96,16 @@ def play_games(
                 actions[g] = players[seat[g]].action_for(env._e.battle(g))
             env.act(actions)
             r = env.results()
+            ended = None
             for g in range(b):
                 if r.done[g] and not finished[g]:
                     finished[g] = True
                     left -= 1
-                    out.games.append(GameRecord(int(r.winner[g]), int(r.turns[g]), bool(r.truncated[g])))
+                    if ended is None:
+                        ended = env._e.ended_teams()
+                    ids, builds, names = ended
+                    tid = (int.from_bytes(ids[g * 8 : g * 8 + 4], "little"), int.from_bytes(ids[g * 8 + 4 : g * 8 + 8], "little"))
+                    tb = tuple(tuple((x - 256 if x > 127 else x) for x in builds[g * 12 + 6 * s : g * 12 + 6 * s + 6]) for s in (0, 1))
+                    out.games.append(GameRecord(int(r.winner[g]), int(r.turns[g]), bool(r.truncated[g]), tid, tuple(names[g]), tb))
         out.refusals += env._e.counters()[0]
     return out

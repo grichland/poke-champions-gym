@@ -54,7 +54,9 @@
 //!   mean; deeper search takes the best actions by that one-turn mean. The table:
 //!   `builds` (a file) else the pool in use (the shipped one in a live Session); `recent=N` and
 //!   `since=YYYY-MM-DD` keep only its N most recent teams or sightings, or those on or after a day
-//!   (`teams::DateFilter`; with one world too, for the fill's prior).
+//!   (`teams::DateFilter`; with one world too, for the fill's prior). From a pool, `seenweight=W`
+//!   (default 1) adds the live sightings: per battle in a "pcsa-ladder" team's `brings`, W times each
+//!   brought member's build shares (`sets::BuildTable::of_pool`); ignored with `builds`.
 //! - Evidence checks (with worlds): builds are also excluded by what the battle showed without a reveal
 //!   (`battle::facts`): `choice_lock` (two different moves in one stay: no Choice item) and `entry` (no
 //!   entry announcement: not that ability or item), and the item effects (`battle::facts_items`)
@@ -210,6 +212,11 @@ pub struct Config {
     /// the build table's date filter (`recent`, `since`; `teams::DateFilter`): only the most recent teams
     /// or sightings of the builds file, the pool in use or the shipped pool
     pub filter: crate::teams::DateFilter,
+    /// the weight of a live sighting in the table drawn from the pool in use (or the shipped pool): each
+    /// "pcsa-ladder" team adds, per battle in its `brings`, this many times each brought member's build
+    /// shares on top of the team's own count (`sets::BuildTable::of_pool`; default 1: a sighting counts as
+    /// a pool team; 0: none). Ignored with `builds` (the file is the table)
+    pub seenweight: f64,
     /// with a scorer at team preview: section 2.2's pick, then our options played out against their worlds
     /// by the scorer as the policy of both sides, successive halving within `previewms` (contracts/SCORER.md
     /// section 2.3; `playouts.rs`); default 0, section 2.2's preview alone
@@ -239,12 +246,12 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, rowsfirst: false, rootkeep: 3, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), threads: 0, cache: false, keepswitches: true, keepourswitches: false, given: Vec::new(), checks: crate::worlds::Checks::default() }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, rowsfirst: false, rootkeep: 3, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), seenweight: 1.0, threads: 0, cache: false, keepswitches: true, keepourswitches: false, given: Vec::new(), checks: crate::worlds::Checks::default() }
     }
 }
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, movefix 0|1, clause 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1 and keepourswitches 0|1 (with a scorer); and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, seenweight 0..1000, megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, movefix 0|1, clause 0|1, blend 0..1, rowsfirst 0|1, rootkeep 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1 and keepourswitches 0|1 (with a scorer); and sets, oracle";
 
 /// Deepest search with a scorer.
 pub const MAX_SCORER_DEPTH: u8 = 4;
@@ -258,6 +265,7 @@ impl Config {
     /// `parse` with the reason a name is refused. Options: `depth`, `width`, `samples`, `replies`, `seed`,
     /// `fill`, `share`, `discount`, `onehit`, `worlds`, `builds` and `brings` (file paths without commas,
     /// read here), `recent` and `since` (the table's date filter; a builds file it leaves empty is refused),
+    /// `seenweight` (live sightings in the pool's table, 0..1000; ignored with `builds`),
     /// `megaonly`, `unseen`, `onemega`, `lead` (species ids joined by `+`); `checks` (every
     /// evidence check), then `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `berry`,
     /// `sash`, `speed` and `speedfix` (each, whatever their order); `movefix` and `clause` (not touched by
@@ -321,6 +329,7 @@ impl Config {
                 "previewms" => c.previewms = int(0, 3_600_000)?,
                 "previewdraws" => c.previewdraws = int(1, 8)? as u8,
                 "recent" => recent = Some(int(1, 100_000_000)? as usize),
+                "seenweight" => c.seenweight = real(&|x| (0.0..=1000.0).contains(&x), "a number 0..1000")?,
                 "since" => {
                     crate::teams::DateFilter::new(None, Some(v)).map_err(|_| bad("a day YYYY-MM-DD"))?;
                     since = Some(v.to_string());
@@ -904,8 +913,8 @@ impl LookaheadPlayer {
     /// The builds file's table, else the pool's, else the shipped pool's (each over the teams or sightings
     /// the date filter keeps): drawn from with worlds, the fill's prior with one world too.
     fn table(&mut self) -> Arc<BuildTable> {
-        let f = self.cfg.filter.clone();
-        self.table.get_or_insert_with(|| crate::sets::default_builds_filtered(&f)).clone()
+        let (f, w) = (self.cfg.filter.clone(), self.cfg.seenweight);
+        self.table.get_or_insert_with(|| crate::sets::default_builds_seen(&f, w)).clone()
     }
 }
 
@@ -2988,7 +2997,7 @@ impl LookaheadPlayer {
     /// What the build table was made from (`sets::TableInfo`): `{"from", "teams" or "sightings", "dated",
     /// "first", "last"}`, and `"filter"` when one is set.
     fn table_json(&self) -> Json {
-        let table = self.table.clone().unwrap_or_else(|| crate::sets::default_builds_filtered(&self.cfg.filter));
+        let table = self.table.clone().unwrap_or_else(|| crate::sets::default_builds_seen(&self.cfg.filter, self.cfg.seenweight));
         let i = &table.info;
         let mut x = Json::obj();
         x.set("from", i.from);
@@ -2999,6 +3008,10 @@ impl LookaheadPlayer {
         if !i.filter.is_none() {
             x.set("filter", i.filter.describe());
         }
+        // live sightings (pcsa request O): the weight of one, null when a builds file is the table (it
+        // ignores the option), and the brought members counted on top of the teams
+        x.set("seenweight", if i.from == "builds" { Json::Null } else { Json::from(self.cfg.seenweight) });
+        x.set("seen", i.seen as f64);
         x
     }
 
@@ -3006,7 +3019,7 @@ impl LookaheadPlayer {
     /// table's (`worlds::item_shares`): `[{"mon", "slot", "items": [[item, worlds, table], ...]}]`, shares
     /// rounded to three decimals ("" no item).
     fn item_shares_json(&self, b: &Battle, an: &Analysis) -> Json {
-        let table = self.table.clone().unwrap_or_else(|| crate::sets::default_builds_filtered(&self.cfg.filter));
+        let table = self.table.clone().unwrap_or_else(|| crate::sets::default_builds_seen(&self.cfg.filter, self.cfg.seenweight));
         let given: Vec<u8> = an.runs.iter().flat_map(|r| r.members.iter()).filter(|m| m.build == crate::complete::BuildKind::Given).map(|m| m.slot).collect();
         let ws: Vec<(f64, &[Member])> = an.runs.iter().map(|r| (r.weight, &r.members[..])).collect();
         let r3 = |x: f64| (x * 1000.0).round() / 1000.0;
@@ -3532,6 +3545,12 @@ impl Player for LookaheadPlayer {
         // the pool's table, unless a builds file was given
         if self.cfg.builds.is_none() && !teams.is_empty() {
             self.table = Some(crate::sets::builds_for_dated(teams, dates, &self.cfg.filter));
+        }
+    }
+    fn use_pool_sets(&mut self, teams: &[[MonSpec; 6]], dates: &[Option<String>], sets: &[players::TeamSets]) {
+        // the pool's table with its alternatives and live sightings (`seenweight`), unless a builds file was given
+        if self.cfg.builds.is_none() && !teams.is_empty() {
+            self.table = Some(crate::sets::builds_for_pool(teams, dates, sets, &self.cfg.filter, self.cfg.seenweight));
         }
     }
 }

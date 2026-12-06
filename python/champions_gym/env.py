@@ -125,6 +125,14 @@ class Results(NamedTuple):
     episode: Any  # uint64[N]: the episode that ended (0 based, per game)
 
 
+class EndedTeams(NamedTuple):
+    """The teams of the games that ended during the last `act` (`BatchEnv.ended_teams`)."""
+
+    team_ids: Any  # uint32[N, 2]: pool indices
+    team_builds: Any  # int8[N, 2, 6]: build alternative per member, -1 a plain set
+    team_ids_str: list  # [(seat 0's id, seat 1's id)] per game, None without one
+
+
 class Labels(NamedTuple):
     """Training labels (never inputs) of the decisions the last `act` completed, shaped [N, 2, ...] by game
     and seat. A decision is labelled once its step has resolved (both seats of a turn have chosen, a
@@ -376,6 +384,7 @@ def check_teams(
     recent: Optional[int] = None,
     since: Optional[str] = None,
     dates: bool = False,
+    details: bool = False,
 ) -> tuple:
     """Reads a teams file without building an environment: ``(accepted, [(index in the file, reason), ...])``.
     `path_or_text` is a path, or the JSON text itself when it starts with ``[``. `ruleset` (a name in
@@ -384,14 +393,20 @@ def check_teams(
     `recent` (the N most recent teams by date) and `since` ("YYYY-MM-DD") keep only those, as `BatchEnv`
     does (`accepted` counts the teams kept). ``dates=True`` adds a third item, the dates read over the teams
     kept: ``{"dated", "undated", "first", "last", "filtered"}`` (`first`/`last` None when none is dated,
-    `filtered` the accepted teams the filter left out)."""
+    `filtered` the accepted teams the filter left out). ``details=True`` adds one more item (after the dates
+    when both are asked): what the teams kept hold beyond their sets (README, "Weighted teams, build
+    alternatives and brings"): ``{"weighted": any team gives a weight, "alternatives": teams with build
+    alternatives, "brings": teams with recorded brings}``."""
     n, errs, info = _cg.check_teams(
         str(path_or_text),
         None if ruleset is None else str(ruleset),
         None if recent is None else int(recent),
         None if since is None else str(since),
     )
-    return (n, errs, dict(info)) if dates else (n, errs)
+    info = dict(info)
+    more = {k: info.pop(k) for k in ("weighted", "alternatives", "brings")}
+    out = (n, errs) + ((info,) if dates else ()) + ((more,) if details else ())
+    return out
 
 
 def team_problems(path_or_text: str, ruleset: str) -> list:
@@ -480,6 +495,16 @@ class BatchEnv:
     indices number the teams kept; `team_weights` stay one per team in the file. Without them the pool is
     read as before.
 
+    A team object may also carry (pcsa request O; README, "Weighted teams, build alternatives and brings")
+    a ``"weight"`` (a number >= 0, default 1): without `team_weights` the pool draws in proportion to the
+    file's weights over the teams kept by `recent`/`since` (weight 0: kept, never drawn; all equal: drawn
+    uniformly, as a file without them; teams that cannot give two different teams raise ValueError).
+    `team_weights` replaces them (never multiplies). A member may carry build alternatives
+    ``{"species", "builds": [{...set..., "share": f}, ...], "confirmed": {...}}``: each game draws one
+    build per member jointly, every combination with six distinct items weighted by the product of its
+    shares, from the game's episode seed (`team_builds`). ``"brings"`` records the battles the team was
+    seen in, for ``picker="observed"``.
+
     `team_weights`: None draws both teams of a game uniformly (two different teams). Otherwise one
     sequence of non-negative weights, one per team in the file (weights of dropped teams are ignored),
     for both seats; or two sequences ``(w_agent, w_other)``: each game's agent seat (`agent_seat`) draws
@@ -505,7 +530,12 @@ class BatchEnv:
     seat; the same for any `threads`). A built-in player's name (`BUILTIN_PLAYERS`, or a `BuiltinPlayer`):
     its `teampreview`, run in Rust. A callable ``picker(battle) -> three roster indices 0..5, lead first``
     (the `Player.teampreview` signature, so a Player's bound method or a Player object works): called in
-    Python with the seat's `Battle` at preview. Or a pair ``(seat 0's, seat 1's)`` of these. Preview is
+    Python with the seat's `Battle` at preview. ``"observed"``: the team's recorded brings (a recorded
+    three drawn by how often it was seen, its lead by how often it led that three), completed from the
+    fallback's picks when fewer than three were seen and led by the fallback's lead among them when no lead
+    was recorded; the fallback is seeded random picks, or a built-in player's with ``"observed:NAME"``
+    (e.g. ``"observed:tower"``); a team with no recorded brings takes the fallback's picks exactly.
+    Or a pair ``(seat 0's, seat 1's)`` of these. Preview is
     answered inside the constructor and every `act`, so `observe_tensors`, `masks` and `act` only ever see
     turn and replace decisions. A callable's picks that are not three different indices 0..5 raise
     ValueError.
@@ -657,6 +687,16 @@ class BatchEnv:
     def team_file_index(self) -> list:
         """For each pool index, the team's index in the file (the identity when nothing was dropped)."""
         return self._e.team_file_index
+
+    @property
+    def team_id_list(self) -> list:
+        """Per pool index, the team object's ``"id"`` (None for a plain list or an object without one)."""
+        return self._e.team_id_list
+
+    @property
+    def team_file_weights(self) -> Optional[list]:
+        """Per team in the file, its own ``"weight"`` (1 where not given); None when no team gives one."""
+        return self._e.team_file_weights
 
     @property
     def agent_seat(self) -> Any:
@@ -827,6 +867,24 @@ class BatchEnv:
     def team_ids(self) -> Any:
         """uint32[N, 2]: pool indices of each game's two teams."""
         return _wrap(self._e.team_ids(), "I", (self.games, 2))
+
+    def team_builds(self) -> Any:
+        """int8[N, 2, 6]: per game and seat, the build alternative drawn for each member of its team (the
+        index into the member's ``"builds"``; -1 for a plain set)."""
+        self._ready()
+        return _wrap(self._e.team_builds(), "b", (self.games, 2, 6))
+
+    def team_ids_str(self) -> list:
+        """Per game, (seat 0's, seat 1's) team object ``"id"`` (None for a team without one)."""
+        self._ready()
+        return self._e.team_ids_str()
+
+    def ended_teams(self) -> "EndedTeams":
+        """The teams of the games that ended during the last `act` (where `results().done`), as they were
+        played (a game that ends restarts at once with new teams, so `team_ids`/`team_builds` already show
+        the next one): pool indices, build alternatives and ids; zeros, -1 and None for the other games."""
+        ids, builds, names = self._e.ended_teams()
+        return EndedTeams(_wrap(ids, "I", (self.games, 2)), _wrap(builds, "b", (self.games, 2, 6)), names)
 
     def legal_actions(self, g: int) -> list:
         """Game g's legal actions (0..10) at its pending decision."""

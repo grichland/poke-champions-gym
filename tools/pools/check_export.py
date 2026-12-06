@@ -10,7 +10,12 @@ A file is a list of teams, each a list of six sets or a dated object {"date", "s
     ability warning, with the team, set and message of each;
   - duplicates of the shipped pool (cg.TEAMS, or --pool): a team with the same six sets in any order, and per
     set the sets already in the pool; a team repeated within the files checked;
-  - the dates read: dated / undated teams, first and last date, and the sources.
+  - the dates read: dated / undated teams, first and last date, and the sources;
+  - pcsa request O (README, "Weighted teams, build alternatives and brings"): teams with a "weight", with build
+    alternatives and with recorded "brings". A member with alternatives has every build checked (legality,
+    completeness, coherence warnings: "SPECIES build K: ..."), its "confirmed" parts checked against every
+    build (a mismatch rejects the team), and Item Clause over its combinations; it is compared for duplicates
+    by its builds (in any order), and counts as in the pool when one of its builds is.
 A set is compared by species, item, ability, nature, stat points (missing stats 0) and moves in any order, ids
 as Showdown writes them; nickname, gender, level, IVs and the team object's fields are not compared.
 
@@ -65,7 +70,11 @@ def read_teams(path) -> list:
 
 
 def set_key(s) -> tuple:
-    """A set as compared for duplicates."""
+    """A set as compared for duplicates (a member with build alternatives: its builds' keys, sorted)."""
+    if CT.is_alternatives(s):
+        sp = s.get("species")
+        builds = [dict(b, species=b.get("species", sp)) for b in (s.get("builds") or []) if isinstance(b, dict)]
+        return ("builds", to_id(sp), tuple(sorted(set_key(b) for b in builds)))
     if not isinstance(s, dict):
         return ("?", json.dumps(s, sort_keys=True))
     evs = s.get("evs") if isinstance(s.get("evs"), dict) else {}
@@ -88,7 +97,7 @@ def check_file(path, ruleset: str, pool_teams: dict, pool_sets: set, seen: dict)
     keys of the shipped pool; `seen`: team key -> (file, index) of the teams checked so far (updated)."""
     path = str(path)
     entries = read_teams(path)
-    n, errs, dates = cg.check_teams(path, ruleset=ruleset, dates=True)
+    n, errs, dates, more = cg.check_teams(path, ruleset=ruleset, dates=True, details=True)
     problems = cg.team_problems(path, ruleset)
     rejected = {i: why for i, why in errs}
     warnings, by_kind = [], Counter()
@@ -109,7 +118,7 @@ def check_file(path, ruleset: str, pool_teams: dict, pool_sets: set, seen: dict)
         else:
             seen[key] = [path, i]
         sets_total += len(sets)
-        sets_in_pool += sum(set_key(s) in pool_sets for s in sets)
+        sets_in_pool += sum(any(k in pool_sets for k in member_keys(s)) for s in sets)
     sources = Counter(str(m.get("source")) for _, m in entries if m.get("source") is not None)
     return {
         "file": path,
@@ -128,6 +137,9 @@ def check_file(path, ruleset: str, pool_teams: dict, pool_sets: set, seen: dict)
                             and not any(r["team"] == i for r in repeats)),
         "dates": dates,
         "sources": dict(sources),
+        "weighted": more["weighted"],
+        "alternatives": more["alternatives"],
+        "brings": more["brings"],
     }
 
 
@@ -136,7 +148,9 @@ def report(r: dict, show: int) -> str:
     lines = [f"{r['file']}: {r['teams']} teams: {r['accepted']} accepted, {len(r['rejected'])} rejected; "
              f"{r['new_accepted']} accepted and new (not in the pool, not repeated)",
              f"  dates: {d['dated']} dated, {d['undated']} undated, {d['first']} .. {d['last']}; sources "
-             + (", ".join(f"{k} {v}" for k, v in r["sources"].items()) or "none")]
+             + (", ".join(f"{k} {v}" for k, v in r["sources"].items()) or "none"),
+             f"  weights: {'given' if r['weighted'] else 'none'}; teams with build alternatives: {r['alternatives']}; "
+             f"with recorded brings: {r['brings']}"]
     for x in r["rejected"][:show]:
         lines.append(f"  rejected team {x['team']} ({x['id']}): {x['reason']}")
     if len(r["rejected"]) > show:
@@ -155,6 +169,13 @@ def report(r: dict, show: int) -> str:
         for x in r["repeated_in_files"][:show]:
             lines.append(f"    team {x['team']} ({x['id']}) = {x['first'][0]} team {x['first'][1]}")
     return "\n".join(lines)
+
+
+def member_keys(s) -> list:
+    """The set keys a member may be played as: its builds' (alternatives), else its own."""
+    if CT.is_alternatives(s):
+        return list(set_key(s)[2])
+    return [set_key(s)]
 
 
 def pool_index(pool_path) -> tuple:

@@ -24,6 +24,9 @@ level before dropping it, and `notes.search.budget` says what the budget did (se
 0.5.3 (CG 0.9.0.dev9) draws the worlds' builds so that each Pokémon's build shares across the worlds follow
 the table's counts (section 7, "Draws"), and adds `table` and `item_shares` to `notes.search` (LIVE.md
 section 3); the lookahead options `recent` and `since` keep only the table's most recent teams or sightings.
+With CG 0.9.0.dev13 (no change of this contract) the table drawn from the pool in use or the shipped pool also
+counts the live sightings of its `pcsa-ladder` teams (`seenweight`, notes `table.seenweight` and `table.seen`;
+a member's build alternatives at their shares): README "Weighted teams, build alternatives and brings".
 0.6 adds preview by playouts (section 2.3, options `previewplayouts` and `previewturns`): after section 2.2's
 call, our options are played out against their worlds with the scorer's odds as both sides' policy, one call
 per playout turn, with successive halving of our options within `previewms`; the playout batches (section 3),

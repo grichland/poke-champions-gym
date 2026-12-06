@@ -24,7 +24,12 @@ row already in the registry. Legal is narrower: what Showdown's team validator a
 Reg M-D, 10 battle-only rows such as Cramorant-Gulping and Meloetta-Pirouette are in the tables but never legal,
 and No Ability is not legal).
 
-Checking teams against a ruleset: `python tools/data/check_team.py <teams.json> --ruleset regmd-singles`.
+Checking teams against a ruleset: `python tools/data/check_team.py <teams.json> --ruleset regmd-singles`. It
+reads plain and dated teams and pcsa's request O format (a team `weight`, members with build alternatives
+`{"species", "builds", "confirmed"}`, `brings`; README "Weighted teams, build alternatives and brings"): each
+build is checked as a set, the `confirmed` parts against every build, and Item Clause over the combinations of
+builds. `env/tests/data/seen_teams_o.json` is pcsa's export of 5 Dec 2026 in that format (151 ladder teams; a
+test fixture, not in the shipped pool).
 
 Line endings: the committed `species.json`, `moves.json`, `natures.json` and `SOURCE.json` are stored with CRLF;
 the generator writes LF. The content is otherwise identical.

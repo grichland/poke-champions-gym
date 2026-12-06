@@ -1025,6 +1025,9 @@ class EvalResult:
     replace_counters: List[int]
     model: Dict[str, Any]
     actions: Optional[List[List[int]]] = None  # [slot, episode, decision, action] per policy decision, with record=True
+    # per counted game, with record=True: {"slot", "episode", "seat", "team_ids", "team_names", "team_builds"}
+    # (the two teams by seat: pool indices, the team objects' "id", the build alternative per member, -1 plain)
+    teams: Optional[List[Dict[str, Any]]] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -1044,7 +1047,9 @@ def evaluate(policy: Any, opponent: str = "tower", games: int = 10000, seed: int
     stop when reached and report the games finished. Team preview is the environment's (`picker`, as in
     `BatchEnv`; default seeded random picks for both seats), never the policy's. `replace_before_rows`
     defaults to True here: the live order the policy will play in. `recent`, `since`: only the pool's most
-    recent teams (`BatchEnv`)."""
+    recent teams (`BatchEnv`). The file's own team ``"weight"``s apply unless `team_weights` is given (it
+    replaces them). With `record`, `teams` lists the teams of each counted game (ids and builds drawn); with
+    `log_dir`, each decision's line carries its game's ``team_names`` and ``team_builds``."""
     policy = make_policy(policy, policy_args=policy_args) if isinstance(policy, str) else policy
     shell = Shell(policy, mode, temperature, seed, fallback, None, None, 1, 1 << 30, False, allow_mismatch)
     n = max(1, min(batch, games))
@@ -1059,6 +1064,7 @@ def evaluate(policy: Any, opponent: str = "tower", games: int = 10000, seed: int
     turns: List[int] = []
     refusals = 0
     actions_log: List[List[int]] = [] if record else None
+    teams_log: Optional[List[Dict[str, Any]]] = [] if record else None
     log = None
     if log_dir:
         os.makedirs(log_dir, exist_ok=True)
@@ -1093,12 +1099,16 @@ def evaluate(policy: Any, opponent: str = "tower", games: int = 10000, seed: int
         if ours:
             sub = buf if len(ours) == n else take(buf, ours)
             chosen = shell.decide(sub, [slot_of[g] for g in ours], _Pick(battles, ours))
+            if log is not None:
+                names_now, builds_now = env.team_ids_str(), env._e.team_builds()
             for g, c in zip(ours, chosen):
                 acts[g] = c.action
                 if record:
                     actions_log.append([g, episode[g], c.record["decision"], c.action])
                 if log is not None:
-                    log.write(json.dumps(dict(c.record, game=g, episode=episode[g], seat=seats[g]), default=str) + "\n")
+                    tb = [[(x - 256 if x > 127 else x) for x in builds_now[g * 12 + 6 * s : g * 12 + 6 * s + 6]] for s in (0, 1)]
+                    rec = dict(c.record, game=g, episode=episode[g], seat=seats[g], team_names=list(names_now[g]), team_builds=tb)
+                    log.write(json.dumps(rec, default=str) + "\n")
         env.act(acts, opponent=opponent)
         lab = env.labels()
         for g in range(n):
@@ -1107,9 +1117,20 @@ def evaluate(policy: Any, opponent: str = "tower", games: int = 10000, seed: int
                 refusals += 1
         r = env.results()
         ended = []
+        done_teams = None
         for g in range(n):
             if not r.done[g]:
                 continue
+            if counted[g] < quota[g] and teams_log is not None:
+                if done_teams is None:
+                    done_teams = env._e.ended_teams()
+                ids, builds, names = done_teams
+                teams_log.append({
+                    "slot": g, "episode": episode[g], "seat": seats[g],
+                    "team_ids": [int.from_bytes(ids[g * 8 + 4 * s : g * 8 + 4 * s + 4], "little") for s in (0, 1)],
+                    "team_names": list(names[g]),
+                    "team_builds": [[(x - 256 if x > 127 else x) for x in builds[g * 12 + 6 * s : g * 12 + 6 * s + 6]] for s in (0, 1)],
+                })  # fmt: skip
             if counted[g] < quota[g]:
                 w = int(r.winner[g])
                 s = seats[g]
@@ -1142,7 +1163,7 @@ def evaluate(policy: Any, opponent: str = "tower", games: int = 10000, seed: int
         mean_turns=round(sum(turns) / max(len(turns), 1), 2), decisions=st.decisions, policy_calls=st.policy_calls,
         refusals=refusals, fallbacks=st.fallbacks, fallback_reasons=dict(st.reasons), cached=st.cached,
         decisions_per_s=round(st.decisions / max(secs, 1e-9), 1), policy_ms_per_decision=round(st.policy_ms / max(st.decisions, 1), 3),
-        seconds=round(secs, 1), stopped_early=stopped, replace_counters=list(env.replace_counters()), model=shell.model, actions=actions_log,
+        seconds=round(secs, 1), stopped_early=stopped, replace_counters=list(env.replace_counters()), model=shell.model, actions=actions_log, teams=teams_log,
     )  # fmt: skip
 
 

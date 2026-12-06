@@ -1218,3 +1218,54 @@ fn lead_puts_the_named_pokemon_first() {
     }
     assert!(env::builtin::unknown_name("lookahead@lead=nosuchmon").contains("lead=nosuchmon: need species ids joined by +"));
 }
+
+/// pcsa request O: `seenweight` weights the live sightings of the pool's "pcsa-ladder" teams in the table, and
+/// the notes' `table` reports it with the sightings counted; with `builds=` the file is the table and the
+/// option is ignored (null).
+#[test]
+fn seenweight_in_the_table_and_its_notes() {
+    assert_eq!(Config::check("lookahead").unwrap().seenweight, 1.0);
+    assert_eq!(Config::check("lookahead@seenweight=5").unwrap().seenweight, 5.0);
+    assert_eq!(Config::check("lookahead@seenweight=0").unwrap().seenweight, 0.0);
+    for bad in ["-1", "x", "1001"] {
+        assert!(Config::check(&format!("lookahead@seenweight={}", bad)).is_err(), "{}", bad);
+    }
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/seen_teams_o.json");
+    let pool = TeamPool::read(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let f = env::teams::DateFilter::default();
+    let bs = battles(6, 139);
+    let num = |t: &battle::json::Json, k: &str| t.get(k).and_then(|x| x.as_f64());
+    let mut checked = 0;
+    for (i, (b, k)) in bs.iter().enumerate() {
+        if legal(b, *k).count() < 2 {
+            continue;
+        }
+        for w in [0.0, 1.0, 5.0] {
+            let mut p = by_name(&format!("lookahead@seenweight={}", w)).unwrap();
+            p.use_pool_sets(&pool.teams, &pool.dates, &pool.sets);
+            p.choose_move(b, *k, &mut Rng::new(i as u64));
+            let Some(n) = p.search_notes() else { continue };
+            let j = battle::json::Json::parse(&n.to_string()).unwrap();
+            let t = j.get("table").unwrap();
+            let want = env::sets::BuildTable::of_pool(&pool.teams, &pool.dates, &pool.sets, &f, w).info.seen as f64;
+            assert_eq!(t.get("from").and_then(|x| x.as_str()), Some("pool"));
+            assert_eq!((num(t, "seenweight"), num(t, "seen"), num(t, "teams")), (Some(w), Some(want), Some(151.0)));
+            checked += 1;
+        }
+        // a builds file: the table as the file gives it, seenweight ignored
+        let mut q = by_name(&format!("lookahead@worlds=4,seenweight=5,builds={}", path)).unwrap();
+        q.use_pool_sets(&pool.teams, &pool.dates, &pool.sets);
+        q.choose_move(b, *k, &mut Rng::new(i as u64));
+        if let Some(n) = q.search_notes() {
+            let j = battle::json::Json::parse(&n.to_string()).unwrap();
+            let t = j.get("table").unwrap();
+            assert_eq!(t.get("from").and_then(|x| x.as_str()), Some("builds"));
+            assert!(t.get("seenweight").unwrap().is_null());
+            assert_eq!(num(t, "seen"), Some(0.0));
+        }
+        if checked >= 6 {
+            break;
+        }
+    }
+    assert!(checked >= 6, "{}", checked);
+}

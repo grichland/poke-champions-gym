@@ -6,6 +6,12 @@ Set coherence (warnings, the team is not rejected): a nature, stat points or ite
 moves, read against the move tables of engine/src/sim/data/generated.rs. The rules, and the cases deliberately
 not flagged, are those of env/src/coherence.rs (`set_warnings` here follows it rule by rule).
 
+A member may carry build alternatives (pcsa request O): {"species", "builds": [{...set..., "share": f}],
+"confirmed": {"moves", "item", "ability"}}. Each build is checked as a set (its problems read "SPECIES build K:
+..."), its species against the member's ("build species"), the confirmed parts against every build
+("confirmed", an error), and Item Clause over the combinations of builds with a share above 0 (one within
+the clause is enough; none is an "item clause" problem), as env/src/ruleset.rs does.
+
 usage: python tools/data/check_team.py <teams.json> [more files] --ruleset regmd-singles [--show 10]
 Exit status 1 when a team fails."""
 
@@ -247,6 +253,29 @@ class Ruleset:
         problems += set_warnings(self.moves_data, self.natures, s, self.r["team"]["max_moves"])
         return sp
 
+    def check_member(self, m, problems: list):
+        """A member with build alternatives: each build as a set, its species and the confirmed parts."""
+        sp = to_id(m.get("species"))
+        if self.ids["species"].get(sp) is None:
+            problems.append(("species unknown", sp))
+            return None
+        builds = m.get("builds")
+        if not isinstance(builds, list) or not builds:
+            problems.append(("builds", f"{sp} builds is not a non-empty list of sets"))
+            return sp
+        conf = m.get("confirmed")
+        for k, b in enumerate(builds):
+            s = dict(b, species=sp) if isinstance(b, dict) and "species" not in b else b
+            mine = []
+            bs = self.check_set(s, mine)
+            problems += [(kind, f"{sp} build {k}: {msg}") for kind, msg in mine]
+            if bs is not None and bs != sp:
+                problems.append(("build species", f"{sp} build {k}: {bs}"))
+            miss = confirmed_missing(conf, s) if isinstance(s, dict) else None
+            if miss:
+                problems.append(("confirmed", f"{sp} build {k} lacks the confirmed {miss}"))
+        return sp
+
     def check_team(self, team) -> list:
         """Every problem of one team: a list of sets, or a dated team object holding one under "team" (as
         env/src/ruleset.rs reads it)."""
@@ -258,18 +287,54 @@ class Ruleset:
         t = self.r["team"]
         if not t["min"] <= len(team) <= t["max"]:
             problems.append(("team size", str(len(team))))
-        species = [self.check_set(s, problems) for s in team]
+        species = [self.check_member(s, problems) if is_alternatives(s) else self.check_set(s, problems) for s in team]
         c = self.r["clauses"]
         if c["species_clause"]:
             bases = Counter(self.species_data[x]["baseSpecies"] for x in species if x in self.species_data)
             problems += [("species clause", b) for b, n in bases.items() if n > 1]
-        if c["item_clause"]:
+        if c["item_clause"] and any(is_alternatives(s) for s in team):
+            held = [[to_id(b.get("item")) for b in s["builds"] if isinstance(b, dict) and not (isinstance(b.get("share"), (int, float)) and b["share"] <= 0)]
+                    if is_alternatives(s) and isinstance(s.get("builds"), list) else [to_id(s.get("item")) if isinstance(s, dict) else ""]
+                    for s in team]
+            if not within_clause(held, c["item_clause"]):
+                problems.append(("item clause", "no combination of the builds keeps Item Clause"))
+        elif c["item_clause"]:
             held = Counter(to_id(s.get("item")) for s in team if isinstance(s, dict) and to_id(s.get("item")))
             problems += [("item clause", i) for i, n in held.items() if n > c["item_clause"]]
         if c["nickname_clause"]:
             names = Counter(s.get("name") for s in team if isinstance(s, dict) and s.get("name"))
             problems += [("nickname clause", x) for x, n in names.items() if n > 1]
         return problems
+
+
+def is_alternatives(s) -> bool:
+    """A member written with build alternatives (pcsa request O)."""
+    return isinstance(s, dict) and "builds" in s
+
+
+def confirmed_missing(conf, build) -> str:
+    """The parts of a member's "confirmed" a build lacks ("move x, item y"); "" when it holds them all."""
+    if not isinstance(conf, dict):
+        return ""
+    has = {to_id(m) for m in (build.get("moves") or [])}
+    miss = [f"move {to_id(m)}" for m in (conf.get("moves") or []) if to_id(m) and to_id(m) not in has]
+    for k in ("item", "ability"):
+        if conf.get(k) is not None and to_id(conf[k]) != to_id(build.get(k)):
+            miss.append(f"{k} {to_id(conf[k])}")
+    return ", ".join(miss)
+
+
+def within_clause(held: list, n: int, m: int = 0, picked: tuple = ()) -> bool:
+    """Whether one item per member (from each member's list) can be picked with no item more than n times
+    (no item never counts)."""
+    if m == len(held):
+        return True
+    for it in dict.fromkeys(held[m]):
+        if it and picked.count(it) >= n:
+            continue
+        if within_clause(held, n, m + 1, picked + (it,)):
+            return True
+    return False
 
 
 def main() -> int:
