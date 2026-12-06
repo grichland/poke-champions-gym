@@ -1,0 +1,51 @@
+== 2026-12-06T01:52:06  [C:\Users\grich\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g3.sh
+     Running tests\complete_builds.rs (target\release\build\env/cbd325eccaf72312\out\complete_builds-cbd325eccaf72312.exe)
+
+running 12 tests
+test a_short_build_from_a_file_is_topped_up ... ok
+--
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.68s
+
+     Running tests\lookahead.rs (target\release\build\env/9846af746de2da6e\out\lookahead-9846af746de2da6e.exe)
+
+running 27 tests
+test a_restart_gives_the_same_worlds ... ok
+--
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.76s
+
+     Running tests\masks.rs (target\release\build\env/ad1d91b50a885801\out\masks-ad1d91b50a885801.exe)
+
+running 22 tests
+test a_fallback_answer_stays_open ... ok
+--
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.49s
+
+     Running tests\memory.rs (target\release\build\env/46eebec2c378522b\out\memory-46eebec2c378522b.exe)
+
+running 5 tests
+test a_kept_leaf ... ok
+--
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.17s
+
+     Running tests\scorer_playouts.rs (target\release\build\env/6c592861e8454f6b\out\scorer_playouts-6c592861e8454f6b.exe)
+
+running 11 tests
+test a_failing_scorer_falls_back_to_section_2_2s_pick ... ok
+--
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.97s
+
+     Running tests\scorer_preview.rs (target\release\build\env/1e99b64f1ae500b3\out\scorer_preview-1e99b64f1ae500b3.exe)
+
+running 10 tests
+test a_failed_preview_falls_back_to_the_matchup_preview ... ok
+--
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.80s
+
+     Running tests\world_shares.rs (target\release\build\env/62d72581a41a244b\out\world_shares-62d72581a41a244b.exe)
+
+running 4 tests
+test glimmora_holds_focus_sash_as_often_as_the_pool ... ok
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+== exit 0 (0x00000000) after 84 s; peak process commit 1062 MB, peak job commit 1161 MB

@@ -1,0 +1,391 @@
+== 2026-12-06T01:48:58  [C:\Users\grich\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g1.sh
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\replay.rs (target\release\build\battle/1a7c65d75f4c5929\out\replay-1a7c65d75f4c5929.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\derive.rs (target\release\build\battle/adae7b8c35b3f69d\out\derive-adae7b8c35b3f69d.exe)
+
+--
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\facts.rs (target\release\build\battle/35f88179827f6331\out\facts-35f88179827f6331.exe)
+
+--
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\facts_items.rs (target\release\build\battle/5a4fbc797f320ced\out\facts_items-5a4fbc797f320ced.exe)
+
+--
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\json.rs (target\release\build\battle/c9f63a239dd98825\out\json-c9f63a239dd98825.exe)
+
+--
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\legal.rs (target\release\build\battle/91d29b58218b6d5b\out\legal-91d29b58218b6d5b.exe)
+
+--
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\live.rs (target\release\build\battle/1a83c5c2d3b155af\out\live-1a83c5c2d3b155af.exe)
+
+--
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\lv5q.rs (target\release\build\battle/f8adea7b66d8233c\out\lv5q-f8adea7b66d8233c.exe)
+
+--
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\rebuild.rs (target\release\build\battle/1083ffe2b99736f0\out\rebuild-1083ffe2b99736f0.exe)
+
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\remainders.rs (target\release\build\battle/241140d5b1421ada\out\remainders-241140d5b1421ada.exe)
+
+--
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\s10.rs (target\release\build\battle/81f562916ccf1917\out\s10-81f562916ccf1917.exe)
+
+--
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\screen.rs (target\release\build\battle/0ace9565bb47c6d6\out\screen-0ace9565bb47c6d6.exe)
+
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\speed_facts.rs (target\release\build\battle/9ed33906e1ec952f\out\speed_facts-9ed33906e1ec952f.exe)
+
+--
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\v03.rs (target\release\build\battle/58e72ce3453cf57e\out\v03-58e72ce3453cf57e.exe)
+
+--
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\doubles_obs_speed.rs (target\release\build\bench/1cbd349369a906bd\out\doubles_obs_speed-1cbd349369a906bd.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\doubles_run.rs (target\release\build\bench/e6d43ef314a820c0\out\doubles_run-e6d43ef314a820c0.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\env_play.rs (target\release\build\bench/b872cfed952b8ef1\out\env_play-b872cfed952b8ef1.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\env_threads.rs (target\release\build\bench/bc3941d783ac5d58\out\env_threads-bc3941d783ac5d58.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\evidence_gate.rs (target\release\build\bench/82a7d237c7319bbd\out\evidence_gate-82a7d237c7319bbd.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lookahead_speed.rs (target\release\build\bench/cf94eae4bf491275\out\lookahead_speed-cf94eae4bf491275.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\obs_env.rs (target\release\build\bench/7a3b891d3c8cd76e\out\obs_env-7a3b891d3c8cd76e.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\pilots_audit.rs (target\release\build\bench/bf9e1523a80d72f2\out\pilots_audit-bf9e1523a80d72f2.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\players_run.rs (target\release\build\bench/ae2b17a294cb375b\out\players_run-ae2b17a294cb375b.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\preview_cost.rs (target\release\build\bench/a46f7e337a5bb611\out\preview_cost-a46f7e337a5bb611.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\preview_playouts.rs (target\release\build\bench/5f728db115d65aec\out\preview_playouts-5f728db115d65aec.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\prob_check.rs (target\release\build\bench/41ee8a53e1d86b50\out\prob_check-41ee8a53e1d86b50.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\row_dump.rs (target\release\build\bench/d2ef1aa4d3d62842\out\row_dump-d2ef1aa4d3d62842.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\scorer_cost.rs (target\release\build\bench/d127249f4f36b282\out\scorer_cost-d127249f4f36b282.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\scorer_depth.rs (target\release\build\bench/ea86333403107909\out\scorer_depth-ea86333403107909.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\search_speed.rs (target\release\build\bench/1c18e7ec89fdf5ae\out\search_speed-1c18e7ec89fdf5ae.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\sim_play.rs (target\release\build\bench/c3b5c04395d91e6a\out\sim_play-c3b5c04395d91e6a.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\speed_repair.rs (target\release\build\bench/3ee6292989893394\out\speed_repair-3ee6292989893394.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\world_shares.rs (target\release\build\bench/566aafeee04cb545\out\world_shares-566aafeee04cb545.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\release\build\cg-engine/99fad0803d30a5f9\out\cg_engine-99fad0803d30a5f9.exe)
+
+--
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\sim_commander.rs (target\release\build\cg-engine/5ccc73fa1149d045\out\sim_commander-5ccc73fa1149d045.exe)
+
+--
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\sim_damage.rs (target\release\build\cg-engine/f152fe36c52e8dd6\out\sim_damage-f152fe36c52e8dd6.exe)
+
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\sim_items_md.rs (target\release\build\cg-engine/338093f0ec4366a3\out\sim_items_md-338093f0ec4366a3.exe)
+
+--
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\sim_log.rs (target\release\build\cg-engine/032f367d27c80e3b\out\sim_log-032f367d27c80e3b.exe)
+
+--
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\sim_play.rs (target\release\build\cg-engine/bc7592d7c1515dcc\out\sim_play-bc7592d7c1515dcc.exe)
+
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests\sim_regmd.rs (target\release\build\cg-engine/6b9ff26f1cde1b60\out\sim_regmd-6b9ff26f1cde1b60.exe)
+
+--
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\sim_stage2.rs (target\release\build\cg-engine/81e63f8dd47e0678\out\sim_stage2-81e63f8dd47e0678.exe)
+
+--
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\sim_stage3.rs (target\release\build\cg-engine/0fe1f708426ac030\out\sim_stage3-0fe1f708426ac030.exe)
+
+--
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\sim_stage4.rs (target\release\build\cg-engine/574b4073b79505d2\out\sim_stage4-574b4073b79505d2.exe)
+
+--
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\sim_stage5.rs (target\release\build\cg-engine/d8a53ddae85ae644\out\sim_stage5-d8a53ddae85ae644.exe)
+
+--
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\lib.rs (target\release\build\emit/c53e336ae71b791c\out\emit-c53e336ae71b791c.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\release\build\obs/e1f6d923831a307c\out\obs-e1f6d923831a307c.exe)
+
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\obs_speed.rs (target\release\build\obs/5e1e3e87584b1fe9\out\obs_speed-5e1e3e87584b1fe9.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\addendum.rs (target\release\build\obs/10bdd401e897cdd6\out\addendum-10bdd401e897cdd6.exe)
+
+--
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\doubles_contract.rs (target\release\build\obs/11471fdea2eb2c21\out\doubles_contract-11471fdea2eb2c21.exe)
+
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\groups.rs (target\release\build\obs/daca51f6be5fea17\out\groups-daca51f6be5fea17.exe)
+
+--
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests\layout.rs (target\release\build\obs/4b4436e071142049\out\layout-4b4436e071142049.exe)
+
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\props.rs (target\release\build\obs/511cad82338cb241\out\props-511cad82338cb241.exe)
+
+--
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+     Running tests\review_fixes.rs (target\release\build\obs/998b32228e024faa\out\review_fixes-998b32228e024faa.exe)
+
+--
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\release\build\players/7a63fd23a5f1d706\out\players-7a63fd23a5f1d706.exe)
+
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\players_speed.rs (target\release\build\players/5ea29cd177c404a7\out\players_speed-5ea29cd177c404a7.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\best_matchup.rs (target\release\build\players/eade654a0532e9d2\out\best_matchup-eade654a0532e9d2.exe)
+
+--
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\disciplined.rs (target\release\build\players/c396b1c9679852c9\out\disciplined-c396b1c9679852c9.exe)
+
+--
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\doubles_illusion.rs (target\release\build\players/1e3aeffff717422a\out\doubles_illusion-1e3aeffff717422a.exe)
+
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\endgame.rs (target\release\build\players/853d8b0bbfee28ab\out\endgame-853d8b0bbfee28ab.exe)
+
+--
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\estimate.rs (target\release\build\players/cd87e9eeafe4e361\out\estimate-cd87e9eeafe4e361.exe)
+
+--
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\lists.rs (target\release\build\players/d10478feda6f3b43\out\lists-d10478feda6f3b43.exe)
+
+--
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\max_damage.rs (target\release\build\players/6e4be4300d530593\out\max_damage-6e4be4300d530593.exe)
+
+--
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\obs_api.rs (target\release\build\players/c5064192d884b926\out\obs_api-c5064192d884b926.exe)
+
+--
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\pilots.rs (target\release\build\players/cff57a99706cbc73\out\pilots-cff57a99706cbc73.exe)
+
+--
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\property.rs (target\release\build\players/daee416f526188e0\out\property-daee416f526188e0.exe)
+
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.95s
+
+     Running tests\tower.rs (target\release\build\players/29f7c6eb647d22ff\out\tower-29f7c6eb647d22ff.exe)
+
+--
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\usable.rs (target\release\build\players/df4aa2fcacc1576a\out\usable-df4aa2fcacc1576a.exe)
+
+--
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\release\build\rig/c58150ff3fed343b\out\rig-c58150ff3fed343b.exe)
+
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\main.rs (target\release\build\rig/cc70a55f31198346\out\rig-cc70a55f31198346.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\rig_doubles.rs (target\release\build\rig/bc332a01269699cd\out\rig_doubles-bc332a01269699cd.exe)
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\doubles_tapes.rs (target\release\build\rig/142914668ff412b3\out\doubles_tapes-142914668ff412b3.exe)
+
+--
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests battle
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests cg_engine
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests emit
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests obs
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests players
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rig
+
+--
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+test result: ok. 31 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+== exit 0 (0x00000000) after 7 s; peak process commit 193 MB, peak job commit 295 MB

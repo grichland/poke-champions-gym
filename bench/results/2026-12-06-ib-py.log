@@ -1,0 +1,5 @@
+== 2026-12-06T01:41:39  [C:\Users\grich\Code\cg-innerblend]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-py.sh
+    Finished `release` profile [optimized + debuginfo] target(s) in 21.17s
+python-ext.sh: wrote python/champions_gym/_cg.cp312-win_amd64.pyd
+C:\Users\grich\Code\cg-innerblend\python\champions_gym\__init__.py 0.9.0.dev12
+== exit 0 after 22 s

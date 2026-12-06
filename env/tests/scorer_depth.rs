@@ -198,6 +198,15 @@ fn depth_one_with_the_world_options_off_is_as_before() {
     }
 }
 
+/// `innerblend`, `rootmargin` and `rootmax` (contract 0.7.2) change nothing at depth 1: nothing is backed up
+/// below the root and the root is not pruned.
+#[test]
+fn depth_one_ignores_the_new_options() {
+    let (name, games, seed) = GOLDEN_CASES[1];
+    let got = golden_digest(&with(name, "innerblend=0.2,rootmargin=1,rootmax=11,threads=1"), games, seed);
+    assert_eq!(got, GOLDEN[1]);
+}
+
 fn dummy() -> Position {
     Position { world: 0, root: false, root_index: 0, ours: -1, theirs: -1, our_action: -1, their_action: -1, history: false, after: 0, between: false, prev: -1, level: 0, parent: -1 }
 }
@@ -262,12 +271,15 @@ fn our_choices(st: &State, v: &Views) -> Vec<Option<Choice>> {
     both.into_iter().map(|x| x.1).collect()
 }
 
-/// The search of depth 2 written out as a plain recursion: every action, every reply, every turn.
+/// The search of depth 2 written out as a plain recursion: every action, every reply, every turn. `blend` at
+/// the root (the root's lines, their replacements), `inner` below it (`innerblend`: the positions of ours a
+/// turn on, and the lines from them).
 struct Brute<'a> {
     team: &'a [MonSpec; 6],
     picks: [u8; 3],
     shown: [bool; 3],
     blend: f64,
+    inner: f64,
 }
 
 impl Brute<'_> {
@@ -303,7 +315,9 @@ impl Brute<'_> {
                     }
                 })
                 .collect();
-            if let Some(x) = blended(&row, &vec![1.0; row.len()], self.blend) {
+            // the root's lines have a turn left to search (`rem` 1 at depth 2), the lines below it none
+            let bl = if rem >= 1 { self.blend } else { self.inner };
+            if let Some(x) = blended(&row, &vec![1.0; row.len()], bl) {
                 if best.is_nan() || x > best {
                     best = x;
                 }
@@ -341,7 +355,7 @@ impl Brute<'_> {
                     }
                 })
                 .collect();
-            if let Some(s) = blended(&row, &p, self.blend) {
+            if let Some(s) = blended(&row, &p, self.inner) {
                 best = Some(best.map_or(s, |b: f64| b.max(s)));
             }
         }
@@ -358,11 +372,44 @@ fn mk(name: &str, s: Box<dyn Scorer>) -> LookaheadPlayer {
 /// scores and pair values equal a plain recursion written here (one world, one draw per pair).
 #[test]
 fn depth_two_equals_a_brute_force_recursion() {
+    let (checked, replace, deep) = brute_check("lookahead@threads=2,depth=2,worlds=1,budget_ms=0", 0.8, 0.8, 70);
+    println!("decisions checked {} ({} replace), positions searched a second turn {}", checked, replace, deep);
+    assert!(checked >= 60 && replace >= 3 && deep > 500, "{} {} {}", checked, replace, deep);
+}
+
+/// `innerblend` (contract 0.7.2): the root keeps `blend` (its lines and their replacements), the values
+/// backed up below it take `innerblend` (each position of ours a turn on, its replies and the opponent's
+/// replacements in its lines): the search equals the plain recursion with the two blends, both ways round.
+#[test]
+fn inner_blend_backs_up_below_the_root() {
+    for (name, blend, inner) in [("blend=0.5,innerblend=1", 0.5, 1.0), ("innerblend=0", 0.8, 0.0), ("blend=1,innerblend=0.3", 1.0, 0.3)] {
+        let (checked, replace, deep) = brute_check(&format!("lookahead@threads=2,depth=2,worlds=1,budget_ms=0,{}", name), blend, inner, 25);
+        println!("{}: decisions checked {} ({} replace), positions searched a second turn {}", name, checked, replace, deep);
+        assert!(checked >= 20 && deep > 100, "{} {} {}", checked, replace, deep);
+    }
+    // the notes say which blends were used
+    let mut p = mk("lookahead@threads=2,depth=2,worlds=1,budget_ms=0,blend=0.5,innerblend=0.9", Box::new(Material::default()));
+    let mut q = mk("lookahead@threads=2,depth=2,worlds=1,budget_ms=0,blend=0.5", Box::new(Material::default()));
+    let bs = golden_battles(2, 9);
+    let (b, kind, _) = bs.iter().find(|x| x.2).unwrap();
+    let mut rng = players::Rng::new(3);
+    use players::Player;
+    p.choose_move(b, *kind, &mut rng);
+    q.choose_move(b, *kind, &mut rng);
+    let n = |p: &mut LookaheadPlayer, k: &str| p.search_notes().unwrap().get("scorer").and_then(|s| s.get(k)).and_then(|x| x.as_f64());
+    assert_eq!((n(&mut p, "blend"), n(&mut p, "innerblend")), (Some(0.5), Some(0.9)));
+    assert_eq!((n(&mut q, "blend"), n(&mut q, "innerblend")), (Some(0.5), Some(0.5)), "innerblend defaults to blend");
+}
+
+/// The depth-2 search of `name` against the plain recursion with `blend` at the root and `inner` below it,
+/// over at most `max` decisions: (decisions checked, of them replace requests, positions searched a second
+/// turn).
+fn brute_check(name: &str, blend: f64, inner: f64, max: usize) -> (usize, usize, usize) {
     let bs = golden_battles(10, 9);
-    let mut p = mk("lookahead@threads=2,depth=2,worlds=1,budget_ms=0", Box::new(Material::default()));
+    let mut p = mk(name, Box::new(Material::default()));
     let (mut checked, mut replace, mut deep) = (0usize, 0usize, 0usize);
     for (k, (b, kind, many)) in bs.iter().enumerate() {
-        if !*many || checked >= 70 {
+        if !*many || checked >= max {
             continue;
         }
         let seed = 1000 + k as u64;
@@ -372,7 +419,7 @@ fn depth_two_equals_a_brute_force_recursion() {
         let guesses: Vec<_> = r.members.iter().map(|m| m.guess.clone()).collect();
         let (team, picks) = world_team(b, &guesses).unwrap();
         let shown = env::lookahead::opponent_three(b, 2).1;
-        let bf = Brute { team: &team, picks, shown, blend: 0.8 };
+        let bf = Brute { team: &team, picks, shown, blend, inner };
         let st = r.state;
         let theirs = choices(&st, 1, Some(&shown));
         assert_eq!(theirs, r.theirs);
@@ -402,7 +449,7 @@ fn depth_two_equals_a_brute_force_recursion() {
             for j in 0..row.len() {
                 assert!(row[j] == r.matrix[i][j] || (row[j].is_nan() && r.matrix[i][j].is_nan()), "decision {} action {} reply {}: {} vs {}", k, i, j, row[j], r.matrix[i][j]);
             }
-            let want = blended(&row, &pr, 0.8);
+            let want = blended(&row, &pr, blend);
             match (want, an.scores[i]) {
                 (Some(x), Some(y)) => assert!((x - y).abs() < 1e-12, "decision {} action {}: {} vs {}", k, i, x, y),
                 (x, y) => assert_eq!(x, y),
@@ -416,8 +463,7 @@ fn depth_two_equals_a_brute_force_recursion() {
         replace += (*kind == ReqKind::Replace) as usize;
         deep += sd.level_expanded.get(1).copied().unwrap_or(0);
     }
-    println!("decisions checked {} ({} replace), positions searched a second turn {}", checked, replace, deep);
-    assert!(checked >= 60 && replace >= 3 && deep > 500, "{} {} {}", checked, replace, deep);
+    (checked, replace, deep)
 }
 
 /// Keeps every batch it is given; answers as Material, with our odds by `ours` (None: not given).
@@ -608,6 +654,70 @@ fn pruning_bounds_and_our_odds() {
     assert!(checked >= 25 && parents > 200, "{} {}", checked, parents);
 }
 
+/// `rootmargin` and `rootmax` (contract 0.7.2): the best `rootkeep` by their depth-1 scores, then every other
+/// within the margin of the best one's, the best first, until `rootmax` are kept in all; with margin 0 the
+/// best `rootkeep` alone (the rule before); an action with no score is never kept.
+#[test]
+fn the_root_margin_rule() {
+    use env::lookahead::root_order;
+    let s = [Some(0.5), Some(0.1), Some(0.48), None, Some(0.45), Some(0.47), Some(0.2)];
+    assert_eq!(root_order(&s, 3, 0.0, 6), vec![0, 2, 5]);
+    assert_eq!(root_order(&s, 3, 0.0, 11), vec![0, 2, 5], "rootmax alone changes nothing");
+    assert_eq!(root_order(&s, 3, 0.04, 6), vec![0, 2, 5], "0.45 is not within 0.04 of 0.5");
+    assert_eq!(root_order(&s, 3, 0.06, 6), vec![0, 2, 5, 4]);
+    assert_eq!(root_order(&s, 3, 0.06, 3), vec![0, 2, 5], "rootmax at rootkeep: nothing added");
+    assert_eq!(root_order(&s, 3, 0.06, 1), vec![0, 2, 5], "never fewer than rootkeep");
+    assert_eq!(root_order(&s, 3, 1.0, 5), vec![0, 2, 5, 4, 6]);
+    assert_eq!(root_order(&s, 3, 1.0, 11), vec![0, 2, 5, 4, 6, 1]);
+    assert_eq!(root_order(&s, 1, 0.025, 6), vec![0, 2]);
+    assert_eq!(root_order(&s, 1, 0.035, 6), vec![0, 2, 5]);
+    let t = [Some(0.3), Some(0.3), Some(0.3), Some(0.3)];
+    assert_eq!(root_order(&t, 2, 0.0, 4), vec![0, 1], "ties to the lower index");
+    assert_eq!(root_order(&t, 2, 0.01, 3), vec![0, 1, 2]);
+    assert_eq!(root_order(&[None, None], 3, 1.0, 6), Vec::<usize>::new());
+}
+
+/// With a scorer at depth 3: the root actions searched deeper are `root_order` of their depth-1 scores (a
+/// depth-1 search of the same decision), `root_margin_added` counts those the margin added, and only the
+/// kept actions can be chosen.
+#[test]
+fn root_margin_keeps_near_ties() {
+    let bs = golden_battles(8, 13);
+    let (margin, max) = (0.05, 4usize);
+    let mut one = mk("lookahead@threads=2,depth=1,worlds=2,budget_ms=0", Box::new(Material::default()));
+    let mut deep = mk(&format!("lookahead@threads=2,depth=3,worlds=2,budget_ms=0,rootkeep=1,rootmargin={},rootmax={}", margin, max), Box::new(Material::default()));
+    let mut plain = mk("lookahead@threads=2,depth=3,worlds=2,budget_ms=0,rootkeep=1", Box::new(Material::default()));
+    let (mut checked, mut added, mut changed) = (0usize, 0usize, 0usize);
+    for (k, (b, kind, _)) in bs.iter().enumerate().filter(|x| x.1 .2).take(40) {
+        let (Ok(a1), Ok(an), Ok(ap)) = (one.analyse(b, *kind, k as u64), deep.analyse(b, *kind, k as u64), plain.analyse(b, *kind, k as u64)) else { continue };
+        let (sd, sp) = (an.scored.as_ref().unwrap(), ap.scored.as_ref().unwrap());
+        if sd.reached < 2 {
+            continue;
+        }
+        checked += 1;
+        assert_eq!(a1.actions, an.actions);
+        let mut want = env::lookahead::root_order(&a1.scores, 1, margin, max);
+        want.sort();
+        let kept: Vec<usize> = (0..an.actions.len()).filter(|&i| sd.kept[i]).collect();
+        assert_eq!(kept, want, "decision {}: depth-1 scores {:?}", k, a1.scores);
+        assert_eq!(sd.root_margin_added, kept.len() - 1);
+        assert_eq!(sd.pruned_root, an.actions.len() - kept.len());
+        // an action not kept keeps its depth-1 score, outside the margin or past `rootmax`
+        for i in (0..an.actions.len()).filter(|&i| !sd.kept[i]) {
+            assert_eq!(an.scores[i], a1.scores[i]);
+        }
+        added += sd.root_margin_added;
+        // the action searched as rootkeep=1 alone is kept here too, with the same deep score
+        let p0 = (0..ap.actions.len()).find(|&i| sp.kept[i]).unwrap();
+        assert!(sd.kept[p0]);
+        assert_eq!(an.scores[p0], ap.scores[p0]);
+        let pick = |a: &env::lookahead::Analysis, kept: &[bool]| (0..a.actions.len()).filter(|&i| kept[i] && a.scores[i].is_some()).max_by(|&x, &y| a.scores[x].partial_cmp(&a.scores[y]).unwrap().then(y.cmp(&x)));
+        changed += (pick(&an, &sd.kept) != pick(&ap, &sp.kept)) as usize;
+    }
+    println!("decisions {} root actions the margin added {} choices changed {}", checked, added, changed);
+    assert!(checked >= 25 && added > 0, "{} {}", checked, added);
+}
+
 #[test]
 fn the_mass_rule() {
     use env::lookahead::{keep_best, keep_replies};
@@ -768,7 +878,11 @@ fn depth_and_options() {
     assert_eq!((p.cfg.depth, p.cfg.rootkeep, p.cfg.keeptheirs, p.cfg.mass, p.cfg.keepours, p.cfg.budget_ms), (1, 3, 3, 0.9, 2, 7000));
     let c = Config::parse("lookahead@threads=2,rootkeep=11,keeptheirs=14,mass=1,keepours=1,budget_ms=0").unwrap();
     assert_eq!((c.rootkeep, c.keeptheirs, c.mass, c.keepours, c.budget_ms), (11, 14, 1.0, 1, 0));
-    for bad in ["rootkeep=0", "rootkeep=12", "keeptheirs=0", "keeptheirs=15", "mass=0", "mass=1.5", "mass=x", "keepours=0", "keepours=12", "budget_ms=-1", "budget_ms=x", "budget_ms=3600001"] {
+    let c = Config::parse("lookahead@threads=2").unwrap();
+    assert_eq!((c.innerblend, c.rootmargin, c.rootmax), (None, 0.0, 6));
+    let c = Config::parse("lookahead@threads=2,innerblend=1,rootmargin=0.05,rootmax=11").unwrap();
+    assert_eq!((c.innerblend, c.rootmargin, c.rootmax), (Some(1.0), 0.05, 11));
+    for bad in ["innerblend=-0.1", "innerblend=1.5", "innerblend=x", "rootmargin=-1", "rootmargin=x", "rootmargin=1001", "rootmax=0", "rootmax=12", "rootkeep=0", "rootkeep=12", "keeptheirs=0", "keeptheirs=15", "mass=0", "mass=1.5", "mass=x", "keepours=0", "keepours=12", "budget_ms=-1", "budget_ms=x", "budget_ms=3600001"] {
         let e = Config::check(&format!("lookahead@threads=2,{}", bad)).unwrap_err();
         assert!(e.contains(bad.split('=').next().unwrap()), "{}: {}", bad, e);
     }
@@ -846,4 +960,57 @@ fn depth_three_plays_games() {
     assert_eq!(f["scorer_errors"], 0);
     assert!(f["scorer_levels"] > 2 * f["scorer_decisions"] && f["scorer_calls"] <= 3 * f["scorer_decisions"] && f["scorer_expanded"] > 0 && f["scorer_ours_missing"] > 0);
     assert!(f["fallback"] * 50 <= f["decisions"], "{:?}", f);
+}
+
+/// Measurement, not a check (`cargo test --release -p env --test scorer_depth -- --ignored measure_root_margin
+/// --nocapture`; bench/results/2026-12-06-innerblend-rootmargin.md): over the decisions of tower's games against max damage,
+/// depth 3 with Material, per `rootmargin` and `rootmax`, the root actions searched, the positions asked, how
+/// often the choice differs from `rootmargin=0` and how often it agrees with every root action searched
+/// (`rootkeep=11`, the reference where all the root actions' scores are equally deep). `CG_MEASURE` sets
+/// "games,worlds,decisions" (default 12,3,200) and `CG_MEASURE_OPTS` options added to every player.
+#[test]
+#[ignore]
+fn measure_root_margin() {
+    let conf: Vec<usize> = std::env::var("CG_MEASURE").unwrap_or_else(|_| "12,3,200".into()).split(',').map(|x| x.parse().unwrap()).collect();
+    let (games, worlds, max) = (conf[0] as u64, conf[1], conf[2]);
+    let extra = std::env::var("CG_MEASURE_OPTS").unwrap_or_default();
+    let bs: Vec<_> = golden_battles(games, 41).into_iter().filter(|x| x.2).take(max).collect();
+    let base = format!("lookahead@threads=1,depth=3,worlds={},budget_ms=0,keepswitches=0{}", worlds, extra);
+    let arms: Vec<(String, String)> = [("0", "6"), ("0.02", "6"), ("0.05", "6"), ("0.1", "6"), ("0.2", "6"), ("0.1", "11")].iter().map(|(m, x)| (format!("rootmargin={},rootmax={}", m, x), format!("{},rootmargin={},rootmax={}", base, m, x))).chain(std::iter::once(("rootkeep=11".to_string(), format!("{},rootkeep=11", base)))).collect();
+    let pick = |a: &env::lookahead::Analysis| {
+        let k = &a.scored.as_ref().unwrap().kept;
+        (0..a.actions.len()).filter(|&i| k[i] && a.scores[i].is_some()).max_by(|&x, &y| a.scores[x].partial_cmp(&a.scores[y]).unwrap().then(y.cmp(&x))).map(|i| a.actions[i])
+    };
+    let mut res: Vec<Vec<(Option<usize>, usize, usize, usize, f64)>> = Vec::new();
+    for (_, name) in &arms {
+        let mut p = mk(name, Box::new(Material::default()));
+        let mut v = Vec::new();
+        for (k, (b, kind, _)) in bs.iter().enumerate() {
+            let t = std::time::Instant::now();
+            match p.analyse(b, *kind, 7 + k as u64) {
+                Ok(a) => {
+                    let sd = a.scored.as_ref().unwrap();
+                    v.push((pick(&a), sd.kept.iter().filter(|&&x| x).count(), a.actions.len(), sd.positions, t.elapsed().as_secs_f64() * 1000.0));
+                }
+                Err(_) => v.push((None, 0, 0, 0, 0.0)),
+            }
+        }
+        res.push(v);
+    }
+    let reference = res.last().unwrap().clone();
+    let first = res[0].clone();
+    println!("{} decisions ({} games, {} worlds){}", bs.len(), games, worlds, extra);
+    println!("| arm | root actions searched (mean) | decisions with an action added | positions (sum) | x rootmargin=0 | ms (sum) | choice differs from rootmargin=0 | agrees with rootkeep=11 |");
+    println!("|---|---|---|---|---|---|---|---|");
+    let pos0: usize = first.iter().map(|x| x.3).sum();
+    for ((label, _), v) in arms.iter().zip(&res) {
+        let n = v.len() as f64;
+        let kept: f64 = v.iter().map(|x| x.1 as f64).sum::<f64>() / n;
+        let added = v.iter().zip(&first).filter(|(a, b)| a.1 > b.1).count();
+        let pos: usize = v.iter().map(|x| x.3).sum();
+        let ms: f64 = v.iter().map(|x| x.4).sum();
+        let differs = v.iter().zip(&first).filter(|(a, b)| a.0 != b.0).count();
+        let agrees = v.iter().zip(&reference).filter(|(a, b)| a.0 == b.0).count();
+        println!("| {} | {:.2} | {} | {} | {:.2} | {:.0} | {} | {} of {} |", label, kept, added, pos, pos as f64 / pos0 as f64, ms, differs, agrees, v.len());
+    }
 }

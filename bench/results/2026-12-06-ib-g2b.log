@@ -1,0 +1,49 @@
+== 2026-12-06T01:50:30  [C:\Users\grich\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g2b.sh
+     Running tests\scorer_budget.rs (target\release\build\env/3cf61a02e6b52cf3\out\scorer_budget-3cf61a02e6b52cf3.exe)
+
+running 8 tests
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=0,threads=1 -> 0x59fa411f7dc77852 over 19 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=0,threads=4 -> 0x59fa411f7dc77852 over 19 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,keepswitches=0,threads=1 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,keepswitches=0,threads=1 -> 0x5b0473c737162d3f over 16 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,keepswitches=0,threads=3 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,keepswitches=0,threads=3 -> 0x5b0473c737162d3f over 16 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,threads=1 -> 0x59fa411f7dc77852 over 19 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,threads=4 -> 0x59fa411f7dc77852 over 19 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,threads=1 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,threads=1 -> 0x5b0473c737162d3f over 16 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,threads=4 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,threads=4 -> 0x5b0473c737162d3f over 16 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,threads=1 -> 0x5f30b1a2b8523c96 over 19 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,threads=4 -> 0x5f30b1a2b8523c96 over 19 decisions
+test every_switch_kept_is_pinned ... ok
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,keepswitches=1,threads=1 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,keepswitches=1,threads=1 -> 0xbcd9165d05136236 over 16 decisions
+lookahead@berry=0,sash=0,clause=0,keepswitches=0,threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,threads=1 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,keepswitches=1,threads=4 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,keepswitches=1,threads=4 -> 0xbcd9165d05136236 over 16 decisions
+lookahead@berry=0,sash=0,clause=0,keepswitches=0,threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,threads=1 -> 0xd2b86932bbea1af2 over 16 decisions
+lookahead@berry=0,sash=0,clause=0,keepswitches=0,threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,threads=3 -> 0x5e2322d8bd511e13 over 13 decisions
+test no_budget_is_unchanged has been running for over 60 seconds
+lookahead@berry=0,sash=0,clause=0,keepswitches=0,threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,threads=3 -> 0xd2b86932bbea1af2 over 16 decisions
+test no_budget_with_the_world_options_off_is_as_before ... ok
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,cache=1,keepswitches=1,threads=1 -> 0x93ef9cc353d43d4e over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,cache=1,keepswitches=1,threads=1 -> 0xe1701fe3b31e67c9 over 16 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,cache=1,keepswitches=1,threads=4 -> 0x93ef9cc353d43d4e over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,cache=1,keepswitches=1,threads=4 -> 0xe1701fe3b31e67c9 over 16 decisions
+test no_budget_is_unchanged ... ok
+test the_level_is_dropped_and_the_first_call_noted ... ok
+--
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,innerblend=0.8 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,innerblend=0.8 -> 0x5b0473c737162d3f over 16 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,rootmargin=0,rootmax=11 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,rootmargin=0,rootmax=11 -> 0x5b0473c737162d3f over 16 decisions
+depth 4 threads 1: 30 decisions, slowest 470.2 ms, cut 25 (level 2 pruned 0, dropped 25), searched deeper 25
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,innerblend=0.8,rootmargin=0,rootmax=1 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,innerblend=0.8,rootmargin=0,rootmax=1 -> 0x5b0473c737162d3f over 16 decisions
+depth 2 threads 4: 30 decisions, slowest 516.6 ms, cut 20 (level 2 pruned 16, dropped 4), searched deeper 26
+depth 4 threads 4: 30 decisions, slowest 507.1 ms, cut 25 (level 2 pruned 0, dropped 25), searched deeper 25
+--
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 91.63s
+
+== exit 0 (0x00000000) after 92 s; peak process commit 1339 MB, peak job commit 1439 MB

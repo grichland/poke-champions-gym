@@ -1,0 +1,9 @@
+== 2026-12-06T01:55:45  [C:\Users\grich\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g4r.sh
+test restore_into_a_game_its_pickers_just_started ... ok
+test restore_refuses_what_it_cannot_do ... ok
+test restored_games_pass_every_check ... ok
+test restoring_leaves_the_other_slots_alone ... ok
+test same_save_and_seed_give_the_same_game_in_any_slot_and_thread_count ... memory allocation of 125200 bytes failed
+error: test failed, to rerun pass `-p env --test restore`
+error: 1 target failed:
+== exit 0 (0x00000000) after 19 s; peak process commit 4096 MB, peak job commit 4197 MB

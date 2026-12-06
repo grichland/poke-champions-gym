@@ -310,6 +310,30 @@ const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2,depth=2,worlds
 /// 13 and 0x5b0473c737162d3f over 16.
 const DIGESTS: &[(u64, usize)] = &[(0xc98612880b3d6da9, 12), (0x97c42849b40d7aa0, 11)];
 
+/// `innerblend` and `rootmargin` (contract 0.7.2) at their defaults give `DIGESTS` bit for bit: `innerblend`
+/// equal to `blend`, `rootmargin=0` with any `rootmax`. `innerblend` changes no batch, only the values backed
+/// up below the root (the digest hashes both), and `rootmargin` changes nothing at depth 2 without a budget
+/// (no root pruned there); with every root action within the margin (2 on Material's -1..1) depth 3
+/// searches every root action.
+#[test]
+fn the_new_options_at_their_defaults_are_unchanged() {
+    for extra in [",innerblend=0.8", ",rootmargin=0,rootmax=11", ",innerblend=0.8,rootmargin=0,rootmax=1"] {
+        let got: Vec<(u64, usize)> = DIGEST_CASES.iter().map(|(name, games, seed)| budget_zero_digest(&format!("{}{}", name, extra), *games, *seed)).collect();
+        for ((name, _, _), got) in DIGEST_CASES.iter().zip(&got) {
+            println!("{}{} -> {:#018x} over {} decisions", name, extra, got.0, got.1);
+        }
+        assert_eq!(got, DIGESTS, "{}", extra);
+    }
+    let run = |extra: &str| -> Vec<(u64, usize)> { DIGEST_CASES.iter().map(|(name, games, seed)| budget_zero_digest(&format!("{}{}", name, extra), *games, *seed)).collect() };
+    let half = run(",blend=0.5");
+    assert_eq!(run(",blend=0.5,innerblend=0.5"), half, "innerblend equal to blend");
+    let other = run(",blend=0.5,innerblend=0.9");
+    assert!(other[0].0 != half[0].0 && other[1].0 != half[1].0, "innerblend backs up other values at depth 2 and 3");
+    let all = run(",rootmargin=2,rootmax=11");
+    assert_eq!(all[0], DIGESTS[0], "depth 2 prunes no root");
+    assert_ne!(all[1].0, DIGESTS[1].0, "depth 3 searches every root action");
+}
+
 /// `DIGEST_CASES` on the shipped pool with `berry=0,sash=0,clause=0,keepswitches=0`: the digests before the
 /// world quality and contract 0.7 (commit f1c2fa1; on 0.9.0.dev11's pool 0x5e2322d8bd511e13 over 13 and
 /// 0xd2b86932bbea1af2 over 16).

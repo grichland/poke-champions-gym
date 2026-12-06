@@ -1,0 +1,33 @@
+== 2026-12-06T01:22:30  [C:\Users\grich\Code\cg-innerblend]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-t1.sh
+    Finished `release` profile [optimized + debuginfo] target(s) in 6.16s
+
+running 6 tests
+test depth_and_options ... ok
+test depth_one_ignores_the_new_options ... ok
+blend=0.5,innerblend=1: decisions checked 25 (5 replace), positions searched a second turn 485
+decisions checked 66 (11 replace), positions searched a second turn 1353
+test depth_two_equals_a_brute_force_recursion ... ok
+innerblend=0: decisions checked 25 (5 replace), positions searched a second turn 485
+blend=1,innerblend=0.3: decisions checked 25 (5 replace), positions searched a second turn 485
+test inner_blend_backs_up_below_the_root ... ok
+test the_root_margin_rule ... ok
+decisions 40 root actions the margin added 44 choices changed 7
+test root_margin_keeps_near_ties ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 11 filtered out; finished in 6.85s
+
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.02s
+     Running tests\scorer_budget.rs (target\release\build\env/3cf61a02e6b52cf3\out\scorer_budget-3cf61a02e6b52cf3.exe)
+
+running 1 test
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,innerblend=0.8 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,innerblend=0.8 -> 0x5b0473c737162d3f over 16 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,rootmargin=0,rootmax=11 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,rootmargin=0,rootmax=11 -> 0x5b0473c737162d3f over 16 decisions
+lookahead@threads=2,depth=2,worlds=2,budget_ms=0,previewscorer=0,innerblend=0.8,rootmargin=0,rootmax=1 -> 0x5e2322d8bd511e13 over 13 decisions
+lookahead@threads=2,depth=3,worlds=3,budget_ms=0,previewscorer=0,innerblend=0.8,rootmargin=0,rootmax=1 -> 0x5b0473c737162d3f over 16 decisions
+test the_new_options_at_their_defaults_are_unchanged ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 27.45s
+
+== exit 0 after 42 s

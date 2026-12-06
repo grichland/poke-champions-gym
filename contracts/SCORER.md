@@ -1,6 +1,6 @@
 # CG scorer contract
 
-Version 0.7.1, draft, 5 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
+Version 0.7.2, draft, 6 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
 returns, and how `lookahead` plays with it. Written for whoever wraps a trained network as a scorer: the
 network reads only the observation arrays of `contracts/MODEL.md` (0.7).
 
@@ -46,8 +46,13 @@ says so (`cut_reason` "memory", `memory_mb`, `memory_estimated_mb`, `worlds_left
 it; a scorer may give its memory per position (`memory_per_position`, section 8; Rust
 `Scorer::position_bytes`). **`keepswitches` defaults to 0 again** (until tuning shows it helps; 1 is 0.7's
 search).
-With CG 0.9.0.dev13 (no change of this contract) the table drawn from the pool in use or the shipped pool also
-counts the live sightings of its `pcsa-ladder` teams (`seenweight`, notes `table.seenweight` and `table.seen`;
+0.7.2 (CG 0.9.0.dev13) adds two options of the deeper search, both off by default (the search of 0.7.1 bit for
+bit): **`innerblend`**, the blend of the values backed up below the root (section 2.1 step 6; default `blend`),
+and **`rootmargin`** with **`rootmax`**, which search a root action deeper also when its depth-1 score is within
+`rootmargin` of the best one's (section 2.1 step 5; default 0, none); `notes.search.scorer` gains `innerblend`
+and `root_margin_added` (section 9).
+CG 0.9.0.dev13 also (with no change of this contract) makes the table drawn from the pool in use or the shipped pool
+count the live sightings of its `pcsa-ladder` teams (`seenweight`, notes `table.seenweight` and `table.seen`;
 a member's build alternatives at their shares): README "Weighted teams, build alternatives and brings".
 
 ## 1. What a scorer is
@@ -121,7 +126,20 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
 5. **Depth 3 and 4: pruned.**
    - `rootkeep` (default 3, 1..11): after call 1, the root actions are ranked by their depth-1 score (section
      2's step 9); only the best `rootkeep` are searched deeper. **Only they can be chosen**: the others keep
-     their depth-1 scores in the notes (`scorer.kept` false).
+     their depth-1 scores in the notes (`scorer.kept` false), for information only; a depth-1 score is not
+     compared with the deeper scores of the kept actions. When nothing was searched deeper (every line from
+     the root ended, or the budget dropped level 2) every action keeps its depth-1 score and every one can be
+     chosen.
+   - **Near ties at the root** (0.7.2, `rootmargin`, a number 0..1000 on the scorer's scale, default 0; and
+     `rootmax`, 1..11, default 6): besides the best `rootkeep`, every root action whose depth-1 score is
+     within `rootmargin` of the best depth-1 score is searched deeper too, the best first, until `rootmax`
+     are kept in all (never fewer than `rootkeep`; an action with no depth-1 score is never kept). Depth-1
+     scores sit well below the deeper ones and their ranking is noisy, so a near tie at the cut would
+     otherwise be settled by one turn. The added actions are counted (`root_margin_added`) and can be chosen
+     as any kept one. `rootmargin=0` is the rule before, whatever `rootmax` is. Applied wherever the root is
+     pruned (depth 3 and 4, and depth 2's level 2 when the budget prunes it). Cost: each added root action
+     adds about a `rootkeep`-th of the deeper positions, and with a budget or the memory bound the extra
+     positions can drop the last level (`bench/results/2026-12-06-innerblend-rootmargin.md`).
    - `keeptheirs` (default 3, 1..14) and `mass` (default 0.9, above 0 to 1): at every expanded position (the
      root included, for its kept actions) the opponent's choices are kept most likely first (ties to the lower
      index) until their odds reach `mass` or `keeptheirs` are kept (at least one).
@@ -155,6 +173,12 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
 6. **Values backed up**, deepest first: at a position of ours P with kept actions A, each action's score is
    the blend of section 2 step 8 over its **kept** replies (P's odds renormalised over them; a pair's value
    the mean of its draws; over replacements as section 2 step 6), and P's value is the best of A's scores.
+   Below the root (P at level 1 and deeper: the second turn on) the blend is **`innerblend`** (0.7.2, 0..1,
+   default `blend`), both over P's replies and over the opponent's replacements in the lines from P; the root
+   (its actions' scores, the replacements in its own lines, and the depth-1 scores that rank `rootkeep`)
+   keeps `blend`. The worst-case term of a blend below 1 is applied again at every level, so at depth 3 a
+   rare reply two turns ahead can pull a line down twice; `innerblend` above `blend` keeps the root's caution
+   without compounding it. It changes no position asked, only the values backed up (no cost).
    P keeps the scorer's own value when every line from it was left out. A position not expanded (the depth
    reached, the budget hit) keeps the scorer's value. The root: as at depth 1 with these values (a kept root
    action blends over its kept replies only), each world's scores, then the worlds' weighted mean.
@@ -287,7 +311,10 @@ odds every switch is kept at the pruned root for every kept action, and below it
 as moves); `keepourswitches`; the options. Held by `env/tests/scorer_depth.rs`: depth 2 equals a plain recursion written in the test with the material
 scorer (every pair value and score, 70 decisions, 10 at replace requests); calls = levels and the fields
 below relate as stated; the pruning bounds; the guard keeps the built-in worst reply; the fallback ranking
-without our odds; the budget; determinism with `budget_ms=0`. `env/tests/scorer_budget.rs` holds 0.5.1: with
+without our odds; the budget; determinism with `budget_ms=0`; 0.7.2: depth 2 equals that recursion also with
+`innerblend` other than `blend` (the root's blend at the root, `innerblend` below it), the kept root actions are
+those of `rootmargin` and `rootmax` over a depth-1 search's scores, and `innerblend` equal to `blend` or
+`rootmargin=0` give the pinned digests of 0.7.1 (`env/tests/scorer_budget.rs`). `env/tests/scorer_budget.rs` holds 0.5.1: with
 a scorer of 5 ms per call and 0.2 ms per position each decision keeps a 600 ms budget at depth 2 and 4, depth
 2 prunes before it drops, the notes and counts, and `budget_ms=0` gives the search of 0.4 bit for bit.
 When the scorer's call fails, the decision falls back to max damage as any failed search does (counted as
@@ -814,7 +841,8 @@ request's source is `mix_seed(seed, battle.decision)`).
   replace requests inside lines; `replaced`: of them leaves
   reached through replacements played on; `capped`: lines left out at the cap; `ended`: lines that ended in
   a finished game (not asked); `obs_ms`: building the positions (the steps, their events, the arrays);
-  `scorer_ms`: the call; `scale` and `blend` as used; `notes`: the scorer's own, when it gave some.
+  `scorer_ms`: the call; `scale` and `blend` as used (0.7.2: `innerblend`, the blend below the root, equal
+  to `blend` unless given); `notes`: the scorer's own, when it gave some.
   `ms` (the whole decision) and `steps` (engine steps of the lines) as before.
 - the depth (0.4; at depth 1 too): `depth` the depth asked for, `depth_reached` the turns searched (also
   `notes.search.depth`), `calls` the calls made, `level_positions` the positions of each call (summing to
@@ -826,7 +854,8 @@ request's source is `mix_seed(seed, battle.decision)`).
   so it counts under `switches_added`, not `guard_added`: `guard_added` is lower than in runs before 0.7 for
   the same search), `pruned_theirs` the replies left
   out, `pruned_root` the root actions not searched deeper, `pruned_ours` our actions left out below the
-  root (0.7: `our_switches_added` our switches `keepourswitches` kept besides), `ours_missing` the positions
+  root (0.7: `our_switches_added` our switches `keepourswitches` kept besides; 0.7.2: `root_margin_added` the
+  root actions `rootmargin` kept besides the best `rootkeep`), `ours_missing` the positions
   where our odds were missing (the fallback ranked our actions), `threads` (0.7) the threads that built this
   decision's positions (`threads`, at most one per world: 1 with one world), `budget_stopped`, and `kept`, per root action whether it was searched to the depth reached (only those can
   be chosen; all true at depth 1, at depth 2 unless the budget pruned level 2, and when nothing was searched
@@ -1011,7 +1040,7 @@ reaches 2.5 turns on average (level 3 dropped in 5 of 10 decisions), against 3 w
 
 | Item | Value |
 |---|---|
-| Contract | 0.7.1, 5 Dec 2026, draft (CG 0.9.0.dev12): the memory bound (`memory_mb`, `CG_LOOKAHEAD_MEMORY_MB`, section 2.1 step 10; `cut_reason`, `memory_mb`, `memory_estimated_mb`, `worlds_left_out`, `memory_over` in `notes.search.budget`, the count `scorer_memory`, the scorer's `memory_per_position`), `keepswitches` default 0 again. 0.7 (same day): the worlds' positions built in parallel (`threads`), the transposition cache (`cache`), every opposing switch kept at a pruned position (`keepswitches`, default 1) and `keepourswitches` (section 2.1 steps 5, 8, 9); with CG 0.9.0.dev11 also Item Clause without exception and the evidence facts `sitrus_berry` and `focus_sash` in the worlds (section 7), and a refused replacement in a playout played by the engine's first (section 2.3 step 2, `replace_fixed`, `scorer_playout_replace_fixed`). 0.6 (same day): team preview by playouts (section 2.3), `previewplayouts` and `previewturns`. 0.5.3 (same day): worlds follow the table's counts, `table` and `item_shares` in the notes, `recent` and `since`. 0.5.2 (4 Dec): `previewdraws` at team preview. 0.5.1 (same day): the budget predicts the scorer's time, depth 2 prunes before it drops, `notes.search.budget`. 0.5 (same day): team preview with the scorer (section 2.2), the batch field `preview`. 0.4 (same day): depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
+| Contract | 0.7.2, 6 Dec 2026, draft (CG 0.9.0.dev13): `innerblend` (the blend below the root, section 2.1 step 6), `rootmargin` and `rootmax` (near ties at the root searched deeper, step 5), `innerblend` and `root_margin_added` in `notes.search.scorer`. 0.7.1, 5 Dec 2026 (CG 0.9.0.dev12): the memory bound (`memory_mb`, `CG_LOOKAHEAD_MEMORY_MB`, section 2.1 step 10; `cut_reason`, `memory_mb`, `memory_estimated_mb`, `worlds_left_out`, `memory_over` in `notes.search.budget`, the count `scorer_memory`, the scorer's `memory_per_position`), `keepswitches` default 0 again. 0.7 (same day): the worlds' positions built in parallel (`threads`), the transposition cache (`cache`), every opposing switch kept at a pruned position (`keepswitches`, default 1) and `keepourswitches` (section 2.1 steps 5, 8, 9); with CG 0.9.0.dev11 also Item Clause without exception and the evidence facts `sitrus_berry` and `focus_sash` in the worlds (section 7), and a refused replacement in a playout played by the engine's first (section 2.3 step 2, `replace_fixed`, `scorer_playout_replace_fixed`). 0.6 (same day): team preview by playouts (section 2.3), `previewplayouts` and `previewturns`. 0.5.3 (same day): worlds follow the table's counts, `table` and `item_shares` in the notes, `recent` and `since`. 0.5.2 (4 Dec): `previewdraws` at team preview. 0.5.1 (same day): the budget predicts the scorer's time, depth 2 prunes before it drops, `notes.search.budget`. 0.5 (same day): team preview with the scorer (section 2.2), the batch field `preview`. 0.4 (same day): depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
 | Observation | `contracts/MODEL.md` 0.7 |
 | Live replies | `contracts/LIVE.md` 0.10 (`notes.search`) |
 
