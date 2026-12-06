@@ -1,0 +1,7 @@
+﻿== 2026-12-06T01:26:05  [C:\Users\grich\Code\poke-champions-gym] job limit 3800 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-r3.sh
+python-ext.sh: wrote python/champions_gym/_cg.cp312-win_amd64.pyd
+..................                                                       [100%]
+18 passed in 24.45s
+champions_gym: CG_LOOKAHEAD_MEMORY_MB="lots" is not a number of MiB 0..1048576: memory_mb defaults to 4096
+two players built
+== exit 0 (0x00000000) after 42 s; peak process commit 1927 MB, peak job commit 2022 MB

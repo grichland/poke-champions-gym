@@ -92,25 +92,27 @@ Three fixes for live play with a scorer (`bench/results/2026-12-05-dev12.md`):
 
 - **The crash (exit 139) and a memory bound.** pcsa's replays (depth 4, 24 worlds, `keepswitches=1`, no budget)
   and one process running several lookahead players in a row died with a segmentation fault. The cause is
-  memory: a decision's search had no bound, and with pcsa's network a position costs about 90 KB while it is
-  asked (8 KB of arrays, their copy into Python, and the network's own 63 to 77 KB), so `keepours=11` at depth 3
+  memory: a decision's search had no bound, and with pcsa's network a position costs up to about 150 KB while
+  it is asked (8 KB of arrays, their copy into Python, and the network's own: measured up to 137 KB), so `keepours=11` at depth 3
   took the process to 6.7 GB and depth 4 to over 20 GB. When the machine (or a job's limit) could not commit
   more, torch's allocator handed out memory it could not back and torch wrote to it: an access violation,
   which Git Bash reports as exit 139 (reproduced under a 3 GB commit limit, the faulting frame in torch's
   `index_select`; with a 4.5 GB limit torch raised `not enough memory` instead). New option **`memory_mb`**
   (default 4096 MiB, or `CG_LOOKAHEAD_MEMORY_MB`; 0 = no limit): before each call of a decision's turn search CG
   estimates its peak (the arrays twice, the leaves kept for a deeper search at 24 KiB each, the scorer's share
-  per position: a scorer's `memory_per_position`, else 96 KiB for a Python scorer) and checks it while a level
-  is built; a level that would not fit is pruned at depth 2 or dropped as the time budget does, a first call
-  that would not fit leaves out its last worlds; `notes.search.budget` gains `cut_reason` ("time" or
-  "memory"), `memory_mb`, `memory_estimated_mb` and `worlds_left_out`, and the count `scorer_memory` (SCORER.md
-  0.7.1 section 2.1 step 10). The worlds' parts are cut to size before they are joined (twice the arrays at most,
+  per position: a scorer's `memory_per_position`, else 160 KiB for a Python scorer) and checks it while a level
+  is built; a level that would not fit is pruned at depth 2 or dropped as the time budget does (decided by the
+  level's size: the same cut on any number of threads), a first call that would not fit leaves out its
+  lowest-weight worlds; `notes.search.budget` gains `cut_reason` ("time" or "memory"), `memory_mb`,
+  `memory_estimated_mb`, `worlds_left_out` and `memory_over`, and the count `scorer_memory` (SCORER.md
+  0.7.1 section 2.1 step 10). Team preview with the scorer and its playouts are not covered by the bound. A
+  wrong `CG_LOOKAHEAD_MEMORY_MB` is ignored with a warning. The worlds' parts are cut to size before they are joined (twice the arrays at most,
   not three times) and the leaves not searched further are freed as each level starts. Without a cut the
   search is the same bit for bit. Measured with pcsa's network: the worst cases (depth 4, 24 worlds,
   `keepswitches=1`, `unseen=1`, no budget; `keepours=11`; `keeptheirs=14`; 48 worlds), seven players in a row
   in one process, peak under 3 GB for the whole process; a live-like Session soak (36 battles in one process with pcsa's
   network): no growth (median commit per pass 1,383, 1,405, 1,383, 1,351 MB; peak 2,081 MB from the 6th battle
-  on), no crash. `env/tests/memory.rs` counts every allocation: a decision's peak is at most 0.95 of the estimate, the
+  on), no crash. `env/tests/memory.rs` counts every allocation: a decision's peak is at most 0.94 of the estimate, the
   bound holds, a player serving many games does not grow. `bench/python/soak_scorer.py` is the soak.
 - **`keepswitches` defaults to 0 again** (until tuning shows it helps); `keepswitches=1` is 0.9.0.dev11's
   search. The digests pinned for `keepswitches=0` are now those of the options as named; the `keepswitches=1`
@@ -869,7 +871,7 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `keepours` | 1..11 (2) | with a scorer at depth 3 and up: our actions kept at each position below the root, the best by the scorer's odds of our actions (`ours`); without them, by the built-in one-turn worst case |
 | `keepswitches` | 0, 1 (0) | with a scorer, at every pruned position (depth 3 and up, depth 2's level 2 when the budget prunes it; the root included): every switch of the opponent is kept besides the replies `keeptheirs`, `mass` and the guard keep, each with its own odds in the blend; 0: switches pruned as moves (the search before SCORER.md 0.7); costs about 2.8 times the positions at depth 3 with pcsa's options (3.3 at depth 4); the default 1 of 0.9.0.dev11 is 0 again from 0.9.0.dev12, until tuning shows it helps |
 | `keepourswitches` | 0, 1 (0) | with a scorer, at pruned positions below the root: our switches are kept besides our `keepours` best actions |
-| `memory_mb` | 0..1048576 (`CG_LOOKAHEAD_MEMORY_MB` when set, else 4096) | with a scorer: the memory a decision's turn search may take, in MiB, its scorer's calls included (the scorer's `memory_per_position`, else 96 KiB a position for a Python scorer): estimated before each call and checked while a level is built, a level that would not fit is pruned (depth 2) or dropped as the time budget does, a first call that would not fit leaves out its last worlds; `notes.search.budget` says so (`cut_reason` "memory"), `scorer_memory` counts it (SCORER.md 0.7.1 section 2.1 step 10); 0 no limit (0.9.0.dev12) |
+| `memory_mb` | 0..1048576 (`CG_LOOKAHEAD_MEMORY_MB` when set, else 4096) | with a scorer: the memory a decision's turn search may take, in MiB, its scorer's calls included (the scorer's `memory_per_position`, else 160 KiB a position for a Python scorer): estimated before each call and checked while a level is built, a level that would not fit is pruned (depth 2) or dropped as the time budget does, a first call that would not fit leaves out its lowest-weight worlds; `notes.search.budget` says so (`cut_reason` "memory"), `scorer_memory` counts it; team preview and its playouts are not covered (SCORER.md 0.7.1 section 2.1 step 10); 0 no limit (0.9.0.dev12) |
 | `threads` | 1..64 (`CG_LOOKAHEAD_THREADS` when set, else the machine's threads less one, at most 8) | with a scorer: threads building the turn search's positions, the worlds side by side (the same search on any number); 1 builds on the calling thread; pass 1 (or set `CG_LOOKAHEAD_THREADS=1`) when many players run side by side, as in a tuning sweep |
 | `cache` | 0, 1 (0) | with a scorer: 1, a position reached again in a world within one call of a decision, on the same line of `between` positions (`prev`) and from the same parent, is asked once and searched once (the same scores; fewer positions, `notes.search.cache`); for scorers that read only the arrays and the windows (history, `prev`, `parent`), not a position's per-line fields (`ours`, `our_action`, ...) |
 | `budget_ms` | 0..3600000 (7000) | with a scorer: a decision's time limit, kept by predicting the scorer's time from its earlier calls (per position and per call) with a margin (a tenth, at least 100 ms, at most half): a turn predicted not to fit is not searched (depth 2 first prunes its second turn as depth 3 does), the first call is always made, and `notes.search.budget` says what was cut (SCORER.md 0.5.1 section 2.1 step 7); 7000 is for live play: pass 50 to 200 in training and simulation; 0 no limit, the only setting that makes a deeper search repeatable for a seed (with a budget the depth reached depends on the machine) |
@@ -927,7 +929,7 @@ odds of the opponent's 14 actions; an action's score in a world is `blend` (defa
 by the root's odds + the rest x its worst value (`bench/results/2026-12-04-lookahead-scorer.md`). With
 `depth` 2 to 4 the leaves that are positions of ours are searched further the same way, one call per level,
 each with its own odds; depth 2 unpruned, from depth 3 pruned by `rootkeep`, `keeptheirs`, `mass`, a
-worst-reply guard, `keepswitches` (every opposing switch kept, by default) and `keepours` (with the
+worst-reply guard, `keepswitches` (every opposing switch kept, off by default since 0.9.0.dev12) and `keepours` (with the
 scorer's optional odds of our own actions), built on `threads` threads with an optional transposition cache (`cache`;
 SCORER.md 0.7), and `budget_ms`
 (default 7000 for live play: pass 50 to 200 in simulation, 0 for a repeatable search) bounds the time

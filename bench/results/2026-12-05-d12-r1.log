@@ -1,0 +1,36 @@
+﻿== 2026-12-06T01:20:05  [C:\Users\grich\Code\poke-champions-gym] job limit 3800 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-r1.sh
+     Running tests\lookahead.rs (target\release\build\env/0f2679dbb3945db8\out\lookahead-0f2679dbb3945db8.exe)
+
+running 27 tests
+--
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.76s
+
+     Running tests\masks.rs (target\release\build\env/447c5eed468c6f77\out\masks-447c5eed468c6f77.exe)
+
+running 22 tests
+--
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.47s
+
+     Running tests\memory.rs (target\release\build\env/1d291f3bac715b9d\out\memory-1d291f3bac715b9d.exe)
+
+running 7 tests
+kept leaves: 414, mean 15753 bytes, most 20329 (KEPT_BYTES 24576)
+test a_kept_leaf ... ok
+held after each game (MiB): [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+peak in each game (MiB): [238.5, 173.1, 150.6, 271.3, 147.0, 186.5, 242.9, 241.6, 139.7, 177.9, 180.7, 242.3]
+test a_player_does_not_grow ... ok
+memory cuts: 18
+test memory_cuts_do_not_depend_on_threads ... ok
+lookahead@depth=4,worlds=8,budget_ms=0,threads=2,keeptheirs=14,mass=1,keepswitches=1,memory_mb=48: 10 decisions, 8 cut, 0 with worlds left out, most 34.7 MiB, scorer_memory 9
+lookahead@depth=3,worlds=24,budget_ms=0,threads=1,keepours=11,keeptheirs=14,mass=1,memory_mb=24: 10 decisions, 9 cut, 7 with worlds left out, most 15.4 MiB, scorer_memory 10
+lookahead@depth=2,worlds=64,samples=16,budget_ms=0,threads=2,memory_mb=96: 10 decisions, 10 cut, 10 with worlds left out, most 56.8 MiB, scorer_memory 11
+test the_bound_holds ... ok
+lookahead@depth=2,worlds=6,budget_ms=0,threads=1,memory_mb=0: 12 decisions, most 253.7 MiB, used / estimated at most 0.94
+lookahead@depth=3,worlds=6,budget_ms=0,threads=2,memory_mb=0,keeptheirs=14,mass=1,keepswitches=1: 12 decisions, most 503.4 MiB, used / estimated at most 0.88
+lookahead@depth=3,worlds=1,budget_ms=0,threads=1,memory_mb=0,keepours=11,keeptheirs=14,mass=1: 12 decisions, most 467.4 MiB, used / estimated at most 0.94
+test the_estimate_holds ... ok
+test the_option ... ok
+--
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.34s
+
+== exit 0 (0x00000000) after 88 s; peak process commit 793 MB, peak job commit 1073 MB

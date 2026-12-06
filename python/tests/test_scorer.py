@@ -723,4 +723,3 @@ if __name__ == "__main__":
             print("FAIL", name, type(e).__name__, e)
     print("%d passed, %d failed" % (len(tests) - failed, failed))
     sys.exit(1 if failed else 0)
-

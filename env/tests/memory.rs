@@ -1,8 +1,8 @@
 //! The memory bound of lookahead with a scorer (`memory_mb`, contracts/SCORER.md section 2.1 step 10),
 //! measured by counting every allocation of this test binary: a kept leaf's bytes stay under `KEPT_BYTES`;
 //! a decision's peak stays under the search's own estimate (`notes.search.budget.memory_estimated_mb`) and
-//! under `memory_mb`, the levels that would not fit pruned or dropped and the first call's last worlds left
-//! out, noted and counted; a player that serves many games does not grow. The tests take turns (one lock):
+//! under `memory_mb`, the levels that would not fit pruned or dropped and the first call's lowest-weight
+//! worlds left out, noted and counted, the same cuts on any number of threads; a player that serves many games does not grow. The tests take turns (one lock):
 //! the counts are the whole process's.
 
 mod common;
@@ -198,7 +198,7 @@ fn the_estimate_holds() {
 }
 
 /// With a bound the peak stays under it: the levels that would not fit are pruned or dropped and the first
-/// call's last worlds left out, `notes.search.budget` says so (`cut_reason` "memory") and `scorer_memory`
+/// call's lowest-weight worlds left out, `notes.search.budget` says so (`cut_reason` "memory") and `scorer_memory`
 /// counts it; the search still answers.
 #[test]
 fn the_bound_holds() {
@@ -231,7 +231,7 @@ fn the_bound_holds() {
         let (b, kind) = &bs[0];
         p.choose_move(b, *kind, &mut players::Rng::new(1));
         let notes = p.search_notes().unwrap().to_string();
-        for key in ["\"memory_mb\"", "\"memory_estimated_mb\"", "\"cut_reason\"", "\"worlds_left_out\""] {
+        for key in ["\"memory_mb\"", "\"memory_estimated_mb\"", "\"cut_reason\"", "\"worlds_left_out\"", "\"memory_over\""] {
             assert!(notes.contains(key), "{}: {}", key, notes);
         }
         let counted = p.fired().into_iter().find(|x| x.0 == "scorer_memory").unwrap().1;
@@ -268,4 +268,64 @@ fn a_player_does_not_grow() {
     // after the first games (the pool's threads, the tables) nothing grows
     let (first, last) = (after[3], after[after.len() - 1]);
     assert!(last - first < 0.5, "{:?}", after);
+}
+
+/// The first call leaves out the lowest-weight worlds (equal weights: the later world first) and keeps the
+/// others in their order; a single world that still does not fit is searched all the same, flagged
+/// `memory_over`.
+#[test]
+fn the_lightest_worlds_are_left_out() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let bs = battles(1, 13);
+    let mut all = mk("lookahead@depth=1,worlds=64,samples=4,budget_ms=0,threads=2,memory_mb=0");
+    let mut cut = mk("lookahead@depth=1,worlds=64,samples=4,budget_ms=0,threads=2,memory_mb=48");
+    let mut checked = 0;
+    for (k, (b, kind)) in bs.iter().enumerate().step_by(2) {
+        let (Ok(a), Ok(c)) = (all.analyse(b, *kind, k as u64), cut.analyse(b, *kind, k as u64)) else { continue };
+        let bn = &c.scored.as_ref().unwrap().budget;
+        assert_eq!(bn.worlds_left_out + c.runs.len(), a.runs.len(), "{:?}", bn);
+        if bn.worlds_left_out == 0 {
+            continue;
+        }
+        let mut order: Vec<usize> = (0..a.runs.len()).collect();
+        order.sort_by(|&x, &y| a.runs[y].weight.partial_cmp(&a.runs[x].weight).unwrap().then(x.cmp(&y)));
+        let mut want: Vec<usize> = order[..c.runs.len()].to_vec();
+        want.sort();
+        let want: Vec<&str> = want.iter().map(|&i| a.runs[i].id.as_str()).collect();
+        let got: Vec<&str> = c.runs.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(got, want, "decision {}", k);
+        assert_eq!(bn.cut_reason.as_deref(), Some("memory"));
+        assert!(!bn.memory_over);
+        checked += 1;
+    }
+    assert!(checked >= 3, "{}", checked);
+    // one world too large for the bound
+    let mut one = mk("lookahead@depth=2,worlds=1,samples=16,budget_ms=0,threads=1,memory_mb=1");
+    let (b, kind) = &bs[0];
+    let an = one.analyse(b, *kind, 1).unwrap();
+    let bn = &an.scored.as_ref().unwrap().budget;
+    assert!(bn.memory_over && an.runs.len() == 1 && an.scores.iter().any(|s| s.is_some()), "{:?}", bn);
+}
+
+/// A memory cut is decided by the level's own size: the same decisions, cuts, scores and steps on one thread
+/// and on three, for bounds that cut levels while they are built.
+#[test]
+fn memory_cuts_do_not_depend_on_threads() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let bs = battles(2, 17);
+    let mut cuts = 0;
+    for cap in [12, 24, 48] {
+        let name = |t: usize| format!("lookahead@depth=3,worlds=6,budget_ms=0,keeptheirs=14,mass=1,keepswitches=1,memory_mb={},threads={}", cap, t);
+        let (mut p1, mut p3) = (mk(&name(1)), mk(&name(3)));
+        for (k, (b, kind)) in bs.iter().enumerate().step_by(2) {
+            let (Ok(a), Ok(c)) = (p1.analyse(b, *kind, k as u64), p3.analyse(b, *kind, k as u64)) else { continue };
+            let (sa, sc) = (a.scored.as_ref().unwrap(), c.scored.as_ref().unwrap());
+            let bits = |v: &[Option<f64>]| v.iter().map(|s| s.map(f64::to_bits)).collect::<Vec<_>>();
+            assert_eq!(bits(&a.scores), bits(&c.scores), "bound {} decision {}", cap, k);
+            assert_eq!((&sa.budget.cut, &sa.budget.cut_reason, sa.reached, &sa.level_positions, a.steps), (&sc.budget.cut, &sc.budget.cut_reason, sc.reached, &sc.level_positions, c.steps), "bound {} decision {}", cap, k);
+            cuts += (sa.budget.cut_reason.as_deref() == Some("memory")) as usize;
+        }
+    }
+    println!("memory cuts: {}", cuts);
+    assert!(cuts >= 5, "{}", cuts);
 }

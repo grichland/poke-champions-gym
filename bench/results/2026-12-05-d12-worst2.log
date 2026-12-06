@@ -1,0 +1,86 @@
+﻿== 2026-12-06T01:26:51  [C:\Users\grich\Code\poke-champions-gym] job limit 3800 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-worst2.sh
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.07s
+snapshot in /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12/cg12b
+== primarina: battle-1, turn 2 (seq 1), 7 players in one process
+champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12b\champions_gym\__init__.py 0.9.0.dev12
+    call 1: 1161 positions, commit before 974 MB, max during 1060 MB (+86 MB, 75.9 KB/position)
+    call 2: 2556 positions, commit before 1107 MB, max during 1222 MB (+115 MB, 46.1 KB/position)
+    call 3: 17724 positions, commit before 1384 MB, max during 2469 MB (+1085 MB, 62.7 KB/position)
+t2 v0 depth=3,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 2 (logged 2) {'0': 0.0243, '1': 0.0845, '2': 0.1166, '9': -0.4135, '10': -0.163} depth 3 pos 21441 7.9s
+    mem ws 980 MB (peak 2005), commit 1451 MB (peak 2469) budget {'cut': None, 'cut_reason': None, 'first_over': False, 'memory_estimated_mb': 3057.2, 'memory_mb': 4096, 'memory_over': False, 'ms': 9000, 'predicted_ms': 6304.31, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.347, 'worlds_left_out': 0}
+    call 1: 1161 positions, commit before 1494 MB, max during 1513 MB (+19 MB, 16.8 KB/position)
+    call 2: 5465 positions, commit before 1211 MB, max during 1564 MB (+353 MB, 66.1 KB/position)
+t2 v1 depth=4,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 2 (logged 2) {'0': -0.0303, '1': 0.0723, '2': 0.0764, '9': -0.4135, '10': -0.163} depth 2 pos 6626 2.2s
+    mem ws 719 MB (peak 2005), commit 1145 MB (peak 2469) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 1070.8, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 1663.64, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.3075, 'worlds_left_out': 0}
+    call 1: 1161 positions, commit before 1191 MB, max during 1214 MB (+23 MB, 20.3 KB/position)
+t2 v2 depth=3,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 2 (logged 2) {'0': -0.0422, '1': 0.0115, '2': 0.0643, '9': -0.4135, '10': -0.163} depth 1 pos 1161 0.3s
+    mem ws 622 MB (peak 2005), commit 1018 MB (peak 2469) budget {'cut': 'dropped_level_2', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 227.4, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': None, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.1903, 'worlds_left_out': 0}
+    call 1: 1161 positions, commit before 1057 MB, max during 1107 MB (+50 MB, 44.1 KB/position)
+    call 2: 12789 positions, commit before 1462 MB, max during 2268 MB (+806 MB, 64.5 KB/position)
+t2 v3 depth=3,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 2 (logged 2) {'0': -0.0672, '1': 0.0311, '2': 0.0666, '9': -0.4135, '10': -0.163} depth 2 pos 13950 4.0s
+    mem ws 900 MB (peak 2005), commit 1318 MB (peak 2469) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 2505.4, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 3798.84, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.2546, 'worlds_left_out': 0}
+    call 1: 1161 positions, commit before 1361 MB, max during 1370 MB (+9 MB, 7.9 KB/position)
+    call 2: 5465 positions, commit before 1292 MB, max during 1624 MB (+332 MB, 62.2 KB/position)
+t2 v4 depth=4,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 2 (logged 2) {'0': 0.0755, '1': 0.1651, '2': 0.1856, '9': -0.3166, '10': -0.1349} depth 2 pos 6626 1.8s
+    mem ws 764 MB (peak 2005), commit 1232 MB (peak 2469) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 1070.8, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 1485.89, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.2483, 'worlds_left_out': 0}
+    call 1: 2309 positions, commit before 1277 MB, max during 1295 MB (+18 MB, 8.0 KB/position)
+    call 2: 10016 positions, commit before 1402 MB, max during 2047 MB (+645 MB, 65.9 KB/position)
+t2 v5 depth=3,worlds=48,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 2 (logged 2) {'0': 0.0011, '1': 0.0603, '2': 0.1189, '9': -0.3902, '10': -0.193} depth 2 pos 12325 3.6s
+    mem ws 806 MB (peak 2005), commit 1239 MB (peak 2469) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 1962.5, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 2636.75, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.2681, 'worlds_left_out': 0}
+    call 1: 1161 positions, commit before 1280 MB, max during 1289 MB (+9 MB, 7.9 KB/position)
+t2 v6 depth=4,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 2 (logged 2) {'0': -0.0422, '1': 0.0115, '2': 0.0643, '9': -0.4135, '10': -0.163} depth 1 pos 1161 0.3s
+    mem ws 634 MB (peak 2005), commit 1038 MB (peak 2469) budget {'cut': 'dropped_level_2', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 227.4, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': None, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.2018, 'worlds_left_out': 0}
+anomalies []
+python exit 0
+== dragapult: battle-6, turn 5 (seq 4), 7 players in one process
+champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12b\champions_gym\__init__.py 0.9.0.dev12
+    call 2: 1886 positions, commit before 1049 MB, max during 1195 MB (+146 MB, 79.3 KB/position)
+    call 3: 12260 positions, commit before 1175 MB, max during 2764 MB (+1589 MB, 132.7 KB/position)
+t5 v0 depth=3,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 0 (logged 0) {'0': 0.0402, '8': -0.3245, '10': -0.3546} depth 3 pos 14853 6.9s
+    mem ws 822 MB (peak 1956), commit 1268 MB (peak 2828) budget {'cut': None, 'cut_reason': None, 'first_over': False, 'memory_estimated_mb': 2114.7, 'memory_mb': 4096, 'memory_over': False, 'ms': 9000, 'predicted_ms': 5838.79, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.4453, 'worlds_left_out': 0}
+    call 2: 3419 positions, commit before 1181 MB, max during 1369 MB (+188 MB, 56.3 KB/position)
+t5 v1 depth=4,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 0 (logged 0) {'0': -0.0281, '8': -0.2043, '10': -0.3832} depth 2 pos 4126 1.3s
+    mem ws 663 MB (peak 1956), commit 1081 MB (peak 2828) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 669.9, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 1131.46, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.3001, 'worlds_left_out': 0}
+    call 2: 10234 positions, commit before 1375 MB, max during 2033 MB (+658 MB, 65.8 KB/position)
+t5 v2 depth=3,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 0 (logged 0) {'0': -0.0276, '8': -0.1927, '10': -0.3341} depth 2 pos 10941 3.3s
+    mem ws 930 MB (peak 1956), commit 1396 MB (peak 2828) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 2004.8, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 2554.18, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.2788, 'worlds_left_out': 0}
+    call 2: 7539 positions, commit before 1358 MB, max during 1743 MB (+385 MB, 52.3 KB/position)
+t5 v3 depth=3,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 0 (logged 0) {'0': -0.034, '8': -0.2177, '10': -0.4184} depth 2 pos 8246 2.8s
+    mem ws 768 MB (peak 1956), commit 1182 MB (peak 2828) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 1476.9, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 2081.82, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.3071, 'worlds_left_out': 0}
+    call 2: 3419 positions, commit before 1171 MB, max during 1422 MB (+251 MB, 75.2 KB/position)
+t5 v4 depth=4,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 0 (logged 0) {'0': 0.0718, '8': -0.1106, '10': -0.2611} depth 2 pos 4126 1.4s
+    mem ws 695 MB (peak 1956), commit 1118 MB (peak 2828) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 669.9, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 1084.52, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.316, 'worlds_left_out': 0}
+    call 1: 1416 positions, commit before 1170 MB, max during 1213 MB (+43 MB, 31.1 KB/position)
+    call 2: 6733 positions, commit before 1253 MB, max during 1820 MB (+567 MB, 86.2 KB/position)
+t5 v5 depth=3,worlds=48,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 0 (logged 0) {'0': -0.0973, '8': -0.246, '10': -0.4574} depth 2 pos 8149 2.9s
+    mem ws 836 MB (peak 1956), commit 1278 MB (peak 2828) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 1319.2, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 2168.67, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.3247, 'worlds_left_out': 0}
+    call 2: 10234 positions, commit before 1588 MB, max during 2084 MB (+496 MB, 49.6 KB/position)
+t5 v6 depth=4,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 0 (logged 0) {'0': -0.0276, '8': -0.1927, '10': -0.3341} depth 2 pos 10941 3.2s
+    mem ws 765 MB (peak 1956), commit 1226 MB (peak 2828) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 2004.8, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 2389.29, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.2719, 'worlds_left_out': 0}
+anomalies []
+python exit 0
+champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12b\champions_gym\__init__.py 0.9.0.dev12
+    call 3: 3528 positions, commit before 1080 MB, max during 1334 MB (+254 MB, 73.7 KB/position)
+t4 v0 worlds=12,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 8 (logged 8) {'1': 0.1104, '8': 0.3179, '10': 0.2957} depth 3 pos 4353 1.7s
+    mem ws 664 MB (peak 902), commit 1072 MB (peak 1334) budget {'cut': None, 'cut_reason': None, 'first_over': False, 'memory_estimated_mb': 608.6, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 1575.34, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.3606, 'worlds_left_out': 0}
+    call 1: 1188 positions, commit before 1109 MB, max during 1150 MB (+41 MB, 35.3 KB/position)
+    call 2: 2072 positions, commit before 1130 MB, max during 1251 MB (+121 MB, 59.8 KB/position)
+    call 3: 14002 positions, commit before 1333 MB, max during 2368 MB (+1035 MB, 75.7 KB/position)
+t4 v1 worlds=48,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 8 (logged 8) {'1': 0.0814, '8': 0.3106, '10': 0.2934} depth 3 pos 17262 6.8s
+    mem ws 999 MB (peak 1853), commit 1443 MB (peak 2368) budget {'cut': None, 'cut_reason': None, 'first_over': False, 'memory_estimated_mb': 2415.3, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 5410.07, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.3738, 'worlds_left_out': 0}
+    call 2: 1520 positions, commit before 1024 MB, max during 1228 MB (+204 MB, 137.4 KB/position)
+    call 3: 15872 positions, commit before 1317 MB, max during 2384 MB (+1067 MB, 68.8 KB/position)
+t4 v2 worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 10 (logged 8) {'1': 0.1259, '8': 0.3877, '10': 0.4057} depth 3 pos 17983 6.4s
+    mem ws 1057 MB (peak 1867), commit 1532 MB (peak 2384) budget {'cut': None, 'cut_reason': None, 'first_over': False, 'memory_estimated_mb': 2737.5, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 5473.4, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.331, 'worlds_left_out': 0}
+    call 2: 3351 positions, commit before 1593 MB, max during 1650 MB (+57 MB, 17.4 KB/position)
+t4 v3 worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 10 (logged 8) {'1': 0.0055, '8': 0.4116, '10': 0.5164} depth 2 pos 3942 1.1s
+    mem ws 693 MB (peak 1867), commit 1123 MB (peak 2384) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 656.5, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 1017.6, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.2499, 'worlds_left_out': 0}
+    call 2: 7869 positions, commit before 1326 MB, max during 1805 MB (+479 MB, 62.3 KB/position)
+t4 v4 worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 10 (logged 8) {'1': -0.0117, '8': 0.2895, '10': 0.4319} depth 2 pos 8460 2.5s
+    mem ws 809 MB (peak 1867), commit 1251 MB (peak 2384) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 1541.5, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 1991.68, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.265, 'worlds_left_out': 0}
+    call 2: 1861 positions, commit before 1132 MB, max during 1244 MB (+112 MB, 61.6 KB/position)
+    call 3: 23350 positions, commit before 1473 MB, max during 2975 MB (+1502 MB, 65.9 KB/position)
+t4 v5 worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 10 (logged 8) {'1': 0.1258, '8': 0.3826, '10': 0.3961} depth 3 pos 25802 8.9s
+    mem ws 1245 MB (peak 2478), commit 1730 MB (peak 2975) budget {'cut': None, 'cut_reason': None, 'first_over': False, 'memory_estimated_mb': 4027.1, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 7613.62, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.3218, 'worlds_left_out': 0}
+anomalies []
+== exit 0 (0x00000000) after 80 s; peak process commit 2976 MB, peak job commit 3072 MB

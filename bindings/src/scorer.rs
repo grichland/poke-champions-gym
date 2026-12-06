@@ -18,9 +18,10 @@ use std::sync::{Arc, Mutex};
 const KEEP_ERRORS: usize = 100;
 
 /// A Python scorer's memory per position of a call when it does not give its own (`memory_per_position`,
-/// bytes; contracts/SCORER.md section 2.1 step 10): pcsa's network measured 63-77 KiB per position in a call
-/// (bench/results/2026-12-05-dev12.md), with room.
-pub const DEFAULT_POSITION_BYTES: usize = 96 * 1024;
+/// bytes; contracts/SCORER.md section 2.1 step 10): pcsa's network was measured at up to 137 KB per
+/// position in a call (sampled every 5 ms, so its true peaks are a little higher; 119 KB at 12,260 positions,
+/// 137 KB at 1,520: bench/results/2026-12-05-dev12.md), with room.
+pub const DEFAULT_POSITION_BYTES: usize = 160 * 1024;
 
 /// The decisions max damage answered (`fallback`: a failed scorer call, a panic in the search, any other
 /// failed search) and the team previews the matchup preview answered (`preview_fallback`): how many, the
