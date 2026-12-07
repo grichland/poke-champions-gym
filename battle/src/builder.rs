@@ -1685,7 +1685,7 @@ impl Builder {
         // `enter` and the turn's end see the faint alone
         let i = w.side.idx();
         let a = self.battle.sides[i].active;
-        // in singles no earlier departure this turn set left_now: the holder hurt in its own hit started the turn in
+        // in singles no earlier departure this turn set left_now: a holder hurt by its own hit started the turn on the field, and one that came in mid-turn has no action
         if a.slot == Some(w.slot) && a.out && !self.battle.mon(w).fainted && self.battle.track.sides[i].left_now && self.battle.ctx.withdrawn[i] == Some((w.slot, false)) {
             self.battle.track.sides[i].left_now = false;
             self.battle.ctx.withdrawn[i] = None;
