@@ -75,6 +75,10 @@ too, since 7 Dec 2026). Only fields were added; nothing the controller sends cha
 Version 0.10, as CG 0.9.0.dev14 writes it from 7 Dec 2026, adds `theirlead` and `previewmega` to team preview's
 `notes.search` (section 3, "Team preview's search notes") when those lookahead options are on, as by default
 (with `theirlead=none,previewmega=0` the notes are as before). Only fields were added; nothing the controller sends changes.
+Version 0.10, as CG 0.9.0.dev15 writes it, adds, with a scorer and the lookahead option `rewardmix` above 0
+(pcsa's request Q; default 0, then the notes are as before), `score_scorer` and `score_reward` to each action of
+`notes.search`, `scores_scorer` and `scores_reward` to each world, and `rewardmix` and `rewardscale` to
+`notes.search.scorer` (section 3, "Search notes"). Only fields were added; nothing the controller sends changes.
 Changes bump the version; both sides record the version they speak.
 
 ## 1. Rules
@@ -429,6 +433,13 @@ one weigh nothing). At team preview with `previewdraws` above 1 each draw is wei
 draw's worlds can be null while another's are true or false. With `theirmega=0` the worlds without exactly
 one holder are left out, so `world_count` is smaller. The team preview's worlds (below) carry the same two
 fields.
+With a scorer and the lookahead option `rewardmix` W above 0 (CG 0.9.0.dev15; contracts/SCORER.md 0.8 section
+2.1 step 6) each line end's value is (1 − W) × the scorer's value + W × the line's built-in reward put on the
+scorer's scale, so `score` and `matrix` hold mixed values; each action then also carries `score_scorer` and
+`score_reward`, the two parts of its `score` on the scorer's scale (`score` = (1 − W) × `score_scorer` + W ×
+`score_reward`; both null where `score` is), each world `scores_scorer` and `scores_reward` beside `scores`,
+and `scorer` carries `rewardmix` and `rewardscale`. A world's `value` stays the scorer's. With W = 0 none of
+these keys is written.
 Numbers are finite; no NaN is written.
 
 **Team preview's search notes (CG 0.9.0.dev7).** With a scorer (`player: "lookahead@..."`,

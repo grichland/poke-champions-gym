@@ -314,10 +314,11 @@ const DIGESTS: &[(u64, usize)] = &[(0xc98612880b3d6da9, 12), (0x97c42849b40d7aa0
 /// equal to `blend`, `rootmargin=0` with any `rootmax`. `innerblend` changes no batch, only the values backed
 /// up below the root (the digest hashes both), and `rootmargin` changes nothing at depth 2 without a budget
 /// (no root pruned there); with every root action within the margin (2 on Material's -1..1) depth 3
-/// searches every root action.
+/// searches every root action. `rewardmix=0` (0.9.0.dev15), with any `rewardscale`, is the search as before
+/// bit for bit too.
 #[test]
 fn the_new_options_at_their_defaults_are_unchanged() {
-    for extra in [",innerblend=0.8", ",rootmargin=0,rootmax=11", ",innerblend=0.8,rootmargin=0,rootmax=1"] {
+    for extra in [",innerblend=0.8", ",rootmargin=0,rootmax=11", ",innerblend=0.8,rootmargin=0,rootmax=1", ",rewardmix=0", ",rewardmix=0,rewardscale=3"] {
         let got: Vec<(u64, usize)> = DIGEST_CASES.iter().map(|(name, games, seed)| budget_zero_digest(&format!("{}{}", name, extra), *games, *seed)).collect();
         for ((name, _, _), got) in DIGEST_CASES.iter().zip(&got) {
             println!("{}{} -> {:#018x} over {} decisions", name, extra, got.0, got.1);

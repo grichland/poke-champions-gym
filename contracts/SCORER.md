@@ -1,6 +1,6 @@
 # CG scorer contract
 
-Version 0.7.2, draft, 6 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
+Version 0.8, draft, 7 Dec 2026. Owned by CG. What `lookahead` gives a caller's **scorer**, what the scorer
 returns, and how `lookahead` plays with it. Written for whoever wraps a trained network as a scorer: the
 network reads only the observation arrays of `contracts/MODEL.md` (0.7).
 
@@ -51,6 +51,10 @@ bit): **`innerblend`**, the blend of the values backed up below the root (sectio
 and **`rootmargin`** with **`rootmax`**, which search a root action deeper also when its depth-1 score is within
 `rootmargin` of the best one's (section 2.1 step 5; default 0, none); `notes.search.scorer` gains `innerblend`
 and `root_margin_added` (section 9).
+0.8 (CG 0.9.0.dev15, pcsa's request Q) adds **`rewardmix`** W (0..1, default 0: off, the search of 0.7.2 bit for
+bit) with **`rewardscale`** (default 11): each line end's value is mixed with the built-in reward of its line,
+(1 − W) × the scorer's value + W × the reward on the scorer's scale (section 2 step 6, section 2.1 step 6);
+with W above 0 the notes carry each score's two parts (section 9). Nothing a scorer is given or returns changes.
 CG 0.9.0.dev13 also (with no change of this contract) makes the table drawn from the pool in use or the shipped pool
 count the live sightings of its `pcsa-ladder` teams (`seenweight`, notes `table.seenweight` and `table.seen`;
 a member's build alternatives at their shares): README "Weighted teams, build alternatives and brings".
@@ -90,6 +94,8 @@ At each of our turn and replace requests with more than one legal action:
 6. **A line's value**: a leaf's value; a finished game's fixed value; where replacements were played,
    over our replacements the best (we choose), over theirs `blend` × mean + (1 − `blend`) × worst with
    equal odds; a value that is not finite, a failed step or a line past the cap is left out.
+   With **`rewardmix`** W above 0 (0.8) a leaf's value v is, once the scorer has answered, (1 − W) × v +
+   W × f(R) (section 2.1 step 6, "The reward mix"); a finished game keeps its fixed value.
    **A pair's value** v(i, j): the mean over its draws (left out when one draw is).
 7. **Reply odds** p(j) of a world: the root's 14 odds mapped onto the world's choices (section 5).
 8. **An action's score in a world**: `blend` × Σ p(j) v(i, j) / Σ p(j) + (1 − `blend`) × min v(i, j), over
@@ -99,7 +105,8 @@ At each of our turn and replace requests with more than one legal action:
    variants first (as without a scorer); the rule guard as without a scorer.
 
 With a scorer, `discount`, `onehit`, `replies` and `width` have no effect, and `share` only enters the
-worst-reply guard and the fallback ranking of section 2.1 (the built-in position one step ahead). **Depth**:
+worst-reply guard and the fallback ranking of section 2.1 (the built-in position one step ahead); with
+`rewardmix` above 0 (0.8) `share`, `discount` and `onehit` also make the reward that is mixed in. **Depth**:
 without a stated depth it is 1; 1 to 4 are searched (section 2.1); a **stated depth above 4 is refused**
 ("lookahead with a scorer searches at most 4 turns: depth=5 is refused (depth 1..4)"). `samples` stated is
 kept. A scorer whose scale has no bottom below its top is refused.
@@ -184,6 +191,40 @@ configurations equal those of 0.9.0.dev4's code). From depth 2:
    P keeps the scorer's own value when every line from it was left out. A position not expanded (the depth
    reached, the budget hit) keeps the scorer's value. The root: as at depth 1 with these values (a kept root
    action blends over its kept replies only), each world's scores, then the worlds' weighted mean.
+   **The reward mix** (0.8, CG 0.9.0.dev15, pcsa's request Q): with **`rewardmix`** W above 0 (0..1, default
+   0) every leaf's value v, once its call is answered, becomes **(1 − W) × v + W × f(R)**, once, before
+   anything reads it:
+   - R is the built-in reward of the leaf's line from the decision's root, as the search without a scorer
+     sums a line: per turn t of the line the change of `lookahead::position` (ours less theirs, `share`)
+     counted by `lookahead::counted` (a gain times `discount`^(t − 1), a loss in full), the replacements
+     played on inside a turn part of its change, less the leaf's `lookahead::one_hit` with `onehit` (as
+     the search without a scorer ends a line). t is the level; at a replace root the level less one (at
+     least 1): the replacement and the next turn both count as the first, as without a scorer.
+   - f(R) = mid + half × tanh(R / **`rewardscale`**), mid and half the middle and half the width of the
+     scorer's scale; `rewardscale` above 0 to 1000, default **11** (one full Pokémon, `mon_value(1, share)`).
+     On (−1, 1): tanh(R / 11), so a 50% hit on a full Pokémon (R ≈ −2.7) gives −0.24, a knockout from full
+     (−11) −0.76, two knockouts −0.96; within 5% of linear up to |R| ≈ 4.5. Bounded, so a line that does not
+     end the game stays strictly inside the scale: a loss below everything, a win above.
+   - A position searched further is not mixed twice: its value is overwritten by the backup of its
+     children, whose rewards hold the whole line from the root (their one hit replacing its own). A
+     position not expanded keeps its own mixed value, its one hit included.
+   - Unchanged: finished games (their fixed values at every W), the positions asked, the engine steps
+     (none added: the reward reads States the search already holds), the guard and the fallback ranking
+     (the built-in one step ahead), the memory bound and the time budget. The blends (`blend`,
+     `innerblend`), the worst term, the best of our actions, the depth-1 scores that rank `rootkeep` and
+     `rootmargin`, and the worlds' mean all act on the mixed values; so from depth 3 the root actions kept
+     can differ from W = 0's. `value` (the root's) stays the scorer's. With `cache=1` a leaf found again by
+     its arrays is the same only with the same reward bit for bit.
+   - W = 1 is the built-in reward alone **on the scorer's tree** (its odds, blends, play-on through
+     replacements, `samples` 1), not the search without a scorer. W = 0 skips all of this: the search of
+     0.7.2 bit for bit.
+   - Cautions: R leans negative (losses in full, gains discounted, a one hit at every line end), so a line
+     that ends earlier can look better than a deeper sibling; one draw makes R noisy, and the worst term can
+     catch an unlucky draw (`samples` 2 or more, or a `blend` near 0.8); `one_hit` is pessimistic and
+     ignores the foe's pending Mega (`onehit=0` or `discount=1` are knobs); with W above 0 `score` is no
+     longer a win estimate. A scorer's value that is not finite still leaves its line out.
+   - Cost: per leaf one `position` and one `one_hit` (a few damage estimates, about 1 to 3 µs), per
+     expanded position one `position`; about 40 bytes per position, not counted by the memory bound. Suggested to replay: W 0.1 to 0.3.
 7. **Time budget** `budget_ms` (default **7000**, the live setting for a phone; 0 = no limit: nothing is
    predicted or cut). The clock starts when the decision's search starts (before its worlds are built).
    - **The prediction** (0.5.1). CG measures each call of the scorer (positions, ms) and each level it
@@ -876,7 +917,15 @@ request's source is `mix_seed(seed, battle.decision)`).
   reached through replacements played on; `capped`: lines left out at the cap; `ended`: lines that ended in
   a finished game (not asked); `obs_ms`: building the positions (the steps, their events, the arrays);
   `scorer_ms`: the call; `scale` and `blend` as used (0.7.2: `innerblend`, the blend below the root, equal
-  to `blend` unless given); `notes`: the scorer's own, when it gave some.
+  to `blend` unless given; 0.8, only with `rewardmix` above 0: `rewardmix` and `rewardscale`); `notes`: the
+  scorer's own, when it gave some.
+- `rewardmix` above 0 (0.8): each action gains **`score_scorer`** and **`score_reward`**, the two parts of
+  its `score` on the scorer's scale (`score` = (1 − W) × `score_scorer` + W × `score_reward`; both null
+  where `score` is): the same choices the mixed values made (the best of our actions, the worst reply, the
+  odds, the worlds' weights) applied to the scorer's values alone and to f(R) alone (a finished game: its
+  value in both). Which part decided: compare each part's gap between two actions. Each world gains
+  **`scores_scorer`** and **`scores_reward`** beside `scores`, its `matrix` holds the mixed pair values and
+  its `value` stays the scorer's. With W = 0 none of these keys is written.
   `ms` (the whole decision) and `steps` (engine steps of the lines) as before.
 - the depth (0.4; at depth 1 too): `depth` the depth asked for, `depth_reached` the turns searched (also
   `notes.search.depth`), `calls` the calls made, `level_positions` the positions of each call (summing to
@@ -1077,7 +1126,7 @@ reaches 2.5 turns on average (level 3 dropped in 5 of 10 decisions), against 3 w
 
 | Item | Value |
 |---|---|
-| Contract | 0.7.2, 6 Dec 2026, draft (CG 0.9.0.dev13): `innerblend` (the blend below the root, section 2.1 step 6), `rootmargin` and `rootmax` (near ties at the root searched deeper, step 5), `innerblend` and `root_margin_added` in `notes.search.scorer`. 0.7.1, 5 Dec 2026 (CG 0.9.0.dev12): the memory bound (`memory_mb`, `CG_LOOKAHEAD_MEMORY_MB`, section 2.1 step 10; `cut_reason`, `memory_mb`, `memory_estimated_mb`, `worlds_left_out`, `memory_over` in `notes.search.budget`, the count `scorer_memory`, the scorer's `memory_per_position`), `keepswitches` default 0 again. 0.7 (same day): the worlds' positions built in parallel (`threads`), the transposition cache (`cache`), every opposing switch kept at a pruned position (`keepswitches`, default 1) and `keepourswitches` (section 2.1 steps 5, 8, 9); with CG 0.9.0.dev11 also Item Clause without exception and the evidence facts `sitrus_berry` and `focus_sash` in the worlds (section 7), and a refused replacement in a playout played by the engine's first (section 2.3 step 2, `replace_fixed`, `scorer_playout_replace_fixed`). 0.6 (same day): team preview by playouts (section 2.3), `previewplayouts` and `previewturns`. 0.5.3 (same day): worlds follow the table's counts, `table` and `item_shares` in the notes, `recent` and `since`. 0.5.2 (4 Dec): `previewdraws` at team preview. 0.5.1 (same day): the budget predicts the scorer's time, depth 2 prunes before it drops, `notes.search.budget`. 0.5 (same day): team preview with the scorer (section 2.2), the batch field `preview`. 0.4 (same day): depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
+| Contract | 0.8, 7 Dec 2026, draft (CG 0.9.0.dev15): `rewardmix` and `rewardscale` (the built-in reward of a line mixed into its leaf's value, section 2.1 step 6; off by default), `score_scorer`/`score_reward`, `scores_scorer`/`scores_reward`, `rewardmix`/`rewardscale` in `notes.search` (section 9). 0.7.2, 6 Dec 2026 (CG 0.9.0.dev13): `innerblend` (the blend below the root, section 2.1 step 6), `rootmargin` and `rootmax` (near ties at the root searched deeper, step 5), `innerblend` and `root_margin_added` in `notes.search.scorer`. 0.7.1, 5 Dec 2026 (CG 0.9.0.dev12): the memory bound (`memory_mb`, `CG_LOOKAHEAD_MEMORY_MB`, section 2.1 step 10; `cut_reason`, `memory_mb`, `memory_estimated_mb`, `worlds_left_out`, `memory_over` in `notes.search.budget`, the count `scorer_memory`, the scorer's `memory_per_position`), `keepswitches` default 0 again. 0.7 (same day): the worlds' positions built in parallel (`threads`), the transposition cache (`cache`), every opposing switch kept at a pruned position (`keepswitches`, default 1) and `keepourswitches` (section 2.1 steps 5, 8, 9); with CG 0.9.0.dev11 also Item Clause without exception and the evidence facts `sitrus_berry` and `focus_sash` in the worlds (section 7), and a refused replacement in a playout played by the engine's first (section 2.3 step 2, `replace_fixed`, `scorer_playout_replace_fixed`). 0.6 (same day): team preview by playouts (section 2.3), `previewplayouts` and `previewturns`. 0.5.3 (same day): worlds follow the table's counts, `table` and `item_shares` in the notes, `recent` and `since`. 0.5.2 (4 Dec): `previewdraws` at team preview. 0.5.1 (same day): the budget predicts the scorer's time, depth 2 prunes before it drops, `notes.search.budget`. 0.5 (same day): team preview with the scorer (section 2.2), the batch field `preview`. 0.4 (same day): depth 2 to 4, one call per level, pruning, our odds, the time budget. 0.3 (same day): between positions, `answered_by`, the player's status. 0.2 (same day): history sent by CG, replacements played on. 0.1 (same day): history kept by the scorer, leaves at replace requests |
 | Observation | `contracts/MODEL.md` 0.7 |
 | Live replies | `contracts/LIVE.md` 0.10 (`notes.search`) |
 

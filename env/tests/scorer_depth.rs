@@ -234,12 +234,16 @@ fn depth_one_with_the_world_options_off_is_as_before() {
 }
 
 /// `innerblend`, `rootmargin` and `rootmax` (contract 0.7.2) change nothing at depth 1: nothing is backed up
-/// below the root and the root is not pruned.
+/// below the root and the root is not pruned. `rewardmix=0` (0.9.0.dev15, with any `rewardscale`) is the
+/// search as before bit for bit.
 #[test]
 fn depth_one_ignores_the_new_options() {
     let (name, games, seed) = GOLDEN_CASES[1];
     let got = golden_digest(&with(name, "innerblend=0.2,rootmargin=1,rootmax=11,threads=1"), games, seed);
     assert_eq!(got, GOLDEN_14[1]);
+    for extra in ["rewardmix=0,threads=1", "rewardmix=0,rewardscale=3,threads=1"] {
+        assert_eq!(golden_digest(&with(name, extra), games, seed), GOLDEN_14[1], "{}", extra);
+    }
 }
 
 fn dummy() -> Position {
@@ -309,17 +313,38 @@ fn our_choices(st: &State, v: &Views) -> Vec<Option<Choice>> {
 /// The search of depth 2 written out as a plain recursion: every action, every reply, every turn. `blend` at
 /// the root (the root's lines, their replacements), `inner` below it (`innerblend`: the positions of ours a
 /// turn on, and the lines from them).
+///
+/// With `rewardmix` (`mix`: W and `rewardscale`, the defaults' `share`, `discount` and `onehit`) each line
+/// end's value is mixed with its line's built-in reward from the root, written out here from `position`,
+/// `counted` and `one_hit`: `line` is (the position where its turn started, the reward before it, the level).
 struct Brute<'a> {
     team: &'a [MonSpec; 6],
     picks: [u8; 3],
     shown: [bool; 3],
     blend: f64,
     inner: f64,
+    mix: Option<(f64, f64)>,
+    replace: bool,
 }
 
+type LineAt = (f64, f64, u8);
+
 impl Brute<'_> {
+    /// `rewardmix`: a line end's value `v` mixed with the reward of its line `at` reaching `st` (on Material's
+    /// -1..1: mid 0, half 1), and the line's reward without the one hit; else `v`.
+    fn mixed(&self, v: f64, st: &State, at: LineAt) -> (f64, f64) {
+        use env::lookahead::{counted, one_hit, position};
+        let Some((w, scale)) = self.mix else { return (v, 0.0) };
+        let (p0, r0, level) = at;
+        let t = if self.replace { level.saturating_sub(1).max(1) } else { level } as u32;
+        let rl = r0 + counted(position(st, 0, 0.25) - p0, t, 0.9);
+        let rleaf = rl - one_hit(st, 0, 0.25);
+        let f = 0.0 + 1.0 * (rleaf / scale).tanh();
+        ((1.0 - w) * v + w * f, rl)
+    }
+
     /// A line from a step: a finished game, a position of ours, else every pending replacement played on.
-    fn line(&self, v: Views, st: State, after: u8, seed: u64, rem: u8) -> f64 {
+    fn line(&self, v: Views, st: State, after: u8, seed: u64, rem: u8, at: LineAt) -> f64 {
         if st.ended {
             return end_value(&st, 0, (-1.0, 1.0));
         }
@@ -330,7 +355,7 @@ impl Brute<'_> {
             if v.open[0].is_none() {
                 v.seats.flush(0);
             }
-            return self.value(&v, &st, seed, rem);
+            return self.value(&v, &st, seed, rem, at);
         }
         if after >= MAX_AFTER {
             return f64::NAN;
@@ -346,7 +371,7 @@ impl Brute<'_> {
                     let s = mix(seed, 0x7e00 + (ai * 16 + oi) as u64);
                     match leaf(&v, &st, [a, c], s, &mut Vec::new()) {
                         Err(_) => f64::NAN,
-                        Ok((s1, v1)) => self.line(v1, s1, after + 1, s, rem),
+                        Ok((s1, v1)) => self.line(v1, s1, after + 1, s, rem, at),
                     }
                 })
                 .collect();
@@ -362,11 +387,13 @@ impl Brute<'_> {
     }
 
     /// A position of ours: Material's value with `rem` 0, else its best action's blend over every reply.
-    fn value(&self, v: &Views, st: &State, seed: u64, rem: u8) -> f64 {
+    fn value(&self, v: &Views, st: &State, seed: u64, rem: u8, at: LineAt) -> f64 {
         let (val, q) = material_one(|o| observe(v, o, 0).unwrap());
+        let (val, rl) = self.mixed(val, st, at);
         if rem == 0 {
             return val;
         }
+        let next = (env::lookahead::position(st, 0, 0.25), rl, at.2 + 1);
         let ours = our_choices(st, v);
         let theirs = choices(st, 1, Some(&self.shown));
         let entries = env::labels::opp_entries(v.battle(0), st, 0, self.team, self.picks, false, &theirs);
@@ -381,7 +408,7 @@ impl Brute<'_> {
                     let s0 = mix(nseed, (j * 64) as u64);
                     let x = match leaf(v, st, [a, c], s0, &mut Vec::new()) {
                         Err(_) => f64::NAN,
-                        Ok((s1, v1)) => self.line(v1, s1, 0, s0, rem - 1),
+                        Ok((s1, v1)) => self.line(v1, s1, 0, s0, rem - 1, next),
                     };
                     if x.is_finite() {
                         x
@@ -436,10 +463,90 @@ fn inner_blend_backs_up_below_the_root() {
     assert_eq!((n(&mut q, "blend"), n(&mut q, "innerblend")), (Some(0.5), Some(0.5)), "innerblend defaults to blend");
 }
 
+/// `rewardmix` (pcsa's request Q, 0.9.0.dev15): every line end's value mixed with its line's built-in reward
+/// from the root, on Material's scale, at the leaves of both levels and at the positions searched a second
+/// turn that no action of theirs scored; finished games at their end values; the blends and the worst term
+/// on the mixed values. Depth 1 and 2, turn and replace roots (the replace root's turn rule), with
+/// `innerblend`, against the plain recursion: every pair value and score.
+#[test]
+fn rewardmix_equals_a_brute_force_recursion() {
+    for (extra, blend, inner, mix, max) in [("rewardmix=0.3", 0.8, 0.8, (0.3, 11.0), 70), ("rewardmix=1,rewardscale=5,innerblend=0.4", 0.8, 0.4, (1.0, 5.0), 25), ("rewardmix=0.3,blend=0.5,innerblend=1", 0.5, 1.0, (0.3, 11.0), 25)] {
+        let (checked, replace, deep) = brute_check_mix(&format!("lookahead@threads=2,depth=2,worlds=1,budget_ms=0,{}", extra), blend, inner, max, Some(mix));
+        println!("{}: decisions checked {} ({} replace), positions searched a second turn {}", extra, checked, replace, deep);
+        assert!(checked >= 20 && deep > 100, "{} {} {}", checked, replace, deep);
+        if max == 70 {
+            assert!(checked >= 60 && replace >= 3, "{} {}", checked, replace);
+        }
+    }
+    // depth 1: the leaves of the root's lines alone
+    let (checked, replace) = brute_check_depth1(0.3);
+    println!("depth 1: decisions checked {} ({} replace)", checked, replace);
+    assert!(checked >= 60 && replace >= 3, "{} {}", checked, replace);
+}
+
+/// The depth-1 search with `rewardmix` W against the plain recursion's line ends: (decisions, replace).
+fn brute_check_depth1(w: f64) -> (usize, usize) {
+    let bs = golden_battles(10, 9);
+    let mut p = mk(&format!("lookahead@threads=2,depth=1,worlds=1,budget_ms=0,rewardmix={}", w), Box::new(Material::default()));
+    let (mut checked, mut replace) = (0usize, 0usize);
+    for (k, (b, kind, many)) in bs.iter().enumerate() {
+        if !*many || checked >= 70 {
+            continue;
+        }
+        let seed = 1000 + k as u64;
+        let Ok(an) = p.analyse(b, *kind, seed) else { continue };
+        let r = &an.runs[0];
+        let guesses: Vec<_> = r.members.iter().map(|m| m.guess.clone()).collect();
+        let (team, picks) = world_team(b, &guesses).unwrap();
+        let shown = env::lookahead::opponent_three(b, 2).1;
+        let bf = Brute { team: &team, picks, shown, blend: 0.8, inner: 0.8, mix: Some((w, 11.0)), replace: *kind == ReqKind::Replace };
+        let st = r.state;
+        let at: LineAt = (env::lookahead::position(&st, 0, 0.25), 0.0, 1);
+        let theirs = choices(&st, 1, Some(&shown));
+        let (_, q) = material_one(|o| observe_request(b, *kind, &team, picks, o, 0));
+        let entries = env::labels::opp_entries(b, &st, 0, &team, picks, *kind == ReqKind::Replace, &theirs);
+        let pr = reply_odds(&q, &entries);
+        let bo = battle_options(b, if *kind == ReqKind::Replace { Kind::Replace } else { Kind::Turn });
+        let root = root_views_in(b, *kind, &st, &team, picks, false);
+        for (i, &a) in an.actions.iter().enumerate() {
+            let ca = choice_of(&bo, a as u16);
+            let row: Vec<f64> = (0..theirs.len())
+                .map(|j| {
+                    let s0 = mix(seed, (j * 64) as u64);
+                    let x = match leaf(&root, &st, [ca, theirs[j]], s0, &mut Vec::new()) {
+                        Err(_) => f64::NAN,
+                        Ok((s1, v1)) => bf.line(v1, s1, 0, s0, 0, at),
+                    };
+                    if x.is_finite() {
+                        x
+                    } else {
+                        f64::NAN
+                    }
+                })
+                .collect();
+            for j in 0..row.len() {
+                assert!(row[j] == r.matrix[i][j] || (row[j].is_nan() && r.matrix[i][j].is_nan()), "decision {} action {} reply {}: {} vs {}", k, i, j, row[j], r.matrix[i][j]);
+            }
+            match (blended(&row, &pr, 0.8), an.scores[i]) {
+                (Some(x), Some(y)) => assert!((x - y).abs() < 1e-12, "decision {} action {}: {} vs {}", k, i, x, y),
+                (x, y) => assert_eq!(x, y),
+            }
+        }
+        checked += 1;
+        replace += (*kind == ReqKind::Replace) as usize;
+    }
+    (checked, replace)
+}
+
 /// The depth-2 search of `name` against the plain recursion with `blend` at the root and `inner` below it,
 /// over at most `max` decisions: (decisions checked, of them replace requests, positions searched a second
 /// turn).
 fn brute_check(name: &str, blend: f64, inner: f64, max: usize) -> (usize, usize, usize) {
+    brute_check_mix(name, blend, inner, max, None)
+}
+
+/// `brute_check` with `rewardmix` (`rmix`: W and `rewardscale`, as `name` gives them).
+fn brute_check_mix(name: &str, blend: f64, inner: f64, max: usize, rmix: Option<(f64, f64)>) -> (usize, usize, usize) {
     let bs = golden_battles(10, 9);
     let mut p = mk(name, Box::new(Material::default()));
     let (mut checked, mut replace, mut deep) = (0usize, 0usize, 0usize);
@@ -454,8 +561,9 @@ fn brute_check(name: &str, blend: f64, inner: f64, max: usize) -> (usize, usize,
         let guesses: Vec<_> = r.members.iter().map(|m| m.guess.clone()).collect();
         let (team, picks) = world_team(b, &guesses).unwrap();
         let shown = env::lookahead::opponent_three(b, 2).1;
-        let bf = Brute { team: &team, picks, shown, blend, inner };
+        let bf = Brute { team: &team, picks, shown, blend, inner, mix: rmix, replace: *kind == ReqKind::Replace };
         let st = r.state;
+        let at: LineAt = (env::lookahead::position(&st, 0, 0.25), 0.0, 1);
         let theirs = choices(&st, 1, Some(&shown));
         assert_eq!(theirs, r.theirs);
         let (_, q) = material_one(|o| observe_request(b, *kind, &team, picks, o, 0));
@@ -472,7 +580,7 @@ fn brute_check(name: &str, blend: f64, inner: f64, max: usize) -> (usize, usize,
                     let s0 = mix(seed, (j * 64) as u64);
                     let x = match leaf(&root, &st, [ca, c], s0, &mut Vec::new()) {
                         Err(_) => f64::NAN,
-                        Ok((s1, v1)) => bf.line(v1, s1, 0, s0, 1),
+                        Ok((s1, v1)) => bf.line(v1, s1, 0, s0, 1, at),
                     };
                     if x.is_finite() {
                         x
@@ -918,6 +1026,17 @@ fn depth_and_options() {
     let c = Config::parse("lookahead@threads=2,innerblend=1,rootmargin=0.05,rootmax=11").unwrap();
     assert_eq!((c.innerblend, c.rootmargin, c.rootmax), (Some(1.0), 0.05, 11));
     for bad in ["innerblend=-0.1", "innerblend=1.5", "innerblend=x", "rootmargin=-1", "rootmargin=x", "rootmargin=1001", "rootmax=0", "rootmax=12", "rootkeep=0", "rootkeep=12", "keeptheirs=0", "keeptheirs=15", "mass=0", "mass=1.5", "mass=x", "keepours=0", "keepours=12", "budget_ms=-1", "budget_ms=x", "budget_ms=3600001"] {
+        let e = Config::check(&format!("lookahead@threads=2,{}", bad)).unwrap_err();
+        assert!(e.contains(bad.split('=').next().unwrap()), "{}: {}", bad, e);
+    }
+    // `rewardmix` and `rewardscale` (0.9.0.dev15)
+    let c = Config::parse("lookahead@threads=2").unwrap();
+    assert_eq!((c.rewardmix, c.rewardscale), (0.0, 11.0));
+    let c = Config::parse("lookahead@threads=2,rewardmix=1,rewardscale=1000").unwrap();
+    assert_eq!((c.rewardmix, c.rewardscale), (1.0, 1000.0));
+    let c = Config::parse("lookahead@threads=2,rewardmix=0.2,rewardscale=0.5").unwrap();
+    assert_eq!((c.rewardmix, c.rewardscale), (0.2, 0.5));
+    for bad in ["rewardmix=1.1", "rewardmix=-0.1", "rewardmix=x", "rewardscale=0", "rewardscale=1001", "rewardscale=-1", "rewardscale=x"] {
         let e = Config::check(&format!("lookahead@threads=2,{}", bad)).unwrap_err();
         assert!(e.contains(bad.split('=').next().unwrap()), "{}: {}", bad, e);
     }
