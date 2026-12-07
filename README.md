@@ -59,15 +59,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev15-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev16-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev15-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev16-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev15: see "0.9.0.dev15" below; 0.9.0.dev14: see "0.9.0.dev14" below; 0.9.0.dev13: see "0.9.0.dev13" below; 0.9.0.dev12: see "0.9.0.dev12" below; 0.9.0.dev11: see "0.9.0.dev11" below; 0.9.0.dev10: see "0.9.0.dev10" below; 0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+tells builds apart (0.9.0.dev16: see "0.9.0.dev16" below; 0.9.0.dev15: see "0.9.0.dev15" below; 0.9.0.dev14: see "0.9.0.dev14" below; 0.9.0.dev13: see "0.9.0.dev13" below; 0.9.0.dev12: see "0.9.0.dev12" below; 0.9.0.dev11: see "0.9.0.dev11" below; 0.9.0.dev10: see "0.9.0.dev10" below; 0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
 with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
 restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
@@ -85,6 +85,22 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
+
+### 0.9.0.dev16
+
+No change to defaults, options, the pool or contract versions; the Battle view only (fix of 7 Dec 2026).
+
+- **Emergency Exit / Wimp Out take the holder out.** An `emergencyexit` or `wimpout` Ability row for an active
+  Pokémon now does what Eject Button's Used row does: the holder is out (`b.active(side)` is None), the departure
+  is a forced exit, counted once. Against a pivot move (U-turn, Volt Switch, Flip Turn, Parting Shot...) both
+  sides switch, as in Showdown's Champions rules and CG's engine, so at our pivot replace `opp_yet_to_act`
+  (G10-2.1) is 0 when their Golisopod's action was cancelled (it was 1), and the mirror case is ForcedExit with
+  0. A holder that faints after its row (Destiny Bond, recoil) counts as fainted, not departed.
+- **Facts across a forced exit and a pivot:** when one side's forced exit (Emergency Exit, Wimp Out, Eject
+  Button) and the other side's pivot both switch in one turn, the two switch-ins are one batch, as in the engine,
+  so an unshown Intimidate or Frisk is ruled out against the replacement again (lost before, never wrong).
+- Wording: contracts/LIVE.md rule 16, contracts/MODEL.md G10-2.1 (no version change).
+- Search digests move only with `rowsfirst=1` (live play sends the replace request before the turn's rows).
 
 ### 0.9.0.dev15
 
