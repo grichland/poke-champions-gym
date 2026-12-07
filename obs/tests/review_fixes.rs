@@ -234,16 +234,23 @@ fn their_emergency_exit_against_our_pivot() {
 
 /// The mirror: their U-turn into our Emergency Exit Golisopod. A forced exit, they have acted, our active is
 /// out at the request; after the switches the Battle is the one built without the Ability row (the `enter`
-/// alone took our Golisopod out before): the departure is counted once.
+/// alone took our Golisopod out before): the departure is counted once. The evidence facts too: their faster
+/// replacement enters while our Golisopod is out, but both instant switches come before the switch-in
+/// handlers (engine `run_switch`: one batch), so Intimidate and Frisk act on our Garchomp and their absence
+/// is a fact, as it was when the Golisopod still stood there. Our Eject Button's Used row in its place (in
+/// Champions their pivot's switch stays) gives the same facts.
 #[test]
 fn our_emergency_exit_against_their_pivot() {
     let preview = ["meowscarada", "snorlax", "glimmora", "dragonite", "tyranitar", "mamoswine"];
-    let play = |row: bool| {
-        let mut g = G::new(gold(), &preview);
+    // our Golisopod holds an item, as our Garchomp does: Frisk has one to find either way
+    let mut team = gold();
+    team[2] = set("golisopod", Some("ejectbutton"), "emergencyexit", ["uturn", "liquidation", "spikes", "protect"]);
+    let play = |row: Option<Event>| {
+        let mut g = G::new(team.clone(), &preview);
         g.picks([2, 1, 0]);
         g.evs(vec![enter(own("golisopod")), enter(opp("meowscarada")), turn(1), mv(opp("meowscarada"), "uturn"), hp_own("golisopod", 152, 60)]);
-        if row {
-            g.ev(emergency_exit(own("golisopod")));
+        if let Some(e) = row {
+            g.ev(e);
         }
         no_anomalies(&g);
         let at_request = *g.battle();
@@ -251,11 +258,49 @@ fn our_emergency_exit_against_their_pivot() {
         no_anomalies(&g);
         (at_request, *g.battle())
     };
-    let (b, after) = play(true);
+    let (b, after) = play(Some(emergency_exit(own("golisopod"))));
     assert_eq!(b.active(Side::Own), None, "our Golisopod is going out");
     let d = obs::decision(&b, ReqKind::Replace);
     assert_eq!((d.kind, d.opp_yet_to_act, d.opp_replacing_too, d.passes_on), (DecisionType::ForcedExit, false, false, false));
-    let (_, without) = play(false);
+    let (_, without) = play(None);
     assert_eq!((after.sides, without_row_flags(after.track), after.picks), (without.sides, without_row_flags(without.track), without.picks));
     assert_eq!(after.track.sides[0].leave_run, 1);
+    let bit = |name: &str| battle::facts::entry_bit(battle::facts::ENTRY.iter().position(|x| x.name == name).unwrap());
+    let both = bit("intimidate") | bit("frisk");
+    assert_eq!(without.facts.mons[1] & both, both, "Snorlax showed no Intimidate and no Frisk");
+    assert_eq!(after.facts, without.facts, "the facts of the Battle without the row");
+    let (eb, eafter) = play(Some(eject("golisopod")));
+    assert_eq!(eb.active(Side::Own), None, "our Golisopod is going out");
+    assert_eq!(eafter.facts, without.facts, "the facts with our Eject Button");
+}
+
+/// Our Golisopod's Liquidation KOs their Destiny Bond Gengar; Rocky Helmet dropped it below half inside the
+/// hit, so its Emergency Exit row came first, and the faints that follow take it too (engine moves.rs: the
+/// Emergency Exit check inside the hit, then `resolve_faints`). A faint, not a departure: after the
+/// replacements the Battle is the one built without the Ability row (no leave run, no replacement in the
+/// turn record, no withdrawal left for the `enter`).
+#[test]
+fn emergency_exit_then_faint_is_a_faint() {
+    let preview = ["gengar", "snorlax", "glimmora", "dragonite", "tyranitar", "mamoswine"];
+    let play = |row: bool| {
+        let mut g = G::new(gold(), &preview);
+        g.picks([2, 1, 0]);
+        g.evs(vec![enter(own("golisopod")), enter(opp("gengar")), turn(1), mv(opp("gengar"), "destinybond"), mv(own("golisopod"), "liquidation"), hp_opp("gengar", 100.0, 0.0), hp_own("golisopod", 152, 60)]);
+        if row {
+            g.ev(emergency_exit(own("golisopod")));
+        }
+        g.evs(vec![Event::Faint { who: opp("gengar") }, Event::Faint { who: own("golisopod") }]);
+        no_anomalies(&g);
+        let fainted = *g.battle();
+        g.evs(vec![enter(opp("snorlax")), enter(own("garchomp")), turn(2)]);
+        no_anomalies(&g);
+        (fainted, *g.battle())
+    };
+    let (b, after) = play(true);
+    let (wb, without) = play(false);
+    assert_eq!((b.ctx.withdrawn, b.track.sides[0].left_now), (wb.ctx.withdrawn, wb.track.sides[0].left_now), "nothing left to count");
+    assert_eq!(obs::decision(&b, ReqKind::Replace), obs::decision(&wb, ReqKind::Replace));
+    assert_eq!(after.track.sides[0].leave_run, 0, "a faint is not a departure");
+    assert_eq!(after.sides[0].last.to, None);
+    assert_eq!((after.sides, without_row_flags(after.track), after.picks, after.facts), (without.sides, without_row_flags(without.track), without.picks, without.facts));
 }

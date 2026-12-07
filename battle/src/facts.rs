@@ -140,8 +140,10 @@ pub struct Window {
     pub slot: u8,
     /// nothing is read from it
     pub off: bool,
-    /// a lead or a fainted Pokemon's replacement while ours is fainted or not yet in, and only `enter` rows
-    /// since: an `enter` of ours now is in the same batch of switch-ins (the engine's instant switches)
+    /// a lead or a fainted Pokemon's replacement while ours is fainted or not yet in, or any entry while ours
+    /// is out by its own Emergency Exit, Wimp Out or Eject Button row (against a pivot move both sides
+    /// switch), and only `enter` rows since: an `enter` of ours now is in the same batch of switch-ins (the
+    /// engine's instant switches)
     pub batch: bool,
     /// our Pokemon on the field for its handlers
     pub foe: bool,
@@ -216,11 +218,16 @@ pub fn on_enter(b: &mut Battle, w: Who, forced: bool, passed: bool, after_faint:
     let fainted = b.sides[1].team.iter().any(|x| x.fainted);
     let own = &b.sides[0].active;
     let own_down = own.slot.map_or(true, |s| own.out && b.sides[0].team[s as usize].fainted);
+    // ours taken out and not fainted: only its own Emergency Exit, Wimp Out or Eject Button row does that
+    // before its replacement's `enter` (a withdraw row comes right before it). Both sides' instant switches
+    // come before any switch-in handler (the engine's `run_switch` takes them as one batch), so ours, still to
+    // come, is on the field for this one's handlers
+    let own_leaving = own.slot.map_or(false, |s| own.out && !b.sides[0].team[s as usize].fainted);
     let off = forced || passed || m.mega || quiet(b);
     b.facts.win = Some(Window {
         slot: w.slot,
         off,
-        batch: after_faint && own_down,
+        batch: (after_faint && own_down) || own_leaving,
         foe,
         foe_item,
         no_gas,

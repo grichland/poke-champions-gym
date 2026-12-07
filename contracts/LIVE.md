@@ -574,7 +574,8 @@ of them.
     follows is the switch (CF-2). Emergency Exit's and Wimp Out's `ability` row is their activation: it takes
     the holder off the field at once, as Eject Button's `item` row does (rule 9), so at a `replace` request
     between it and the `enter` the holder is out (a forced exit), and its action this turn, if it had one
-    left, does not come (against a pivot move both sides switch).
+    left, does not come (against a pivot move both sides switch). A holder that faints after the row and
+    before the `enter` (Destiny Bond, recoil) fainted: its departure is not counted.
 17. **Critical hits** (0.10). A `crit` row marks the move it belongs to (rule 1) as a critical hit in that
     side's record of the turn; several rows for one move mark it once. Nothing else the Battle holds
     changes because of it yet (the HP the move took, the largest hit, the estimates). A critical hit
