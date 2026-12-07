@@ -195,7 +195,9 @@ fn case_4_gyarados_earthquake_and_lucario() {
 fn options_and_old_behaviour() {
     let c = |s: &str| env::lookahead::Config::check(s).map(|c| c.checks);
     assert_eq!(c("lookahead@checks=0"), Ok(Checks::NONE));
-    assert_eq!(c("lookahead@speed_one=0,scarf=0,speedhp=0,damage=0"), Ok(Checks::DEV12));
+    // 0.9.0.dev12's default: also without 0.9.0.dev14's `theirmega`
+    assert_eq!(c("lookahead@speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1"), Ok(Checks::DEV12));
+    assert_eq!(c("lookahead@speed_one=0,scarf=0,speedhp=0,damage=0"), Ok(Checks { theirmega: env::worlds::THEIRMEGA_DEFAULT, ..Checks::DEV12 }));
     assert_eq!(c("lookahead@damage_hard=1"), Ok(Checks { damage_hard: true, ..Checks::default() }));
     assert_eq!(c("lookahead@checks=0,damage=1"), Ok(Checks { damage: true, ..Checks::NONE }));
     assert!(Checks::default().damage && !Checks::default().damage_hard);

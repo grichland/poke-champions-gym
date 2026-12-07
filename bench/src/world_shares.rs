@@ -1,6 +1,6 @@
 //! How closely `lookahead`'s worlds follow the build table's counts (pcsa request M): N games between two
 //! named Players; at every decision of each seat (team preview, turn and replace requests) the opponent's
-//! worlds are drawn (`worlds::worlds`, default evidence checks, for each `--worlds` count) and, for each
+//! worlds are drawn (`worlds::worlds`, default evidence checks, `theirmega` off, for each `--worlds` count) and, for each
 //! opposing Pokemon with table builds that pass every check, its item shares across the worlds holding it
 //! (by weight) are compared with the items' count shares among those builds (less those holding an item
 //! another of theirs is known to hold, unless that leaves none). Per member-decision the error
@@ -60,7 +60,9 @@ fn main() {
         None => env::sets::default_builds(),
     };
     let pool = Arc::new(TeamPool::open(&teams).expect("teams"));
-    let checks = Checks::default();
+    // `theirmega` off: the draws are measured, and below 1 (its default 0.3, 0.9.0.dev14) the weights lean
+    // away from the threes without exactly one Mega Stone holder on purpose
+    let checks = Checks { theirmega: 1.0, ..Checks::default() };
     let t0 = Instant::now();
     let per = games / 2;
     let outs: Vec<Vec<Acc>> = std::thread::scope(|sc| {

@@ -57,6 +57,23 @@
 //!   (`teams::DateFilter`; with one world too, for the fill's prior). From a pool, `seenweight=W`
 //!   (default 1) adds the live sightings: per battle in a "pcsa-ladder" team's `brings`, W times each
 //!   brought member's build shares (`sets::BuildTable::of_pool`); ignored with `builds`.
+//!   `theirmega=W` (0..1, default 0.3 `worlds::THEIRMEGA_DEFAULT`, 1: off; 0.9.0.dev14, pcsa request P): a
+//!   world whose three does not hold exactly one Mega Stone holder (a member that Mega Evolved, or whose item
+//!   shown, else whose build, is a Mega Stone of its species, as `onemega` tests ours) weighs W times as
+//!   much, the worlds' weights renormalised to their sum; W = 0 leaves those worlds out, unless none would
+//!   be left; nothing changes when no world, or every world, holds exactly one (`worlds::one_mega`). A
+//!   weight, not a mask: their real three held no holder or two in about one game in five (pcsa's counts).
+//!   The default 0.3 was fitted on pcsa's 121 Reg M-D battles with all three of theirs seen (7 Dec 2026):
+//!   the three's probability as P(three) proportional to its bring weight x (P1 + W (1 - P1)), P1 its chance
+//!   of exactly one holder from the build shares, gave the best log-likelihood at W = 0.45 (95% interval
+//!   0.24 to 0.79, +4.0 over W = 1; flat within 1 nat from 0.30 to 0.65), and with the holders known from
+//!   each battle's reviewed builds 0.26; 0.3 is within about 1 nat of the best in every variant fitted. W = 0
+//!   would have ruled out 11 of the 121 real threes. At team preview and in the turn search alike; not with
+//!   `worlds` 1 (the single world, and team preview's fill per three, are unchanged). At team preview W acts
+//!   only on the weighted mean: the worst term counts every world kept in full, whatever its weight (so W =
+//!   0, which removes them, is a different rule from a small W), and with `previewms` the lightest worlds
+//!   are the first not built. Rule count `theirmega`; with W below 1 the notes' worlds carry `holders` and
+//!   `theirmega`.
 //! - Evidence checks (with worlds): builds are also excluded by what the battle showed without a reveal
 //!   (`battle::facts`): `choice_lock` (two different moves in one stay: no Choice item) and `entry` (no
 //!   entry announcement: not that ability or item), and the item effects (`battle::facts_items`)
@@ -82,8 +99,21 @@
 //!   With a scorer (and `previewscorer` 1, the default) the scorer chooses instead (contracts/SCORER.md
 //!   section 2.2, `scored_preview`): our options are every three `onemega` allows, each with each member as
 //!   lead (`lead=` keeps only its species' lead in the threes holding it); their worlds every possible three
-//!   (`worlds::completions`, weighted by `brings`) with builds as the turn search draws them, each with each
-//!   member as lead at a third of the three's weight, heaviest first; one position per (option, world): our
+//!   (`worlds::completions`, weighted by `brings`) with builds as the turn search draws them (`theirmega`
+//!   weighting those that do not hold exactly one Mega Stone holder, by default 0.3; W = 0 leaving them out:
+//!   a world kept in the list still counts in full in the worst term, so W above 0 acts on the mean only),
+//!   each with each
+//!   member as lead at a third of the three's weight, heaviest first. Two rules of the owner (7 Dec 2026)
+//!   then cut those (world, lead) entries, at team preview only (once the battle starts their lead is seen):
+//!   first `theirlead=a+b` (default `grimmsnarl+ninetales+ninetalesalola`, `none` off): when one of their
+//!   six (as shown at preview) is listed, only the entries led by a listed species present are kept (any of
+//!   them when several are); then `previewmega` (0|1, default 1): the entries whose three holds no Mega
+//!   Stone holder (`worlds::stone_holder`, as `theirmega` counts them) are left out, two or more stay
+//!   (`theirmega` weights them). Either rule changes nothing where it would leave no entry, or only entries
+//!   of weight 0. The weights left
+//!   are not renormalised (the weighted mean divides by their sum; the worst term sees only the entries
+//!   kept). Rule counts `theirlead` and `previewmega`; with a rule on, the notes give what it removed. One
+//!   position per (option, world): our
 //!   Battle at our first turn request (`scorer::turn_one`), all in one call (`Batch::preview`); an option's
 //!   score `blend` x its weighted mean value + (1 - `blend`) x its worst; the best wins, an exact tie going to
 //!   the matchup preview's pick. `previewms` (default 5000, 0 none): past it while building, no further world
@@ -183,6 +213,13 @@ pub struct Config {
     pub onemega: bool,
     /// team preview: the first of these species among the three chosen leads (the three are unchanged)
     pub lead: Vec<SpeciesId>,
+    /// team preview with a scorer, their side (the owner's rule of 7 Dec 2026): when one of their six is
+    /// among these species, their worlds keep only the entries led by one of those present (empty: off,
+    /// `theirlead=none`; default `THEIRLEAD_DEFAULT`)
+    pub theirlead: Vec<SpeciesId>,
+    /// team preview with a scorer, their side (the owner's rule of 7 Dec 2026): their worlds whose three
+    /// holds no Mega Stone holder are left out (default true)
+    pub previewmega: bool,
     /// rule masks on our actions at the root (`masks.rs`; all off by default)
     pub rules: crate::masks::Rules,
     /// with a scorer: the share of an action's score taken from its odds-weighted values (the rest: its
@@ -263,18 +300,22 @@ pub struct Config {
     pub memory_mb: u32,
     /// the option keys the name gave
     pub given: Vec<String>,
-    /// evidence checks used with worlds, and `movefix` (`worlds::Checks`)
+    /// evidence checks used with worlds, and the rules `movefix`, `clause` and `theirmega` (`worlds::Checks`)
     pub checks: crate::worlds::Checks,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), rules: crate::masks::Rules::default(), blend: 0.8, innerblend: None, rowsfirst: false, rootkeep: 3, rootmargin: 0.0, rootmax: 6, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), seenweight: 1.0, threads: 0, cache: false, keepswitches: false, keepourswitches: false, memory_mb: default_memory_mb(), given: Vec::new(), checks: crate::worlds::Checks::default() }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), theirlead: THEIRLEAD_DEFAULT.to_vec(), previewmega: true, rules: crate::masks::Rules::default(), blend: 0.8, innerblend: None, rowsfirst: false, rootkeep: 3, rootmargin: 0.0, rootmax: 6, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), seenweight: 1.0, threads: 0, cache: false, keepswitches: false, keepourswitches: false, memory_mb: default_memory_mb(), given: Vec::new(), checks: crate::worlds::Checks::default() }
     }
 }
 
+/// The default of `Config::theirlead` (`lookahead` option `theirlead`; the owner's rule of 7 Dec 2026):
+/// Grimmsnarl and both Ninetales forms lead whenever they are in their six.
+pub const THEIRLEAD_DEFAULT: [SpeciesId; 3] = [species::GRIMMSNARL, species::NINETALES, species::NINETALESALOLA];
+
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, seenweight 0..1000, megaonly 0|1, unseen 0|1, onemega 0|1, lead=SPECIES[+SPECIES...], checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, speed_one 0|1, scarf 0|1, speedhp 0|1, damage 0|1, damage_hard 0|1, movefix 0|1, clause 0|1, blend 0..1, innerblend 0..1, rowsfirst 0|1, rootkeep 1..11, rootmargin 0..1000, rootmax 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1, keepourswitches 0|1 and memory_mb 0..1048576 (with a scorer); and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, seenweight 0..1000, megaonly 0|1, unseen 0|1, onemega 0|1, theirmega 0..1, lead=SPECIES[+SPECIES...], theirlead=SPECIES[+SPECIES...]|none, previewmega 0|1, checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, speed_one 0|1, scarf 0|1, speedhp 0|1, damage 0|1, damage_hard 0|1, movefix 0|1, clause 0|1, blend 0..1, innerblend 0..1, rowsfirst 0|1, rootkeep 1..11, rootmargin 0..1000, rootmax 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1, keepourswitches 0|1 and memory_mb 0..1048576 (with a scorer); and sets, oracle";
 
 /// Deepest search with a scorer.
 pub const MAX_SCORER_DEPTH: u8 = 4;
@@ -311,7 +352,9 @@ impl Config {
     /// `fill`, `share`, `discount`, `onehit`, `worlds`, `builds` and `brings` (file paths without commas,
     /// read here), `recent` and `since` (the table's date filter; a builds file it leaves empty is refused),
     /// `seenweight` (live sightings in the pool's table, 0..1000; ignored with `builds`),
-    /// `megaonly`, `unseen`, `onemega`, `lead` (species ids joined by `+`); `checks` (every
+    /// `megaonly`, `unseen`, `onemega`, `theirmega` (0..1, `worlds::Checks::theirmega`), `lead` (species ids
+    /// joined by `+`), `theirlead` (species ids joined by `+`, or `none`) and `previewmega` (0|1; both team
+    /// preview's rules on their worlds); `checks` (every
     /// evidence check), then `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `berry`,
     /// `sash`, `speed`, `speedfix`, `speed_one`, `scarf`, `speedhp` and `damage` (each, whatever their order);
     /// `movefix`, `clause` and `damage_hard` (not touched by `checks`); with a scorer `blend`, `innerblend`,
@@ -331,6 +374,7 @@ impl Config {
         let mut masks: Vec<(&str, &str)> = Vec::new();
         let (mut all, mut each): (Option<bool>, [Option<bool>; 13]) = (None, [None; 13]);
         let (mut movefix, mut clause, mut damage_hard): (Option<bool>, Option<bool>, Option<bool>) = (None, None, None);
+        let mut theirmega: Option<f64> = None;
         let (mut recent, mut since): (Option<usize>, Option<String>) = (None, None);
         for kv in opts.split(',').filter(|s| !s.trim().is_empty()) {
             let (k, v) = kv.split_once('=').map(|(k, v)| (k.trim(), v.trim())).ok_or_else(|| format!("lookahead option {:?}: need key=value", kv))?;
@@ -351,6 +395,7 @@ impl Config {
                 "megaonly" => c.megaonly = int(0, 1)? == 1,
                 "unseen" => c.unseen = int(0, 1)? == 1,
                 "onemega" => c.onemega = int(0, 1)? == 1,
+                "theirmega" => theirmega = Some(real(&|x| (0.0..=1.0).contains(&x), "a number 0..1")?),
                 "blend" => c.blend = real(&|x| (0.0..=1.0).contains(&x), "a number 0..1")?,
                 "innerblend" => c.innerblend = Some(real(&|x| (0.0..=1.0).contains(&x), "a number 0..1")?),
                 "checks" => all = Some(int(0, 1)? == 1),
@@ -398,6 +443,15 @@ impl Config {
                     let ids: Option<Vec<SpeciesId>> = v.split('+').map(|x| SpeciesId::from_id(x.trim())).collect();
                     c.lead = ids.filter(|l| !l.is_empty()).ok_or_else(|| bad("species ids joined by +"))?;
                 }
+                "theirlead" => {
+                    if v == "none" {
+                        c.theirlead = Vec::new();
+                    } else {
+                        let ids: Option<Vec<SpeciesId>> = v.split('+').map(|x| SpeciesId::from_id(x.trim())).collect();
+                        c.theirlead = ids.filter(|l| !l.is_empty()).ok_or_else(|| bad("species ids joined by +, or none"))?;
+                    }
+                }
+                "previewmega" => c.previewmega = int(0, 1)? == 1,
                 "builds" => {
                     if v.is_empty() {
                         return Err(bad("a file path"));
@@ -439,6 +493,7 @@ impl Config {
             speedhp: each[11].or(all).unwrap_or(d.speedhp),
             damage: each[12].or(all).unwrap_or(d.damage),
             damage_hard: damage_hard.unwrap_or(d.damage_hard),
+            theirmega: theirmega.unwrap_or(d.theirmega),
         };
         for (name, given) in [("builds", c.builds.is_some()), ("brings", c.brings.is_some())] {
             if given && c.worlds < 2 {
@@ -756,7 +811,8 @@ fn fill_world(b: &Battle, fill: u8, table: &BuildTable, checks: crate::worlds::C
             drawn.push(it);
         }
     }
-    World { completion: 0, three: three.iter().map(|d| char::from(b'0' + d)).collect(), draw: 0, weight: 1.0, members }
+    let holders = crate::worlds::stone_holders(b, &members);
+    World { completion: 0, three: three.iter().map(|d| char::from(b'0' + d)).collect(), draw: 0, weight: 1.0, members, holders, theirmega: None }
 }
 
 /// What keeps the builds of world `w` of Battle `b` from being complete (`complete::problems`), per member.
@@ -770,8 +826,11 @@ pub fn world_problems(b: &Battle, w: &World) -> Vec<String> {
 /// many of those were topped up, and world members whose build is incomplete (`complete::problems`; zero
 /// unless a bug; team preview's worlds with a scorer counted too); team previews with a scorer that fell
 /// back to the matchup preview, or with `previewplayouts` to section 2.2's pick after a failed playout call
-/// (`preview_fallback`, not in `fallback`).
-pub const RULES: &[&str] = &["decisions", "single", "search", "search_replace", "depth2", "fallback", "preview", "worlds", "facts_dropped", "builds_given", "builds_exact", "builds_matched", "builds_generated", "builds_topped", "builds_incomplete", "preview_fallback", "excl_sitrus_berry", "excl_focus_sash", "excl_item_clause", "items_replaced", "damage", "speed_item"];
+/// (`preview_fallback`, not in `fallback`). Last (0.9.0.dev14), `theirmega`: decisions searched in worlds and
+/// team previews with a scorer where the option weighted or left out a world. Then (7 Dec 2026, the owner's
+/// team preview rules on their worlds) `theirlead` and `previewmega`: team previews with a scorer where the
+/// rule removed (world, lead) entries.
+pub const RULES: &[&str] = &["decisions", "single", "search", "search_replace", "depth2", "fallback", "preview", "worlds", "facts_dropped", "builds_given", "builds_exact", "builds_matched", "builds_generated", "builds_topped", "builds_incomplete", "preview_fallback", "excl_sitrus_berry", "excl_focus_sash", "excl_item_clause", "items_replaced", "damage", "speed_item", "theirmega", "theirlead", "previewmega"];
 const R_DECISIONS: usize = 0;
 const R_SINGLE: usize = 1;
 const R_SEARCH: usize = 2;
@@ -794,6 +853,13 @@ const R_REPLACED: usize = 19;
 const R_DAMAGE: usize = 20;
 /// per decision and opposing Pokemon: a build drawn holds the Choice Scarf the speed repair gave it
 const R_SPEED_ITEM: usize = 21;
+/// per decision searched in worlds, and per team preview with a scorer, where `theirmega` weighted (or left
+/// out) a world (`worlds::one_mega`; 0.9.0.dev14)
+const R_THEIRMEGA: usize = 22;
+/// per team preview with a scorer where `theirlead` removed (world, lead) entries of their worlds
+const R_THEIRLEAD: usize = 23;
+/// per team preview with a scorer where `previewmega` removed (world, lead) entries of their worlds
+const R_PREVIEWMEGA: usize = 24;
 
 /// The last decision's search, for `search_notes`.
 struct Last {
@@ -1305,6 +1371,9 @@ pub struct WorldRun {
     /// with a scorer searched deeper than one turn: per action, the replies its score was taken over (None:
     /// every one, or the action was not searched deeper); else empty
     pub kept: Vec<Option<Vec<usize>>>,
+    /// `worlds::World::holders` and `worlds::World::theirmega`
+    pub holders: u8,
+    pub theirmega: Option<bool>,
 }
 
 fn panic_text(p: &Box<dyn std::any::Any + Send>) -> String {
@@ -2367,6 +2436,9 @@ impl LookaheadPlayer {
                 self.fired.hit(R_SPEED_ITEM);
             }
         }
+        if worlds.iter().any(|w| w.theirmega.is_some()) {
+            self.fired.hit(R_THEIRMEGA);
+        }
         for w in &worlds {
             let p = world_problems(b, w);
             debug_assert!(p.is_empty(), "an incomplete build in world {}: {:?}", w.id(), p);
@@ -2500,7 +2572,7 @@ impl LookaheadPlayer {
             .zip(per_world)
             .map(|(((st, _, w), (theirs, matrix)), scores)| {
                 let wd = &worlds[*w];
-                WorldRun { id: wd.id(), weight: wd.weight, members: wd.members.clone(), theirs, matrix, scores, state: *st, odds: Vec::new(), opp_actions: Vec::new(), value: None, kept: Vec::new() }
+                WorldRun { id: wd.id(), weight: wd.weight, members: wd.members.clone(), theirs, matrix, scores, state: *st, odds: Vec::new(), opp_actions: Vec::new(), value: None, kept: Vec::new(), holders: wd.holders, theirmega: wd.theirmega }
             })
             .collect();
         let (theirs, matrix, state) = (runs[0].theirs.clone(), runs[0].matrix.clone(), runs[0].state);
@@ -2998,7 +3070,7 @@ impl LookaheadPlayer {
             let wd_ = &worlds[*wi];
             let rv = values[wd.root] as f64;
             let kept = if reached >= 2 { root_keep[w].clone() } else { Vec::new() };
-            runs.push(WorldRun { id: wd_.id(), weight: wd_.weight, members: wd_.members.clone(), theirs: wd.theirs, matrix, scores, state: *st, odds: p, opp_actions: wd.entries, value: rv.is_finite().then_some(rv), kept });
+            runs.push(WorldRun { id: wd_.id(), weight: wd_.weight, members: wd_.members.clone(), theirs: wd.theirs, matrix, scores, state: *st, odds: p, opp_actions: wd.entries, value: rv.is_finite().then_some(rv), kept, holders: wd_.holders, theirmega: wd_.theirmega });
         }
         let per_world: Vec<Vec<Option<f64>>> = runs.iter().map(|r| r.scores.clone()).collect();
         let scores = mean_scores(&per_world, &weights, ours.len());
@@ -3162,6 +3234,7 @@ impl LookaheadPlayer {
             .collect();
         o.set("closed", closed);
         let opp = &last.b.sides[1];
+        let mega_notes = self.cfg.checks.theirmega < 1.0 && self.cfg.worlds >= 2;
         let worlds: Vec<Json> = an
             .runs
             .iter()
@@ -3171,6 +3244,12 @@ impl LookaheadPlayer {
                 w.set("weight", r.weight);
                 let three: Vec<Json> = r.members.iter().map(|m| member_json(opp, m)).collect();
                 w.set("three", three);
+                // `theirmega` below 1 (0.9.0.dev14): the world's Mega Stone holders, and whether its weight was
+                // multiplied (null: the rule did not act on this decision's worlds)
+                if mega_notes {
+                    w.set("holders", r.holders as i64);
+                    w.set("theirmega", r.theirmega.map_or(Json::Null, Json::from));
+                }
                 w.set("theirs", r.theirs.iter().map(|c| their_order(&r.state, 1, *c)).collect::<Vec<_>>());
                 w.set("matrix", r.matrix.iter().map(|row| Json::from(row.iter().map(|&v| score(Some(v))).collect::<Vec<_>>())).collect::<Vec<_>>());
                 w.set("scores", r.scores.iter().map(|&s| score(s)).collect::<Vec<_>>());
@@ -3400,9 +3479,11 @@ impl LookaheadPlayer {
 
     /// Their worlds at team preview: each possible three (`worlds::completions`, weighted by the bring rates)
     /// with builds as the turn search draws them (`worlds` 2 or more: `worlds::worlds`, max(`worlds`, threes)
-    /// worlds; `worlds` 1: the fill's builds, `single_world`'s rule, per three), each with each of its members
-    /// as lead at a third of its weight; heaviest first (ties in that order). (world, lead, weight).
-    fn preview_worlds(&mut self, b: &Battle) -> Vec<(World, u8, f64)> {
+    /// worlds, weighted by `theirmega` per draw; `worlds` 1: the fill's builds, `single_world`'s rule, per
+    /// three, not weighted), each with each of its members as lead at a third of its weight; heaviest first
+    /// (ties in that order); then the owner's rules cut those entries (`preview_rules`). (world, lead,
+    /// weight), and what the rules removed.
+    fn preview_worlds(&mut self, b: &Battle) -> (Vec<(World, u8, f64)>, PreviewCut) {
         let table = self.table();
         let ws: Vec<World> = if self.cfg.worlds >= 2 {
             let key = mix(b.key, self.cfg.seed);
@@ -3430,6 +3511,9 @@ impl LookaheadPlayer {
                     w.weight /= n as f64;
                 }
             }
+            if ws.iter().any(|w| w.theirmega.is_some()) {
+                self.fired.hit(R_THEIRMEGA);
+            }
             ws
         } else {
             crate::worlds::completions(b, None)
@@ -3452,7 +3536,14 @@ impl LookaheadPlayer {
             }
         }
         out.sort_by(|a, b| b.2.partial_cmp(&a.2).unwrap_or(std::cmp::Ordering::Equal));
-        out
+        let cut = preview_rules(b, &mut out, &self.cfg.theirlead, self.cfg.previewmega);
+        if cut.theirlead.as_ref().map_or(false, |x| x.1 > 0) {
+            self.fired.hit(R_THEIRLEAD);
+        }
+        if cut.previewmega.map_or(false, |n| n > 0) {
+            self.fired.hit(R_PREVIEWMEGA);
+        }
+        (out, cut)
     }
 
     /// Team preview with the scorer (header, "Team preview"): one position per (our option, their world),
@@ -3467,7 +3558,7 @@ impl LookaheadPlayer {
             return Err("fewer than three of ours".into());
         }
         let options = self.preview_options(b, first);
-        let worlds = self.preview_worlds(b);
+        let (worlds, cut) = self.preview_worlds(b);
         for (w, _, _) in &worlds {
             for _ in 0..world_problems(b, w).len() {
                 self.fired.hit(R_INCOMPLETE);
@@ -3572,6 +3663,7 @@ impl LookaheadPlayer {
         o.set("chosen", chosen as i64);
         o.set("picks", ints(&picks));
         let opp = &b.sides[1];
+        let mega_notes = self.cfg.checks.theirmega < 1.0 && self.cfg.worlds >= 2;
         let ws: Vec<Json> = worlds
             .iter()
             .enumerate()
@@ -3588,10 +3680,29 @@ impl LookaheadPlayer {
                     ms.insert(0, m);
                 }
                 x.set("three", ms.into_iter().map(|m| member_json(opp, m)).collect::<Vec<_>>());
+                if mega_notes {
+                    x.set("holders", w.holders as i64);
+                    x.set("theirmega", w.theirmega.map_or(Json::Null, Json::from));
+                }
                 x
             })
             .collect();
         o.set("worlds", ws);
+        // the owner's rules on their worlds (7 Dec 2026), when on: what each removed (null: it did not act)
+        if !self.cfg.theirlead.is_empty() {
+            o.set(
+                "theirlead",
+                cut.theirlead.as_ref().filter(|x| x.1 > 0).map_or(Json::Null, |(sp, n)| {
+                    let mut x = Json::obj();
+                    x.set("leads", sp.iter().map(|s| Json::from(s.id())).collect::<Vec<_>>());
+                    x.set("removed", *n as i64);
+                    x
+                }),
+            );
+        }
+        if self.cfg.previewmega {
+            o.set("previewmega", cut.previewmega.filter(|&n| n > 0).map_or(Json::Null, |n| Json::from(n as i64)));
+        }
         o.set("matrix", matrix.iter().map(|row| Json::from(row.iter().map(|&v| num(v)).collect::<Vec<_>>())).collect::<Vec<_>>());
         o.set("answered_by", "scorer");
         o.set("reason", Json::Null);
@@ -3613,6 +3724,59 @@ impl LookaheadPlayer {
         o.set("scorer", x);
         Ok(PreviewOne { picks, notes: o, options, worlds, scores, chosen, first, positions: m, obs_ms, scorer_ms })
     }
+}
+
+/// What the owner's team preview rules removed from their (world, lead) entries (`preview_rules`):
+/// `theirlead`, the listed species among their six (in the option's order) and the entries removed (None:
+/// none listed is there, or the option is off); `previewmega`, the entries removed (None: off). A rule that
+/// would have removed every entry (or every entry of weight above 0) removed none.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PreviewCut {
+    pub theirlead: Option<(Vec<SpeciesId>, usize)>,
+    pub previewmega: Option<usize>,
+}
+
+/// The owner's team preview rules (7 Dec 2026) on their (world, lead, weight) entries `es` of Battle `b`, in
+/// order (header, "Team preview"): `theirlead` (`lead`, species ids; empty: off): when one of their six
+/// (its preview species, or its species) is listed, only the entries whose lead is a listed species present
+/// are kept; then `previewmega` (`mega`): the entries whose three holds no Mega Stone holder
+/// (`World::holders`, `worlds::stone_holder`) are left out. A rule that would leave no entry, or only
+/// entries of weight 0, changes nothing. The entries kept keep their order and weights.
+pub fn preview_rules(b: &Battle, es: &mut Vec<(World, u8, f64)>, lead: &[SpeciesId], mega: bool) -> PreviewCut {
+    let mut cut = PreviewCut::default();
+    let opp = &b.sides[1];
+    let shown = |i: usize, s: SpeciesId| opp.team[i].preview == Some(s) || opp.team[i].species == Some(s);
+    let present: Vec<SpeciesId> = lead.iter().copied().filter(|&s| (0..opp.team.len()).any(|i| shown(i, s))).collect();
+    if !present.is_empty() {
+        let leads = |l: u8| present.iter().any(|&s| shown(l as usize % 6, s));
+        let removed = keep_entries(es, |e| leads(e.1));
+        cut.theirlead = Some((present, removed));
+    }
+    if mega {
+        cut.previewmega = Some(keep_entries(es, |e| e.0.holders > 0));
+    }
+    cut
+}
+
+/// `preview_rules`' cut: keeps the entries of `es` that pass `keep`, and returns how many it removed; it
+/// removes none when it would keep no entry, or (their weights summing above 0) only entries of weight 0, so
+/// the weighted mean and the playouts' draw always have weight to work with.
+fn keep_entries(es: &mut Vec<(World, u8, f64)>, keep: impl Fn(&(World, u8, f64)) -> bool) -> usize {
+    let (mut kept, mut kept_w, mut all_w) = (0usize, 0.0f64, 0.0f64);
+    for e in es.iter() {
+        let w = if e.2.is_finite() { e.2.max(0.0) } else { 0.0 };
+        all_w += w;
+        if keep(e) {
+            kept += 1;
+            kept_w += w;
+        }
+    }
+    if kept == 0 || kept == es.len() || (all_w > 0.0 && kept_w <= 0.0) {
+        return 0;
+    }
+    let n = es.len() - kept;
+    es.retain(|e| keep(e));
+    n
 }
 
 /// Section 2.2's preview (`scored_preview`): its picks and notes, and what the playouts (`playouts.rs`)

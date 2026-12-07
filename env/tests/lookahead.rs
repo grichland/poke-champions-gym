@@ -826,8 +826,13 @@ fn bring_rates_weight_the_threes() {
         assert!((c.weight - x / total).abs() < 1e-12, "{:?}: {} want {}", c.slots, c.weight, x / total);
     }
     assert!((cs.iter().map(|c| c.weight).sum::<f64>() - 1.0).abs() < 1e-12);
-    // 30 worlds shared by weight; a world weighs its three's weight over that three's worlds
-    let w = opponent_worlds(b, 2, &table, 30, Some(&r), 5);
+    // 30 worlds shared by weight; a world weighs its three's weight over that three's worlds (with
+    // `theirmega` off: its default 0.3, 0.9.0.dev14, moves the weights of threes without exactly one Mega
+    // Stone holder after the draws, which are the same)
+    let off = env::worlds::Checks { theirmega: 1.0, ..env::worlds::Checks::default() };
+    let w = env::lookahead::opponent_worlds_with(b, 2, &table, 30, Some(&r), 5, off);
+    let dflt = opponent_worlds(b, 2, &table, 30, Some(&r), 5);
+    assert_eq!(dflt.iter().map(|x| (x.id(), format!("{:?}", x.members))).collect::<Vec<_>>(), w.iter().map(|x| (x.id(), format!("{:?}", x.members))).collect::<Vec<_>>());
     assert_eq!(w.len(), 30);
     let count = |c: usize| w.iter().filter(|x| x.completion == c).count();
     for x in &w {

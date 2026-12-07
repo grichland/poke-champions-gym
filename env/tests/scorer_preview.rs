@@ -165,7 +165,8 @@ fn turn_one_gives_the_real_first_turn_request() {
 #[test]
 fn one_call_with_every_option_against_every_world() {
     let ps = previews(12, 5, Arc::new(shipped_pool()), false);
-    let (mut p, seen) = player("lookahead@threads=2", |p| 0.01 * p.ours as f32 - 0.001 * p.world as f32);
+    // the owner's preview rules off (`theirlead`, `previewmega`, 7 Dec 2026): every one of their 60 worlds
+    let (mut p, seen) = player("lookahead@threads=2,previewmega=0,theirlead=none", |p| 0.01 * p.ours as f32 - 0.001 * p.world as f32);
     for (k, pv) in ps.iter().enumerate() {
         let picks = p.teampreview(&pv.b, &mut players::Rng::new(k as u64));
         let batches = seen.lock().unwrap();
@@ -231,7 +232,9 @@ fn weights_from_a_brings_file() {
         text.push('}');
         let path = std::env::temp_dir().join(format!("cg-preview-brings-{}-{}.json", std::process::id(), k));
         std::fs::write(&path, &text).unwrap();
-        let (mut p, _) = player(&format!("lookahead@threads=2,brings={}", path.display()), zero);
+        // `theirmega=1`: the weights are the bring rates' alone (0.9.0.dev14's default 0.3 moves those of the
+        // threes without exactly one Mega Stone holder); `previewmega=0,theirlead=none`: every world kept
+        let (mut p, _) = player(&format!("lookahead@threads=2,theirmega=1,previewmega=0,theirlead=none,brings={}", path.display()), zero);
         p.teampreview(&pv.b, &mut players::Rng::new(1));
         let n = notes(&mut p);
         let worlds = arr(&n, "worlds");
@@ -321,7 +324,8 @@ fn the_blend_chooses_as_by_hand() {
     }
     let pv = &previews(1, 13, Arc::new(shipped_pool()), false)[0];
     for (blend, want) in [(0.8, 1usize), (1.0, 1), (0.0, 2), (0.6, 2)] {
-        let (mut p, _) = player(&format!("lookahead@threads=2,blend={}", blend), f);
+        // `theirmega=1`: every world at the same weight (0.9.0.dev14's default 0.3 weights some down)
+        let (mut p, _) = player(&format!("lookahead@threads=2,theirmega=1,blend={}", blend), f);
         let picks = p.teampreview(&pv.b, &mut players::Rng::new(1));
         let n = notes(&mut p);
         let opts = arr(&n, "options");
@@ -354,7 +358,8 @@ fn the_budget_cuts_worlds_in_weight_order() {
     text.push('}');
     let path = std::env::temp_dir().join(format!("cg-preview-budget-{}.json", std::process::id()));
     std::fs::write(&path, &text).unwrap();
-    let (mut p, seen) = player(&format!("lookahead@threads=2,brings={},previewms=1", path.display()), zero);
+    // `previewmega=0,theirlead=none`: all 60 of their worlds available
+    let (mut p, seen) = player(&format!("lookahead@threads=2,brings={},previewms=1,previewmega=0,theirlead=none", path.display()), zero);
     p.teampreview(&pv.b, &mut players::Rng::new(1));
     let n = notes(&mut p);
     let sc = n.get("scorer").unwrap();
@@ -378,7 +383,7 @@ fn the_budget_cuts_worlds_in_weight_order() {
     assert!(arr(&n, "matrix").iter().all(|r| r.as_arr().unwrap().len() == used));
     assert_eq!(fired(&p)["scorer_preview_budget"], 1);
     // no limit: all of them
-    let (mut p, _) = player(&format!("lookahead@threads=2,brings={},previewms=0", path.display()), zero);
+    let (mut p, _) = player(&format!("lookahead@threads=2,brings={},previewms=0,previewmega=0,theirlead=none", path.display()), zero);
     p.teampreview(&pv.b, &mut players::Rng::new(1));
     assert_eq!(int(notes(&mut p).get("scorer").unwrap(), "worlds_used"), 60);
     let _ = std::fs::remove_file(&path);
@@ -489,9 +494,10 @@ fn a_preview_without_a_budget_is_deterministic() {
 #[test]
 fn previewdraws_draws_more_builds_per_three() {
     let ps = previews(6, 21, Arc::new(shipped_pool()), false);
-    let (mut p1, s1) = player("lookahead@threads=2,previewms=0", zero);
-    let (mut d1, t1) = player("lookahead@threads=2,previewms=0,previewdraws=1", zero);
-    let (mut p3, s3) = player("lookahead@threads=2,previewms=0,previewdraws=3", zero);
+    // `previewmega=0,theirlead=none`: every world of every draw (the rules cut each draw on its own)
+    let (mut p1, s1) = player("lookahead@threads=2,previewms=0,previewmega=0,theirlead=none", zero);
+    let (mut d1, t1) = player("lookahead@threads=2,previewms=0,previewdraws=1,previewmega=0,theirlead=none", zero);
+    let (mut p3, s3) = player("lookahead@threads=2,previewms=0,previewdraws=3,previewmega=0,theirlead=none", zero);
     for (k, pv) in ps.iter().enumerate() {
         let a = p1.teampreview(&pv.b, &mut players::Rng::new(k as u64));
         let na = notes(&mut p1);

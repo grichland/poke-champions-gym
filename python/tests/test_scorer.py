@@ -149,7 +149,8 @@ def test_the_preview_asks_the_scorer_once():
     `preview`, one position per our option and their world (our first turn request), and its notes say what
     was asked and chosen."""
     sc = PreviewRec()
-    p = ScorerPlayer("lookahead", scorer=sc)
+    # the owner's preview rules off (CG 0.9.0.dev14, 7 Dec 2026): every one of their 60 worlds
+    p = ScorerPlayer("lookahead@previewmega=0,theirlead=none", scorer=sc)
     got = []
     orig = p.teampreview
 
