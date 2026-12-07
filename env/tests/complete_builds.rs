@@ -405,7 +405,7 @@ fn one_world_is_complete() {
         let Ok(an) = p.analyse(b, *k, i as u64) else { continue };
         for r in &an.runs {
             assert!(r.members.iter().all(|m| m.build == BuildKind::Generated && m.given));
-            let w = World { completion: 0, three: String::new(), draw: 0, weight: 1.0, members: r.members.clone() };
+            let w = World { completion: 0, three: String::new(), draw: 0, weight: 1.0, members: r.members.clone(), holders: 0, theirmega: None };
             assert!(world_problems(b, &w).is_empty(), "{:?}", world_problems(b, &w));
             n += 1;
         }

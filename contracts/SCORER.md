@@ -341,7 +341,11 @@ preview of the README, as without a scorer, which stays exactly as it was: held 
    the fill's builds per three), every member complete (`complete::problems`, counted in
    `builds_incomplete`); then each world with **each of its members as lead** at a third of the world's
    weight: **60 worlds** by default. Sorted by weight, heaviest first (ties keep that order). A preview
-   world's id is its world's id, `-l` and its lead's preview index: `c013-d0-r0-l1`.
+   world's id is its world's id, `-l` and its lead's preview index: `c013-d0-r0-l1`. With the lookahead
+   option `theirmega` W below 1 (CG 0.9.0.dev14; default 1, off) a three whose drawn builds do not hold
+   exactly one Mega Stone holder weighs W times as much before the leads are split, the worlds' weights
+   renormalised to their sum; W = 0 leaves it out, since in step 5 a world kept at any weight counts in full
+   in the worst term (README, option `theirmega`).
 3. **Positions**: per world in that order, per option, our Battle at **our first turn request** with that
    three and lead of ours against that three and lead of theirs: our Battle at team preview as a Builder, our
    picks, the game started from our team (our sets as the Battle holds them) and the world's builds, the

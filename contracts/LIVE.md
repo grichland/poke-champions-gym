@@ -68,6 +68,9 @@ their form and meaning. Only fields were added; nothing the controller sends cha
 Version 0.10, as CG 0.9.0.dev13 writes it, adds `seenweight` and `seen` to `notes.search.table` (section 3,
 "Search notes"): the lookahead option `seenweight` weights the live sightings of the pool's `pcsa-ladder` teams
 (their recorded `brings`) in the table. Only fields were added; nothing the controller sends changes.
+Version 0.10, as CG 0.9.0.dev14 writes it, adds `holders` and `theirmega` to each world of `notes.search`
+(turns and team preview; section 3, "Search notes") when the lookahead option `theirmega` is below 1; at its
+default the notes are as before. Only fields were added; nothing the controller sends changes.
 Changes bump the version; both sides record the version they speak.
 
 ## 1. Rules
@@ -413,6 +416,12 @@ worlds' weights over the worlds holding it, the table's by count among the build
 evidence checks and Item Clause against items another of theirs showed (`""` is no item); items by the table's
 share, largest first. The draws keep each build's share across the worlds within about one world's weight of
 its count share (other members' items, Item Clause within a world, can move a few draws).
+With the lookahead option `theirmega` below 1 (CG 0.9.0.dev14) each world also carries `holders`, its Mega
+Stone holders (a member that Mega Evolved, or whose build holds a Mega Stone of its species), and `theirmega`:
+true when its weight was multiplied by the option (its three does not hold exactly one holder), false when
+another world's was and its own weight was only renormalised, null when the rule did not act at this request
+(no world, or every world, holds exactly one). With `theirmega=0` the worlds without exactly one holder are
+left out, so `world_count` is smaller. The team preview's worlds (below) carry the same two fields.
 Numbers are finite; no NaN is written.
 
 **Team preview's search notes (CG 0.9.0.dev7).** With a scorer (`player: "lookahead@..."`,

@@ -23,8 +23,9 @@
 //!   the one drawn has its item replaced by the fill's next choice (`complete::rehome`, `Member::replaced`;
 //!   its speed repair made again, or its speed facts dropped; 0.9.0.dev11, `Checks::clause`; an item another
 //!   member of the world showed counts as drawn while items cannot have changed hands; with the option off
-//!   the rule is dropped, as before). Mega Stones are not
-//!   limited: the engine lets one Mega Evolve per side (`State::mega_spent`, set from the Battle). So a candidate's share of the worlds'
+//!   the rule is dropped, as before). Mega Stones are not limited in the draws: the engine lets one Mega
+//!   Evolve per side (`State::mega_spent`, set from the Battle); after the draws `theirmega` may weight the
+//!   worlds by their stone holders (below). So a candidate's share of the worlds'
 //!   weight is its count share among those that pass, within about one world's weight, and a world's build
 //!   changes only when a candidate on its way is excluded (the exponential race before it drew each world on
 //!   its own: with a few worlds a build's share could be far from its count). When no build of the table
@@ -34,6 +35,17 @@
 //!   gets the fill's complete build (`complete::fill_build`, Item Clause in the same order); a build short of
 //!   something is topped up by it (`Member::topped`). `item_shares` compares the worlds' item shares with
 //!   the table's (the search notes).
+//! - Mega Stone holders (`Checks::theirmega` W, 0.9.0.dev14, pcsa request P of 7 Dec 2026): once a world's
+//!   builds are drawn its holders are counted (`World::holders`, `stone_holder`: a member that Mega Evolved,
+//!   or whose build holds a Mega Stone of its species, as `lookahead`'s `onemega` tests ours). With W below 1
+//!   a world whose three does not hold exactly one has its weight multiplied by W, then every world's weight
+//!   by one factor so that they sum as before (`one_mega`; `World::theirmega`); when no world, or every world,
+//!   holds exactly one, nothing changes. W = 0: those worlds are left out (unless none would be left). A
+//!   weight, not a mask: pcsa counted 0 holders in 15% of the threes brought in Reg M-D, 2 in 5%. The draws
+//!   are made first (a world's holders are known only once drawn), so below 1 the worlds' item shares no
+//!   longer follow the table's counts for the species that hold a stone in some builds (`item_shares` shows
+//!   it). W = 1 (`THEIRMEGA_DEFAULT`): off, the worlds as before bit for bit. `lookahead`'s single world
+//!   (`worlds` 1) is not weighted.
 //! - A world's id: completion (its three preview indices, ascending), draw number and redraw count (the
 //!   candidates its draws passed over, excluded now, over its three), as `c013-d0-r2`.
 //! - Evidence (`Checks`): the facts the Battle recorded about a Pokemon without a reveal
@@ -136,11 +148,16 @@ pub const EXCLUSIONS: [(Exclusion, &str); N_EXCLUSIONS] = [
 /// The number of `Exclusion` kinds.
 pub const N_EXCLUSIONS: usize = 14;
 
+/// The default of `Checks::theirmega` (`lookahead` option `theirmega`): 1, off (the worlds as before
+/// 0.9.0.dev14). The fitted default is to be set here.
+pub const THEIRMEGA_DEFAULT: f64 = 1.0;
+
 /// The evidence checks in use (`lookahead` options `checks`, `choice_lock`, `entry`, `leftovers`,
-/// `life_orb`, `rocky_helmet`, `berry`, `sash`, `speed`, `speedfix`), and the item rule `clause` and the
-/// repair `movefix`, which `checks` does not touch. `Default` is the kinds that deleted the
-/// true build zero times in the gate (bench `evidence_gate`), and the rules on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// `life_orb`, `rocky_helmet`, `berry`, `sash`, `speed`, `speedfix`), and the item rule `clause`, the
+/// repair `movefix` and the weight `theirmega`, which `checks` does not touch. `Default` is the kinds that
+/// deleted the true build zero times in the gate (bench `evidence_gate`), the rules on, and `theirmega` at
+/// `THEIRMEGA_DEFAULT`.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Checks {
     pub choice_lock: bool,
     pub entry: bool,
@@ -177,6 +194,9 @@ pub struct Checks {
     pub damage: bool,
     /// with `damage`: excluded instead (a mode, not a check: `checks` leaves it)
     pub damage_hard: bool,
+    /// the factor on the weight of a world whose three does not hold exactly one Mega Stone holder, 0..=1
+    /// (`one_mega`; 1 off; a rule, not evidence: `checks` leaves it; 0.9.0.dev14)
+    pub theirmega: f64,
 }
 
 impl Checks {
@@ -198,6 +218,7 @@ impl Checks {
         speedhp: false,
         damage: false,
         damage_hard: false,
+        theirmega: THEIRMEGA_DEFAULT,
     };
     pub const ALL: Checks = Checks {
         choice_lock: true,
@@ -216,6 +237,7 @@ impl Checks {
         speedhp: true,
         damage: true,
         damage_hard: false,
+        theirmega: THEIRMEGA_DEFAULT,
     };
     /// The default of 0.9.0.dev11 and dev12: without the evidence of 0.9.0.dev13
     /// (`speed_one=0,scarf=0,speedhp=0,damage=0`).
@@ -640,6 +662,12 @@ pub struct World {
     pub weight: f64,
     /// in the State's team order
     pub members: Vec<Member>,
+    /// its Mega Stone holders (`stone_holders`)
+    pub holders: u8,
+    /// `theirmega` (`one_mega`): None, it did not act on the worlds; true, this world's weight was
+    /// multiplied by it (its three does not hold exactly one holder); false, another's was, and this one's
+    /// weight only renormalised
+    pub theirmega: Option<bool>,
 }
 
 impl World {
@@ -1204,9 +1232,62 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
             }
             // the State's team order
             members.sort_by_key(|x| comp.slots.iter().position(|&s| s == x.slot));
-            out.push(World { completion: ci, three: comp.digits(), draw: j as u32, weight: comp.weight / per[ci] as f64, members });
+            let holders = stone_holders(b, &members);
+            out.push(World { completion: ci, three: comp.digits(), draw: j as u32, weight: comp.weight / per[ci] as f64, members, holders, theirmega: None });
             g += 1;
         }
     }
+    one_mega(&mut out, checks.theirmega);
     out
+}
+
+/// Opposing Pokemon `m` holds a Mega Stone in a world whose build for it is `g`: it Mega Evolved, or the
+/// build's item is a Mega Stone of its species as the Battle knows it (as brought, the base species also
+/// after a Mega Evolution; `lookahead`'s `onemega` tests ours the same way). A member that Mega Evolved
+/// counts once whatever its build holds.
+pub fn stone_holder(m: &MonState, g: &OppGuess) -> bool {
+    if m.mega || m.form.map_or(false, |f| f.data().is_mega) {
+        return true;
+    }
+    let Some(sp) = m.species.or(m.preview) else { return false };
+    g.item.map_or(false, |it| it.data().mega_stone.iter().any(|(from, _)| *from == sp))
+}
+
+/// The Mega Stone holders among world members `ms` of Battle `b` (`stone_holder`).
+pub fn stone_holders(b: &Battle, ms: &[Member]) -> u8 {
+    ms.iter().filter(|m| stone_holder(&b.sides[1].team[m.slot as usize % 6], &m.guess)).count() as u8
+}
+
+/// `theirmega` `w` (see the header): the weight of every world of `ws` whose three does not hold exactly one
+/// Mega Stone holder (`World::holders`) multiplied by `w`, then every weight by one factor so that they sum
+/// as before; with `w` 0 those worlds are left out. Nothing changes with `w` 1 (or above, or not a number),
+/// when no world or every world holds exactly one, or when those that do weigh nothing. The worlds it
+/// weighted (`World::theirmega`).
+pub fn one_mega(ws: &mut Vec<World>, w: f64) -> usize {
+    if !(w < 1.0) {
+        return 0;
+    }
+    let w = w.max(0.0);
+    let hit = ws.iter().filter(|x| x.holders != 1).count();
+    if hit == 0 || hit == ws.len() {
+        return 0;
+    }
+    let before: f64 = ws.iter().map(|x| x.weight).sum();
+    let after: f64 = ws.iter().map(|x| if x.holders != 1 { x.weight * w } else { x.weight }).sum();
+    if !(after > 0.0 && before > 0.0) {
+        return 0;
+    }
+    let k = before / after;
+    for x in ws.iter_mut() {
+        let on = x.holders != 1;
+        if on {
+            x.weight *= w;
+        }
+        x.weight *= k;
+        x.theirmega = Some(on);
+    }
+    if w == 0.0 {
+        ws.retain(|x| x.theirmega != Some(true));
+    }
+    hit
 }
