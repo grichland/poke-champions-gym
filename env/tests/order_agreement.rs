@@ -378,6 +378,8 @@ struct Decisions {
     opp_replacing: u64,
     /// both seats replace at once, but not a fainted replacement against a fainted active (not G10-2.2)
     opp_replacing_other: u64,
+    /// their active leaves at the same request (switch flag set), so its queued action never runs
+    opp_leaving: u64,
     passes_on: u64,
     passes_checked: u64,
     wrong: Vec<String>,
@@ -401,14 +403,18 @@ fn check_decision(env: &BatchEnv, g: usize, ob: &ObsArrays, t: &mut Decisions, p
     if got != want {
         t.wrong.push(format!("type obs {:?} engine {:?}: {}", got, want, ctx()));
     }
-    // the opposing active still has an action queued this turn
+    // the opposing active still has an action queued this turn that will run: not when it is leaving at
+    // this same request (its Eject Button against our U-turn, which in Champions keeps our switch too), as
+    // its switch-out cancels its actions (switchIn's queue.cancelAction)
     let o = 1 - seat;
-    let yet = !st.single_mon(o).fainted && st.queue.as_slice().iter().any(|a| a.side as usize == o && matches!(a.kind, ActionKind::Move | ActionKind::Switch));
+    let leaving = st.single_mon(o).switch_flag;
+    let yet = !st.single_mon(o).fainted && !leaving && st.queue.as_slice().iter().any(|a| a.side as usize == o && matches!(a.kind, ActionKind::Move | ActionKind::Switch));
     // G10-2.2 is a fainted replacement while their active fainted too (contract section 8); their switch at
     // the same moment for another cause (a pivot against our Emergency Exit) is counted apart
     let both = st.options()[o].kind == Kind::Replace;
     let opp_replacing = both && want == DecisionType::Fainted && st.single_mon(o).fainted;
     t.opp_yet += yet as u64;
+    t.opp_leaving += (leaving && !st.single_mon(o).fainted) as u64;
     t.opp_replacing += opp_replacing as u64;
     t.opp_replacing_other += (both && !opp_replacing) as u64;
     if (f[G10_2_1] == 1.0) != yet {
