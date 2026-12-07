@@ -140,10 +140,11 @@ pub struct Window {
     pub slot: u8,
     /// nothing is read from it
     pub off: bool,
-    /// a lead or a fainted Pokemon's replacement while ours is fainted or not yet in, or any entry while ours
-    /// is out by its own Emergency Exit, Wimp Out or Eject Button row (against a pivot move both sides
-    /// switch), and only `enter` rows since: an `enter` of ours now is in the same batch of switch-ins (the
-    /// engine's instant switches)
+    /// a lead or a fainted Pokemon's replacement while ours is fainted or not yet in, any entry while ours
+    /// is out by its own Emergency Exit, Wimp Out or Eject Button row, or their instant switch after their own
+    /// such row while ours stands (against our pivot move both sides switch, ours possibly after theirs), and
+    /// only `enter` rows and our withdraw row since: an `enter` of ours now is in the same batch of switch-ins
+    /// (the engine's instant switches)
     pub batch: bool,
     /// our Pokemon on the field for its handlers
     pub foe: bool,
@@ -206,8 +207,9 @@ fn room_up(b: &Battle) -> bool {
 }
 
 /// An opposing Pokemon entered (`Builder::enter`): a new stay, and its entry window. `after_faint`: it is a
-/// lead or replaces a fainted Pokemon.
-pub fn on_enter(b: &mut Battle, w: Who, forced: bool, passed: bool, after_faint: bool) {
+/// lead or replaces a fainted Pokemon. `exit_row`: it replaces one taken out by its own Emergency Exit, Wimp
+/// Out, Eject Button or Eject Pack row (an instant switch).
+pub fn on_enter(b: &mut Battle, w: Who, forced: bool, passed: bool, after_faint: bool, exit_row: bool) {
     if w.side != Side::Opp {
         return;
     }
@@ -223,11 +225,17 @@ pub fn on_enter(b: &mut Battle, w: Who, forced: bool, passed: bool, after_faint:
     // come before any switch-in handler (the engine's `run_switch` takes them as one batch), so ours, still to
     // come, is on the field for this one's handlers
     let own_leaving = own.slot.map_or(false, |s| own.out && !b.sides[0].team[s as usize].fainted);
+    // their instant switch after their own such row while ours stands: ours switches in the same batch when
+    // its pivot move set that row off (both instant switches are queued at once, the faster first, so our
+    // pivot's withdraw and `enter` can follow this one). Nothing else of ours can enter right after it: a
+    // chosen switch comes before any move, and a faint or a residual departure brings rows of its own first
+    let own_standing = own.slot.map_or(false, |_| !own.out);
+    let their_exit = exit_row && own_standing;
     let off = forced || passed || m.mega || quiet(b);
     b.facts.win = Some(Window {
         slot: w.slot,
         off,
-        batch: (after_faint && own_down) || own_leaving,
+        batch: (after_faint && own_down) || own_leaving || their_exit,
         foe,
         foe_item,
         no_gas,
@@ -346,6 +354,12 @@ fn window_event(b: &mut Battle, e: &Event) {
             w.no_gas &= gas_free;
         }
         Event::Enter { .. } => {}
+        // ours withdrawn in the batch (our pivot after their instant switch): our replacement, still to come in
+        // the same batch, is the one the handlers see
+        Event::Withdraw { .. } if w.batch => {
+            w.foe = false;
+            w.foe_item = false;
+        }
         // ours gone: the handlers may have run without it
         Event::Faint { .. } | Event::Withdraw { .. } => {
             w.foe = false;

@@ -278,7 +278,11 @@ fn our_emergency_exit_against_their_pivot() {
 /// hit, so its Emergency Exit row came first, and the faints that follow take it too (engine moves.rs: the
 /// Emergency Exit check inside the hit, then `resolve_faints`). A faint, not a departure: after the
 /// replacements the Battle is the one built without the Ability row (no leave run, no replacement in the
-/// turn record, no withdrawal left for the `enter`).
+/// turn record, no withdrawal left for the `enter`). The rows are in the engine's order (bench/results
+/// 2026-12-07-fz-probe2.log, Rocky Helmet's cause and the Destiny Bond rows aside): a faint clears the switch
+/// flag (status.rs `faint_by`, Showdown's pokemon.faint), so the holder is not replaced mid-turn on its own;
+/// both fainted actives are replaced together after the end of the turn (`check_fainted`), the faster
+/// side's first.
 #[test]
 fn emergency_exit_then_faint_is_a_faint() {
     let preview = ["gengar", "snorlax", "glimmora", "dragonite", "tyranitar", "mamoswine"];
@@ -303,4 +307,42 @@ fn emergency_exit_then_faint_is_a_faint() {
     assert_eq!(after.track.sides[0].leave_run, 0, "a faint is not a departure");
     assert_eq!(after.sides[0].last.to, None);
     assert_eq!((after.sides, without_row_flags(after.track), after.picks, after.facts), (without.sides, without_row_flags(without.track), without.picks, without.facts));
+}
+
+/// Their faster Golisopod has acted; our slower Cinderace's U-turn drops it to half: both switch (Champions).
+/// Their instant switch goes first, so Snorlax's `enter` opens the facts window while our Cinderace still
+/// stands, and our pivot's withdraw row comes after it. Both switch-ins are one batch (engine `run_switch`:
+/// both instant switches come before the switch-in handlers), so Intimidate and Frisk act on our Garchomp:
+/// their absence is a fact, as in the same batch with our rows first. Their Eject Button's Used row in place
+/// of the Ability row gives the same. (Only Snorlax's facts are compared: Golisopod's Rocky Helmet fact from
+/// our U-turn closes at the next `enter` or withdraw row, and is not read once Snorlax has taken its place.)
+#[test]
+fn their_forced_exit_before_our_slower_pivot() {
+    let preview = ["golisopod", "snorlax", "glimmora", "dragonite", "tyranitar", "mamoswine"];
+    let play = |leave: Event, ours_first: bool| {
+        let mut g = G::new(pivot_team(), &preview);
+        g.picks([5, 1, 2]);
+        g.evs(vec![enter(own("cinderace")), enter(opp("golisopod")), turn(1), mv(opp("golisopod"), "swordsdance"), boost(opp("golisopod"), "atk", 2)]);
+        g.evs(vec![mv(own("cinderace"), "uturn"), hp_opp("golisopod", 100.0, 45.0), leave]);
+        no_anomalies(&g);
+        let ours = vec![Event::Withdraw { who: own("cinderace"), pivot: true }, enter(own("garchomp"))];
+        if ours_first {
+            g.evs(ours);
+            g.ev(enter(opp("snorlax")));
+        } else {
+            g.ev(enter(opp("snorlax")));
+            g.evs(ours);
+        }
+        g.ev(turn(2));
+        no_anomalies(&g);
+        *g.battle()
+    };
+    let bit = |name: &str| battle::facts::entry_bit(battle::facts::ENTRY.iter().position(|x| x.name == name).unwrap());
+    let both = bit("intimidate") | bit("frisk");
+    let truth = play(emergency_exit(opp("golisopod")), true);
+    assert_eq!(truth.facts.mons[1] & both, both, "Snorlax showed no Intimidate and no Frisk with our Garchomp in");
+    let after = play(emergency_exit(opp("golisopod")), false);
+    assert_eq!(after.facts.mons[1], truth.facts.mons[1], "the facts of the batch, their switch-in first");
+    let eject = Event::Item { who: Some(opp("golisopod")), item: "ejectbutton".into(), what: ItemWhat::Used, of: None };
+    assert_eq!(play(eject, false).facts.mons[1], truth.facts.mons[1], "the same with their Eject Button");
 }

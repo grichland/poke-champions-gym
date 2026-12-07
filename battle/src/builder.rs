@@ -1081,7 +1081,10 @@ impl Builder {
             self.anomaly("more than three opposing Pokémon entered");
         }
         if !self.provisional {
-            crate::facts::on_enter(&mut self.battle, w, forced, was_passed, after_faint);
+            // the side's active went out by its own Emergency Exit, Wimp Out, Eject Button or Eject Pack: this
+            // entry is that instant switch
+            let exit_row = matches!(withdrawn, Some((_, false))) && self.battle.track.sides[side.idx()].left_now;
+            crate::facts::on_enter(&mut self.battle, w, forced, was_passed, after_faint, exit_row);
         }
     }
 
@@ -1682,6 +1685,7 @@ impl Builder {
         // `enter` and the turn's end see the faint alone
         let i = w.side.idx();
         let a = self.battle.sides[i].active;
+        // in singles no earlier departure this turn set left_now: a holder hurt by its own hit started the turn on the field, and one that came in mid-turn has no action
         if a.slot == Some(w.slot) && a.out && !self.battle.mon(w).fainted && self.battle.track.sides[i].left_now && self.battle.ctx.withdrawn[i] == Some((w.slot, false)) {
             self.battle.track.sides[i].left_now = false;
             self.battle.ctx.withdrawn[i] = None;
