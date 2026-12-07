@@ -1676,6 +1676,16 @@ impl Builder {
 
     fn faint(&mut self, m: &Mon) {
         let Some(w) = self.find(m, false) else { return };
+        // taken out by its own Emergency Exit or Wimp Out row (or an Eject Button's) and fainted before its
+        // replacement came: Rocky Helmet or Rough Skin dropped it to half inside its own hit, then Destiny
+        // Bond or recoil took it. A faint, not a departure: what the row set is undone, so the replacement's
+        // `enter` and the turn's end see the faint alone
+        let i = w.side.idx();
+        let a = self.battle.sides[i].active;
+        if a.slot == Some(w.slot) && a.out && !self.battle.mon(w).fainted && self.battle.track.sides[i].left_now && self.battle.ctx.withdrawn[i] == Some((w.slot, false)) {
+            self.battle.track.sides[i].left_now = false;
+            self.battle.ctx.withdrawn[i] = None;
+        }
         let b = &mut self.battle;
         let mon = b.mon_mut(w);
         if mon.fainted {
