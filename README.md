@@ -92,12 +92,14 @@ the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
 scorer and in the turn search, whose three does not hold exactly one Mega Stone holder (a member that Mega
 Evolved, or whose item shown, else whose drawn build, is a Mega Stone of its species, as `onemega` tests ours)
 weigh 0.3 times as much, the worlds' weights renormalised to their sum; `theirmega=1` is 0.9.0.dev13's worlds bit
-for bit, `theirmega=0` leaves those worlds out. A weight, not a mask: of pcsa's 121 Reg M-D battles with all
+for bit (at team preview with `previewmega=0,theirlead=none` too, since 7 Dec 2026), `theirmega=0` leaves those
+worlds out. A weight, not a mask: of pcsa's 121 Reg M-D battles with all
 three of theirs seen, their three held one holder in 80%, none in 15%, two in 5%. 0.3 was fitted on those battles
 (7 Dec 2026; best log-likelihood of the real three at 0.45, flat from 0.30 to 0.65, 0.26 with the holders known;
 the option's row below). The notes' worlds gain `holders` and `theirmega`, the rule counts `theirmega`
 (contracts/LIVE.md). What changes with the default is the weight of some worlds, so the scorer tests' digests are
-re-pinned; with `theirmega=1` each gives 0.9.0.dev13's value. `worlds=1` is unchanged.
+re-pinned; with `theirmega=1` each gives 0.9.0.dev13's value (with `previewmega=0,theirlead=none` too where it
+covers a team preview, since 7 Dec 2026). `worlds=1` is unchanged.
 
 Two team preview rules from the owner (7 Dec 2026), for their side at team preview with a scorer only (once
 the battle starts their lead is seen, so the turn search is unchanged). `lookahead@theirlead` ("if we see
@@ -106,7 +108,7 @@ of those is among their six, their worlds keep only the (world, lead) entries it
 them). Then `lookahead@previewmega` ("only consider opponent teams at team preview that have at least one
 Mega"), on by default: the entries whose three holds no Mega Stone holder (counted as `theirmega` counts
 them) are left out; threes with two holders stay, `theirmega` weighting them down. Either rule changes nothing
-where it would leave no world; the weights kept are not renormalised (the weighted mean divides by their sum)
+where it would leave no world, or only worlds of weight 0; the weights kept are not renormalised (the weighted mean divides by their sum)
 and the worst term sees only the worlds kept. The preview notes gain `theirlead` and `previewmega` (what each
 removed, null when nothing), the rule counts `theirlead` and `previewmega`. `theirlead=none,previewmega=0` is
 the preview as before bit for bit (the playouts' preview digest of before comes back with them).

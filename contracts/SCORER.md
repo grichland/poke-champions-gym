@@ -352,7 +352,8 @@ preview of the README, as without a scorer, which stays exactly as it was: held 
    their six (its preview species, or its species) is listed, only the entries whose lead is a listed species
    present are kept (with several present, any of them leads); then `previewmega` (0|1, default 1): the
    entries whose three holds no Mega Stone holder (`worlds::stone_holder`, as `theirmega` counts them) are
-   left out; two or more stay (`theirmega` weights them). A rule that would leave no entry changes nothing.
+   left out; two or more stay (`theirmega` weights them). A rule that would leave no entry, or only entries
+   of weight 0, changes nothing.
    The entries kept keep their order and weights, which are not renormalised: step 5 divides by the
    weights' sum, the worst term and step 6 see only the entries kept, and section 2.3 draws its worlds by
    weight over them. Rule counts `theirlead` and `previewmega` (previews where the rule removed entries);

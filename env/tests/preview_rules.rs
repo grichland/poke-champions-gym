@@ -442,3 +442,40 @@ fn the_options_parse() {
     assert!(env::lookahead::OPTIONS.contains("theirlead=SPECIES[+SPECIES...]|none") && env::lookahead::OPTIONS.contains("previewmega 0|1"));
     assert!(env::lookahead::RULES.ends_with(&["theirmega", "theirlead", "previewmega"]));
 }
+
+/// A cut that would keep only entries of weight 0 (a brings rate of 0 gives its threes weight 0) changes
+/// nothing, for either rule, so the weighted mean and the playouts' draw keep weight to work with; with
+/// every weight 0 the cut goes ahead as by count.
+#[test]
+fn a_cut_to_weight_zero_changes_nothing() {
+    use env::lookahead::{preview_rules, PreviewCut};
+    use env::worlds::World;
+    let base = preview();
+    let (g, o) = (plain_slots(&base)[0], plain_slots(&base)[1]);
+    let b = shown_as(base, g, "grimmsnarl");
+    let w = |three: &str, holders: u8| World { completion: 0, three: three.to_string(), draw: 0, weight: 0.0, members: Vec::new(), holders, theirmega: None };
+    let ids = |es: &[(World, u8, f64)]| es.iter().map(|e| (e.0.three.clone(), e.1, e.2)).collect::<Vec<_>>();
+    let gs = vec![species::GRIMMSNARL];
+    // theirlead: only the Grimmsnarl-led entry, of weight 0, would be left
+    let mut es = vec![(w("012", 1), o, 0.5), (w("012", 1), g, 0.0)];
+    let before = ids(&es);
+    let cut = preview_rules(&b, &mut es, &gs, false);
+    assert_eq!(ids(&es), before);
+    assert_eq!(cut, PreviewCut { theirlead: Some((gs.clone(), 0)), previewmega: None });
+    // previewmega: only the holder's entry, of weight 0, would be left
+    let mut es = vec![(w("012", 0), o, 0.5), (w("013", 1), o, 0.0)];
+    let before = ids(&es);
+    let cut = preview_rules(&b, &mut es, &[], true);
+    assert_eq!(ids(&es), before);
+    assert_eq!(cut, PreviewCut { theirlead: None, previewmega: Some(0) });
+    // with weight left, both cut
+    let mut es = vec![(w("012", 0), g, 0.4), (w("013", 1), g, 0.2), (w("013", 1), o, 0.3)];
+    let cut = preview_rules(&b, &mut es, &gs, true);
+    assert_eq!(ids(&es), vec![("013".to_string(), g, 0.2)]);
+    assert_eq!(cut, PreviewCut { theirlead: Some((gs.clone(), 1)), previewmega: Some(1) });
+    // every weight 0: the cut goes by count
+    let mut es = vec![(w("012", 0), g, 0.0), (w("013", 1), o, 0.0)];
+    let cut = preview_rules(&b, &mut es, &gs, false);
+    assert_eq!(ids(&es), vec![("012".to_string(), g, 0.0)]);
+    assert_eq!(cut, PreviewCut { theirlead: Some((gs, 1)), previewmega: None });
+}

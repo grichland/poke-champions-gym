@@ -109,7 +109,8 @@
 //!   six (as shown at preview) is listed, only the entries led by a listed species present are kept (any of
 //!   them when several are); then `previewmega` (0|1, default 1): the entries whose three holds no Mega
 //!   Stone holder (`worlds::stone_holder`, as `theirmega` counts them) are left out, two or more stay
-//!   (`theirmega` weights them). Either rule changes nothing where it would leave no entry. The weights left
+//!   (`theirmega` weights them). Either rule changes nothing where it would leave no entry, or only entries
+//!   of weight 0. The weights left
 //!   are not renormalised (the weighted mean divides by their sum; the worst term sees only the entries
 //!   kept). Rule counts `theirlead` and `previewmega`; with a rule on, the notes give what it removed. One
 //!   position per (option, world): our
@@ -3728,7 +3729,7 @@ impl LookaheadPlayer {
 /// What the owner's team preview rules removed from their (world, lead) entries (`preview_rules`):
 /// `theirlead`, the listed species among their six (in the option's order) and the entries removed (None:
 /// none listed is there, or the option is off); `previewmega`, the entries removed (None: off). A rule that
-/// would have removed every entry removed none.
+/// would have removed every entry (or every entry of weight above 0) removed none.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PreviewCut {
     pub theirlead: Option<(Vec<SpeciesId>, usize)>,
@@ -3739,8 +3740,8 @@ pub struct PreviewCut {
 /// order (header, "Team preview"): `theirlead` (`lead`, species ids; empty: off): when one of their six
 /// (its preview species, or its species) is listed, only the entries whose lead is a listed species present
 /// are kept; then `previewmega` (`mega`): the entries whose three holds no Mega Stone holder
-/// (`World::holders`, `worlds::stone_holder`) are left out. A rule that would leave no entry changes
-/// nothing. The entries kept keep their order and weights.
+/// (`World::holders`, `worlds::stone_holder`) are left out. A rule that would leave no entry, or only
+/// entries of weight 0, changes nothing. The entries kept keep their order and weights.
 pub fn preview_rules(b: &Battle, es: &mut Vec<(World, u8, f64)>, lead: &[SpeciesId], mega: bool) -> PreviewCut {
     let mut cut = PreviewCut::default();
     let opp = &b.sides[1];
@@ -3748,28 +3749,34 @@ pub fn preview_rules(b: &Battle, es: &mut Vec<(World, u8, f64)>, lead: &[Species
     let present: Vec<SpeciesId> = lead.iter().copied().filter(|&s| (0..opp.team.len()).any(|i| shown(i, s))).collect();
     if !present.is_empty() {
         let leads = |l: u8| present.iter().any(|&s| shown(l as usize % 6, s));
-        let kept = es.iter().filter(|e| leads(e.1)).count();
-        let removed = if kept > 0 && kept < es.len() {
-            let n = es.len() - kept;
-            es.retain(|e| leads(e.1));
-            n
-        } else {
-            0
-        };
+        let removed = keep_entries(es, |e| leads(e.1));
         cut.theirlead = Some((present, removed));
     }
     if mega {
-        let kept = es.iter().filter(|e| e.0.holders > 0).count();
-        let removed = if kept > 0 && kept < es.len() {
-            let n = es.len() - kept;
-            es.retain(|e| e.0.holders > 0);
-            n
-        } else {
-            0
-        };
-        cut.previewmega = Some(removed);
+        cut.previewmega = Some(keep_entries(es, |e| e.0.holders > 0));
     }
     cut
+}
+
+/// `preview_rules`' cut: keeps the entries of `es` that pass `keep`, and returns how many it removed; it
+/// removes none when it would keep no entry, or (their weights summing above 0) only entries of weight 0, so
+/// the weighted mean and the playouts' draw always have weight to work with.
+fn keep_entries(es: &mut Vec<(World, u8, f64)>, keep: impl Fn(&(World, u8, f64)) -> bool) -> usize {
+    let (mut kept, mut kept_w, mut all_w) = (0usize, 0.0f64, 0.0f64);
+    for e in es.iter() {
+        let w = if e.2.is_finite() { e.2.max(0.0) } else { 0.0 };
+        all_w += w;
+        if keep(e) {
+            kept += 1;
+            kept_w += w;
+        }
+    }
+    if kept == 0 || kept == es.len() || (all_w > 0.0 && kept_w <= 0.0) {
+        return 0;
+    }
+    let n = es.len() - kept;
+    es.retain(|e| keep(e));
+    n
 }
 
 /// Section 2.2's preview (`scored_preview`): its picks and notes, and what the playouts (`playouts.rs`)
