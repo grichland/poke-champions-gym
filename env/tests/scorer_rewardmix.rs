@@ -151,11 +151,12 @@ fn the_same_positions_and_steps() {
 
 /// The notes (contracts/LIVE.md section 3): with W above 0 each action's `score` is (1 - W) x
 /// `score_scorer` + W x `score_reward`, each world's `scores` likewise of `scores_scorer` and
-/// `scores_reward`, and the scorer object says `rewardmix` and `rewardscale`; with W = 0 none of these keys.
+/// `scores_reward`, and the scorer object says `rewardmix` and `rewardscale` (by default W = 0.1); with W = 0
+/// none of these keys.
 #[test]
 fn the_notes_carry_both_parts() {
     let bs = battles(3, 47);
-    for (name, w) in [("depth=2,rewardmix=0.3", 0.3), ("depth=3,rewardmix=0.7,rewardscale=6", 0.7), ("depth=1,rewardmix=1", 1.0), ("depth=2", 0.0)] {
+    for (name, w) in [("depth=2,rewardmix=0.3", 0.3), ("depth=3,rewardmix=0.7,rewardscale=6", 0.7), ("depth=1,rewardmix=1", 1.0), ("depth=2,rewardmix=0", 0.0), ("depth=1", env::lookahead::REWARDMIX_DEFAULT)] {
         let mut p = mk(&format!("lookahead@threads=2,worlds=2,budget_ms=0,{}", name), Box::new(Material::default()));
         let mut rng = players::Rng::new(5);
         let (mut checked, mut parts) = (0usize, 0usize);
@@ -218,7 +219,7 @@ fn at_one_the_values_do_not_count() {
         }
         assert!(differ > 0, "the root's value stays the scorer's");
         // at W = 0 the two differ
-        let name0 = format!("lookahead@threads=2,depth={},worlds=2,budget_ms=0", depth);
+        let name0 = format!("lookahead@threads=2,depth={},worlds=2,budget_ms=0,rewardmix=0", depth);
         let (mut a, mut b) = (mk(&name0, Box::new(Material::default())), mk(&name0, Box::new(Moved)));
         let (bt, kind) = &bs[0];
         assert_ne!(a.analyse(bt, *kind, 0).unwrap().scores, b.analyse(bt, *kind, 0).unwrap().scores);
@@ -262,7 +263,7 @@ fn a_tiny_mix_keeps_the_choice() {
         let mut p = mk(&format!("lookahead@threads=2,depth=2,worlds=2,budget_ms=0{}", extra), Box::new(Material::default()));
         bs.iter().enumerate().take(40).map(|(k, (b, kind))| p.analyse(b, *kind, k as u64).map_or(Vec::new(), |a| a.scores)).collect()
     };
-    let (zero, tiny) = (run(""), run(",rewardmix=0.05,rewardscale=1000"));
+    let (zero, tiny) = (run(",rewardmix=0"), run(",rewardmix=0.05,rewardscale=1000"));
     let best = |s: &[Option<f64>]| s.iter().enumerate().filter_map(|(i, x)| x.map(|x| (i, x))).fold(None, |b: Option<(usize, f64)>, (i, x)| if b.map_or(true, |b| x > b.1) { Some((i, x)) } else { b }).map(|b| b.0);
     let mut same = 0usize;
     for (a, b) in zero.iter().zip(&tiny) {

@@ -144,13 +144,13 @@ use std::sync::{Arc, Mutex};
 /// pcsa 61dc7f7: other games, another build table), on which the one-world case differs with the options off;
 /// 0.9.0.dev11's pool still gives (0xc94f4a82291c338b, 227), (0xf1a6f7a79b5b3099, 104) and
 /// (0xb5ede91d8ef078ab, 104).
-const GOLDEN: &[(u64, usize)] = &[(0x74de4a48bbde4d78, 205), (0x096bad0620ee9b8e, 99), (0x915c317480403dad, 107)];
+const GOLDEN: &[(u64, usize)] = &[(0x0ea3b8ef11113cb1, 205), (0x2b5e62797ab4b8ce, 104), (0xc7e7eb818478e34c, 101)];
 
 /// `GOLDEN_CASES` on the shipped pool with the options that turn off what 0.9.0.dev11 added to the worlds
 /// (`berry=0,sash=0,clause=0`; `keepswitches=0` too, which changes nothing at depth 1): the digests of the
 /// shipped pool before the world quality and contract 0.7 (commit f1c2fa1; on 0.9.0.dev11's pool
 /// (0xb3672cb831f7a9ad, 227), (0x753bc1280cf4cb2f, 104) and (0xb5ede91d8ef078ab, 104)).
-const WORLDS_OFF_GOLDEN: &[(u64, usize)] = &[(0x326240e39fbef769, 205), (0x4b8e1f0003ff38c2, 99), (0xf00adbe311fe3291, 107)];
+const WORLDS_OFF_GOLDEN: &[(u64, usize)] = &[(0x8628f136ee7e12eb, 205), (0xccd55754c3f72553, 104), (0x5ced8c6a6af642fc, 101)];
 
 const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2", 30, 5), ("lookahead@threads=2,worlds=2,samples=2", 15, 6), ("lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
 
@@ -159,7 +159,7 @@ const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2", 30, 5), ("lo
 /// on the shipped pool with the world quality. On the 874 teams with `berry=0,sash=0,clause=0` (contract 0.7
 /// alone): (0xe807cf078afbc222, 207), (0xdc239daa09fd11dd, 108) and (0x80c720833ebe4e54, 109). On 0.9.0.dev11's
 /// pool: (0x1f5bf73d89124608, 227), (0xbd0ace72dd81c9ce, 104) and (0x53d4900d6de085c6, 104).
-const GOLDEN_CACHED: &[(u64, usize)] = &[(0x455a2632050eae33, 205), (0x21d90d4c8e8c36c3, 99), (0x1b82a0a7bdb72d3f, 107)];
+const GOLDEN_CACHED: &[(u64, usize)] = &[(0x84bf72db7063a783, 205), (0xe6e2a8d9e45e2ce2, 104), (0xe8bfe96e0ace771f, 101)];
 
 /// `GOLDEN` and `GOLDEN_CACHED` are the values without the evidence of 0.9.0.dev13, now with it off
 /// (`DEV13_OFF`); `GOLDEN_13` and `GOLDEN_CACHED_13` are those with it on (the default), on 0.9.0.dev13's
@@ -169,17 +169,38 @@ const GOLDEN_CACHED: &[(u64, usize)] = &[(0x455a2632050eae33, 205), (0x21d90d4c8
 /// Since 0.9.0.dev14 `GOLDEN_13` and `GOLDEN_CACHED_13` need `theirmega=1` (`DEV14_OFF`), and `DEV13_OFF`
 /// carries it too.
 /// Since 7 Dec 2026 both also carry the owner's preview rules off (`previewmega=0,theirlead=none`, as
-/// `theirmega=1` was added; the digests here search turns only, so they do not move).
-const DEV13_OFF: &str = "speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none";
+/// `theirmega=1` was added; the digests here search turns only, so they do not move), and since 0.9.0.dev15
+/// `rewardmix=0,seenweight=1` (`DEV15_OFF`).
+const DEV13_OFF: &str = "speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1";
 /// 0.9.0.dev14's `theirmega` off (its default is 0.3): 0.9.0.dev13's digests.
-const DEV14_OFF: &str = "theirmega=1,previewmega=0,theirlead=none";
-/// The one-world case moves too: its fill reads the one-sided speed facts and puts freed points into HP.
-const GOLDEN_13: &[(u64, usize)] = &[(0xe406fe6adcd304fa, 205), (0x1d1b7cc234614790, 99), (0x3d94f3218b49a8fb, 107)];
-const GOLDEN_CACHED_13: &[(u64, usize)] = &[(0x87482c21c4a0e29d, 205), (0xd0534c794b60d815, 99), (0x4f815b7cc741da1a, 107)];
+const DEV14_OFF: &str = "theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1";
+/// 0.9.0.dev15's defaults off (`rewardmix` 0.1 and `seenweight` 5 back to 0 and 1): 0.9.0.dev14's digests
+/// (`GOLDEN_14`, `GOLDEN_CACHED_14`).
+///
+/// Every digest here re-pinned for 0.9.0.dev15's shipped pool (874 teams, 352 pcsa-ladder teams with build
+/// alternatives and brings, 26 op.gg teams at weight 3: other games, another build table); with
+/// `DEV15_OFF` none of 0.9.0.dev14's values comes back on it. On it the one-world case digests the same
+/// with `DEV13_OFF` as without. On 0.9.0.dev13's pool (as through 0.9.0.dev14): `GOLDEN`
+/// (0x74de4a48bbde4d78, 205), (0x096bad0620ee9b8e, 99), (0x915c317480403dad, 107); `GOLDEN_CACHED`
+/// (0x455a2632050eae33, 205), (0x21d90d4c8e8c36c3, 99), (0x1b82a0a7bdb72d3f, 107); `WORLDS_OFF_GOLDEN`
+/// (0x326240e39fbef769, 205), (0x4b8e1f0003ff38c2, 99), (0xf00adbe311fe3291, 107); `GOLDEN_13`
+/// (0xe406fe6adcd304fa, 205), (0x1d1b7cc234614790, 99), (0x3d94f3218b49a8fb, 107); `GOLDEN_CACHED_13`
+/// (0x87482c21c4a0e29d, 205), (0xd0534c794b60d815, 99), (0x4f815b7cc741da1a, 107); `GOLDEN_14`
+/// (0x3c4f63ba884dd9e2, 205), (0x9a7422b9c03a28f3, 99), (0x3d94f3218b49a8fb, 107); `GOLDEN_CACHED_14`
+/// (0x2e1f00f79c917a93, 205), (0x3013d95d845d8620, 99), (0x4f815b7cc741da1a, 107).
+const DEV15_OFF: &str = "rewardmix=0,seenweight=1";
+/// The one-world case moves too: its fill reads the one-sided speed facts and puts freed points into HP
+/// (on 0.9.0.dev13's pool; on 0.9.0.dev15's it does not move).
+const GOLDEN_13: &[(u64, usize)] = &[(0xf435e7c5066600be, 205), (0x8a0fe686ab58442e, 104), (0xc7e7eb818478e34c, 101)];
+const GOLDEN_CACHED_13: &[(u64, usize)] = &[(0x18bf6afb62dd13e4, 205), (0x4e32d073aa702e7e, 104), (0xe8bfe96e0ace771f, 101)];
 /// `GOLDEN_13` and `GOLDEN_CACHED_13` with 0.9.0.dev14's default `theirmega` 0.3: the two cases with worlds
 /// move (the worlds without exactly one Mega Stone holder weigh less); the one-world case is not weighted.
-const GOLDEN_14: &[(u64, usize)] = &[(0x3c4f63ba884dd9e2, 205), (0x9a7422b9c03a28f3, 99), (0x3d94f3218b49a8fb, 107)];
-const GOLDEN_CACHED_14: &[(u64, usize)] = &[(0x2e1f00f79c917a93, 205), (0x3013d95d845d8620, 99), (0x4f815b7cc741da1a, 107)];
+const GOLDEN_14: &[(u64, usize)] = &[(0xa0b4508b1255c1a4, 205), (0xe18e04f515ccad3a, 104), (0xc7e7eb818478e34c, 101)];
+const GOLDEN_CACHED_14: &[(u64, usize)] = &[(0x858cfe59f8dd393a, 205), (0x4b566ae8aa03d4e4, 104), (0xe8bfe96e0ace771f, 101)];
+/// `GOLDEN_14` and `GOLDEN_CACHED_14` with 0.9.0.dev15's default `rewardmix` 0.1 (each line end's value 10%
+/// the line's built-in reward: other scores, other games); with `rewardmix=0` (`DEV15_OFF`) the `*_14` values.
+const GOLDEN_15: &[(u64, usize)] = &[(0x493bf5097ef2d365, 205), (0xbde13cdbac50c22c, 104), (0x2249581da64a2b3e, 101)];
+const GOLDEN_CACHED_15: &[(u64, usize)] = &[(0x9f6f92ac88e12bac, 205), (0x8531a428201a3c64, 104), (0x19c1fa7bd2f70ade, 101)];
 
 /// `name` with options added.
 fn with(name: &str, extra: &str) -> String {
@@ -194,10 +215,12 @@ fn with(name: &str, extra: &str) -> String {
 fn depth_one_is_unchanged() {
     let mut bad = Vec::new();
     let cases = [
-        ("threads=1".to_string(), GOLDEN_14),
-        ("threads=3".to_string(), GOLDEN_14),
-        ("cache=1,threads=1".to_string(), GOLDEN_CACHED_14),
-        ("cache=1,threads=4".to_string(), GOLDEN_CACHED_14),
+        ("threads=1".to_string(), GOLDEN_15),
+        ("threads=3".to_string(), GOLDEN_15),
+        ("cache=1,threads=1".to_string(), GOLDEN_CACHED_15),
+        ("cache=1,threads=4".to_string(), GOLDEN_CACHED_15),
+        (format!("{},threads=1", DEV15_OFF), GOLDEN_14),
+        (format!("{},cache=1,threads=4", DEV15_OFF), GOLDEN_CACHED_14),
         (format!("{},threads=1", DEV14_OFF), GOLDEN_13),
         (format!("{},cache=1,threads=4", DEV14_OFF), GOLDEN_CACHED_13),
         (format!("{},threads=1", DEV13_OFF), GOLDEN),
@@ -223,25 +246,29 @@ fn depth_one_is_unchanged() {
 /// three: nothing else changed.
 #[test]
 fn depth_one_with_the_world_options_off_is_as_before() {
+    let mut bad = Vec::new();
     for t in ["threads=1", "threads=3"] {
         for ((name, games, seed), want) in GOLDEN_CASES.iter().zip(WORLDS_OFF_GOLDEN) {
             let off = with(name, &format!("berry=0,sash=0,clause=0,keepswitches=0,{},{}", DEV13_OFF, t));
             let got = golden_digest(&off, *games, *seed);
             println!("{} -> {:#018x} over {} decisions", off, got.0, got.1);
-            assert_eq!(&got, want, "{}", off);
+            if &got != want {
+                bad.push(off);
+            }
         }
     }
+    assert!(bad.is_empty(), "{:?}", bad);
 }
 
 /// `innerblend`, `rootmargin` and `rootmax` (contract 0.7.2) change nothing at depth 1: nothing is backed up
 /// below the root and the root is not pruned. `rewardmix=0` (0.9.0.dev15, with any `rewardscale`) is the
-/// search as before bit for bit.
+/// search before it bit for bit (`GOLDEN_14`; the default 0.1 gives `GOLDEN_15`).
 #[test]
 fn depth_one_ignores_the_new_options() {
     let (name, games, seed) = GOLDEN_CASES[1];
     let got = golden_digest(&with(name, "innerblend=0.2,rootmargin=1,rootmax=11,threads=1"), games, seed);
-    assert_eq!(got, GOLDEN_14[1]);
-    for extra in ["rewardmix=0,threads=1", "rewardmix=0,rewardscale=3,threads=1"] {
+    assert_eq!(got, GOLDEN_15[1]);
+    for extra in ["rewardmix=0,seenweight=1,threads=1", "rewardmix=0,rewardscale=3,seenweight=1,threads=1"] {
         assert_eq!(golden_digest(&with(name, extra), games, seed), GOLDEN_14[1], "{}", extra);
     }
 }
@@ -542,7 +569,8 @@ fn brute_check_depth1(w: f64) -> (usize, usize) {
 /// over at most `max` decisions: (decisions checked, of them replace requests, positions searched a second
 /// turn).
 fn brute_check(name: &str, blend: f64, inner: f64, max: usize) -> (usize, usize, usize) {
-    brute_check_mix(name, blend, inner, max, None)
+    // the plain recursion has no reward mix: `rewardmix=0` (the default is 0.1 since 0.9.0.dev15)
+    brute_check_mix(&format!("{},rewardmix=0", name), blend, inner, max, None)
 }
 
 /// `brute_check` with `rewardmix` (`rmix`: W and `rewardscale`, as `name` gives them).
@@ -1031,7 +1059,8 @@ fn depth_and_options() {
     }
     // `rewardmix` and `rewardscale` (0.9.0.dev15)
     let c = Config::parse("lookahead@threads=2").unwrap();
-    assert_eq!((c.rewardmix, c.rewardscale), (0.0, 11.0));
+    assert_eq!((c.rewardmix, c.rewardscale), (env::lookahead::REWARDMIX_DEFAULT, 11.0));
+    assert_eq!(env::lookahead::REWARDMIX_DEFAULT, 0.1);
     let c = Config::parse("lookahead@threads=2,rewardmix=1,rewardscale=1000").unwrap();
     assert_eq!((c.rewardmix, c.rewardscale), (1.0, 1000.0));
     let c = Config::parse("lookahead@threads=2,rewardmix=0.2,rewardscale=0.5").unwrap();

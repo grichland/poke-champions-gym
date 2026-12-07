@@ -104,12 +104,18 @@ fn builds_files() {
     assert!(env::builtin::unknown_name(&format!("lookahead@sets=fixed,builds={}", path)).contains("worlds=2 or more"));
     // the default has five worlds: a builds file alone is enough
     assert!(by_name(&format!("lookahead@builds={}", path)).is_some());
-    // a teams.json: each distinct set counted by how often it appears
+    // a teams.json: each distinct set counted by how often it appears, a member's build alternatives at their
+    // shares, a team's sets `weight` times (the shipped pool: 874 plain teams, 352 ladder teams with
+    // alternatives, 26 op.gg teams at 3: 1304 teams' worth), its brings not at all; with shares the counts
+    // are the weights times `SCALE`, each rounded
     let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../python/champions_gym/data/teams.json")).unwrap();
     let t = env::sets::BuildTable::from_json(&file).unwrap();
     let pool = TeamPool::from_json(&file).unwrap();
-    let sets: u32 = t.by.iter().flatten().map(|c| c.count).sum();
-    assert_eq!(sets as usize, pool.teams.len() * 6);
+    let sets: u64 = t.by.iter().flatten().map(|c| c.count as u64).sum();
+    let weighed: f64 = pool.sets.iter().map(|s| s.weight.unwrap_or(1.0)).sum();
+    assert_eq!((weighed, t.info.scaled, t.info.seen, t.info.from), (1304.0, true, 0, "builds"));
+    let rows = t.by.iter().flatten().count() as f64;
+    assert!((sets as f64 - weighed * 6.0 * env::sets::SCALE).abs() <= rows / 2.0, "{} sets for {} teams' worth", sets, weighed);
     assert!(t.by.iter().flatten().count() < pool.teams.len() * 6, "repeated sets are counted, not listed twice");
     let bad = dir.join("bad.json");
     std::fs::write(&bad, r#"{"Garchomp":[{"ability":"Rough Skin","moves":["Not A Move"]}]}"#).unwrap();
@@ -913,12 +919,13 @@ fn worlds_stay_through_a_battle() {
 /// has it) and raises the world's redraw count; worlds without that Pokemon keep their id and builds.
 /// Every check is on, turn order included: when the reveal also changes how that Pokemon's speed facts are
 /// used (no build with the move passes them: they are dropped, or a build is repaired), the count may fall, and
-/// only the count is not checked.
+/// only the count is not checked; when the build drawn had been reached past candidates excluded for another
+/// kind, only those passed over for a move are checked to rise (the count, and so the id, may not).
 #[test]
 fn a_reveal_replaces_only_the_build_it_contradicts() {
     let table = env::sets::default_builds();
     let bs = battles(20, 127);
-    let (mut checked, mut dropped, mut speed_changed) = (0, 0, 0);
+    let (mut checked, mut dropped, mut speed_changed, mut other_kinds) = (0, 0, 0, 0);
     for (i, (b, _)) in bs.iter().enumerate() {
         if !six_shown(b) || entered(b).len() != 1 {
             continue;
@@ -938,7 +945,12 @@ fn a_reveal_replaces_only_the_build_it_contradicts() {
         let w1 = opponent_worlds(&b2, 2, &table, 5, None, key);
         assert_eq!(w0.len(), w1.len());
         let after = w1.iter().find(|x| x.three == world.three && x.draw == world.draw).expect("the same world");
-        assert_ne!(after.id(), world.id(), "a replaced build changes the id");
+        // the build drawn had been reached past candidates excluded for another kind (an entry row, an item
+        // shown...): the replacement is drawn again from its stratum, so those may no longer lie on its way
+        // and the count may fall or stay (then the id too); the candidates passed over for a move still rise
+        // (met on 0.9.0.dev15's shipped pool: 4 passed over for `entry`, then 1 for the move)
+        let other = m.reasons.iter().skip(1).any(|&r| r > 0);
+        assert!(other || after.id() != world.id(), "a replaced build changes the id: {}", world.id());
         let new_item = after.members.iter().find(|y| y.slot == m.slot).and_then(|y| y.guess.item).filter(|x| !x.is_none());
         // Item Clause left nothing (every build left holds an item another has): those passed over for it
         // alone count again, so the count may fall. Since 0.9.0.dev11 the drawn build's item is then replaced
@@ -950,13 +962,17 @@ fn a_reveal_replaces_only_the_build_it_contradicts() {
             dropped += 1;
         } else if speed {
             speed_changed += 1;
+        } else if other {
+            assert!(y.reasons[0] > m.reasons[0], "{} then {}: passed over for a move", world.id(), after.id());
+            other_kinds += 1;
         } else {
-            assert!(after.redraws() > world.redraws(), "{} then {}", world.id(), after.id());
+            let why = |w: &env::worlds::World| w.members.iter().map(|x| format!("slot {} passed {} {:?} replaced {:?} given {}", x.slot, x.passed_over, x.reasons, x.replaced.as_ref().map(|r| r.0.id()), x.given)).collect::<Vec<_>>().join("; ");
+            assert!(after.redraws() > world.redraws(), "{} then {}: before [{}] after [{}] (revealed {} for slot {})", world.id(), after.id(), why(world), why(after), mv.id(), m.slot);
         }
         for (x, y) in world.members.iter().zip(&after.members) {
             if x.slot == m.slot {
                 assert!(y.guess.moves.contains(&mv) && !y.given, "the replacement has the move");
-                assert!(clause_dropped || speed || (y.passed_over > x.passed_over && y.reasons[0] > x.reasons[0]), "passed over for a move");
+                assert!(clause_dropped || speed || (y.reasons[0] > x.reasons[0] && (other || y.passed_over > x.passed_over)), "passed over for a move");
             } else {
                 assert_eq!(format!("{:?}", x.guess), format!("{:?}", y.guess), "another Pokemon's build changed");
             }
@@ -968,8 +984,8 @@ fn a_reveal_replaces_only_the_build_it_contradicts() {
         }
         checked += 1;
     }
-    println!("{} reveals checked, {} with Item Clause dropped or the item replaced, {} with the speed facts' use changed", checked, dropped, speed_changed);
-    assert!(checked - dropped - speed_changed >= 5, "{} {} {}", checked, dropped, speed_changed);
+    println!("{} reveals checked, {} with Item Clause dropped or the item replaced, {} with the speed facts' use changed, {} passed over for other kinds before", checked, dropped, speed_changed, other_kinds);
+    assert!(checked - dropped - speed_changed - other_kinds >= 5, "{} {} {} {}", checked, dropped, speed_changed, other_kinds);
 }
 
 /// A Battle rebuilt from its whole message list (a restart) has the same key and gives the same worlds and
@@ -1065,20 +1081,28 @@ fn search_notes_are_valid_json() {
         // the table it drew from, and per opposing Pokemon its item shares across the worlds and in the table
         let t = j.get("table").unwrap();
         assert_eq!(t.get("from").and_then(|x| x.as_str()), Some("shipped"));
-        // the shipped pool: 874 undated teams and 153 dated pcsa-ladder teams of 4-5 Dec 2026
+        // the shipped pool: 874 undated teams, 352 dated pcsa-ladder teams of 4-7 Dec 2026 and 26 dated op.gg
+        // teams of 2-7 Dec; its ladder teams' 359 battles brought 987 members, each seen at `seenweight` 5
         let num = |t: &battle::json::Json, k: &str| t.get(k).and_then(|x| x.as_f64());
         let text = |t: &battle::json::Json, k: &str| t.get(k).and_then(|x| x.as_str()).map(str::to_string);
-        assert_eq!((num(t, "teams"), num(t, "dated")), (Some(1027.0), Some(153.0)));
-        assert_eq!((text(t, "first").as_deref(), text(t, "last").as_deref()), (Some("2026-12-04"), Some("2026-12-05")));
+        assert_eq!((num(t, "teams"), num(t, "dated")), (Some(1252.0), Some(378.0)));
+        assert_eq!((num(t, "seenweight"), num(t, "seen")), (Some(5.0), Some(987.0)));
+        assert_eq!((text(t, "first").as_deref(), text(t, "last").as_deref()), (Some("2026-12-02"), Some("2026-12-07")));
         assert!(t.get("filter").is_none());
         if searched == 0 {
-            // recent=153: the table of the ladder teams alone
-            let mut r = by_name("lookahead@recent=153").unwrap();
+            // recent=378: the table of the dated teams alone (every ladder team, so every sighting);
+            // seenweight=0: no sighting counted
+            let mut r = by_name("lookahead@recent=378").unwrap();
             r.choose_move(b, *k, &mut Rng::new(i as u64));
             let rn = battle::json::Json::parse(&r.search_notes().unwrap().to_string()).unwrap();
             let rt = rn.get("table").unwrap();
-            assert_eq!((num(rt, "teams"), num(rt, "dated")), (Some(153.0), Some(153.0)));
-            assert_eq!((text(rt, "first").as_deref(), text(rt, "last").as_deref(), text(rt, "filter").as_deref()), (Some("2026-12-04"), Some("2026-12-05"), Some("recent=153")));
+            assert_eq!((num(rt, "teams"), num(rt, "dated"), num(rt, "seen")), (Some(378.0), Some(378.0), Some(987.0)));
+            assert_eq!((text(rt, "first").as_deref(), text(rt, "last").as_deref(), text(rt, "filter").as_deref()), (Some("2026-12-02"), Some("2026-12-07"), Some("recent=378")));
+            let mut r = by_name("lookahead@seenweight=0").unwrap();
+            r.choose_move(b, *k, &mut Rng::new(i as u64));
+            let rn = battle::json::Json::parse(&r.search_notes().unwrap().to_string()).unwrap();
+            let rt = rn.get("table").unwrap();
+            assert_eq!((num(rt, "teams"), num(rt, "seenweight"), num(rt, "seen")), (Some(1252.0), Some(0.0), Some(0.0)));
         }
         let shares = j.get("item_shares").and_then(|x| x.as_arr()).unwrap();
         assert!(!shares.is_empty());
@@ -1230,7 +1254,10 @@ fn lead_puts_the_named_pokemon_first() {
 /// option is ignored (null).
 #[test]
 fn seenweight_in_the_table_and_its_notes() {
-    assert_eq!(Config::check("lookahead").unwrap().seenweight, 1.0);
+    // the default since 0.9.0.dev15: a sighting counts 5 pool sets (the owner's order; 1 before)
+    assert_eq!(Config::check("lookahead").unwrap().seenweight, env::lookahead::SEENWEIGHT_DEFAULT);
+    assert_eq!(env::lookahead::SEENWEIGHT_DEFAULT, 5.0);
+    assert_eq!(Config::check("lookahead@seenweight=1").unwrap().seenweight, 1.0);
     assert_eq!(Config::check("lookahead@seenweight=5").unwrap().seenweight, 5.0);
     assert_eq!(Config::check("lookahead@seenweight=0").unwrap().seenweight, 0.0);
     for bad in ["-1", "x", "1001"] {

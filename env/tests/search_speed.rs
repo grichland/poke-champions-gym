@@ -170,7 +170,8 @@ fn threads_give_the_same_search() {
 fn the_cache_changes_only_the_positions() {
     let bs = battles(6, 67);
     let mut all_hits = 0usize;
-    for (depth, take) in [(1u8, 40usize), (2, 10), (3, 8), (4, 4)] {
+    // depth 1 on 36 decisions (40 until 0.9.0.dev15; the six games on its shipped pool hold 38)
+    for (depth, take) in [(1u8, 36usize), (2, 10), (3, 8), (4, 4)] {
         let name = |c: u8| format!("lookahead@depth={},worlds=3,unseen=1,blend=0.5,budget_ms=0,previewscorer=0,threads=2,cache={}", depth, c);
         let (mut off, _, _) = player(&name(0), false, None);
         let (mut on, _, _) = player(&name(1), false, None);

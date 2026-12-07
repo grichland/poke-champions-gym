@@ -414,7 +414,7 @@ the world's final score per action. `closed` lists the actions a rule mask close
 that is a list of teams) or `sightings` (a builds file of species: each set's `count`, or its `dates`) counts
 what was read after the date filter, `dated` how many of those carry a date, `first` and `last` the date range
 (null when none is dated), and `filter` the lookahead options `recent`/`since` when given. `seenweight` (CG
-0.9.0.dev13) is the lookahead option of that name, the weight of one live sighting (default 1; null when the
+0.9.0.dev13) is the lookahead option of that name, the weight of one live sighting (default 5 since 0.9.0.dev15, 1 before; null when the
 table is a `builds=` file, which ignores it), and `seen` the sightings counted on top of the teams: per battle
 recorded in a `pcsa-ladder` team's `brings`, each member brought (0 with `seenweight=0` or no `brings`; README
 "Weighted teams, build alternatives and brings"). `item_shares` (CG

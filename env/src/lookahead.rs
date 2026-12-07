@@ -127,7 +127,7 @@
 //!   mapped onto its choices; an action's score in a world `blend` x its odds-weighted values +
 //!   (1 - `blend`) x its worst; `discount`, `onehit`, `replies` and `width` unused (`discount` and `onehit`
 //!   used with `rewardmix` above 0), `samples` 1 unless given, depth 1 unless given. `rewardmix` W (0..1,
-//!   default 0: off, as before bit for bit; pcsa's request Q, 0.9.0.dev15): each line end's value v, once
+//!   default 0.1 (`REWARDMIX_DEFAULT`, the owner, 7 Dec 2026); 0: off, as before bit for bit; pcsa's request Q, 0.9.0.dev15): each line end's value v, once
 //!   asked, becomes (1 - W) x v + W x f(R), R its line's built-in reward from the root (the counted changes
 //!   of `position` turn by turn, less the leaf's `one_hit`), f(R) = mid + half x tanh(R / `rewardscale`)
 //!   (default 11) on the scorer's scale; finished games keep their end values; the blends, the worst term,
@@ -237,7 +237,7 @@ pub struct Config {
     /// with a scorer (pcsa's request Q, 0.9.0.dev15): the share W, 0..=1, of the built-in reward in each line
     /// end's value, (1 - W) x the scorer's value + W x f(R), R the line's built-in reward from the root
     /// (`share`, `discount`, `onehit`) and f(R) = mid + half x tanh(R / `rewardscale`) on the scorer's scale;
-    /// 0 (default): the scorer's value alone, as before bit for bit; 1: the built-in reward alone, on the
+    /// default 0.1 (`REWARDMIX_DEFAULT`); 0: the scorer's value alone, as before bit for bit; 1: the built-in reward alone, on the
     /// scorer's tree (contracts/SCORER.md section 2.1 step 6)
     pub rewardmix: f64,
     /// with a scorer and `rewardmix` above 0: the built-in reward that maps to tanh(1) of the scorer's half
@@ -281,8 +281,8 @@ pub struct Config {
     pub filter: crate::teams::DateFilter,
     /// the weight of a live sighting in the table drawn from the pool in use (or the shipped pool): each
     /// "pcsa-ladder" team adds, per battle in its `brings`, this many times each brought member's build
-    /// shares on top of the team's own count (`sets::BuildTable::of_pool`; default 1: a sighting counts as
-    /// a pool team; 0: none). Ignored with `builds` (the file is the table)
+    /// shares on top of the team's own count (`sets::BuildTable::of_pool`; default 5, `SEENWEIGHT_DEFAULT`,
+    /// since 0.9.0.dev15 (1 before: a sighting counted as a pool team); 0: none). Ignored with `builds` (the file is the table)
     pub seenweight: f64,
     /// with a scorer at team preview: section 2.2's pick, then our options played out against their worlds
     /// by the scorer as the policy of both sides, successive halving within `previewms` (contracts/SCORER.md
@@ -320,9 +320,16 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), theirlead: THEIRLEAD_DEFAULT.to_vec(), previewmega: true, rules: crate::masks::Rules::default(), blend: 0.8, innerblend: None, rewardmix: 0.0, rewardscale: 11.0, rowsfirst: false, rootkeep: 3, rootmargin: 0.0, rootmax: 6, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), seenweight: 1.0, threads: 0, cache: false, keepswitches: false, keepourswitches: false, memory_mb: default_memory_mb(), given: Vec::new(), checks: crate::worlds::Checks::default() }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), theirlead: THEIRLEAD_DEFAULT.to_vec(), previewmega: true, rules: crate::masks::Rules::default(), blend: 0.8, innerblend: None, rewardmix: REWARDMIX_DEFAULT, rewardscale: 11.0, rowsfirst: false, rootkeep: 3, rootmargin: 0.0, rootmax: 6, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), seenweight: SEENWEIGHT_DEFAULT, threads: 0, cache: false, keepswitches: false, keepourswitches: false, memory_mb: default_memory_mb(), given: Vec::new(), checks: crate::worlds::Checks::default() }
     }
 }
+
+/// `seenweight`'s default: one live sighting counts 5 pool sets (the owner's order, 7 Dec 2026: live 5, op.gg 3,
+/// the plain pool 1; 0.9.0.dev15, 1 before).
+pub const SEENWEIGHT_DEFAULT: f64 = 5.0;
+
+/// `rewardmix`'s default: 10% of each line end's value from the built-in reward (the owner, 7 Dec 2026).
+pub const REWARDMIX_DEFAULT: f64 = 0.1;
 
 /// The default of `Config::theirlead` (`lookahead` option `theirlead`; the owner's rule of 7 Dec 2026):
 /// Grimmsnarl and both Ninetales forms lead whenever they are in their six.

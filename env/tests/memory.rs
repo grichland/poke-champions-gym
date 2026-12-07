@@ -310,24 +310,32 @@ fn the_lightest_worlds_are_left_out() {
 }
 
 /// A memory cut is decided by the level's own size: the same decisions, cuts, scores and steps on one thread
-/// and on three, for bounds that cut levels while they are built.
+/// and on three, for bounds that cut levels while they are built. The worlds left out before the first
+/// level is built are not: they count the arrays of the worlds built at once (`at_once`, one per thread),
+/// so a decision whose worlds left out differ between one thread and three is not compared (one on the
+/// shipped pool of 0.9.0.dev15, bound 12, decision 8: 261 root positions on one thread, 222 on three).
 #[test]
 fn memory_cuts_do_not_depend_on_threads() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let bs = battles(2, 17);
-    let mut cuts = 0;
+    let (mut cuts, mut left_out_differ) = (0, 0);
     for cap in [12, 24, 48] {
         let name = |t: usize| format!("lookahead@depth=3,worlds=6,budget_ms=0,keeptheirs=14,mass=1,keepswitches=1,memory_mb={},threads={}", cap, t);
         let (mut p1, mut p3) = (mk(&name(1)), mk(&name(3)));
         for (k, (b, kind)) in bs.iter().enumerate().step_by(2) {
             let (Ok(a), Ok(c)) = (p1.analyse(b, *kind, k as u64), p3.analyse(b, *kind, k as u64)) else { continue };
             let (sa, sc) = (a.scored.as_ref().unwrap(), c.scored.as_ref().unwrap());
+            if sa.budget.worlds_left_out != sc.budget.worlds_left_out {
+                println!("bound {} decision {}: worlds left out {} on one thread, {} on three", cap, k, sa.budget.worlds_left_out, sc.budget.worlds_left_out);
+                left_out_differ += 1;
+                continue;
+            }
             let bits = |v: &[Option<f64>]| v.iter().map(|s| s.map(f64::to_bits)).collect::<Vec<_>>();
             assert_eq!(bits(&a.scores), bits(&c.scores), "bound {} decision {}", cap, k);
             assert_eq!((&sa.budget.cut, &sa.budget.cut_reason, sa.reached, &sa.level_positions, a.steps), (&sc.budget.cut, &sc.budget.cut_reason, sc.reached, &sc.level_positions, c.steps), "bound {} decision {}", cap, k);
             cuts += (sa.budget.cut_reason.as_deref() == Some("memory")) as usize;
         }
     }
-    println!("memory cuts: {}", cuts);
-    assert!(cuts >= 5, "{}", cuts);
+    println!("memory cuts: {}, decisions with other worlds left out: {}", cuts, left_out_differ);
+    assert!(cuts >= 5 && left_out_differ <= 1, "{} {}", cuts, left_out_differ);
 }

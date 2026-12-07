@@ -165,16 +165,88 @@ fn equal_weights_and_no_new_fields_draw_as_before() {
             assert_eq!(x.builds, [PLAIN_BUILDS; 2]);
         }
     }
-    // the shipped pool: nothing new, its table as of_dated, the shipped table as before
-    let s = TeamPool::from_json(&shipped_text()).unwrap();
-    assert!(!s.weighted() && !s.has_alternatives() && s.sets.iter().all(|x| x.is_plain()));
+    // a pool of plain teams: nothing new, its table as of_dated, its pool table the plain one (the shipped
+    // pool is weighted since 0.9.0.dev15: its ladder teams at 5, op.gg's at 3)
     let f = DateFilter::default();
-    let x = BuildTable::of_dated(&s.teams, &s.dates, &f);
-    let y = BuildTable::of_pool(&s.teams, &s.dates, &s.sets, &f, 1.0);
+    let x = BuildTable::of_dated(&a.teams, &a.dates, &f);
+    let y = BuildTable::of_pool(&a.teams, &a.dates, &a.sets, &f, 1.0);
     assert_eq!(format!("{:?}", x.by), format!("{:?}", y.by));
     assert_eq!((y.info.seen, y.info.scaled), (0, false));
-    let z = env::sets::default_builds_seen(&f, 5.0);
-    assert!(Arc::ptr_eq(&z, &env::sets::default_builds()));
+    let z = env::sets::builds_for_pool(&a.teams, &a.dates, &a.sets, &f, 5.0);
+    assert!(Arc::ptr_eq(&z, &env::sets::builds_for_dated(&a.teams, &a.dates, &f)));
+    // the shipped pool is no longer plain (0.9.0.dev15): its ladder teams carry alternatives and brings, its
+    // op.gg teams `weight` 3, so its pool table is not the plain one
+    let s = TeamPool::from_json(&shipped_text()).unwrap();
+    assert!(s.weighted() && s.has_alternatives() && !s.sets.iter().all(|x| x.is_plain()));
+    assert!(!Arc::ptr_eq(&env::sets::default_builds_seen(&f, 1.0), &env::sets::default_builds()));
+}
+
+/// A team's `weight` in the build table (0.9.0.dev15): its sets count `weight` times, a ladder team's
+/// sightings (`seenweight` per battle for each member brought) on top; weight 0 adds only its sightings. A
+/// team of weight 1 (or none) is plain sets; of weight 3, not.
+#[test]
+fn a_teams_weight_counts_its_sets() {
+    let t = shipped();
+    let br = BJ::parse(r#"[{"battle": "x", "brought": [0, 1, 2], "lead": 0}]"#).unwrap();
+    let f = DateFilter::default();
+    for (w1, sw) in [(1.0, 0.0), (0.0, 2.0), (5.0, 1.0), (0.0, 0.0)] {
+        // team 0 at weight 3; team 1 met on the ladder once, at weight w1; team 2 plain (a game needs two
+        // teams of positive weight)
+        let a = team_obj(t[0].clone(), vec![("weight", BJ::from(3.0))]);
+        let b = team_obj(t[1].clone(), vec![("date", BJ::from("2026-12-06")), ("source", BJ::from("pcsa-ladder")), ("id", BJ::from("w")), ("weight", BJ::from(w1)), ("brings", br.clone())]);
+        let p = TeamPool::from_json(&text(vec![a, b, BJ::from(t[2].clone())])).unwrap();
+        assert_eq!(p.sets.iter().map(|s| s.weight).collect::<Vec<_>>(), vec![Some(3.0), Some(w1), None]);
+        let tb = BuildTable::of_pool(&p.teams, &p.dates, &p.sets, &f, sw);
+        assert_eq!((tb.info.scaled, tb.info.seen), (false, if sw > 0.0 { 3 } else { 0 }));
+        // per species: team 0's sets 3 times, team 1's w1 times plus sw for each of the three brought, team
+        // 2's once
+        let mut want = std::collections::BTreeMap::<u16, f64>::new();
+        for m in 0..6 {
+            *want.entry(p.teams[0][m].species.0).or_default() += 3.0;
+            *want.entry(p.teams[1][m].species.0).or_default() += w1 + if m < 3 { sw } else { 0.0 };
+            *want.entry(p.teams[2][m].species.0).or_default() += 1.0;
+        }
+        for (sp, total) in want {
+            let got: u32 = tb.get(cg_engine::sim::data::SpeciesId(sp)).iter().map(|c| c.count).sum();
+            assert_eq!(got as f64, total, "species {} weight {} seenweight {}", sp, w1, sw);
+        }
+    }
+    let plain = |w: f64| team_obj(t[2].clone(), vec![("weight", BJ::from(w))]);
+    let p = TeamPool::from_json(&text(vec![plain(1.0), plain(3.0), BJ::from(t[3].clone())])).unwrap();
+    assert_eq!(p.sets.iter().map(|s| s.is_plain()).collect::<Vec<_>>(), vec![true, false, true]);
+}
+
+/// The shipped pool's table at the default `seenweight` (5, 0.9.0.dev15): a ladder team met in one battle
+/// counts each member it brought at (1 + 5) x each build's share, each member it did not at its share
+/// alone (counts the weights times `SCALE`, each build rounded); over the whole pool its 987 brought
+/// members are the table's `seen`.
+#[test]
+fn the_shipped_table_counts_a_sighting_five_times() {
+    let w = env::lookahead::Config::default().seenweight;
+    assert_eq!(w, env::lookahead::SEENWEIGHT_DEFAULT);
+    assert_eq!(w, 5.0);
+    let s = TeamPool::from_json(&shipped_text()).unwrap();
+    let f = DateFilter::default();
+    let i = (0..s.teams.len()).find(|&i| s.sets[i].ladder && s.sets[i].battles == 1).unwrap();
+    let ts = &s.sets[i];
+    let brought: Vec<usize> = (0..6).filter(|&m| ts.brought[m] > 0).collect();
+    assert_eq!(brought.len(), 3, "team {}", i);
+    let one = BuildTable::of_pool(&s.teams[i..=i], &s.dates[i..=i], &s.sets[i..=i], &f, w);
+    assert!(one.info.scaled);
+    assert_eq!(one.info.seen, 3);
+    for m in 0..6 {
+        let alts: Vec<_> = if ts.members[m].is_empty() { vec![(s.teams[i][m], 1.0)] } else { ts.members[m].clone() };
+        let per = if brought.contains(&m) { 1.0 + w } else { 1.0 };
+        let want: f64 = alts.iter().map(|(_, sh)| (sh * per * SCALE).round().max(1.0)).sum();
+        let got: u32 = one.get(s.teams[i][m].species).iter().map(|c| c.count).sum();
+        assert!((got as f64 - want).abs() <= alts.len() as f64, "team {} member {}: {} for {}", i, m, got, want);
+        assert!((got as f64 - per * SCALE).abs() <= alts.len() as f64, "team {} member {}: {} for {} x SCALE", i, m, got, per);
+    }
+    // the shipped table at the default: every ladder team's sightings, as of_pool gives them
+    let all = env::sets::default_builds_seen(&f, w);
+    let mine = BuildTable::of_pool(&s.teams, &s.dates, &s.sets, &f, w);
+    assert_eq!(format!("{:?}", all.by), format!("{:?}", mine.by));
+    assert_eq!((all.info.n, all.info.seen, all.info.scaled), (1252, 987, true));
 }
 
 /// Two members whose builds share items: the joint draw follows the product of shares over the combinations
