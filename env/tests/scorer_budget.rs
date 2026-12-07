@@ -310,7 +310,7 @@ const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2,depth=2,worlds
 /// 13 and 0x5b0473c737162d3f over 16.
 const DIGESTS: &[(u64, usize)] = &[(0xc98612880b3d6da9, 12), (0x97c42849b40d7aa0, 11)];
 
-/// `innerblend` and `rootmargin` (contract 0.7.2) at their defaults give the defaults' `DIGESTS_13` bit for bit (and `DIGESTS` with `DEV13_OFF`): `innerblend`
+/// `innerblend` and `rootmargin` (contract 0.7.2) at their defaults give the defaults' `DIGESTS_14` bit for bit (`DIGESTS_13` with `DEV14_OFF`, `DIGESTS` with `DEV13_OFF`): `innerblend`
 /// equal to `blend`, `rootmargin=0` with any `rootmax`. `innerblend` changes no batch, only the values backed
 /// up below the root (the digest hashes both), and `rootmargin` changes nothing at depth 2 without a budget
 /// (no root pruned there); with every root action within the margin (2 on Material's -1..1) depth 3
@@ -322,7 +322,9 @@ fn the_new_options_at_their_defaults_are_unchanged() {
         for ((name, _, _), got) in DIGEST_CASES.iter().zip(&got) {
             println!("{}{} -> {:#018x} over {} decisions", name, extra, got.0, got.1);
         }
-        assert_eq!(got, DIGESTS_13, "{}", extra);
+        assert_eq!(got, DIGESTS_14, "{}", extra);
+        let off: Vec<(u64, usize)> = DIGEST_CASES.iter().map(|(name, games, seed)| budget_zero_digest(&format!("{}{}{}", name, extra, DEV14_OFF), *games, *seed)).collect();
+        assert_eq!(off, DIGESTS_13, "{}{}", extra, DEV14_OFF);
         let off: Vec<(u64, usize)> = DIGEST_CASES.iter().map(|(name, games, seed)| budget_zero_digest(&format!("{}{}{}", name, extra, DEV13_OFF), *games, *seed)).collect();
         assert_eq!(off, DIGESTS, "{}{}", extra, DEV13_OFF);
     }
@@ -332,8 +334,8 @@ fn the_new_options_at_their_defaults_are_unchanged() {
     let other = run(",blend=0.5,innerblend=0.9");
     assert!(other[0].0 != half[0].0 && other[1].0 != half[1].0, "innerblend backs up other values at depth 2 and 3");
     let all = run(",rootmargin=2,rootmax=11");
-    assert_eq!(all[0], DIGESTS_13[0], "depth 2 prunes no root");
-    assert_ne!(all[1].0, DIGESTS_13[1].0, "depth 3 searches every root action");
+    assert_eq!(all[0], DIGESTS_14[0], "depth 2 prunes no root");
+    assert_ne!(all[1].0, DIGESTS_14[1].0, "depth 3 searches every root action");
 }
 
 /// `DIGEST_CASES` on the shipped pool with `berry=0,sash=0,clause=0,keepswitches=0`: the digests before the
@@ -342,10 +344,14 @@ fn the_new_options_at_their_defaults_are_unchanged() {
 const WORLDS_OFF_DIGESTS: &[(u64, usize)] = &[(0xc98612880b3d6da9, 12), (0x97c42849b40d7aa0, 11)];
 
 /// The evidence of 0.9.0.dev13 (one-sided turn-order facts, the Scarf fallback and freed points into HP,
-/// the damage facts) turned off: every digest of before comes back (`DIGESTS`, `DIGESTS_KEEPSWITCHES`,
-/// `DIGESTS_CACHED`, `UNSEEN_DIGESTS`, `WORLDS_OFF_DIGESTS` are the values without that evidence, now pinned
-/// with these options off; `*_13` the values with them on, the default).
-const DEV13_OFF: &str = ",speed_one=0,scarf=0,speedhp=0,damage=0";
+/// the damage facts) turned off, and 0.9.0.dev14's `theirmega` (`DEV14_OFF`): every digest of before comes
+/// back (`DIGESTS`, `DIGESTS_KEEPSWITCHES`, `DIGESTS_CACHED`, `UNSEEN_DIGESTS`, `WORLDS_OFF_DIGESTS` are the
+/// values without that evidence, now pinned with these options off; `*_13` the values with them on and
+/// `theirmega=1`, 0.9.0.dev13's default; `*_14` the default's).
+const DEV13_OFF: &str = ",speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1";
+
+/// 0.9.0.dev14's `theirmega` off (its default is 0.3): the `*_13` digests, 0.9.0.dev13's, come back.
+const DEV14_OFF: &str = ",theirmega=1";
 
 /// With what 0.9.0.dev11 and dev13 added to the worlds turned off and `keepswitches=0`, the deeper search
 /// gives the digests without them (on the 874 teams alone 0.9.0.dev10's), on one thread and on three.
@@ -382,6 +388,14 @@ const DIGESTS_CACHED_13: &[(u64, usize)] = &[(0x681902fe6c66d3ff, 12), (0x031f62
 /// `UNSEEN_DIGESTS` with the evidence of 0.9.0.dev13 on.
 const UNSEEN_DIGESTS_13: [(u64, usize); 2] = [(0x9780f5d5c2c4b742, 18), (0xaa975a676ee6157f, 17)];
 
+/// `DIGESTS_13`, `DIGESTS_KEEPSWITCHES_13`, `DIGESTS_CACHED_13` and `UNSEEN_DIGESTS_13` with 0.9.0.dev14's
+/// default `theirmega` 0.3 (the worlds whose three does not hold exactly one Mega Stone holder weigh less:
+/// other scores, other games); with `theirmega=1` (`DEV14_OFF`) the `*_13` values come back.
+const DIGESTS_14: &[(u64, usize)] = &[(0xc0b7f871acb6bca3, 12), (0xeb426333111a4d94, 11)];
+const DIGESTS_KEEPSWITCHES_14: &[(u64, usize)] = &[(0xc0b7f871acb6bca3, 12), (0x4fdb7baf4e07e129, 11)];
+const DIGESTS_CACHED_14: &[(u64, usize)] = &[(0xb0415af2f6dfae9a, 12), (0x32eb699be24be5c4, 11)];
+const UNSEEN_DIGESTS_14: [(u64, usize); 2] = [(0x039756ee4675f63f, 18), (0x5ff83a3561eb9095, 17)];
+
 /// pcsa's shape under the default options: `unseen=1` (their switches to any member of a world's three),
 /// depth 3, three worlds, no budget, so that `keepswitches=1` keeps switches the odds did not.
 const UNSEEN_CASE: (&str, u64, u64) = ("lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0", 2, 57);
@@ -402,9 +416,11 @@ fn every_switch_kept_is_pinned() {
     let (name, games, seed) = UNSEEN_CASE;
     let mut bad = Vec::new();
     let cases = [
-        (",keepswitches=0".to_string(), UNSEEN_DIGESTS_13[0]),
-        (String::new(), UNSEEN_DIGESTS_13[0]),
-        (",keepswitches=1".to_string(), UNSEEN_DIGESTS_13[1]),
+        (",keepswitches=0".to_string(), UNSEEN_DIGESTS_14[0]),
+        (String::new(), UNSEEN_DIGESTS_14[0]),
+        (",keepswitches=1".to_string(), UNSEEN_DIGESTS_14[1]),
+        (DEV14_OFF.to_string(), UNSEEN_DIGESTS_13[0]),
+        (format!(",keepswitches=1{}", DEV14_OFF), UNSEEN_DIGESTS_13[1]),
         (format!(",keepswitches=0{}", DEV13_OFF), UNSEEN_DIGESTS[0]),
         (DEV13_OFF.to_string(), UNSEEN_DIGESTS[0]),
         (format!(",keepswitches=1{}", DEV13_OFF), UNSEEN_DIGESTS[1]),
@@ -421,6 +437,7 @@ fn every_switch_kept_is_pinned() {
     assert!(bad.is_empty(), "{:?}", bad);
     assert_ne!(UNSEEN_DIGESTS[0].0, UNSEEN_DIGESTS[1].0);
     assert_ne!(UNSEEN_DIGESTS_13[0].0, UNSEEN_DIGESTS_13[1].0);
+    assert_ne!(UNSEEN_DIGESTS_14[0].0, UNSEEN_DIGESTS_14[1].0);
 }
 
 /// With `cache=1` and `keepswitches=1`, on one thread and on four (fewer positions in the batches, the same scores as `DIGESTS_KEEPSWITCHES`). On the
@@ -431,14 +448,18 @@ const DIGESTS_CACHED: &[(u64, usize)] = &[(0xc6784cb6363d67be, 12), (0xbdff4e857
 
 /// With no budget the deeper search is the one before the budget's prediction, bit for bit, on one thread
 /// or several, with `keepswitches=0` and as named (the default since 0.9.0.dev12, with `memory_mb`'s default
-/// bound); with `keepswitches=1`, alone and with `cache=1`, on one thread or four, the digests of 0.7.
+/// bound); with `keepswitches=1`, alone and with `cache=1`, on one thread or four, the digests of 0.7. With
+/// `theirmega=1` (`DEV14_OFF`) each gives 0.9.0.dev13's.
 #[test]
 fn no_budget_is_unchanged() {
     let cases = [
-        (",keepswitches=0".to_string(), DIGESTS_13, [1, 3]),
-        (String::new(), DIGESTS_13, [1, 4]),
-        (",keepswitches=1".to_string(), DIGESTS_KEEPSWITCHES_13, [1, 4]),
-        (",cache=1,keepswitches=1".to_string(), DIGESTS_CACHED_13, [1, 4]),
+        (",keepswitches=0".to_string(), DIGESTS_14, [1, 3]),
+        (String::new(), DIGESTS_14, [1, 4]),
+        (",keepswitches=1".to_string(), DIGESTS_KEEPSWITCHES_14, [1, 4]),
+        (",cache=1,keepswitches=1".to_string(), DIGESTS_CACHED_14, [1, 4]),
+        (DEV14_OFF.to_string(), DIGESTS_13, [1, 4]),
+        (format!(",keepswitches=1{}", DEV14_OFF), DIGESTS_KEEPSWITCHES_13, [1, 4]),
+        (format!(",cache=1,keepswitches=1{}", DEV14_OFF), DIGESTS_CACHED_13, [1, 4]),
         (format!(",keepswitches=0{}", DEV13_OFF), DIGESTS, [1, 3]),
         (DEV13_OFF.to_string(), DIGESTS, [1, 4]),
         (format!(",keepswitches=1{}", DEV13_OFF), DIGESTS_KEEPSWITCHES, [1, 4]),

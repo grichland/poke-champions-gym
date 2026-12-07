@@ -17,6 +17,11 @@ use env::{BatchEnv, EnvConfig, RequestKind};
 use players::Rng;
 use std::sync::Arc;
 
+/// The default checks with `theirmega` off (0.9.0.dev14): these tests are about the draws, and below 1 the
+/// worlds' weights lean away from the threes without exactly one Mega Stone holder (Glimmoranite here), so
+/// the item shares no longer follow the table (`a_glimmoranite_three_is_weighted`).
+const DRAWS: Checks = Checks { theirmega: 1.0, ..Checks::ALL };
+
 fn sp(x: &str) -> SpeciesId {
     SpeciesId::from_id(x).unwrap()
 }
@@ -94,7 +99,7 @@ fn glimmora_holds_focus_sash_as_often_as_the_pool() {
     let b = glimmora_leads();
     let (mut mean, keys) = (0.0, 64u64);
     for key in 0..keys {
-        let ws = opponent_worlds_with(&b, 2, &table, 16, None, key, Checks::default());
+        let ws = opponent_worlds_with(&b, 2, &table, 16, None, key, DRAWS);
         assert_eq!(ws.len(), 16);
         let lim = bound(&ws, 0) + 1e-9;
         for (it, want) in [("focussash", sash), ("glimmoranite", stone), ("airballoon", balloon)] {
@@ -118,7 +123,7 @@ fn a_builds_file_with_counts_is_followed() {
         let mut mean = 0.0;
         for key in 0..32u64 {
             for n in [16usize, 24] {
-                let ws = opponent_worlds_with(&b, 2, &table, n, None, key, Checks::default());
+                let ws = opponent_worlds_with(&b, 2, &table, n, None, key, DRAWS);
                 let got = share(&ws, 0, "focussash");
                 assert!((got - sash).abs() <= bound(&ws, 0) + 1e-9, "x{} key {} worlds {}: {:.3}", scale, key, n, got);
                 assert!((share(&ws, 0, "glimmoranite") - 31.0 / 91.0).abs() <= bound(&ws, 0) + 1e-9);
@@ -133,9 +138,9 @@ fn a_builds_file_with_counts_is_followed() {
         }
         assert!((mean - sash).abs() < 0.03, "x{}: {}", scale, mean);
         // the notes' shares (`item_shares`) say the same
-        let ws = opponent_worlds_with(&b, 2, &table, 16, None, 3, Checks::default());
+        let ws = opponent_worlds_with(&b, 2, &table, 16, None, 3, DRAWS);
         let pairs: Vec<(f64, &[Member])> = ws.iter().map(|w| (w.weight, &w.members[..])).collect();
-        let rows = item_shares(&b, &table, &pairs, &|_| false, Checks::default());
+        let rows = item_shares(&b, &table, &pairs, &|_| false, DRAWS);
         let g = rows.iter().find(|r| r.0 == 0).expect("Glimmora's shares");
         assert_eq!(g.1[0].0, item("focussash"), "largest table share first");
         assert!((g.1[0].2 - sash).abs() < 1e-9);
@@ -144,15 +149,39 @@ fn a_builds_file_with_counts_is_followed() {
     }
 }
 
+/// With the default `theirmega` (0.3) the draws are the same, only the weights move: where some worlds
+/// hold exactly one Mega Stone holder (Glimmora with Glimmoranite, or another of the six with its stone)
+/// and others do not, those holding one gain weight, the total unchanged.
+#[test]
+fn a_glimmoranite_three_is_weighted() {
+    let table = env::sets::default_builds();
+    let b = glimmora_leads();
+    let (mut moved, mut up) = (0, 0);
+    for key in 0..16u64 {
+        let off = opponent_worlds_with(&b, 2, &table, 16, None, key, DRAWS);
+        let on = opponent_worlds_with(&b, 2, &table, 16, None, key, Checks::default());
+        let drawn = |ws: &[World]| ws.iter().map(|w| format!("{} {:?}", w.id(), w.members)).collect::<Vec<_>>();
+        assert_eq!(drawn(&on), drawn(&off), "key {}", key);
+        assert!((on.iter().map(|w| w.weight).sum::<f64>() - off.iter().map(|w| w.weight).sum::<f64>()).abs() < 1e-12);
+        if on.iter().any(|w| w.theirmega.is_some()) {
+            moved += 1;
+            // the one-holder worlds gain weight
+            let one = |ws: &[World]| ws.iter().filter(|w| w.holders == 1).map(|w| w.weight).sum::<f64>();
+            up += (one(&on) > one(&off)) as usize;
+        }
+    }
+    assert!(moved > 0 && up == moved, "{} {}", moved, up);
+}
+
 /// A seed decides: the same Battle and key give the same worlds; another key other draws.
 #[test]
 fn the_draws_are_a_function_of_the_key() {
     let table = env::sets::default_builds();
     let b = glimmora_leads();
     let ids = |ws: &[World]| ws.iter().map(|w| format!("{} {:?}", w.id(), w.guesses())).collect::<Vec<_>>();
-    let a = opponent_worlds_with(&b, 2, &table, 16, None, 9, Checks::default());
-    assert_eq!(ids(&a), ids(&opponent_worlds_with(&b, 2, &table, 16, None, 9, Checks::default())));
-    assert!((10..20u64).any(|k| ids(&opponent_worlds_with(&b, 2, &table, 16, None, k, Checks::default())) != ids(&a)));
+    let a = opponent_worlds_with(&b, 2, &table, 16, None, 9, DRAWS);
+    assert_eq!(ids(&a), ids(&opponent_worlds_with(&b, 2, &table, 16, None, 9, DRAWS)));
+    assert!((10..20u64).any(|k| ids(&opponent_worlds_with(&b, 2, &table, 16, None, k, DRAWS)) != ids(&a)));
 }
 
 /// Every turn, replace and preview Battle of `games` games of tower and max_damage on the shipped pool.
@@ -188,12 +217,12 @@ fn item_shares_follow_the_table_in_played_games() {
     let (mut members, mut bounded, mut sum, mut worst) = (0usize, 0usize, 0.0, 0.0f64);
     for (i, b) in bs.iter().enumerate() {
         for n in [16usize, 24] {
-            let ws = opponent_worlds_with(b, 2, &table, n, None, i as u64, Checks::default());
+            let ws = opponent_worlds_with(b, 2, &table, n, None, i as u64, DRAWS);
             for w in &ws {
                 assert!(world_problems(b, w).is_empty(), "{}", w.id());
             }
             let pairs: Vec<(f64, &[Member])> = ws.iter().map(|w| (w.weight, &w.members[..])).collect();
-            for (slot, rows) in item_shares(b, &table, &pairs, &|_| false, Checks::default()) {
+            for (slot, rows) in item_shares(b, &table, &pairs, &|_| false, DRAWS) {
                 let err = rows.iter().map(|r| (r.1 - r.2).abs()).fold(0.0f64, f64::max);
                 members += 1;
                 sum += err;

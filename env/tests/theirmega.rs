@@ -1,6 +1,6 @@
 //! `theirmega` (0.9.0.dev14, pcsa request P of 7 Dec 2026): the opponent's worlds whose three does not hold
 //! exactly one Mega Stone holder weigh W times as much, the weights renormalised to their sum; W = 0 leaves
-//! them out; W = 1 (the default) changes nothing. Cases from pcsa's live log of 4 Dec
+//! them out; W = 1 changes nothing; the default is 0.3 (`THEIRMEGA_DEFAULT`). Cases from pcsa's live log of 4 Dec
 //! (`env/tests/data/live_meganium_greninja.jsonl`: their six hold Meganium and Greninja, a Runerigus lead,
 //! Meganium enters on turn 2 and Mega Evolves on turn 3, Greninja enters on turn 5).
 
@@ -110,18 +110,28 @@ fn drawn(ws: &[World]) -> Vec<String> {
     ws.iter().map(|w| format!("{} {:?}", w.id(), w.members)).collect()
 }
 
-/// The default is off, and off (W = 1) changes nothing: no world is marked, the weights are the
-/// completions' shares as before, and `one_mega` with 1 (or above) leaves a list as it is.
+/// The default is 0.3 (fitted on pcsa's battles, 7 Dec 2026), everywhere but the presets of older
+/// versions; off (W = 1) changes nothing: no world is marked, the weights are the completions' shares as
+/// before, and `one_mega` with 1 (or above) leaves a list as it is. (That W = 1 gives the worlds of
+/// 0.9.0.dev13 bit for bit is shown by the pinned digests: env/tests/scorer_budget.rs and
+/// scorer_playouts.rs with `theirmega=1` give dev13's.)
 #[test]
 fn off_changes_nothing() {
-    assert_eq!(THEIRMEGA_DEFAULT, 1.0);
+    assert_eq!(THEIRMEGA_DEFAULT, 0.3);
     assert_eq!(Checks::default().theirmega, THEIRMEGA_DEFAULT);
     assert_eq!(Checks::NONE.theirmega, THEIRMEGA_DEFAULT);
+    assert_eq!(Checks::ALL.theirmega, THEIRMEGA_DEFAULT);
+    assert_eq!(Checks::DEV12.theirmega, 1.0);
+    assert_eq!(Checks::DEV10.theirmega, 1.0);
     assert_eq!(Config::default().checks.theirmega, THEIRMEGA_DEFAULT);
     for b in [preview(), at(2), at(4)] {
         for text in [STONES, NO_STONES] {
             let ws = worlds(&b, text, 1.0);
-            assert_eq!(format!("{:?}", ws), format!("{:?}", env::lookahead::opponent_worlds_with(&b, 2, &table(text), 24, None, b.key, Checks::default())));
+            // the default acts where a world holds exactly one and another does not
+            let dflt = env::lookahead::opponent_worlds_with(&b, 2, &table(text), 24, None, b.key, Checks::default());
+            assert_eq!(drawn(&dflt), drawn(&ws));
+            let mixed = ws.iter().any(|w| w.holders == 1) && ws.iter().any(|w| w.holders != 1);
+            assert_eq!(dflt.iter().any(|w| w.theirmega.is_some()), mixed);
             assert!(ws.iter().all(|w| w.theirmega.is_none()));
             assert!((total(&ws) - 1.0).abs() < 1e-12);
             let comps = env::worlds::completions(&b, None);
@@ -241,6 +251,33 @@ fn a_revealed_mega_counts_once() {
         } else {
             assert_eq!(format!("{:?}", on), format!("{:?}", ws));
         }
+    }
+}
+
+/// The item the Battle shows wins over the build: another item shown, or the item gone, is no stone
+/// (a Mega Stone cannot be taken from a Pokemon that can use it, so this holds also while items may have
+/// changed hands, where the draws keep a build against the item shown), and its own stone shown is one.
+#[test]
+fn the_item_shown_wins_over_the_build() {
+    let b = preview();
+    let me = slot(&b, "meganium");
+    let base = b.sides[1].team[me as usize];
+    assert!(!base.mega && base.item == ItemState::Unknown);
+    let stone = ItemId::from_id("meganiumite").unwrap();
+    let (lefties, greninjite) = (ItemId::from_id("leftovers").unwrap(), ItemId::from_id("greninjite").unwrap());
+    let with = env::from_battle::OppGuess { slot: me, item: Some(stone), ..Default::default() };
+    let without = env::from_battle::OppGuess { slot: me, item: Some(lefties), ..Default::default() };
+    let none = env::from_battle::OppGuess { slot: me, ..Default::default() };
+    let shown = |item: ItemState| MonState { item, ..base };
+    // nothing shown: the build decides
+    assert!(stone_holder(&base, &with) && !stone_holder(&base, &without) && !stone_holder(&base, &none));
+    for g in [&with, &without, &none] {
+        assert!(!stone_holder(&shown(ItemState::Held(lefties)), g));
+        assert!(!stone_holder(&shown(ItemState::Gone(Some(lefties))), g));
+        assert!(!stone_holder(&shown(ItemState::Gone(None)), g));
+        // another species' stone is not its own
+        assert!(!stone_holder(&shown(ItemState::Held(greninjite)), g));
+        assert!(stone_holder(&shown(ItemState::Held(stone)), g));
     }
 }
 

@@ -96,8 +96,8 @@ fn switches_mask_their_facts() {
     assert_eq!(c("lookahead@checks=0,sash=1").mask(), F_SASH);
     assert!(c("lookahead@checks=0").clause);
     assert_eq!(c("lookahead@berry=0,sash=0,clause=0"), Checks { berry: false, sash: false, clause: false, ..Checks::ALL });
-    // 0.9.0.dev10's checks: also without 0.9.0.dev13's
-    assert_eq!(c("lookahead@berry=0,sash=0,clause=0,speed_one=0,scarf=0,speedhp=0,damage=0"), Checks::DEV10);
+    // 0.9.0.dev10's checks: also without 0.9.0.dev13's and 0.9.0.dev14's
+    assert_eq!(c("lookahead@berry=0,sash=0,clause=0,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1"), Checks::DEV10);
     assert!(Config::parse("lookahead@megaspent=0").is_none(), "no Mega Stone rule: a team may carry any number");
     assert!(Config::parse("lookahead@berry=2").is_none() && Config::parse("lookahead@clause=x").is_none());
 }

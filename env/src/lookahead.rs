@@ -57,14 +57,23 @@
 //!   (`teams::DateFilter`; with one world too, for the fill's prior). From a pool, `seenweight=W`
 //!   (default 1) adds the live sightings: per battle in a "pcsa-ladder" team's `brings`, W times each
 //!   brought member's build shares (`sets::BuildTable::of_pool`); ignored with `builds`.
-//!   `theirmega=W` (0..1, default `worlds::THEIRMEGA_DEFAULT`, 1: off; 0.9.0.dev14, pcsa request P): a world
-//!   whose three does not hold exactly one Mega Stone holder (a member that Mega Evolved, or whose build
-//!   holds a Mega Stone of its species, as `onemega` tests ours) weighs W times as much, the worlds'
-//!   weights renormalised to their sum; W = 0 leaves those worlds out, unless none would be left; nothing
-//!   changes when no world, or every world, holds exactly one (`worlds::one_mega`). A weight, not a mask:
-//!   their real three held no holder or two in about one game in five (pcsa's counts). At team preview and in
-//!   the turn search alike; not with `worlds` 1 (the single world, and team preview's fill per three, are
-//!   unchanged). Rule count `theirmega`; with W below 1 the notes' worlds carry `holders` and `theirmega`.
+//!   `theirmega=W` (0..1, default 0.3 `worlds::THEIRMEGA_DEFAULT`, 1: off; 0.9.0.dev14, pcsa request P): a
+//!   world whose three does not hold exactly one Mega Stone holder (a member that Mega Evolved, or whose item
+//!   shown, else whose build, is a Mega Stone of its species, as `onemega` tests ours) weighs W times as
+//!   much, the worlds' weights renormalised to their sum; W = 0 leaves those worlds out, unless none would
+//!   be left; nothing changes when no world, or every world, holds exactly one (`worlds::one_mega`). A
+//!   weight, not a mask: their real three held no holder or two in about one game in five (pcsa's counts).
+//!   The default 0.3 was fitted on pcsa's 121 Reg M-D battles with all three of theirs seen (7 Dec 2026):
+//!   the three's probability as P(three) proportional to its bring weight x (P1 + W (1 - P1)), P1 its chance
+//!   of exactly one holder from the build shares, gave the best log-likelihood at W = 0.45 (95% interval
+//!   0.24 to 0.79, +4.0 over W = 1; flat within 1 nat from 0.30 to 0.65), and with the holders known from
+//!   each battle's reviewed builds 0.26; 0.3 is within about 1 nat of the best in every variant fitted. W = 0
+//!   would have ruled out 11 of the 121 real threes. At team preview and in the turn search alike; not with
+//!   `worlds` 1 (the single world, and team preview's fill per three, are unchanged). At team preview W acts
+//!   only on the weighted mean: the worst term counts every world kept in full, whatever its weight (so W =
+//!   0, which removes them, is a different rule from a small W), and with `previewms` the lightest worlds
+//!   are the first not built. Rule count `theirmega`; with W below 1 the notes' worlds carry `holders` and
+//!   `theirmega`.
 //! - Evidence checks (with worlds): builds are also excluded by what the battle showed without a reveal
 //!   (`battle::facts`): `choice_lock` (two different moves in one stay: no Choice item) and `entry` (no
 //!   entry announcement: not that ability or item), and the item effects (`battle::facts_items`)
@@ -91,8 +100,9 @@
 //!   section 2.2, `scored_preview`): our options are every three `onemega` allows, each with each member as
 //!   lead (`lead=` keeps only its species' lead in the threes holding it); their worlds every possible three
 //!   (`worlds::completions`, weighted by `brings`) with builds as the turn search draws them (`theirmega`
-//!   weighting those that do not hold exactly one Mega Stone holder, W = 0 leaving them out: a world kept
-//!   in the list would still count in the worst term), each with each
+//!   weighting those that do not hold exactly one Mega Stone holder, by default 0.3; W = 0 leaving them out:
+//!   a world kept in the list still counts in full in the worst term, so W above 0 acts on the mean only),
+//!   each with each
 //!   member as lead at a third of the three's weight, heaviest first; one position per (option, world): our
 //!   Battle at our first turn request (`scorer::turn_one`), all in one call (`Batch::preview`); an option's
 //!   score `blend` x its weighted mean value + (1 - `blend`) x its worst; the best wins, an exact tie going to

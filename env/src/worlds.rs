@@ -37,15 +37,20 @@
 //!   the table's (the search notes).
 //! - Mega Stone holders (`Checks::theirmega` W, 0.9.0.dev14, pcsa request P of 7 Dec 2026): once a world's
 //!   builds are drawn its holders are counted (`World::holders`, `stone_holder`: a member that Mega Evolved,
-//!   or whose build holds a Mega Stone of its species, as `lookahead`'s `onemega` tests ours). With W below 1
+//!   or whose item shown, else whose build, is a Mega Stone of its species, as `lookahead`'s `onemega` tests
+//!   ours). With W below 1 (the default 0.3, `THEIRMEGA_DEFAULT`)
 //!   a world whose three does not hold exactly one has its weight multiplied by W, then every world's weight
 //!   by one factor so that they sum as before (`one_mega`; `World::theirmega`); when no world, or every world,
 //!   holds exactly one, nothing changes. W = 0: those worlds are left out (unless none would be left). A
 //!   weight, not a mask: pcsa counted 0 holders in 15% of the threes brought in Reg M-D, 2 in 5%. The draws
 //!   are made first (a world's holders are known only once drawn), so below 1 the worlds' item shares no
 //!   longer follow the table's counts for the species that hold a stone in some builds (`item_shares` shows
-//!   it). W = 1 (`THEIRMEGA_DEFAULT`): off, the worlds as before bit for bit. `lookahead`'s single world
-//!   (`worlds` 1) is not weighted.
+//!   it), and the effective bring rates no longer follow `brings` (a six's only holder is brought more
+//!   often than its rate). The factor acts on the builds drawn, not on a three's chance of holding exactly
+//!   one: when a stone build is rare the few worlds that drew it take the weight (with W = 0 possibly all of
+//!   it), and each call (each of team preview's `previewdraws`) decides alone. A world weighted down costs
+//!   the search as much as any other. W = 1: off, the worlds as before bit for bit. `lookahead`'s single
+//!   world (`worlds` 1) is not weighted.
 //! - A world's id: completion (its three preview indices, ascending), draw number and redraw count (the
 //!   candidates its draws passed over, excluded now, over its three), as `c013-d0-r2`.
 //! - Evidence (`Checks`): the facts the Battle recorded about a Pokemon without a reveal
@@ -148,9 +153,12 @@ pub const EXCLUSIONS: [(Exclusion, &str); N_EXCLUSIONS] = [
 /// The number of `Exclusion` kinds.
 pub const N_EXCLUSIONS: usize = 14;
 
-/// The default of `Checks::theirmega` (`lookahead` option `theirmega`): 1, off (the worlds as before
-/// 0.9.0.dev14). The fitted default is to be set here.
-pub const THEIRMEGA_DEFAULT: f64 = 1.0;
+/// The default of `Checks::theirmega` (`lookahead` option `theirmega`), 0.9.0.dev14: 0.3, fitted on pcsa's
+/// 121 Reg M-D battles with all three of theirs seen (7 Dec 2026; `lookahead`'s header). 1 is off, the
+/// worlds as before. Changing it changes `NONE` and `ALL` (`checks` leaves the option) but not `DEV12` and
+/// `DEV10` (1, as those versions had); the tests that rebuild an older version's default from option strings
+/// (`DEV13_OFF` in env/tests/scorer_budget.rs and the like) carry `theirmega=1`.
+pub const THEIRMEGA_DEFAULT: f64 = 0.3;
 
 /// The evidence checks in use (`lookahead` options `checks`, `choice_lock`, `entry`, `leftovers`,
 /// `life_orb`, `rocky_helmet`, `berry`, `sash`, `speed`, `speedfix`), and the item rule `clause`, the
@@ -240,10 +248,10 @@ impl Checks {
         theirmega: THEIRMEGA_DEFAULT,
     };
     /// The default of 0.9.0.dev11 and dev12: without the evidence of 0.9.0.dev13
-    /// (`speed_one=0,scarf=0,speedhp=0,damage=0`).
-    pub const DEV12: Checks = Checks { speed_one: false, scarf: false, speedhp: false, damage: false, ..Checks::ALL };
+    /// (`speed_one=0,scarf=0,speedhp=0,damage=0`) and with 0.9.0.dev14's `theirmega` off (`theirmega=1`).
+    pub const DEV12: Checks = Checks { speed_one: false, scarf: false, speedhp: false, damage: false, theirmega: 1.0, ..Checks::ALL };
     /// The default of 0.9.0.dev10: without the Sitrus Berry and Focus Sash checks and the item rules of
-    /// 0.9.0.dev11 (`berry=0,sash=0,clause=0`), nor 0.9.0.dev13's.
+    /// 0.9.0.dev11 (`berry=0,sash=0,clause=0`), nor 0.9.0.dev13's, nor 0.9.0.dev14's `theirmega`.
     pub const DEV10: Checks = Checks { berry: false, sash: false, clause: false, ..Checks::DEV12 };
     /// The fact bits these checks read.
     pub fn mask(self) -> u32 {
@@ -1242,15 +1250,24 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
 }
 
 /// Opposing Pokemon `m` holds a Mega Stone in a world whose build for it is `g`: it Mega Evolved, or the
-/// build's item is a Mega Stone of its species as the Battle knows it (as brought, the base species also
+/// item the Battle shows for it (held, or used up or removed) is a Mega Stone of its species, or, with no
+/// item shown, the build's item is (the species as the Battle knows it: as brought, the base species also
 /// after a Mega Evolution; `lookahead`'s `onemega` tests ours the same way). A member that Mega Evolved
-/// counts once whatever its build holds.
+/// counts once whatever its build holds. The item shown wins over the build also while items may have
+/// changed hands (`items_may_move`, where the draws do not exclude a build against it): a Mega Stone cannot
+/// be taken from a Pokemon that can use it, so another item shown, or its item gone, means it brought none,
+/// and its own stone shown means it did.
 pub fn stone_holder(m: &MonState, g: &OppGuess) -> bool {
     if m.mega || m.form.map_or(false, |f| f.data().is_mega) {
         return true;
     }
     let Some(sp) = m.species.or(m.preview) else { return false };
-    g.item.map_or(false, |it| it.data().mega_stone.iter().any(|(from, _)| *from == sp))
+    let own = |it: ItemId| it.data().mega_stone.iter().any(|(from, _)| *from == sp);
+    match m.item {
+        ItemState::Held(x) | ItemState::Gone(Some(x)) => own(x),
+        ItemState::Gone(None) => false,
+        ItemState::Unknown => g.item.map_or(false, own),
+    }
 }
 
 /// The Mega Stone holders among world members `ms` of Battle `b` (`stone_holder`).

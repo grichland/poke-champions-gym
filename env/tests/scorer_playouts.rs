@@ -185,17 +185,20 @@ fn zero(_: &Position, _: u8) -> f32 {
 /// eb6da6e, 0.9.0.dev9 before playouts; 0x5b23dde3bf2217e1 at 0.9.0.dev8, before the worlds followed the counts), and `previewplayouts=0` or `previewturns` given change nothing.
 #[test]
 fn without_playouts_the_preview_is_unchanged() {
-    assert_eq!(preview_digest("", 0), DIGEST_DEV13);
-    // 0.9.0.dev13's evidence off and its notes key (`reasons.damage`) left out: 0.9.0.dev11's digest
-    assert_eq!(preview_digest(",speed_one=0,scarf=0,speedhp=0,damage=0", 1), DIGEST_DEV11);
+    assert_eq!(preview_digest("", 0), DIGEST_DEV14);
+    // 0.9.0.dev14's `theirmega` off: 0.9.0.dev13's digest (the notes carry `holders` and `theirmega` only
+    // below 1)
+    assert_eq!(preview_digest(",theirmega=1", 0), DIGEST_DEV13);
+    // and 0.9.0.dev13's evidence off and its notes key (`reasons.damage`) left out: 0.9.0.dev11's digest
+    assert_eq!(preview_digest(",speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1", 1), DIGEST_DEV11);
 }
 
-/// With what 0.9.0.dev11 added to the worlds turned off (`berry=0,sash=0,clause=0`) and the notes' new keys
+/// With what 0.9.0.dev11 added to the worlds turned off (`berry=0,sash=0,clause=0`; and dev13's and dev14's) and the notes' new keys
 /// (the `sitrus_berry` and `focus_sash` reasons, `can_mega`) left out, the previews digest as before the world
 /// quality (on the 874 teams alone as at 0.9.0.dev8).
 #[test]
 fn without_the_world_options_the_preview_is_as_before() {
-    assert_eq!(preview_digest(",berry=0,sash=0,clause=0,speed_one=0,scarf=0,speedhp=0,damage=0", 2), DIGEST_WORLDS_OFF);
+    assert_eq!(preview_digest(",berry=0,sash=0,clause=0,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1", 2), DIGEST_WORLDS_OFF);
 }
 
 /// The notes without the keys `strip` names: 1, what 0.9.0.dev13 added (`damage`); 2, also what
@@ -281,14 +284,26 @@ const DIGEST_DEV11: u64 = 0xde4b_bb18_f612_5962;
 /// 0.9.0.dev13's shipped pool; on 0.9.0.dev12's pool 0xaf13_9f48_c42d_5071 (the evidence branch's pin).
 const DIGEST_DEV13: u64 = 0xb173_4b0d_2c23_a2d5;
 
+/// The same at 0.9.0.dev14: `theirmega` at its default 0.3 weights the worlds whose three does not hold
+/// exactly one Mega Stone holder, and the notes' worlds carry `holders` and `theirmega`. With `theirmega=1`
+/// the previews digest as `DIGEST_DEV13`.
+const DIGEST_DEV14: u64 = 0x1dc0_1e09_5bf2_c630;
+
 /// With the material scorer (uniform odds, no `ours`: our side the built-in one-turn worst case) and
 /// `previewturns=200`, the playouts reach the game's end; every playout is accounted for. Previews 0, 1 and 5
 /// of `previews(6, 43)` (0.9.0.dev13: on its shipped pool the first two meet no replacement the engine
-/// refuses, the sixth does).
+/// refuses, the sixth does). As named (`theirmega` 0.3, 0.9.0.dev14's default) and with `theirmega=1`
+/// (0.9.0.dev13's worlds and counts).
 #[test]
 fn playouts_reach_the_end_of_the_game() {
+    for (extra, want) in [("", FIXED_REPLACES), (",theirmega=1", FIXED_REPLACES_DEV13)] {
+        playouts_end(extra, want);
+    }
+}
+
+fn playouts_end(extra: &str, want: [i64; 3]) {
     let ps: Vec<(usize, Battle)> = previews(6, 43).into_iter().enumerate().filter(|(k, _)| PREVIEWS.contains(k)).collect();
-    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2,previewplayouts=1,previewms=0,previewturns=200,onemega=1").unwrap(), Box::new(env::scorer::Material::default())).unwrap();
+    let mut p = LookaheadPlayer::with_scorer(Config::parse(&format!("lookahead@threads=2,previewplayouts=1,previewms=0,previewturns=200,onemega=1{}", extra)).unwrap(), Box::new(env::scorer::Material::default())).unwrap();
     let mut fixed = Vec::new();
     for (i, (k, b)) in ps.iter().enumerate() {
         let k = *k;
@@ -319,15 +334,19 @@ fn playouts_reach_the_end_of_the_game() {
     // replace requests where our Battle offered a replacement the engine refused (it had not read the turn's
     // rows yet): the engine's first stood in, counted in the notes and the counts
     assert_eq!(f["scorer_playout_replace_fixed"], fixed.iter().sum::<i64>() as u64);
-    assert_eq!(fixed, FIXED_REPLACES.to_vec());
+    assert_eq!(fixed, want.to_vec(), "{}", extra);
 }
 
 /// The previews of `previews(6, 43)` played above.
 const PREVIEWS: [usize; 3] = [0, 1, 5];
 
-/// `replace_fixed` of the previews above with the shipped pool of 0.9.0.dev13 (with 0.9.0.dev11's, the first
-/// two alone: [3, 0], preview 0's 3 playouts failing before the fix)
-const FIXED_REPLACES: [i64; 3] = [0, 0, 7];
+/// `replace_fixed` of the previews above with the shipped pool of 0.9.0.dev13 and 0.9.0.dev14's default
+/// `theirmega` (0.3: other worlds weigh more, so other picks and playouts).
+const FIXED_REPLACES: [i64; 3] = [0, 0, 5];
+
+/// The same with `theirmega=1`, as at 0.9.0.dev13 (with 0.9.0.dev11's pool, the first two alone: [3, 0],
+/// preview 0's 3 playouts failing before the fix)
+const FIXED_REPLACES_DEV13: [i64; 3] = [0, 0, 7];
 
 /// Both sides follow the scorer's odds: in the first playout, each of our choices is the action our odds
 /// favoured at that position and each of theirs the action their odds favoured whenever it was one of their

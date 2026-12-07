@@ -231,7 +231,9 @@ fn weights_from_a_brings_file() {
         text.push('}');
         let path = std::env::temp_dir().join(format!("cg-preview-brings-{}-{}.json", std::process::id(), k));
         std::fs::write(&path, &text).unwrap();
-        let (mut p, _) = player(&format!("lookahead@threads=2,brings={}", path.display()), zero);
+        // `theirmega=1`: the weights are the bring rates' alone (0.9.0.dev14's default 0.3 moves those of the
+        // threes without exactly one Mega Stone holder)
+        let (mut p, _) = player(&format!("lookahead@threads=2,theirmega=1,brings={}", path.display()), zero);
         p.teampreview(&pv.b, &mut players::Rng::new(1));
         let n = notes(&mut p);
         let worlds = arr(&n, "worlds");
@@ -321,7 +323,8 @@ fn the_blend_chooses_as_by_hand() {
     }
     let pv = &previews(1, 13, Arc::new(shipped_pool()), false)[0];
     for (blend, want) in [(0.8, 1usize), (1.0, 1), (0.0, 2), (0.6, 2)] {
-        let (mut p, _) = player(&format!("lookahead@threads=2,blend={}", blend), f);
+        // `theirmega=1`: every world at the same weight (0.9.0.dev14's default 0.3 weights some down)
+        let (mut p, _) = player(&format!("lookahead@threads=2,theirmega=1,blend={}", blend), f);
         let picks = p.teampreview(&pv.b, &mut players::Rng::new(1));
         let n = notes(&mut p);
         let opts = arr(&n, "options");

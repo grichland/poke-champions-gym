@@ -59,15 +59,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev13-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev14-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev13-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev14-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev13: see "0.9.0.dev13" below; 0.9.0.dev12: see "0.9.0.dev12" below; 0.9.0.dev11: see "0.9.0.dev11" below; 0.9.0.dev10: see "0.9.0.dev10" below; 0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+tells builds apart (0.9.0.dev14: see "0.9.0.dev14" below; 0.9.0.dev13: see "0.9.0.dev13" below; 0.9.0.dev12: see "0.9.0.dev12" below; 0.9.0.dev11: see "0.9.0.dev11" below; 0.9.0.dev10: see "0.9.0.dev10" below; 0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
 with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
 restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
@@ -85,6 +85,19 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
+
+### 0.9.0.dev14
+
+`lookahead@theirmega` (pcsa's request P), on by default at 0.3: the opponent's worlds, at team preview with a
+scorer and in the turn search, whose three does not hold exactly one Mega Stone holder (a member that Mega
+Evolved, or whose item shown, else whose drawn build, is a Mega Stone of its species, as `onemega` tests ours)
+weigh 0.3 times as much, the worlds' weights renormalised to their sum; `theirmega=1` is 0.9.0.dev13's worlds bit
+for bit, `theirmega=0` leaves those worlds out. A weight, not a mask: of pcsa's 121 Reg M-D battles with all
+three of theirs seen, their three held one holder in 80%, none in 15%, two in 5%. 0.3 was fitted on those battles
+(7 Dec 2026; best log-likelihood of the real three at 0.45, flat from 0.30 to 0.65, 0.26 with the holders known;
+the option's row below). The notes' worlds gain `holders` and `theirmega`, the rule counts `theirmega`
+(contracts/LIVE.md). What changes with the default is the weight of some worlds, so the scorer tests' digests are
+re-pinned; with `theirmega=1` each gives 0.9.0.dev13's value. `worlds=1` is unchanged.
 
 ### 0.9.0.dev13
 
@@ -1100,7 +1113,7 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `since` | `YYYY-MM-DD` (none) | the table keeps only the teams or sightings dated on or after that day (undated ones are left out); with `recent`, the N most recent of those. A builds file left with no build is refused; the notes' `table` says what was kept |
 | `unseen` | 0, 1 (0) | with `worlds` 2 or more: 0, the opponent in the search switches only to those that have entered (its forced replacement still offers the unseen ones when nothing else is left, as with one world); 1, to any member of its world. Why 0: with the built-in reward replies are judged by the worst ones, and an unseen full-HP switch-in in every world made the player 3 to 4 points weaker against three built-in opponents; `unseen=1` remains for callers whose scoring weighs replies by likelihood |
 | `onemega` | 0, 1 (0) | team preview: only threes with exactly one Mega Stone holder (our set's item is a Mega Stone of its species) are compared, when our team has one and such a three exists; with no opposing preview shown, max damage's picks are adjusted the same way |
-| `theirmega` | 0..1 (1) | with `worlds` 2 or more, in the turn search and at team preview with a scorer: a world whose three does not hold exactly one Mega Stone holder (a member that Mega Evolved, or whose drawn build holds a Mega Stone of its species, as `onemega` tests ours) weighs W times as much, the worlds' weights renormalised to their sum; 0 leaves those worlds out (team preview's score takes the worst over its worlds, where a world kept at any weight counts in full), unless none would be left; nothing changes when no world, or every world, holds exactly one. A weight, not a mask: of pcsa's 121 Reg M-D battles with all three of theirs seen, their three held one holder in 80%, none in 15%, two in 5% (pcsa request P). The builds are drawn first, so below 1 the worlds' item shares (`item_shares`) no longer follow the table's counts for a species seen with and without its stone. Below 1 each world of `notes.search` (turns and team preview) gains `holders` and `theirmega` (true: weighted; false: only renormalised; null: the rule did not act), and the rule count `theirmega` counts the decisions where it acted. 1 is off (`worlds::THEIRMEGA_DEFAULT`, the fitted default to come); not with `worlds` 1, whose single world and per-three fill are unchanged (0.9.0.dev14) |
+| `theirmega` | 0..1 (0.3) | with `worlds` 2 or more, in the turn search and at team preview with a scorer: a world whose three does not hold exactly one Mega Stone holder (a member that Mega Evolved, or whose item shown, else whose drawn build, is a Mega Stone of its species, as `onemega` tests ours) weighs W times as much, the worlds' weights renormalised to their sum; 0 leaves those worlds out unless none would be left; nothing changes when no world, or every world, holds exactly one. A weight, not a mask: of pcsa's 121 Reg M-D battles with all three of theirs seen, their three held one holder in 80%, none in 15%, two in 5% (pcsa request P). The default 0.3 was fitted on those battles (7 Dec 2026): best log-likelihood of the real three at W = 0.45 (95% interval 0.24 to 0.79), flat within 1 nat from 0.30 to 0.65, 0.26 with the holders known; W = 0 would have ruled out 11 of the 121 real threes. At team preview W acts on the weighted mean only: the worst term counts every world kept in full, whatever its weight (so 0, which leaves them out, is a different rule from a small W), and with `previewms` the lightest worlds are the first not built. The builds are drawn first, so below 1 the worlds' item shares (`item_shares`) no longer follow the table's counts for a species seen with and without its stone, and the effective bring rates no longer follow `brings`; the weight acts on the builds drawn, so when a stone build is rare the few worlds that drew it take the weight; a world weighted down costs the search as much as another. Below 1 each world of `notes.search` (turns and team preview) gains `holders` and `theirmega` (true: weighted; false: only renormalised; null: the rule did not act on its worlds), and the rule count `theirmega` counts the decisions searched in worlds and the team previews with a scorer where it acted. 1 is off (`worlds::THEIRMEGA_DEFAULT` holds the default); not with `worlds` 1, whose single world and per-three fill are unchanged (0.9.0.dev14) |
 | `lead` | species ids joined by `+` (none) | team preview: the first listed species (as brought, so a Mega by its base species) that is among the three chosen leads; the three are unchanged. An unknown id is refused |
 | `seed` | any (0) | mixed into the draws |
 | `fill` | 1, 2 (2) | the placeholders the fill tries after the species' moves in the table: 2 a STAB move per type and a coverage move, 1 without the coverage move; either way the fill completes four moves |
