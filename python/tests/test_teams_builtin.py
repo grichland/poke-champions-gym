@@ -177,7 +177,7 @@ def test_dropped_teams_have_reasons():
 # Since 0.9.0.dev15 the shipped pool (1252 teams) draws by its teams' own weights (op.gg teams at 3), so the
 # unweighted stream is pinned on its 874 plain teams as a pool of their own (_plain_file; the same 874 as in
 # 0.9.0.dev13, 42 sets repaired then, so not dev1's 36ffd2e9..., 3cbb022a..., 92a6e3ed...; live 6c07566e...,
-# 2f41065d..., d8944d5f...). The 1027-team pool's values above were 41944fed... (seeds 7), bc5a18fd... (123),
+# 2f41065d..., d8944d5f...). The 1027-team pool's values above were 41944fed... (seed 7), bc5a18fd... (123),
 # e4949bf4... (stage3); live 23a6fecf..., e11fc690..., b2d9fd5d....
 GOLDEN = {
     (7, 1, "real"): "d31d00104f01ec63d8ba7c120d294077349922afb1f94d2b946abb0b9c2652e0",
@@ -224,8 +224,8 @@ GOLDEN_LIVE = {
     (5, 1, "stage3"): "eb8d12d3a7db0cab8fdef94104d8d4410349a7380f13bfd14d188e7aacdcf454",
 }
 
-# the shipped 1252-team pool as it draws by default (0.9.0.dev15), seed 7, one thread: the rows-first order
-# and the live order
+# the shipped 1252-team pool as it draws by default (0.9.0.dev15), seed 7: the rows-first order and the live
+# order, the same at one thread and at four
 GOLDEN_SHIPPED = {
     False: "6ed5c8ca631e3c49940bdbf66e7e40dc391704cf7a81e6b1e0af394c7f134c31",
     True: "393585f527f5473088407eff9a5e007fbc7e972d7202ad0bcc6aa67a4e8f254e",
@@ -251,6 +251,9 @@ def test_shipped_stream_pinned():
     # the shipped pool as it draws by default (its teams' own weights), both orders
     assert _digest(7, 1, "real", replace_before_rows=False) == GOLDEN_SHIPPED[False]
     assert _digest(7, 1, "real", replace_before_rows=True) == GOLDEN_SHIPPED[True]
+    # the thread count changes nothing
+    assert _digest(7, 4, "real", replace_before_rows=False) == GOLDEN_SHIPPED[False]
+    assert _digest(7, 4, "real", replace_before_rows=True) == GOLDEN_SHIPPED[True]
 
 
 def test_weights_are_validated():

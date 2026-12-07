@@ -144,13 +144,13 @@ use std::sync::{Arc, Mutex};
 /// pcsa 61dc7f7: other games, another build table), on which the one-world case differs with the options off;
 /// 0.9.0.dev11's pool still gives (0xc94f4a82291c338b, 227), (0xf1a6f7a79b5b3099, 104) and
 /// (0xb5ede91d8ef078ab, 104).
-const GOLDEN: &[(u64, usize)] = &[(0x040e501b8eb40bc1, 205), (0xaa55245df9feeeb9, 104), (0xa8c0ab3cbc963d8b, 101)];
+const GOLDEN: &[(u64, usize)] = &[(0x040e501b8eb40bc1, 205), (0xaa55245df9feeeb9, 104), (0xbf16e81273f32cd2, 101)];
 
 /// `GOLDEN_CASES` on the shipped pool with the options that turn off what 0.9.0.dev11 added to the worlds
 /// (`berry=0,sash=0,clause=0`; `keepswitches=0` too, which changes nothing at depth 1): the digests of the
 /// shipped pool before the world quality and contract 0.7 (commit f1c2fa1; on 0.9.0.dev11's pool
 /// (0xb3672cb831f7a9ad, 227), (0x753bc1280cf4cb2f, 104) and (0xb5ede91d8ef078ab, 104)).
-const WORLDS_OFF_GOLDEN: &[(u64, usize)] = &[(0xba469181e429bf49, 205), (0x0359ae2ef3e32e0f, 104), (0x97c7cd5f582ed8f7, 101)];
+const WORLDS_OFF_GOLDEN: &[(u64, usize)] = &[(0xba469181e429bf49, 205), (0x0359ae2ef3e32e0f, 104), (0xc777ff8abc5b2385, 101)];
 
 const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2", 30, 5), ("lookahead@threads=2,worlds=2,samples=2", 15, 6), ("lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
 
@@ -159,7 +159,7 @@ const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2", 30, 5), ("lo
 /// on the shipped pool with the world quality. On the 874 teams with `berry=0,sash=0,clause=0` (contract 0.7
 /// alone): (0xe807cf078afbc222, 207), (0xdc239daa09fd11dd, 108) and (0x80c720833ebe4e54, 109). On 0.9.0.dev11's
 /// pool: (0x1f5bf73d89124608, 227), (0xbd0ace72dd81c9ce, 104) and (0x53d4900d6de085c6, 104).
-const GOLDEN_CACHED: &[(u64, usize)] = &[(0x4934242d56be9568, 205), (0xaf0958d2771b2b7f, 104), (0x9582f2a7b541a957, 101)];
+const GOLDEN_CACHED: &[(u64, usize)] = &[(0x4934242d56be9568, 205), (0xaf0958d2771b2b7f, 104), (0x3db6fffa83186629, 101)];
 
 /// `GOLDEN` and `GOLDEN_CACHED` are the values without the evidence of 0.9.0.dev13, now with it off
 /// (`DEV13_OFF`); `GOLDEN_13` and `GOLDEN_CACHED_13` are those with it on (the default), on 0.9.0.dev13's
@@ -191,20 +191,26 @@ const DEV14_OFF: &str = "theirmega=1,previewmega=0,theirlead=none,rewardmix=0,se
 const DEV15_OFF: &str = "rewardmix=0,seenweight=1";
 /// The one-world case moves too: its fill reads the one-sided speed facts and puts freed points into HP
 /// (on 0.9.0.dev13's pool; on 0.9.0.dev15's it does not move).
-const GOLDEN_13: &[(u64, usize)] = &[(0xaef42edbe86744ad, 205), (0x175d4e067fe5f73b, 104), (0xa8c0ab3cbc963d8b, 101)];
-const GOLDEN_CACHED_13: &[(u64, usize)] = &[(0xd2772f426af5e690, 205), (0x8e873ceac5666b80, 104), (0x9582f2a7b541a957, 101)];
+const GOLDEN_13: &[(u64, usize)] = &[(0xaef42edbe86744ad, 205), (0x175d4e067fe5f73b, 104), (0xbf16e81273f32cd2, 101)];
+const GOLDEN_CACHED_13: &[(u64, usize)] = &[(0xd2772f426af5e690, 205), (0x8e873ceac5666b80, 104), (0x3db6fffa83186629, 101)];
 /// `GOLDEN_13` and `GOLDEN_CACHED_13` with 0.9.0.dev14's default `theirmega` 0.3: the two cases with worlds
 /// move (the worlds without exactly one Mega Stone holder weigh less); the one-world case is not weighted.
-const GOLDEN_14: &[(u64, usize)] = &[(0x6d326002a02aed13, 205), (0xa44da66e48b2337d, 104), (0xa8c0ab3cbc963d8b, 101)];
-const GOLDEN_CACHED_14: &[(u64, usize)] = &[(0x893241c27a705183, 205), (0xa546d423180427a4, 104), (0x9582f2a7b541a957, 101)];
+const GOLDEN_14: &[(u64, usize)] = &[(0x6d326002a02aed13, 205), (0xa44da66e48b2337d, 104), (0xbf16e81273f32cd2, 101)];
+const GOLDEN_CACHED_14: &[(u64, usize)] = &[(0x893241c27a705183, 205), (0xa546d423180427a4, 104), (0x3db6fffa83186629, 101)];
 /// `GOLDEN_14` and `GOLDEN_CACHED_14` with 0.9.0.dev15's default `rewardmix` 0.1 (each line end's value 10%
 /// the line's built-in reward: other scores, other games); with `rewardmix=0` (`DEV15_OFF`) the `*_14` values.
 ///
 /// Every digest in this file re-pinned 7 Dec 2026 to what d96ed56 gives (commit 2af6f4b's code): the
 /// values pinned with 0.9.0.dev15 were not what its committed code gives (the same decision counts, other
 /// search values, every option set alike; old values in the commit that re-pinned them).
-const GOLDEN_15: &[(u64, usize)] = &[(0x9d1535ffbf22a585, 205), (0x835b4c6beffb2d47, 104), (0xe969255e3a11988a, 101)];
-const GOLDEN_CACHED_15: &[(u64, usize)] = &[(0xd4c430cc3a30286d, 205), (0x3459eff266def715, 104), (0xa79ba4eab9f07b8c, 101)];
+/// The one-world case (`rowsfirst=1`) moved again with the Battle's Emergency Exit / Wimp Out fix (the Ability
+/// row takes the holder out; at d96ed56 0xa8c0ab3cbc963d8b in `GOLDEN`, `GOLDEN_13`, `GOLDEN_14`,
+/// 0x9582f2a7b541a957 cached, 0xe969255e3a11988a and 0xa79ba4eab9f07b8c with the defaults, 0x97c7cd5f582ed8f7
+/// with the world options off): only its search builds its views with the rows first (a replace request sees
+/// the rows of its turn), so only it scores Battles between such a row and the replacement's `enter`; the two
+/// live-order cases meet the same rows (thousands, in the worlds searched) and do not move.
+const GOLDEN_15: &[(u64, usize)] = &[(0x9d1535ffbf22a585, 205), (0x835b4c6beffb2d47, 104), (0x7363aa9ea7f62971, 101)];
+const GOLDEN_CACHED_15: &[(u64, usize)] = &[(0xd4c430cc3a30286d, 205), (0x3459eff266def715, 104), (0xf4dc90a36a9dfd02, 101)];
 
 /// `name` with options added.
 fn with(name: &str, extra: &str) -> String {

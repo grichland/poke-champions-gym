@@ -378,8 +378,10 @@ struct Decisions {
     opp_replacing: u64,
     /// both seats replace at once, but not a fainted replacement against a fainted active (not G10-2.2)
     opp_replacing_other: u64,
-    /// their active leaves at the same request (switch flag set), so its queued action never runs
+    /// their active leaves at the same request (switch flag set), so its queued action never runs; and of
+    /// those, the ones that still had an action queued (cancelled when it switches out)
     opp_leaving: u64,
+    opp_leaving_queued: u64,
     passes_on: u64,
     passes_checked: u64,
     wrong: Vec<String>,
@@ -408,13 +410,16 @@ fn check_decision(env: &BatchEnv, g: usize, ob: &ObsArrays, t: &mut Decisions, p
     // its switch-out cancels its actions (switchIn's queue.cancelAction)
     let o = 1 - seat;
     let leaving = st.single_mon(o).switch_flag;
-    let yet = !st.single_mon(o).fainted && !leaving && st.queue.as_slice().iter().any(|a| a.side as usize == o && matches!(a.kind, ActionKind::Move | ActionKind::Switch));
+    let alive = !st.single_mon(o).fainted;
+    let queued = st.queue.as_slice().iter().any(|a| a.side as usize == o && matches!(a.kind, ActionKind::Move | ActionKind::Switch));
+    let yet = alive && !leaving && queued;
     // G10-2.2 is a fainted replacement while their active fainted too (contract section 8); their switch at
     // the same moment for another cause (a pivot against our Emergency Exit) is counted apart
     let both = st.options()[o].kind == Kind::Replace;
     let opp_replacing = both && want == DecisionType::Fainted && st.single_mon(o).fainted;
     t.opp_yet += yet as u64;
-    t.opp_leaving += (leaving && !st.single_mon(o).fainted) as u64;
+    t.opp_leaving += (leaving && alive) as u64;
+    t.opp_leaving_queued += (leaving && alive && queued) as u64;
     t.opp_replacing += opp_replacing as u64;
     t.opp_replacing_other += (both && !opp_replacing) as u64;
     if (f[G10_2_1] == 1.0) != yet {
@@ -460,6 +465,9 @@ fn decision_type_agrees() {
     for k in ["Pivot", "Fainted", "ForcedExit"] {
         assert!(t.by_type.get(k).copied().unwrap_or(0) > 0, "no {} replace met: {:?}", k, t);
     }
+    // an opposing active leaving at the request with its action still queued (their Eject Button against
+    // our U-turn: the engine cancels that action) is met, and opp_yet_to_act is checked 0 for it
+    assert!(t.opp_leaving_queued >= 1, "no opposing active left with an action queued: {:?}", t);
     w.truncate(20);
     assert!(w.is_empty(), "decision block differs from the State:\n{}", w.join("\n"));
 }
@@ -630,4 +638,138 @@ fn oracle_prior_holds_every_choice() {
     assert!(t.player_misses.keys().all(|k| k.starts_with("illusion:")), "the player's opp_prior ruled out a choice: {:?} {:#?}", t.player_misses, t.examples);
     m.truncate(20);
     assert!(m.is_empty(), "the oracle opp_prior ruled out the recorded choice:\n{}", m.join("\n"));
+}
+
+/// A set in teams.json's format with the given stat points.
+fn set_json(sp: &str, item: &str, ability: &str, moves: &[&str], nature: &str, evs: &str) -> String {
+    let mv: Vec<String> = moves.iter().map(|m| format!("{:?}", m)).collect();
+    format!(r#"{{"species":"{}","item":"{}","ability":"{}","moves":[{}],"nature":"{}","evs":{{{}}},"gender":"M"}}"#, sp, item, ability, mv.join(","), nature, evs)
+}
+
+#[derive(Default, Debug)]
+struct EmergencyExit {
+    /// seat 0's replace request after its U-turn dropped Golisopod to half before Golisopod moved (both
+    /// sides switch; Golisopod's move is cancelled), and seat 1's at the same moment (its Emergency Exit
+    /// against seat 0's pivot)
+    ours_pivot: u64,
+    theirs_forced: u64,
+    /// the turn requests after them: the Emergency Exit side's leave run grew by one, from each seat
+    runs_checked: u64,
+}
+
+/// Our U-turn drops their Emergency Exit Golisopod to half before it moves: in Champions both sides switch,
+/// and the engine cancels Golisopod's queued move. At our pivot replace request the Battle has their active
+/// out (the Ability row takes it out, as an Eject Button's Used row does), so opp_yet_to_act is 0; the type
+/// is ours a Pivot. The mirror, from Golisopod's seat (their U-turn into our Emergency Exit): a ForcedExit,
+/// opp_yet_to_act 0 (they acted), our active out. The order_agreement checks against the engine
+/// (`check_decision`) hold at every replace request, every Battle agrees with the State and has no anomaly,
+/// and the departure is counted once (the leave run is 1 at the next turn request).
+#[test]
+fn emergency_exit_against_a_pivot() {
+    // three members with no item that are never brought
+    let rest = |c: &str| {
+        [
+            set_json("Snorlax", "", "Thick Fat", &["Body Slam"], "Serious", r#""hp":32"#),
+            set_json("Gyarados", "", "Intimidate", &["Waterfall"], "Serious", r#""hp":32"#),
+            set_json(c, "", if c == "Garchomp" { "Rough Skin" } else { "Intimidate" }, &["Earthquake"], "Serious", r#""hp":32"#),
+        ]
+        .join(",")
+    };
+    // seat 0: three U-turn users, all faster than Golisopod; Dragapult's Life Orb and Corviknight's Rocky
+    // Helmet write rows after the Emergency Exit row
+    let pivots = format!(
+        "[{},{},{},{}]",
+        set_json("Dragapult", "Life Orb", "Infiltrator", &["U-turn", "Dragon Darts", "Phantom Force", "Protect"], "Jolly", r#""atk":32,"spe":32"#),
+        set_json("Corviknight", "Rocky Helmet", "Pressure", &["U-turn", "Brave Bird", "Roost", "Body Press"], "Jolly", r#""hp":32,"spe":32"#),
+        set_json("Scizor", "Leftovers", "Technician", &["U-turn", "Bullet Punch", "Swords Dance", "Roost"], "Jolly", r#""atk":32,"spe":32"#),
+        rest("Salamence"),
+    );
+    // seat 1: Golisopod (no Mega Stone, no priority move first) leads
+    let golis = format!(
+        "[{},{},{},{}]",
+        set_json("Golisopod", "Leftovers", "Emergency Exit", &["Liquidation", "Leech Life", "Iron Head", "Swords Dance"], "Adamant", r#""hp":32,"atk":32"#),
+        set_json("Tyranitar", "", "Sand Stream", &["Rock Slide", "Crunch"], "Serious", r#""hp":32"#),
+        set_json("Toxapex", "", "Regenerator", &["Surf", "Recover"], "Serious", r#""hp":32"#),
+        rest("Garchomp"),
+    );
+    let mut pool = TeamPool::from_json(&format!("[{},{}]", golis, pivots)).expect("teams");
+    assert!(pool.errors.is_empty(), "{:?}", pool.errors);
+    // the second team for seat 0 only, the first for seat 1 only
+    pool.set_weights(&[0.0, 1.0], &[1.0, 0.0], false).expect("weights");
+    let pool = Arc::new(pool);
+    let mut t = Decisions::default();
+    let mut e = EmergencyExit::default();
+    for seed in 1..=6u64 {
+        let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 300, checks: true, keep_records: true, auto_locked: true, replace_before_rows: false, pickers: [Picker::Manual; 2] };
+        let mut env = BatchEnv::new(pool.clone(), cfg);
+        let mut ob = ObsArrays::new(1);
+        let mut legal = Vec::new();
+        // per seat: the Emergency Exit side's leave run at the replace request (the last completed turn's),
+        // checked at that seat's next turn request in the same game
+        let mut run_due: [Option<u8>; 2] = [None; 2];
+        let mut game = 0;
+        while env.games_done < 2 {
+            if env.games_done != game {
+                game = env.games_done;
+                run_due = [None; 2];
+            }
+            let p = env.pending(0);
+            let seat = p.seat as usize;
+            env.observe_batch(ob.batch()).unwrap();
+            env.legal_actions(0, &mut legal);
+            let act = match p.kind {
+                RequestKind::Preview => env::batch::preview_action([0, 1, 2]).unwrap(),
+                RequestKind::Replace => {
+                    check_decision(&env, 0, &ob, &mut t, "emergency_exit");
+                    let st = env.slot(0).game.state;
+                    let o = 1 - seat;
+                    let b = env.battle(0, seat);
+                    let d = obs::decision(b, ReqKind::Replace);
+                    let ee = |s: usize| st.single_mon(s).ability == cg_engine::sim::data::abilities::EMERGENCYEXIT && !st.single_mon(s).fainted && st.single_mon(s).switch_flag && st.single_mon(s).switch_flag_move.is_none();
+                    let pivoting = |s: usize| !st.single_mon(s).fainted && st.single_mon(s).switch_flag_move == moves::UTURN;
+                    let queued = st.queue.as_slice().iter().any(|a| a.side as usize == o && matches!(a.kind, ActionKind::Move | ActionKind::Switch));
+                    if seat == 0 && pivoting(0) && ee(1) && queued {
+                        // our pivot; their Golisopod leaves too and its move never runs
+                        e.ours_pivot += 1;
+                        assert_eq!(b.active(battle::Side::Opp), None, "seed {}: their Golisopod is still on the field", seed);
+                        assert_eq!((d.kind, d.opp_yet_to_act), (DecisionType::Pivot, false), "seed {}", seed);
+                        run_due[0] = Some(b.track.sides[1].leave_run);
+                    }
+                    if seat == 1 && ee(1) && pivoting(0) {
+                        // the mirror: their U-turn into our Emergency Exit
+                        e.theirs_forced += 1;
+                        assert_eq!(b.active(battle::Side::Own), None, "seed {}: our Golisopod is still on the field", seed);
+                        assert_eq!((d.kind, d.opp_yet_to_act), (DecisionType::ForcedExit, false), "seed {}", seed);
+                        run_due[1] = Some(b.track.sides[0].leave_run);
+                    }
+                    legal[0]
+                }
+                RequestKind::Turn => {
+                    if let Some(before) = run_due[seat].take() {
+                        // Golisopod's side left once that turn: its leave run grew by one
+                        let side = if seat == 0 { 1 } else { 0 };
+                        let tr = env.battle(0, seat).track.sides[side];
+                        assert_eq!((tr.leave_run, tr.left_now), (before + 1, false), "seed {} seat {}: {:?}", seed, seat, tr);
+                        e.runs_checked += 1;
+                    }
+                    // seat 0 U-turns, seat 1 uses Liquidation
+                    if legal.contains(&0) {
+                        0
+                    } else {
+                        legal[0]
+                    }
+                }
+            };
+            env.act(&[act]).unwrap();
+        }
+        let c = &env.counters;
+        assert_eq!(c.errors, 0, "seed {}", seed);
+        assert_eq!(c.agree.unexplained(), 0, "seed {}: disagreements {:?}", seed, c.agree.examples);
+        assert_eq!(c.anomalies.unexplained(), 0, "seed {}: anomalies {:?}", seed, c.anomalies.examples);
+        assert_eq!(c.rebuild_equal, c.rebuilt, "seed {}: rebuilt Battles differ", seed);
+    }
+    eprintln!("emergency exit against a pivot: {:?}; {:?}", e, t);
+    assert!(e.ours_pivot >= 1 && e.theirs_forced >= 1 && e.runs_checked >= 2, "{:?}", e);
+    assert!(t.opp_leaving_queued >= 1, "{:?}", t);
+    assert!(t.wrong.is_empty(), "decision block differs from the State:\n{}", t.wrong.join("\n"));
 }
