@@ -125,8 +125,13 @@
 //!   root and every (our action, their choice, draw) line, pending replacements played on to our next turn
 //!   request (ours: the best; theirs: the blend with equal odds), in one call; each world's root odds
 //!   mapped onto its choices; an action's score in a world `blend` x its odds-weighted values +
-//!   (1 - `blend`) x its worst; `discount`, `onehit`, `replies` and `width` unused, `samples` 1 unless
-//!   given, depth 1 unless given. Depth 2..=4 (`MAX_SCORER_DEPTH`; 5 refused): the leaves that are
+//!   (1 - `blend`) x its worst; `discount`, `onehit`, `replies` and `width` unused (`discount` and `onehit`
+//!   used with `rewardmix` above 0), `samples` 1 unless given, depth 1 unless given. `rewardmix` W (0..1,
+//!   default 0.1 (`REWARDMIX_DEFAULT`, the owner, 7 Dec 2026); 0: off, as before bit for bit; pcsa's request Q, 0.9.0.dev15): each line end's value v, once
+//!   asked, becomes (1 - W) x v + W x f(R), R its line's built-in reward from the root (the counted changes
+//!   of `position` turn by turn, less the leaf's `one_hit`), f(R) = mid + half x tanh(R / `rewardscale`)
+//!   (default 11) on the scorer's scale; finished games keep their end values; the blends, the worst term,
+//!   the pruning and the backup act on the mixed values (`Mix`). Depth 2..=4 (`MAX_SCORER_DEPTH`; 5 refused): the leaves that are
 //!   positions of ours searched one turn further the same way, one call per level, every position's own odds
 //!   onto its choices; depth 2 unpruned; from depth 3 the best `rootkeep` root actions by their depth-1
 //!   score, with `rootmargin` also those within it of the best (at most `rootmax`; only they can be chosen),
@@ -229,6 +234,15 @@ pub struct Config {
     /// turn on: each position of ours searched further, and the opponent's replacements inside its lines),
     /// 0..=1; None (default): `blend`. The root keeps `blend` (contracts/SCORER.md section 2.1 step 6)
     pub innerblend: Option<f64>,
+    /// with a scorer (pcsa's request Q, 0.9.0.dev15): the share W, 0..=1, of the built-in reward in each line
+    /// end's value, (1 - W) x the scorer's value + W x f(R), R the line's built-in reward from the root
+    /// (`share`, `discount`, `onehit`) and f(R) = mid + half x tanh(R / `rewardscale`) on the scorer's scale;
+    /// default 0.1 (`REWARDMIX_DEFAULT`); 0: the scorer's value alone, as before bit for bit; 1: the built-in reward alone, on the
+    /// scorer's tree (contracts/SCORER.md section 2.1 step 6)
+    pub rewardmix: f64,
+    /// with a scorer and `rewardmix` above 0: the built-in reward that maps to tanh(1) of the scorer's half
+    /// range, above 0 to 1000 (default 11: one full Pokemon's value, `mon_value(1, share)`)
+    pub rewardscale: f64,
     /// with a scorer: the environment's order, for our replace requests inside a line (`between`): false
     /// (default) the live order, a replace request before the rows of its turn; true the rows first
     pub rowsfirst: bool,
@@ -267,8 +281,8 @@ pub struct Config {
     pub filter: crate::teams::DateFilter,
     /// the weight of a live sighting in the table drawn from the pool in use (or the shipped pool): each
     /// "pcsa-ladder" team adds, per battle in its `brings`, this many times each brought member's build
-    /// shares on top of the team's own count (`sets::BuildTable::of_pool`; default 1: a sighting counts as
-    /// a pool team; 0: none). Ignored with `builds` (the file is the table)
+    /// shares on top of the team's own count (`sets::BuildTable::of_pool`; default 5, `SEENWEIGHT_DEFAULT`,
+    /// since 0.9.0.dev15 (1 before: a sighting counted as a pool team); 0: none). Ignored with `builds` (the file is the table)
     pub seenweight: f64,
     /// with a scorer at team preview: section 2.2's pick, then our options played out against their worlds
     /// by the scorer as the policy of both sides, successive halving within `previewms` (contracts/SCORER.md
@@ -306,16 +320,23 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), theirlead: THEIRLEAD_DEFAULT.to_vec(), previewmega: true, rules: crate::masks::Rules::default(), blend: 0.8, innerblend: None, rowsfirst: false, rootkeep: 3, rootmargin: 0.0, rootmax: 6, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), seenweight: 1.0, threads: 0, cache: false, keepswitches: false, keepourswitches: false, memory_mb: default_memory_mb(), given: Vec::new(), checks: crate::worlds::Checks::default() }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), theirlead: THEIRLEAD_DEFAULT.to_vec(), previewmega: true, rules: crate::masks::Rules::default(), blend: 0.8, innerblend: None, rewardmix: REWARDMIX_DEFAULT, rewardscale: 11.0, rowsfirst: false, rootkeep: 3, rootmargin: 0.0, rootmax: 6, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), seenweight: SEENWEIGHT_DEFAULT, threads: 0, cache: false, keepswitches: false, keepourswitches: false, memory_mb: default_memory_mb(), given: Vec::new(), checks: crate::worlds::Checks::default() }
     }
 }
+
+/// `seenweight`'s default: one live sighting counts 5 pool sets (the owner's order, 7 Dec 2026: live 5, op.gg 3,
+/// the plain pool 1; 0.9.0.dev15, 1 before).
+pub const SEENWEIGHT_DEFAULT: f64 = 5.0;
+
+/// `rewardmix`'s default: 10% of each line end's value from the built-in reward (the owner, 7 Dec 2026).
+pub const REWARDMIX_DEFAULT: f64 = 0.1;
 
 /// The default of `Config::theirlead` (`lookahead` option `theirlead`; the owner's rule of 7 Dec 2026):
 /// Grimmsnarl and both Ninetales forms lead whenever they are in their six.
 pub const THEIRLEAD_DEFAULT: [SpeciesId; 3] = [species::GRIMMSNARL, species::NINETALES, species::NINETALESALOLA];
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, seenweight 0..1000, megaonly 0|1, unseen 0|1, onemega 0|1, theirmega 0..1, lead=SPECIES[+SPECIES...], theirlead=SPECIES[+SPECIES...]|none, previewmega 0|1, checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, speed_one 0|1, scarf 0|1, speedhp 0|1, damage 0|1, damage_hard 0|1, movefix 0|1, clause 0|1, blend 0..1, innerblend 0..1, rowsfirst 0|1, rootkeep 1..11, rootmargin 0..1000, rootmax 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1, keepourswitches 0|1 and memory_mb 0..1048576 (with a scorer); and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, seenweight 0..1000, megaonly 0|1, unseen 0|1, onemega 0|1, theirmega 0..1, lead=SPECIES[+SPECIES...], theirlead=SPECIES[+SPECIES...]|none, previewmega 0|1, checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, speed_one 0|1, scarf 0|1, speedhp 0|1, damage 0|1, damage_hard 0|1, movefix 0|1, clause 0|1, blend 0..1, innerblend 0..1, rewardmix 0..1, rewardscale above 0 to 1000, rowsfirst 0|1, rootkeep 1..11, rootmargin 0..1000, rootmax 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1, keepourswitches 0|1 and memory_mb 0..1048576 (with a scorer); and sets, oracle";
 
 /// Deepest search with a scorer.
 pub const MAX_SCORER_DEPTH: u8 = 4;
@@ -358,7 +379,7 @@ impl Config {
     /// evidence check), then `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `berry`,
     /// `sash`, `speed`, `speedfix`, `speed_one`, `scarf`, `speedhp` and `damage` (each, whatever their order);
     /// `movefix`, `clause` and `damage_hard` (not touched by `checks`); with a scorer `blend`, `innerblend`,
-    /// `rowsfirst`, `rootkeep`, `rootmargin`, `rootmax`, `keeptheirs`, `mass`, `keepours`, `budget_ms`, `previewscorer`, `previewms`, `previewdraws`,
+    /// `rewardmix`, `rewardscale`, `rowsfirst`, `rootkeep`, `rootmargin`, `rootmax`, `keeptheirs`, `mass`, `keepours`, `budget_ms`, `previewscorer`, `previewms`, `previewdraws`,
     /// `previewplayouts`, `previewturns`, `threads`, `cache`, `keepswitches`, `keepourswitches` and `memory_mb`;
     /// the rule masks (`masks::KEYS`,
     /// `masks::Rules::from_options`).
@@ -398,6 +419,8 @@ impl Config {
                 "theirmega" => theirmega = Some(real(&|x| (0.0..=1.0).contains(&x), "a number 0..1")?),
                 "blend" => c.blend = real(&|x| (0.0..=1.0).contains(&x), "a number 0..1")?,
                 "innerblend" => c.innerblend = Some(real(&|x| (0.0..=1.0).contains(&x), "a number 0..1")?),
+                "rewardmix" => c.rewardmix = real(&|x| (0.0..=1.0).contains(&x), "a number 0..1")?,
+                "rewardscale" => c.rewardscale = real(&|x| x > 0.0 && x <= 1000.0, "a number above 0 to 1000")?,
                 "checks" => all = Some(int(0, 1)? == 1),
                 "choice_lock" => each[0] = Some(int(0, 1)? == 1),
                 "entry" => each[1] = Some(int(0, 1)? == 1),
@@ -1374,6 +1397,10 @@ pub struct WorldRun {
     /// `worlds::World::holders` and `worlds::World::theirmega`
     pub holders: u8,
     pub theirmega: Option<bool>,
+    /// with a scorer and `rewardmix` above 0: per action the parts of `scores`, the scorer's and the reward's
+    /// (f(R)) on the scorer's scale, (1 - W) x the first + W x the second (None where the score is None);
+    /// else None
+    pub parts: Option<Vec<Option<(f64, f64)>>>,
 }
 
 fn panic_text(p: &Box<dyn std::any::Any + Send>) -> String {
@@ -1461,11 +1488,55 @@ impl Node {
 }
 
 /// A leaf kept to be searched one turn further: its State, our view there and the seed of the step that
-/// reached it.
+/// reached it; with `rewardmix` its line's built-in reward from the root without the leaf's one hit (`Mix`;
+/// else 0, never read).
 struct Kept {
     st: State,
     v: crate::views::Views,
     seed: u64,
+    r: f64,
+}
+
+/// `rewardmix` W above 0 with a scorer (pcsa's request Q, contracts/SCORER.md section 2.1 step 6): each line
+/// end's value v becomes (1 - W) x v + W x f(R) once the scorer has answered, R the line's built-in reward
+/// from the decision's root as the search without a scorer sums it (each turn's `counted` change of
+/// `position`, replacements played on inside a turn part of it, less the leaf's `one_hit` with `onehit`),
+/// f(R) = mid + half x tanh(R / `rewardscale`) on the scorer's scale. Turn t is the level, at a replace root
+/// the level less one (at least 1): the replacement and the next turn both count as the first.
+#[derive(Clone, Copy, Debug)]
+struct Mix {
+    w: f64,
+    scale_r: f64,
+    share: f64,
+    discount: f64,
+    onehit: bool,
+    mid: f64,
+    half: f64,
+    replace: bool,
+}
+
+impl Mix {
+    /// A line's reward on the scorer's scale.
+    fn f(&self, r: f64) -> f64 {
+        self.mid + self.half * (r / self.scale_r).tanh()
+    }
+
+    /// A line end's value `v` mixed with its reward `r` (NaN: none, `v` kept).
+    fn mixed(&self, v: f64, r: f64) -> f64 {
+        if r.is_nan() {
+            v
+        } else {
+            (1.0 - self.w) * v + self.w * self.f(r)
+        }
+    }
+
+    /// The reward of a line from `p0` (the built-in position where its turn started) and `r0` (the reward
+    /// before that turn) to `st` at level `level`: without and with the leaf's one hit.
+    fn line(&self, st: &State, p0: f64, r0: f64, level: u8) -> (f64, f64) {
+        let t = if self.replace { level.saturating_sub(1).max(1) } else { level } as u32;
+        let rl = r0 + counted(position(st, 0, self.share) - p0, t, self.discount);
+        (rl, rl - if self.onehit { one_hit(st, 0, self.share) } else { 0.0 })
+    }
 }
 
 /// A hash of a State for the transposition cache (equal States hash equal; positions are compared in full
@@ -1518,11 +1589,17 @@ struct PlayOn {
     /// (not asked again)
     cache: Option<Cache>,
     hits: usize,
+    /// `rewardmix` (None: off), the line being built's start (the built-in position where its turn started,
+    /// the reward before it: set by the builders per parent), and per row the reward of each leaf at a turn
+    /// (its line's, the one hit taken; NaN: no reward, the row's value kept; empty with `rewardmix` off)
+    mix: Option<Mix>,
+    line: (f64, f64),
+    rew: Vec<f64>,
 }
 
 impl PlayOn {
     fn new(rows: usize, scale: (f64, f64), keep: bool) -> PlayOn {
-        PlayOn { obs: crate::observe::ObsArrays::new(rows), pos: Vec::with_capacity(rows), rows: Vec::with_capacity(64), scale, ended: 0, replaced: 0, capped: 0, steps: 0, between: 0, keep, kept: Vec::new(), cache: None, hits: 0 }
+        PlayOn { obs: crate::observe::ObsArrays::new(rows), pos: Vec::with_capacity(rows), rows: Vec::with_capacity(64), scale, ended: 0, replaced: 0, capped: 0, steps: 0, between: 0, keep, kept: Vec::new(), cache: None, hits: 0, mix: None, line: (0.0, 0.0), rew: Vec::new() }
     }
 
     /// The row of a leaf kept for a deeper search asked before in this build that is this one (the same
@@ -1540,9 +1617,10 @@ impl PlayOn {
 
     /// The row asked before in this build whose arrays are those just written at row `p` (not yet asked)
     /// and whose line has the same `between` chain and parent, if any: then row `p` is cleared for the next
-    /// position (it is never asked: the batch holds no row for it).
-    fn found_arrays(&mut self, h: u64, p: usize, base: &crate::scorer::Position) -> Option<usize> {
-        let q = self.cache.as_ref()?.map.get(&h)?.iter().map(|&q| q as usize).find(|&q| self.same_line(q, base) && self.kept.get(q).map_or(true, |k| k.is_none()) && crate::scorer::same_entry(&self.obs, q, p))?;
+    /// position (it is never asked: the batch holds no row for it). With `rewardmix` a leaf's (`want`, its
+    /// reward) also only with the same reward bit for bit: the same arrays need not be the same State.
+    fn found_arrays(&mut self, h: u64, p: usize, base: &crate::scorer::Position, want: Option<f64>) -> Option<usize> {
+        let q = self.cache.as_ref()?.map.get(&h)?.iter().map(|&q| q as usize).find(|&q| self.same_line(q, base) && self.kept.get(q).map_or(true, |k| k.is_none()) && want.map_or(true, |w| self.rew.get(q).map_or(false, |x| x.to_bits() == w.to_bits())) && crate::scorer::same_entry(&self.obs, q, p))?;
         crate::scorer::clear_entry(&mut self.obs, p);
         Some(q)
     }
@@ -1574,13 +1652,15 @@ impl PlayOn {
             // observed); one of the last level only on its arrays (compared once they are written)
             let line = mix((base.prev as i64 + 1) as u64, (base.parent as i64 + 1) as u64);
             let h = self.cache.as_ref().map(|_| mix(mix(state_hash(&st), line), if self.keep { mix(2, seed) } else { 1 }));
+            // `rewardmix`: the line's reward without and with the leaf's one hit
+            let rw = self.mix.map(|mx| mx.line(&st, self.line.0, self.line.1, base.level));
             if let Some(q) = h.filter(|_| self.keep).and_then(|h| self.found_kept(h, &st, &v, seed, &base)) {
                 self.hits += 1;
                 return Ok(Node::Pos(q));
             }
             let p = self.pos.len();
             crate::scorer::observe(&v, &mut self.obs, p)?;
-            if let Some(q) = h.filter(|_| !self.keep).and_then(|h| self.found_arrays(h, p, &base)) {
+            if let Some(q) = h.filter(|_| !self.keep).and_then(|h| self.found_arrays(h, p, &base, rw.map(|x| x.1))) {
                 self.hits += 1;
                 return Ok(Node::Pos(q));
             }
@@ -1589,9 +1669,13 @@ impl PlayOn {
             if let Some(h) = h {
                 self.remember(h, p);
             }
+            if let Some((_, r)) = rw {
+                self.rew.resize(p, f64::NAN);
+                self.rew.push(r);
+            }
             if self.keep {
                 self.kept.resize_with(p, || None);
-                self.kept.push(Some(Box::new(Kept { st, v, seed })));
+                self.kept.push(Some(Box::new(Kept { st, v, seed, r: rw.map_or(0.0, |x| x.0) })));
             }
             return Ok(Node::Pos(p));
         }
@@ -1607,7 +1691,7 @@ impl PlayOn {
             let h = self.cache.as_ref().map(|_| mix(mix(state_hash(&st), line), 3));
             let p = self.pos.len();
             crate::scorer::observe(&v, &mut self.obs, p)?;
-            let p = match h.and_then(|h| self.found_arrays(h, p, &base)) {
+            let p = match h.and_then(|h| self.found_arrays(h, p, &base, None)) {
                 Some(q) => {
                     self.hits += 1;
                     q
@@ -1686,6 +1770,9 @@ fn join(mut parts: Vec<PlayOn>, worlds: usize, roots: bool, pool: Option<&crate:
         let m = pl.pos.len();
         crate::scorer::truncate(&mut pl.obs, m);
         pl.kept.resize_with(m, || None);
+        if pl.mix.is_some() {
+            pl.rew.resize(m, f64::NAN);
+        }
         return (pl, vec![0; worlds]);
     }
     let firsts: Vec<usize> = parts.iter().scan(0, |a, p| {
@@ -1698,8 +1785,12 @@ fn join(mut parts: Vec<PlayOn>, worlds: usize, roots: bool, pool: Option<&crate:
     let obs = crate::scorer::concat(&parts.iter().map(|p| (&p.obs, p.pos.len())).collect::<Vec<_>>(), pool);
     let mut pl = PlayOn::new(0, parts[0].scale, parts[0].keep);
     pl.obs = obs;
+    pl.mix = parts[0].mix;
     pl.pos.reserve(total);
     pl.kept.reserve(total);
+    if pl.mix.is_some() {
+        pl.rew.reserve(total);
+    }
     for (p, &first) in parts.iter_mut().zip(&firsts) {
         let m = p.pos.len();
         pl.pos.extend(p.pos.drain(..).map(|mut x| {
@@ -1714,6 +1805,11 @@ fn join(mut parts: Vec<PlayOn>, worlds: usize, roots: bool, pool: Option<&crate:
         let mut k = std::mem::take(&mut p.kept);
         k.resize_with(m, || None);
         pl.kept.extend(k);
+        if pl.mix.is_some() {
+            let mut r = std::mem::take(&mut p.rew);
+            r.resize(m, f64::NAN);
+            pl.rew.extend(r);
+        }
         pl.ended += p.ended;
         pl.replaced += p.replaced;
         pl.capped += p.capped;
@@ -1837,6 +1933,12 @@ pub struct Scored {
     pub blend: f64,
     /// the blend below the root (`innerblend`, else `blend`)
     pub innerblend: f64,
+    /// `rewardmix` (0: off) and `rewardscale` (pcsa's request Q), and with `rewardmix` above 0 per action
+    /// the parts of the final score, the scorer's and the reward's on the scorer's scale (the worlds'
+    /// weighted means of `WorldRun::parts`; None where the score is None)
+    pub rewardmix: f64,
+    pub rewardscale: f64,
+    pub parts: Option<Vec<Option<(f64, f64)>>>,
     pub scale: (f64, f64),
     /// building the positions' arrays and in the scorer
     pub obs_ms: f64,
@@ -1981,6 +2083,91 @@ fn pair_value(draws: &[Node], vals: &[f64], blend: f64) -> f64 {
     }
 }
 
+/// `rewardmix`: the values `vals` just asked mixed with their rows' rewards `rew` (NaN or missing: none,
+/// the value kept), their parts pushed on `sv` (the scorer's value) and `zv` (the reward on the scorer's
+/// scale; a value without a reward: the value, in both).
+fn mix_values(mx: &Mix, vals: &mut [f64], rew: &[f64], sv: &mut Vec<f64>, zv: &mut Vec<f64>) {
+    for (p, v) in vals.iter_mut().enumerate() {
+        let r = rew.get(p).copied().unwrap_or(f64::NAN);
+        sv.push(*v);
+        zv.push(if r.is_nan() { *v } else { mx.f(r) });
+        *v = mx.mixed(*v, r);
+    }
+}
+
+/// `scorer::blended` of the mixed values `m` taken apart: the same choices (those not NaN, the odds `p`
+/// renormalised, the first worst), applied to the parts `s` and `z`.
+fn blended_parts(m: &[f64], s: &[f64], z: &[f64], p: &[f64], blend: f64) -> Option<(f64, f64)> {
+    let ok: Vec<usize> = (0..m.len()).filter(|&j| !m[j].is_nan()).collect();
+    if ok.is_empty() {
+        return None;
+    }
+    let w: f64 = ok.iter().map(|&j| p.get(j).copied().unwrap_or(0.0)).sum();
+    let mean = |x: &[f64]| if w > 0.0 { ok.iter().map(|&j| p[j] * x[j]).sum::<f64>() / w } else { ok.iter().map(|&j| x[j]).sum::<f64>() / ok.len() as f64 };
+    let low = ok.iter().map(|&j| m[j]).fold(f64::INFINITY, f64::min);
+    let jw = ok.iter().copied().find(|&j| m[j] == low).unwrap_or(ok[0]);
+    Some((blend * mean(s) + (1.0 - blend) * s[jw], blend * mean(z) + (1.0 - blend) * z[jw]))
+}
+
+/// `Node::value` taken apart into its parts (`sv`, `zv`; a finished game: its value in both).
+fn node_parts(node: &Node, vals: &[f64], sv: &[f64], zv: &[f64], blend: f64) -> (f64, f64) {
+    const NONE: (f64, f64) = (f64::NAN, f64::NAN);
+    match node {
+        Node::Fixed(v) => (*v, *v),
+        Node::Pos(p) => {
+            if vals[*p].is_finite() {
+                (sv[*p], zv[*p])
+            } else {
+                NONE
+            }
+        }
+        Node::Choose(rows) => {
+            let x = node.value(vals, blend);
+            if x.is_nan() {
+                return NONE;
+            }
+            rows.iter()
+                .find_map(|r| {
+                    let vs: Vec<f64> = r.iter().map(|y| y.value(vals, blend)).collect();
+                    let ones = vec![1.0; vs.len()];
+                    (crate::scorer::blended(&vs, &ones, blend) == Some(x)).then(|| {
+                        let (ss, zs): (Vec<f64>, Vec<f64>) = r.iter().map(|y| node_parts(y, vals, sv, zv, blend)).unzip();
+                        blended_parts(&vs, &ss, &zs, &ones, blend)
+                    })
+                })
+                .flatten()
+                .unwrap_or(NONE)
+        }
+    }
+}
+
+/// `pair_value` taken apart: the mean of its draws' parts, NaN when the pair's value is.
+fn pair_parts(draws: &[Node], vals: &[f64], sv: &[f64], zv: &[f64], blend: f64) -> (f64, f64) {
+    if pair_value(draws, vals, blend).is_nan() {
+        return (f64::NAN, f64::NAN);
+    }
+    let xs: Vec<(f64, f64)> = draws.iter().map(|x| node_parts(x, vals, sv, zv, blend)).collect();
+    let k = xs.len() as f64;
+    (xs.iter().map(|x| x.0).sum::<f64>() / k, xs.iter().map(|x| x.1).sum::<f64>() / k)
+}
+
+/// `mean_scores` of the worlds' parts: the same weights over the same worlds.
+fn mean_parts(per_world: &[Vec<Option<(f64, f64)>>], weights: &[f64], n: usize) -> Vec<Option<(f64, f64)>> {
+    (0..n)
+        .map(|i| {
+            let (mut s, mut z, mut w) = (0.0, 0.0, 0.0);
+            for (pw, x) in per_world.iter().zip(weights) {
+                if let Some((a, b)) = pw[i] {
+                    s += a * x;
+                    z += b * x;
+                    w += x;
+                }
+            }
+            (w > 0.0).then(|| (s / w, z / w))
+        })
+        .collect()
+}
+
 /// What the builders of a scorer's search read: the draws, the switch mask and the options.
 #[derive(Clone, Copy)]
 struct Ctx {
@@ -1995,6 +2182,8 @@ struct Ctx {
     our_switches: bool,
     cache: bool,
     rowsfirst: bool,
+    /// `rewardmix` above 0 (None: off)
+    mix: Option<Mix>,
 }
 
 /// A world of a scorer's search: its choices, their actions, the root's decision index, per (i, j, k) the
@@ -2083,6 +2272,10 @@ fn root_world(cx: &Ctx, b: &Battle, kind: ReqKind, history: &[(ReqKind, Battle)]
     let theirs = side_choices(st, 1 - us, cx.shown.as_ref());
     let entries = crate::labels::opp_entries(b, st, us, &team, picks, kind == ReqKind::Replace, &theirs);
     pl.cache = cx.cache.then(Cache::default);
+    pl.mix = cx.mix;
+    if let Some(mx) = cx.mix {
+        pl.line = (position(st, us, mx.share), 0.0);
+    }
     let root = pl.pos.len() + history.len();
     let base = Position { world: w as u16, root: false, root_index: root as u32, ours: -1, theirs: -1, our_action: -1, their_action: -1, history: false, after: 0, between: false, prev: -1, level: 0, parent: -1 };
     for (hk, hb) in history {
@@ -2254,13 +2447,18 @@ fn expand_world(cx: &Ctx, w: usize, wd: &Wd, frontier: &[usize], kept_g: &[Optio
     let n = cx.n;
     let mut out = LevelOut { exps: Vec::new(), expanded: 0, t: Tally::default(), steps: 0, stopped: false };
     pl.cache = cx.cache.then(Cache::default);
+    pl.mix = cx.mix;
     for &g in frontier {
         if stop.halt() {
             out.stopped = true;
             break;
         }
         let Some(kp) = kept_g[g].as_deref() else { continue };
-        let Kept { st, v, seed } = kp;
+        let Kept { st, v, seed, r } = kp;
+        if let Some(mx) = cx.mix {
+            // its lines go on from its own: their reward starts from its line's
+            pl.line = (position(st, us, mx.share), *r);
+        }
         let before = pl.pos.len();
         let (acts_n, ours_n) = our_actions(st, v);
         let theirs = side_choices(st, 1 - us, cx.shown.as_ref());
@@ -2572,7 +2770,7 @@ impl LookaheadPlayer {
             .zip(per_world)
             .map(|(((st, _, w), (theirs, matrix)), scores)| {
                 let wd = &worlds[*w];
-                WorldRun { id: wd.id(), weight: wd.weight, members: wd.members.clone(), theirs, matrix, scores, state: *st, odds: Vec::new(), opp_actions: Vec::new(), value: None, kept: Vec::new(), holders: wd.holders, theirmega: wd.theirmega }
+                WorldRun { id: wd.id(), weight: wd.weight, members: wd.members.clone(), theirs, matrix, scores, state: *st, odds: Vec::new(), opp_actions: Vec::new(), value: None, kept: Vec::new(), holders: wd.holders, theirmega: wd.theirmega, parts: None }
             })
             .collect();
         let (theirs, matrix, state) = (runs[0].theirs.clone(), runs[0].matrix.clone(), runs[0].state);
@@ -2626,7 +2824,9 @@ impl LookaheadPlayer {
         let pool = pool.as_deref();
         let t0 = Instant::now();
         let history = self.history_of(b, kind, sc.history());
-        let cx = Ctx { n, shown, share: self.cfg.share, mass: self.cfg.mass, keeptheirs: self.cfg.keeptheirs as usize, keepours: self.cfg.keepours as usize, switches: self.cfg.keepswitches, our_switches: self.cfg.keepourswitches, cache: self.cfg.cache, rowsfirst: self.cfg.rowsfirst };
+        // `rewardmix` above 0 (pcsa's request Q): each line end's value mixed with its line's built-in reward
+        let mix_on = (self.cfg.rewardmix > 0.0).then(|| Mix { w: self.cfg.rewardmix, scale_r: self.cfg.rewardscale, share: self.cfg.share, discount: self.cfg.discount, onehit: self.cfg.onehit, mid: 0.5 * (scale.0 + scale.1), half: 0.5 * (scale.1 - scale.0), replace });
+        let cx = Ctx { n, shown, share: self.cfg.share, mass: self.cfg.mass, keeptheirs: self.cfg.keeptheirs as usize, keepours: self.cfg.keepours as usize, switches: self.cfg.keepswitches, our_switches: self.cfg.keepourswitches, cache: self.cfg.cache, rowsfirst: self.cfg.rowsfirst, mix: mix_on };
         // call 1, the worlds side by side: per world its history, its root and the root's lines
         let hint: Vec<usize> = states.iter().map(|(st, _, _)| 1 + history.len() + ours.len() * side_choices(st, 1, shown.as_ref()).len() * n).collect();
         // the memory bound (contracts/SCORER.md section 2.1 step 10): the first call's positions are known
@@ -2697,7 +2897,7 @@ impl LookaheadPlayer {
             wd.root += f;
             wd.at.iter_mut().for_each(|x| x.shift(f));
         }
-        let PlayOn { obs, pos, kept, ended, replaced, capped, mut steps, between, hits: hits1, .. } = pl;
+        let PlayOn { obs, pos, kept, ended, replaced, capped, mut steps, between, hits: hits1, rew: rew1, .. } = pl;
         let m = pos.len();
         let n_hist = pos.iter().filter(|p| p.history).count();
         // per decision index: its world
@@ -2736,6 +2936,15 @@ impl LookaheadPlayer {
         // below the root (the second turn on) the values are backed up with `innerblend` (section 2.1 step 6)
         let inner = self.cfg.innerblend.unwrap_or(blend);
         let mut vals: Vec<f64> = values.iter().map(|&x| x as f64).collect();
+        // `rewardmix`: the line ends' values mixed once asked, beside them their parts (the scorer's, the
+        // reward's on its scale), and the call-1 values as mixed (a pair not searched deeper keeps them)
+        let (mut sv, mut zv): (Vec<f64>, Vec<f64>) = (Vec::new(), Vec::new());
+        let mut call1: Option<(Vec<f64>, Vec<f64>, Vec<f64>)> = None;
+        if let Some(mx) = &mix_on {
+            mix_values(mx, &mut vals, &rew1, &mut sv, &mut zv);
+            call1 = Some((vals.clone(), sv.clone(), zv.clone()));
+        }
+        drop(rew1);
         // the depth-1 search: per world the root's odds and each action's score
         let p_root: Vec<Vec<f64>> = wds.iter().map(|wd| reply_odds(&odds[wd.root * N_OPP..(wd.root + 1) * N_OPP], &wd.entries)).collect();
         let matrix_of = |wd: &Wd, vals: &[f64]| -> Vec<Vec<f64>> {
@@ -2942,7 +3151,7 @@ impl LookaheadPlayer {
                         exps.push(e);
                     }
                 }
-                let PlayOn { obs: obs2, pos, kept: k2, ended: e2, replaced: r2, capped: c2, steps: s2, between: b2, hits: h2, .. } = pl;
+                let PlayOn { obs: obs2, pos, kept: k2, ended: e2, replaced: r2, capped: c2, steps: s2, between: b2, hits: h2, rew: rew2, .. } = pl;
                 // the positions searched further are done with
                 for &g in &frontier {
                     kept_g[g] = None;
@@ -2988,6 +3197,9 @@ impl LookaheadPlayer {
                 steps += s2;
                 hits += h2;
                 vals.extend(v2.iter().map(|&x| x as f64));
+                if let Some(mx) = &mix_on {
+                    mix_values(mx, &mut vals[offset..], &rew2, &mut sv, &mut zv);
+                }
                 odds.extend_from_slice(&o2);
                 ours_odds.extend_from_slice(&q2);
                 gave_g.extend(std::iter::repeat(gave2).take(m2));
@@ -3022,6 +3234,23 @@ impl LookaheadPlayer {
                 }
                 if let Some(x) = best {
                     vals[e.g] = x;
+                    if mix_on.is_some() {
+                        // its parts: those of the first kept action whose score is the best
+                        let (s, z) = e
+                            .rows
+                            .iter()
+                            .find_map(|(_, cols)| {
+                                let row: Vec<f64> = cols.iter().map(|(_, d)| pair_value(d, &vals, inner)).collect();
+                                let pk: Vec<f64> = cols.iter().map(|(j, _)| e.p[*j]).collect();
+                                (blended(&row, &pk, inner) == Some(x)).then(|| {
+                                    let (ss, zs): (Vec<f64>, Vec<f64>) = cols.iter().map(|(_, d)| pair_parts(d, &vals, &sv, &zv, inner)).unzip();
+                                    blended_parts(&row, &ss, &zs, &pk, inner)
+                                })
+                            })
+                            .flatten()
+                            .unwrap_or((f64::NAN, f64::NAN));
+                        (sv[e.g], zv[e.g]) = (s, z);
+                    }
                 }
             }
             self.scorer_counts.n[S_EXPANDED] += level_expanded.iter().skip(1).sum::<usize>() as u64;
@@ -3047,7 +3276,12 @@ impl LookaheadPlayer {
         let mut runs: Vec<WorldRun> = Vec::with_capacity(wds.len());
         // the call-1 values: a pair not searched deeper keeps them (with the cache its position may be one
         // that another line searched deeper)
-        let vals1: Vec<f64> = values.iter().map(|&x| x as f64).collect();
+        // (with `rewardmix` as mixed, and their parts)
+        let (vals1, sv1, zv1) = match call1 {
+            Some(c) => c,
+            None => (values.iter().map(|&x| x as f64).collect(), Vec::new(), Vec::new()),
+        };
+        let mut world_parts: Vec<Vec<Option<(f64, f64)>>> = Vec::new();
         for (w, ((st, _, wi), wd)) in states.iter().zip(wds).enumerate() {
             let p = p_root[w].clone();
             // a pair's value: the mean over its draws (NaN when one is left out), backed up where it was
@@ -3067,13 +3301,41 @@ impl LookaheadPlayer {
                     _ => blended(&matrix[i], &p, blend),
                 })
                 .collect();
+            // `rewardmix`: each score's parts, the same choices made on the parts (the decision unchanged)
+            let parts: Option<Vec<Option<(f64, f64)>>> = mix_on.map(|_| {
+                let nb = wd.theirs.len();
+                let at = |i: usize, j: usize| &wd.at[(i * nb + j) * n..(i * nb + j + 1) * n];
+                let pair = |i: usize, j: usize| if reached < 2 || searched(i, j) { pair_parts(at(i, j), &vals, &sv, &zv, blend) } else { pair_parts(at(i, j), &vals1, &sv1, &zv1, blend) };
+                (0..ours.len())
+                    .map(|i| match (&root_keep[w][i], reached >= 2 && kept_root[i]) {
+                        (Some(js), true) => {
+                            let row: Vec<f64> = js.iter().map(|&j| matrix[i][j]).collect();
+                            let (ss, zs): (Vec<f64>, Vec<f64>) = js.iter().map(|&j| pair(i, j)).unzip();
+                            let pk: Vec<f64> = js.iter().map(|&j| p[j]).collect();
+                            blended_parts(&row, &ss, &zs, &pk, blend)
+                        }
+                        _ if reached >= 2 => {
+                            let (ss, zs): (Vec<f64>, Vec<f64>) = (0..nb).map(|j| pair_parts(at(i, j), &vals1, &sv1, &zv1, blend)).unzip();
+                            blended_parts(&one[i], &ss, &zs, &p, blend)
+                        }
+                        _ => {
+                            let (ss, zs): (Vec<f64>, Vec<f64>) = (0..nb).map(|j| pair(i, j)).unzip();
+                            blended_parts(&matrix[i], &ss, &zs, &p, blend)
+                        }
+                    })
+                    .collect()
+            });
             let wd_ = &worlds[*wi];
             let rv = values[wd.root] as f64;
             let kept = if reached >= 2 { root_keep[w].clone() } else { Vec::new() };
-            runs.push(WorldRun { id: wd_.id(), weight: wd_.weight, members: wd_.members.clone(), theirs: wd.theirs, matrix, scores, state: *st, odds: p, opp_actions: wd.entries, value: rv.is_finite().then_some(rv), kept, holders: wd_.holders, theirmega: wd_.theirmega });
+            if let Some(pt) = &parts {
+                world_parts.push(pt.clone());
+            }
+            runs.push(WorldRun { id: wd_.id(), weight: wd_.weight, members: wd_.members.clone(), theirs: wd.theirs, matrix, scores, state: *st, odds: p, opp_actions: wd.entries, value: rv.is_finite().then_some(rv), kept, holders: wd_.holders, theirmega: wd_.theirmega, parts });
         }
         let per_world: Vec<Vec<Option<f64>>> = runs.iter().map(|r| r.scores.clone()).collect();
         let scores = mean_scores(&per_world, &weights, ours.len());
+        let parts = mix_on.map(|_| mean_parts(&world_parts, &weights, ours.len()));
         let (mut sum, mut wsum) = (0.0, 0.0);
         for r in &runs {
             if let Some(v) = r.value {
@@ -3092,6 +3354,9 @@ impl LookaheadPlayer {
             ended,
             blend,
             innerblend: inner,
+            rewardmix: mix_on.map_or(0.0, |mx| mx.w),
+            rewardscale: self.cfg.rewardscale,
+            parts,
             scale,
             obs_ms,
             scorer_ms,
@@ -3208,15 +3473,25 @@ impl LookaheadPlayer {
         o.set("steps", an.steps as f64);
         o.set("depth", an.depth as i64);
         o.set("world_count", an.worlds as i64);
+        // `rewardmix` above 0 (0.9.0.dev15): a score's parts, the scorer's and the reward's on its scale (null
+        // where the score is)
+        let part = |s: Option<f64>, pt: Option<(f64, f64)>, k: usize| score(pt.filter(|_| s.map_or(false, |x| x.is_finite())).map(|x| if k == 0 { x.0 } else { x.1 }));
+        let parts = an.scored.as_ref().and_then(|sd| sd.parts.as_ref());
         let acts: Vec<Json> = an
             .actions
             .iter()
             .zip(&an.scores)
-            .map(|(&a, &s)| {
+            .enumerate()
+            .map(|(i, (&a, &s))| {
                 let mut x = Json::obj();
                 x.set("action", a as i64);
                 x.set("order", battle::order_for(&last.b, &l, a).map_or(Json::Null, |o| o.to_json()));
                 x.set("score", score(s));
+                if let Some(pt) = parts {
+                    let q = pt.get(i).copied().flatten();
+                    x.set("score_scorer", part(s, q, 0));
+                    x.set("score_reward", part(s, q, 1));
+                }
                 x
             })
             .collect();
@@ -3253,6 +3528,11 @@ impl LookaheadPlayer {
                 w.set("theirs", r.theirs.iter().map(|c| their_order(&r.state, 1, *c)).collect::<Vec<_>>());
                 w.set("matrix", r.matrix.iter().map(|row| Json::from(row.iter().map(|&v| score(Some(v))).collect::<Vec<_>>())).collect::<Vec<_>>());
                 w.set("scores", r.scores.iter().map(|&s| score(s)).collect::<Vec<_>>());
+                if let Some(pt) = &r.parts {
+                    for (k, key) in ["scores_scorer", "scores_reward"].into_iter().enumerate() {
+                        w.set(key, r.scores.iter().enumerate().map(|(i, &s)| part(s, pt.get(i).copied().flatten(), k)).collect::<Vec<_>>());
+                    }
+                }
                 if an.scored.is_some() {
                     w.set("odds", r.odds.iter().map(|&p| Json::from(p)).collect::<Vec<_>>());
                     w.set("opp_actions", r.opp_actions.iter().map(|&e| Json::from(e as i64)).collect::<Vec<_>>());
@@ -3280,6 +3560,10 @@ impl LookaheadPlayer {
             x.set("scale", vec![Json::from(sd.scale.0), Json::from(sd.scale.1)]);
             x.set("blend", sd.blend);
             x.set("innerblend", sd.innerblend);
+            if sd.rewardmix > 0.0 {
+                x.set("rewardmix", sd.rewardmix);
+                x.set("rewardscale", sd.rewardscale);
+            }
             x.set("positions", sd.positions as i64);
             x.set("history", sd.history as i64);
             x.set("between", sd.between as i64);

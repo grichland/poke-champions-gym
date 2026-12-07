@@ -185,15 +185,37 @@ fn zero(_: &Position, _: u8) -> f32 {
 /// eb6da6e, 0.9.0.dev9 before playouts; 0x5b23dde3bf2217e1 at 0.9.0.dev8, before the worlds followed the counts), and `previewplayouts=0` or `previewturns` given change nothing.
 #[test]
 fn without_playouts_the_preview_is_unchanged() {
-    assert_eq!(preview_digest("", 0), DIGEST_DEV14_RULES);
-    // the owner's preview rules of 7 Dec 2026 off: 0.9.0.dev14's digest before them
-    assert_eq!(preview_digest(RULES_OFF, 0), DIGEST_DEV14);
-    // 0.9.0.dev14's `theirmega` off too: 0.9.0.dev13's digest (the notes carry `holders` and `theirmega` only
-    // below 1)
-    assert_eq!(preview_digest(&format!(",theirmega=1{}", RULES_OFF), 0), DIGEST_DEV13);
-    // and 0.9.0.dev13's evidence off and its notes key (`reasons.damage`) left out: 0.9.0.dev11's digest
-    assert_eq!(preview_digest(&format!(",speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1{}", RULES_OFF), 1), DIGEST_DEV11);
+    let cases = [
+        // the defaults (0.9.0.dev15: `rewardmix` 0.1, `seenweight` 5)
+        (String::new(), 0, DIGEST_DEV15),
+        // 0.9.0.dev15's defaults off (`DEV15_OFF`): 0.9.0.dev14's with the owner's preview rules
+        (DEV15_OFF.to_string(), 0, DIGEST_DEV14_RULES),
+        // the owner's preview rules of 7 Dec 2026 off: 0.9.0.dev14's digest before them
+        (format!("{}{}", RULES_OFF, DEV15_OFF), 0, DIGEST_DEV14),
+        // 0.9.0.dev14's `theirmega` off too: 0.9.0.dev13's digest (the notes carry `holders` and `theirmega`
+        // only below 1)
+        (format!(",theirmega=1{}{}", RULES_OFF, DEV15_OFF), 0, DIGEST_DEV13),
+        // and 0.9.0.dev13's evidence off and its notes key (`reasons.damage`) left out: 0.9.0.dev11's digest
+        (format!(",speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1{}{}", RULES_OFF, DEV15_OFF), 1, DIGEST_DEV11),
+    ];
+    let got: Vec<u64> = cases.iter().map(|(extra, strip, _)| preview_digest(extra, *strip)).collect();
+    for ((extra, strip, want), got) in cases.iter().zip(&got) {
+        println!("preview digest {:?} strip {}: {:#018x} (pinned {:#018x})", extra, strip, got, want);
+    }
+    assert_eq!(got, cases.iter().map(|c| c.2).collect::<Vec<_>>());
 }
+
+/// 0.9.0.dev15's defaults off: `rewardmix` 0 and `seenweight` 1 (0.1 and 5 since).
+///
+/// Every digest and `replace_fixed` count here re-pinned for 0.9.0.dev15's shipped pool (874 teams, 352
+/// pcsa-ladder teams with build alternatives and brings, 26 op.gg teams at weight 3: other previews drawn,
+/// another build table); with `DEV15_OFF` none of the earlier values comes back on it. On 0.9.0.dev13's pool
+/// (as through 0.9.0.dev14): `DIGEST_DEV14_RULES` 0x71d2_a1ea_9904_925f, `DIGEST_DEV14`
+/// 0x1dc0_1e09_5bf2_c630, `DIGEST_DEV13` 0xb173_4b0d_2c23_a2d5, `DIGEST_DEV11` 0xde4b_bb18_f612_5962,
+/// `DIGEST_WORLDS_OFF` 0xd3a2_f90c_9e4b_9e18; `FIXED_REPLACES_RULES` [0, 0, 3], `FIXED_REPLACES` [0, 0, 5],
+/// `FIXED_REPLACES_DEV13` [0, 0, 7]. On the new pool none of the three previews meets a replacement the
+/// engine refuses (every count 0).
+const DEV15_OFF: &str = ",rewardmix=0,seenweight=1";
 
 /// The owner's team preview rules on their worlds (0.9.0.dev14, 7 Dec 2026) off: `theirlead` and
 /// `previewmega` (env/tests/preview_rules.rs), with which the earlier digests come back.
@@ -204,7 +226,9 @@ const RULES_OFF: &str = ",previewmega=0,theirlead=none";
 /// quality (on the 874 teams alone as at 0.9.0.dev8).
 #[test]
 fn without_the_world_options_the_preview_is_as_before() {
-    assert_eq!(preview_digest(&format!(",berry=0,sash=0,clause=0,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1{}", RULES_OFF), 2), DIGEST_WORLDS_OFF);
+    let got = preview_digest(&format!(",berry=0,sash=0,clause=0,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1{}{}", RULES_OFF, DEV15_OFF), 2);
+    println!("preview digest with the world options off: {:#018x} (pinned {:#018x})", got, DIGEST_WORLDS_OFF);
+    assert_eq!(got, DIGEST_WORLDS_OFF);
 }
 
 /// The notes without the keys `strip` names: 1, what 0.9.0.dev13 added (`damage`); 2, also what
@@ -278,28 +302,32 @@ fn preview_digest(extra: &str, strip: u8) -> u64 {
 /// 0x82b8_d675_53f6_670f, as to 0.9.0.dev10 (with pcsa's 1bfb9a1 export of the ladder teams: 0xf06d_8613_77f8_fdf1).
 /// Re-pinned for 0.9.0.dev13's shipped pool (874 teams with 42 sets repaired and 153 dated ladder teams of
 /// pcsa 61dc7f7); 0.9.0.dev11's pool still gives 0xb95d_bca1_752d_236d.
-const DIGEST_WORLDS_OFF: u64 = 0xd3a2_f90c_9e4b_9e18;
+const DIGEST_WORLDS_OFF: u64 = 0xc6e0_f501_fec6_7e33;
 
 /// The same at 0.9.0.dev11, on its shipped pool: the notes name two more evidence kinds in every member's
 /// `reasons` (and `can_mega`), and the new facts and Item Clause's replacement can change a build (on the 874
 /// teams alone 0x760e_26da_f558_0251). On 0.9.0.dev13's shipped pool; 0.9.0.dev11's still gives
 /// 0x7355_e918_0b4e_461d.
-const DIGEST_DEV11: u64 = 0xde4b_bb18_f612_5962;
+const DIGEST_DEV11: u64 = 0x3b21_38ca_6148_e578;
 
 /// The same at 0.9.0.dev13: every member's `reasons` names `damage` too (team preview has no fact yet). On
 /// 0.9.0.dev13's shipped pool; on 0.9.0.dev12's pool 0xaf13_9f48_c42d_5071 (the evidence branch's pin).
-const DIGEST_DEV13: u64 = 0xb173_4b0d_2c23_a2d5;
+const DIGEST_DEV13: u64 = 0x7d41_0b4b_100d_484c;
 
 /// The same at 0.9.0.dev14: `theirmega` at its default 0.3 weights the worlds whose three does not hold
 /// exactly one Mega Stone holder, and the notes' worlds carry `holders` and `theirmega`. With `theirmega=1`
 /// the previews digest as `DIGEST_DEV13`. Since the owner's preview rules (7 Dec 2026) with them off
 /// (`RULES_OFF`).
-const DIGEST_DEV14: u64 = 0x1dc0_1e09_5bf2_c630;
+const DIGEST_DEV14: u64 = 0x32e7_bff7_4c2c_cc1e;
 
 /// The same with the owner's preview rules on, as by default (7 Dec 2026): `theirlead` keeps the worlds a
 /// listed species leads when it is among their six, `previewmega` leaves out the threes without a Mega
 /// Stone holder, and the notes carry `theirlead` and `previewmega`.
-const DIGEST_DEV14_RULES: u64 = 0x71d2_a1ea_9904_925f;
+const DIGEST_DEV14_RULES: u64 = 0x6d04_a4cc_0730_1c8e;
+
+/// The same with 0.9.0.dev15's defaults (`rewardmix` 0.1, `seenweight` 5); with them off (`DEV15_OFF`)
+/// `DIGEST_DEV14_RULES`.
+const DIGEST_DEV15: u64 = 0xe197_ca03_6277_1bf6;
 
 /// With the material scorer (uniform odds, no `ours`: our side the built-in one-turn worst case) and
 /// `previewturns=200`, the playouts reach the game's end; every playout is accounted for. Previews 0, 1 and 5
@@ -309,12 +337,15 @@ const DIGEST_DEV14_RULES: u64 = 0x71d2_a1ea_9904_925f;
 /// worlds and counts).
 #[test]
 fn playouts_reach_the_end_of_the_game() {
-    for (extra, want) in [("", FIXED_REPLACES_RULES), (RULES_OFF, FIXED_REPLACES), (",theirmega=1,previewmega=0,theirlead=none", FIXED_REPLACES_DEV13)] {
-        playouts_end(extra, want);
+    let cases = [("", FIXED_REPLACES_15), (DEV15_OFF, FIXED_REPLACES_RULES), (",previewmega=0,theirlead=none,rewardmix=0,seenweight=1", FIXED_REPLACES), (",theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1", FIXED_REPLACES_DEV13)];
+    let got: Vec<Vec<i64>> = cases.iter().map(|(extra, _)| playouts_end(extra)).collect();
+    for ((extra, want), got) in cases.iter().zip(&got) {
+        println!("replace fixed {:?}: {:?} (pinned {:?})", extra, got, want);
     }
+    assert_eq!(got, cases.iter().map(|c| c.1.to_vec()).collect::<Vec<_>>());
 }
 
-fn playouts_end(extra: &str, want: [i64; 3]) {
+fn playouts_end(extra: &str) -> Vec<i64> {
     let ps: Vec<(usize, Battle)> = previews(6, 43).into_iter().enumerate().filter(|(k, _)| PREVIEWS.contains(k)).collect();
     let mut p = LookaheadPlayer::with_scorer(Config::parse(&format!("lookahead@threads=2,previewplayouts=1,previewms=0,previewturns=200,onemega=1{}", extra)).unwrap(), Box::new(env::scorer::Material::default())).unwrap();
     let mut fixed = Vec::new();
@@ -347,7 +378,7 @@ fn playouts_end(extra: &str, want: [i64; 3]) {
     // replace requests where our Battle offered a replacement the engine refused (it had not read the turn's
     // rows yet): the engine's first stood in, counted in the notes and the counts
     assert_eq!(f["scorer_playout_replace_fixed"], fixed.iter().sum::<i64>() as u64);
-    assert_eq!(fixed, want.to_vec(), "{}", extra);
+    fixed
 }
 
 /// The previews of `previews(6, 43)` played above.
@@ -355,14 +386,18 @@ const PREVIEWS: [usize; 3] = [0, 1, 5];
 
 /// `replace_fixed` of the previews above with the shipped pool of 0.9.0.dev13 and 0.9.0.dev14's default
 /// `theirmega` (0.3: other worlds weigh more, so other picks and playouts), the owner's preview rules off.
-const FIXED_REPLACES: [i64; 3] = [0, 0, 5];
+const FIXED_REPLACES: [i64; 3] = [0, 0, 0];
 
 /// The same with the owner's preview rules on (the default since 7 Dec 2026; `FIXED_REPLACES` with them off).
-const FIXED_REPLACES_RULES: [i64; 3] = [0, 0, 3];
+const FIXED_REPLACES_RULES: [i64; 3] = [0, 0, 0];
+
+/// The same with 0.9.0.dev15's defaults (`rewardmix` 0.1, `seenweight` 5; `FIXED_REPLACES_RULES` with them
+/// off, `DEV15_OFF`).
+const FIXED_REPLACES_15: [i64; 3] = [0, 0, 0];
 
 /// The same with `theirmega=1`, as at 0.9.0.dev13 (with 0.9.0.dev11's pool, the first two alone: [3, 0],
 /// preview 0's 3 playouts failing before the fix)
-const FIXED_REPLACES_DEV13: [i64; 3] = [0, 0, 7];
+const FIXED_REPLACES_DEV13: [i64; 3] = [0, 0, 0];
 
 /// Both sides follow the scorer's odds: in the first playout, each of our choices is the action our odds
 /// favoured at that position and each of theirs the action their odds favoured whenever it was one of their

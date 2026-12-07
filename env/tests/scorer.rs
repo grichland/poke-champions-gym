@@ -258,7 +258,7 @@ fn a_scripted_scorer_gives_the_scores_by_hand() {
     use env::lookahead::{Config, LookaheadPlayer};
     let bs = battles(30, 7);
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2,worlds=5").unwrap(), Box::new(Script { seen: seen.clone(), history: 0 })).unwrap();
+    let mut p = LookaheadPlayer::with_scorer(Config::parse("lookahead@threads=2,worlds=5,rewardmix=0").unwrap(), Box::new(Script { seen: seen.clone(), history: 0 })).unwrap();
     let (mut decisions, mut uniform, mut dropped, mut ended, mut leaves, mut replace) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
     let (mut exact, mut played_on) = (0usize, 0usize);
     for (k, (b, kind)) in bs.iter().enumerate() {

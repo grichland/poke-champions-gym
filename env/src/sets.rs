@@ -284,6 +284,8 @@ impl BuildTable {
     /// plain sets counts as in `of_dated`): a member with build alternatives counts each at its share (the
     /// team still counts once), and a team pcsa met on the ladder (`ladder`) adds, per battle recorded in
     /// its `brings`, `seenweight` times each brought member's shares (a plain set: `seenweight` x 1).
+    /// A team's `weight` (0.9.0.dev15; not given: 1) is its own count: its sets count that many times
+    /// (op.gg teams at 3), sightings added on top; weight 0 adds only its sightings.
     /// Members never brought add nothing beyond the team's own count. When every weight is a whole number
     /// the counts are the weights (a pool without alternatives or brings: exactly `of_dated`), else the
     /// weights times `SCALE`, rounded (at least 1).
@@ -315,8 +317,10 @@ impl BuildTable {
                 if extra > 0.0 {
                     seen += ts.map_or(0, |t| t.brought[m] as u64);
                 }
+                // the team's `weight` (0.9.0.dev15; None: 1) scales its own count, not its sightings
+                let base = ts.and_then(|t| t.weight).unwrap_or(1.0);
                 for (s, share) in alts {
-                    add(s, share * (1.0 + extra));
+                    add(s, share * (base + extra));
                 }
             }
         }
@@ -497,7 +501,7 @@ fn shipped_pool() -> &'static crate::teams::TeamPool {
 
 /// The shipped pool's build table over the teams `filter` keeps, with its live sightings at `seenweight`
 /// (`BuildTable::of_pool`); `default_builds_filtered` when the shipped pool has no build alternatives and
-/// no recorded brings (as today).
+/// no recorded brings (not so since 0.9.0.dev15: its ladder teams carry both).
 pub fn default_builds_seen(filter: &crate::teams::DateFilter, seenweight: f64) -> Arc<BuildTable> {
     let p = shipped_pool();
     if p.sets.iter().all(|s| s.is_plain()) {

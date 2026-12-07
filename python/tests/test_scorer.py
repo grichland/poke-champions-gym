@@ -114,7 +114,8 @@ class Checked(ScorerPlayer):
 
 
 def test_hand_computable_scores():
-    p = Checked(Script(history=4))
+    # the scores by hand are the scorer's values alone: `rewardmix` off (its default is 0.1 since 0.9.0.dev15)
+    p = Checked(Script(history=4), name="lookahead@rewardmix=0")
     r = cg.play_games(p, "tower", 12, seed=21, batch=4)
     assert len(r.games) == 12 and not p.errors
     assert p.checked > 80 and p.uniform > 20 and p.dropped > 50, (p.checked, p.uniform, p.dropped)

@@ -59,15 +59,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev14-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev15-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev14-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev15-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev14: see "0.9.0.dev14" below; 0.9.0.dev13: see "0.9.0.dev13" below; 0.9.0.dev12: see "0.9.0.dev12" below; 0.9.0.dev11: see "0.9.0.dev11" below; 0.9.0.dev10: see "0.9.0.dev10" below; 0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+tells builds apart (0.9.0.dev15: see "0.9.0.dev15" below; 0.9.0.dev14: see "0.9.0.dev14" below; 0.9.0.dev13: see "0.9.0.dev13" below; 0.9.0.dev12: see "0.9.0.dev12" below; 0.9.0.dev11: see "0.9.0.dev11" below; 0.9.0.dev10: see "0.9.0.dev10" below; 0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
 with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
 restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
@@ -85,6 +85,40 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
+
+### 0.9.0.dev15
+
+`lookahead@rewardmix` (pcsa's request Q, contracts/SCORER.md 0.8 section 2.1 step 6), default 0.1 (the owner, 7 Dec 2026: 10% of the score): with a
+scorer, each line end's value v becomes **(1 − W) × v + W × f(R)** once the scorer has answered, R the built-in
+reward of the line from the decision's root as the search without a scorer sums it (each turn's change of
+`position`, `counted` with `discount`, replacements played on inside a turn part of it, less the leaf's
+`one_hit` with `onehit`; `share` as given; at a replace root the replacement and the next turn both count as the
+first turn) and **f(R) = mid + half × tanh(R / `rewardscale`)** on the scorer's scale (`rewardscale` default 11,
+one full Pokémon: on pcsa's −1..1 a 50% hit on a full Pokémon gives −0.24, a knockout from full −0.76, two
+knockouts −0.96, pcsa's replay range −10..+1.4 maps to −0.72..+0.13). Bounded, so no line that goes on falls
+below a lost game or above a won one. The mix is made once at each line end; everything above it is unchanged
+code on the mixed values: `blend`, `innerblend`, the worst term, the best of our actions, the backup, the
+depth-1 scores that rank `rootkeep`/`rootmargin` (so from depth 3 other root actions can be searched) and the
+worlds' mean. A position searched further takes its children's backed-up mix (whose rewards hold the whole
+line), not its own. Finished games keep their end values; no engine step, position or memory is added and the
+guard and the fallback ranking are unchanged; a world's `value` stays the scorer's. **`rewardmix=0` is
+0.9.0.dev14 bit for bit** (every pinned digest of 0.9.0.dev14 passes with it). W = 1 is the built-in reward alone on
+the scorer's tree (its odds, blends, play-on through faints, `samples` 1), not the search without a scorer, and
+the reward alone is known to err (pcsa's Emboar case, Recover as played). On pcsa's Emboar case (depth 4,
+Garchomp −1.76 against Shadow Ball −7.63, f −0.16 against −0.60) the reward decides from W of about 0.05 to
+0.09; the Recover case needs W of 0.56 or more to flip. Suggested to replay: **W 0.1 to 0.3**, e.g.
+`lookahead@...,rewardmix=0.2`.
+
+With W above 0 the notes carry both parts (contracts/LIVE.md section 3): each action `score_scorer` and
+`score_reward` (its `score` = (1 − W) × the first + W × the second, both on the scorer's scale: the same
+choices applied to the scorer's values alone and to f(R) alone; compare each part's gap between two actions to
+see which decided), each world `scores_scorer` and `scores_reward`, and `notes.search.scorer` `rewardmix` and
+`rewardscale`; with W = 0 none of these keys. Cautions: R leans negative (losses in full, discounted gains, a
+one hit at every line end), so a line that ends earlier can look better than a deeper sibling; with one draw
+(`samples` 1) R is noisy and the worst term can catch an unlucky draw (`samples` 2 or more, or `blend` near
+0.8); `one_hit` is pessimistic and ignores the foe's pending Mega (`onehit=0`, `discount=1` are knobs); `score`
+is no longer a win estimate. Cost: per leaf one `position` and one `one_hit` (about 1 to 3 µs). Tests:
+`env/tests/scorer_rewardmix.rs` and `rewardmix_equals_a_brute_force_recursion` in `env/tests/scorer_depth.rs`.
 
 ### 0.9.0.dev14
 
@@ -141,7 +175,7 @@ default), and the shipped pool updated to pcsa's latest exports with 42 broken s
   scorer digests are unchanged by it, and equal weights or one build per member draw the same stream as plain
   teams (`env/tests/request_o.rs`). Tested on pcsa's export of 5 Dec (151 ladder teams, 150 with brings:
   `env/tests/data/seen_teams_o.json`).
-- **`lookahead@seenweight=W`** (default 1): the table drawn from the pool in use (or the shipped pool) counts
+- **`lookahead@seenweight=W`** (default 5 since 0.9.0.dev15, 1 before): the table drawn from the pool in use (or the shipped pool) counts
   each `pcsa-ladder` team once as before and, per battle in its `brings`, W times each brought member's build
   shares on top; notes `table` gains `seenweight` and `seen` (LIVE.md 0.10, section 3). With `builds=` the file
   is the table and `seenweight` is ignored (null in the notes). The shipped pool's ladder teams carry no
@@ -746,7 +780,7 @@ A learner against a built-in player, with one team drawn 60% of the time for the
 ```python
 import champions_gym as cg
 
-n, errors = cg.check_teams(cg.TEAMS)  # (1027, []): teams accepted, (file index, reason) for each other
+n, errors = cg.check_teams(cg.TEAMS)  # (1252, []): teams accepted, (file index, reason) for each other
 w = [1.0] * n
 w[0] = 1.5 * (n - 1)  # team 0 carries 60% of the weight
 env = cg.BatchEnv(cg.TEAMS, 256, seed=1, team_weights=(w, [1.0] * n), agent_seat=[g % 2 for g in range(256)])
@@ -815,7 +849,9 @@ A teams file (teams.json) is a list of teams. A team is a list of six sets, or a
 ```
 
 `date` is an ISO date (`2026-12-05`) or date-time (`2026-12-05T01:34:08`, a space for the `T`, seconds,
-fractions and a zone allowed; compared as written, the day first); `source` and `id` are free text. A team
+fractions and a zone allowed; compared as written, the day first); `source` and `id` are free text; `added`
+(0.9.0.dev15, optional, an ISO date) is the day the team joined CG's pool, which `date` (when it was played or
+posted) is not; readers ignore it. A team
 written as a plain list is undated and counts as the oldest. Every reader of a pool takes both (`BatchEnv`,
 `DoublesEnv`, `check_teams`, `team_problems`, the rulesets, `players_run --teams`, a `builds=` file that is a
 list of teams); a bad date makes that team not accepted, with the reason. The shipped pool mixes both
@@ -827,6 +863,25 @@ builds table gives it (per member provenance, what the battle confirmed and wher
 `data/pool-sources/pcsa-ladder-2026-12-04.md` and `-05.md`, kept out of the wheel). A tool reading the file
 itself takes a team's sets as `t["team"] if isinstance(t, dict) else t`. `recent=153` (or `since="2026-12-04"`)
 keeps exactly the ladder teams: `lookahead@recent=153` builds its table from them alone.
+
+0.9.0.dev15 (7 Dec 2026, the owner): the `pcsa-ladder` teams are now pcsa's O-format export
+(`network/trainer/data/seen_teams_o.json` at pcsa 429b61b): 352 teams from all 360 battles of 4-7 Dec (the 153
+shipped before and 207 newer; the same six met again is one team), each member's build alternatives with
+shares and `confirmed` parts, and each battle's `brings` (351 teams; one battle ended before any member past
+preview was seen); `check_export.py`: all accepted, one coherence warning. Reviewers also read the on-screen
+messages of final and skipped turns. Every dated team carries `added`, the day it joined CG's pool: a ladder
+team the earliest of its battles' (2026-12-05 or -06 for the 153 shipped before, from git history; 2026-12-07
+for the rest). Live sightings first, the owner's order (live 5, op.gg 3, the plain pool 1): `seenweight`'s
+default is 5, so in lookahead's table each brought member's builds count 5 times their shares per battle on
+top of the team's own count. pcsa drops `builds=` with this version, so this table is live play's. Then 26 dated objects, `source` `opgg`, `added` 2026-12-07, `"weight": 3`:
+every op.gg "replica team" (https://op.gg/pokemon-champions/replica-teams, singles) posted from 2 Dec (Reg M-D)
+to 7 Dec 2026 with complete sets (5 posted with sets missing moves or stat points left out), `date` the day
+posted, `id` `opgg-` and op.gg's team code; a Mega form posted as such is its base species holding its stone
+with the ability the pool gives that species most often (op.gg writes the Mega's), op.gg's `scolipedite` and
+`staraptorite` are Scolipite and Staraptite, gender M where the species may be either (op.gg has none). The
+weight 3 puts them above a plain pool team and below pcsa's live sightings (the owner's order). Scraper and
+converter: `data/pool-sources/opgg-2026-12-07.md`. The pool is 1,252 teams: 874 plain, 352 `pcsa-ladder`
+(4-7 Dec), 26 `opgg` (2-7 Dec).
 
 A builds file (`lookahead@builds=FILE`) of species may date each set's sightings:
 
@@ -941,11 +996,13 @@ reports them with the counts.
 
 lookahead's table and `seenweight`: drawn from the pool in use (or the shipped pool), a team counts once: a
 plain member as before, a member with builds each build at its share. A team whose `source` is `pcsa-ladder`
-adds, per battle in its `brings`, `seenweight` (default 1; `lookahead@seenweight=5`) times each brought
+adds, per battle in its `brings`, `seenweight` (default 5 since 0.9.0.dev15, 1 before) times each brought
 member's build shares (a plain set: W x 1); members never brought add nothing, and a ladder team without
 `brings` counts once. When a weight is not whole the counts are the weights x 1000. With `builds=` the file
 is the table, as before (a builds file that is a list of O-format teams counts each once, builds at their
-shares, its brings ignored) and `seenweight` is ignored. The draw `weight` does not enter the table. Notes
+shares, its brings ignored) and `seenweight` is ignored. Since 0.9.0.dev15 a team's `weight` is its own
+count in the table too (a weight-3 team's sets count 3 times; its sightings, if any, on top; weight 0: its
+sightings only). Notes
 `table` gain `seenweight` (null with `builds=`) and `seen` (brought members counted).
 
 ### Oracle observation and `opp_sets`
@@ -1123,7 +1180,7 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `brings` | a file path without commas (none) | bring rates weighting the possible threes: a JSON object of species id to a rate 0..1 (`{"garchomp": 0.8, "rotomwash": 0.35}`); a three weighs the product of rate for its unseen members and 1 - rate for the unseen ones left out, normalised; a species missing from the file has 0.5. Without it all threes weigh the same. Needs `worlds` 2 or more |
 | `builds` | a file path without commas (none) | the table `worlds` draws from: a JSON object of species names, each a list of sets in teams.json's format with an optional `count` (`{"Garchomp": [{"count": 12, "item": "Choice Scarf", "ability": "Rough Skin", "moves": [...], "nature": "Jolly", "evs": {...}}]}`) and dates (`dates`, or `first` and `last`: "Dated teams and builds" below), or a plain teams.json (each distinct set counted by how often it appears). Counts are followed as written, large ones included. Without it: the pool in use (`players_run --teams`, `BatchEnv`, `play_games(teams=)`), else the shipped pool (a live Session). Needs `worlds` 2 or more |
 | `recent` | 1..100000000 (none) | the table keeps only the N most recent teams (the pool in use, the shipped pool, a builds file that is a list of teams) or sightings (a builds file of species, over the whole file), by date, the latest first, ties in file order, undated last; a set's count in proportion to its sightings kept |
-| `seenweight` | 0..1000 (1) | the live sightings in the table of the pool in use or the shipped pool: each `pcsa-ladder` team adds, per battle in its `brings`, this many times each brought member's build shares on top of its own count (README "Weighted teams, build alternatives and brings"); 0: none. Ignored with `builds` |
+| `seenweight` | 0..1000 (5) | the live sightings in the table of the pool in use or the shipped pool: each `pcsa-ladder` team adds, per battle in its `brings`, this many times each brought member's build shares on top of its own count (README "Weighted teams, build alternatives and brings"); 0: none. Ignored with `builds` |
 | `since` | `YYYY-MM-DD` (none) | the table keeps only the teams or sightings dated on or after that day (undated ones are left out); with `recent`, the N most recent of those. A builds file left with no build is refused; the notes' `table` says what was kept |
 | `unseen` | 0, 1 (0) | with `worlds` 2 or more: 0, the opponent in the search switches only to those that have entered (its forced replacement still offers the unseen ones when nothing else is left, as with one world); 1, to any member of its world. Why 0: with the built-in reward replies are judged by the worst ones, and an unseen full-HP switch-in in every world made the player 3 to 4 points weaker against three built-in opponents; `unseen=1` remains for callers whose scoring weighs replies by likelihood |
 | `onemega` | 0, 1 (0) | team preview: only threes with exactly one Mega Stone holder (our set's item is a Mega Stone of its species) are compared, when our team has one and such a three exists; with no opposing preview shown, max damage's picks are adjusted the same way |
@@ -1153,6 +1210,8 @@ commas (`lookahead@depth=3,width=3,discount=0.8,worlds=3`):
 | `clause` | 0, 1 (1) | Item Clause without exception, in every world: no member holds an item another of theirs holds or had (shown, used up, knocked off, its Mega Stone) while items cannot have changed hands (its holder holds it in every world; once items may have moved, that part is dropped when it leaves nothing, as before), nor one a teammate drew in that world (always: the draws are the team as brought); when every build that passes the checks breaks it, the build drawn keeps its moves, ability (unless only its Mega form has it), nature and points and its item is replaced by the fill's next choice that agrees with the evidence and speed facts (a speed repair is made again for the new item; when none fits, the speed facts are dropped) (`notes.search` member `replaced`); 0, the rule of 0.9.0.dev9 to dev10 (dropped when it leaves nothing). Not touched by `checks` (0.9.0.dev11) |
 | `blend` | 0..1 (0.8) | with a scorer: the share of an action's score taken from its values weighted by the opponent's odds; the rest is its worst value |
 | `innerblend` | 0..1 (`blend`) | with a scorer at depth 2 and up: the blend of the values backed up below the root (the second turn on: each position of ours searched further, and the opponent's replacements in its lines); the root keeps `blend`. Above `blend` it keeps the root's caution without applying the worst-case term again at every turn; it changes no position asked, so it costs nothing (SCORER.md 0.7.2 section 2.1 step 6; 0.9.0.dev13) |
+| `rewardmix` | 0..1 (0.1) | with a scorer: the share W of the built-in reward in each line end's value, (1 − W) × the scorer's value + W × f(R), R the line's built-in reward from the root (`share`, `discount`, `onehit`), f(R) = mid + half × tanh(R / `rewardscale`) on the scorer's scale; 0: the scorer's value alone (as before bit for bit), 1: the reward alone on the scorer's tree; the notes then carry `score_scorer` and `score_reward` (contracts/SCORER.md section 2.1 step 6) |
+| `rewardscale` | above 0 to 1000 (11) | with `rewardmix` above 0: the reward that maps to tanh(1) of the scorer's half range (11: one full Pokémon) |
 | `rootkeep` | 1..11 (3) | with a scorer at depth 3 and up: the root actions searched deeper, the best by their one-turn score; only they can be chosen (the others keep their one-turn score in `notes.search`, for information: it is not compared with the deeper scores) |
 | `rootmargin` | 0..1000 (0) | with a scorer where the root is pruned: besides the best `rootkeep`, every root action whose one-turn score is within this of the best one-turn score (on the scorer's scale) is searched deeper too and can be chosen, the best first, up to `rootmax` in all; `notes.search` counts them (`root_margin_added`); 0: the best `rootkeep` alone (SCORER.md 0.7.2 section 2.1 step 5; 0.9.0.dev13) |
 | `rootmax` | 1..11 (6) | with `rootmargin`: at most this many root actions searched deeper in all (never fewer than `rootkeep`) |
@@ -1464,6 +1523,12 @@ pcsa plays live slows pcsa down. Every scorer player it builds gets `threads=1` 
 (`contracts/SCORER.md` 0.7). A small budget reaches less depth than live play (results may not transfer);
 the measured cost and the tuning plan are in bench/results/2026-12-05-tuning.md.
 
+`rewardmix` (0.9.0.dev15) is tuned the same way, e.g. `sweep --grid "rewardmix=0,0.1,0.2,0.3"`: it adds no
+position, so the budget reaches the same depth at every W, and only the values change (from depth 3 also which
+root actions are searched deeper). Each decision's notes say which part decided (`score_scorer` and
+`score_reward` per action); a W that helps in replays of pcsa's losses should still be checked here against
+W = 0, since the reward alone is known to err (README "0.9.0.dev15").
+
 ## Live play
 
 `champions_gym.live.Session` plays a live battle for a phone controller (`contracts/LIVE.md`): it takes the
@@ -1540,7 +1605,7 @@ before a model plays on the phone: `docs/neural-player.md`; an adapter for pcsa-
 | `obs/` | Rust: the observation and the learnset table |
 | `env/` | Rust: the batched environment, labels, outcome enumeration, team pool; the `lookahead` player and the by-name registry of every built-in (`env/src/builtin.rs`) |
 | `bindings/` | Rust + pyo3: the `_cg` extension |
-| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped singles pool of 1027 teams (legal in M-D: 874 undated, Reg M-C ladder teams, then teams for M-D's new Pokémon adapted from published doubles team sheets, a published rental team and ladder opponent teams whose members never seen in battle carry builds of their species drawn in proportion to how often each was seen; then 153 dated Reg M-D ladder teams of 4-5 Dec 2026 from pcsa, their provenance in `data/pool-sources/`); `data/teams_doubles.json` the shipped doubles pool of 452 open team sheets |
+| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped singles pool of 1252 teams (legal in M-D: 874 undated, Reg M-C ladder teams, then teams for M-D's new Pokémon adapted from published doubles team sheets, a published rental team and ladder opponent teams whose members never seen in battle carry builds of their species drawn in proportion to how often each was seen; then 352 dated Reg M-D ladder teams of 4-7 Dec 2026 from pcsa with build alternatives and brings, and 26 dated op.gg teams of 2-7 Dec 2026 at weight 3, their provenance in `data/pool-sources/`); `data/teams_doubles.json` the shipped doubles pool of 452 open team sheets |
 | `python/tests/` | Python tests |
 | `bench/` | benchmarks and long checks, with recorded results |
 | `rig/`, `tools/` | development only: the Showdown comparison rig, data generators, build scripts |

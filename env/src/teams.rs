@@ -869,6 +869,7 @@ pub fn read_team_full(t: &Json) -> Result<ReadTeam, String> {
         out.joint = Some(j);
     }
     out.sets.ladder = out.meta.source.as_deref() == Some(LADDER);
+    out.sets.weight = out.weight;
     out.sets.battles = out.brings.len() as u32;
     for b in &out.brings {
         for &s in &b.brought {

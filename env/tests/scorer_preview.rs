@@ -426,27 +426,32 @@ fn digest(h: u64, x: u64) -> u64 {
 
 /// Without a scorer the preview is today's: the picks over 400 previews on both pools and four
 /// configurations equal those of 0.9.0.dev6 (4bd3a0f, the digest below computed there), and no notes.
+/// 0.9.0.dev15's defaults change no pick here: the same digest with them off (`rewardmix=0,seenweight=1`).
 #[test]
 fn without_a_scorer_the_preview_is_unchanged() {
-    let mut h = 0u64;
-    let mut count = 0;
-    for (pool, seed) in [(Arc::new(rig_pool()), 23u64), (Arc::new(shipped_pool()), 29)] {
-        let ps = previews(100, seed, pool, false);
-        for name in ["lookahead@threads=2", "lookahead@threads=2,onemega=1", "lookahead@threads=2,lead=garchomp+incineroar+gholdengo", "lookahead@threads=2,worlds=1,onemega=1"] {
-            let mut p = LookaheadPlayer::new(Config::parse(name).unwrap());
-            for pv in &ps {
-                let k = p.teampreview(&pv.b, &mut players::Rng::new(3));
-                assert!(p.search_notes().is_none());
-                for x in k {
-                    h = digest(h, x as u64);
+    let digest_of = |extra: &str| {
+        let mut h = 0u64;
+        let mut count = 0;
+        for (pool, seed) in [(Arc::new(rig_pool()), 23u64), (Arc::new(shipped_pool()), 29)] {
+            let ps = previews(100, seed, pool, false);
+            for name in ["lookahead@threads=2", "lookahead@threads=2,onemega=1", "lookahead@threads=2,lead=garchomp+incineroar+gholdengo", "lookahead@threads=2,worlds=1,onemega=1"] {
+                let mut p = LookaheadPlayer::new(Config::parse(&format!("{}{}", name, extra)).unwrap());
+                for pv in &ps {
+                    let k = p.teampreview(&pv.b, &mut players::Rng::new(3));
+                    assert!(p.search_notes().is_none());
+                    for x in k {
+                        h = digest(h, x as u64);
+                    }
+                    count += 1;
                 }
-                count += 1;
             }
         }
-    }
-    println!("{} previews, digest {:#018x}", count, h);
-    assert_eq!(count, 800);
-    assert_eq!(h, PREVIEW_DIGEST_DEV11);
+        assert_eq!(count, 800);
+        h
+    };
+    let (now, off) = (digest_of(""), digest_of(",rewardmix=0,seenweight=1"));
+    println!("800 previews, digest {:#018x}; with rewardmix=0,seenweight=1 {:#018x}", now, off);
+    assert_eq!((now, off), (PREVIEW_DIGEST_DEV11, PREVIEW_DIGEST_DEV11));
 }
 
 /// The picks digest of `without_a_scorer_the_preview_is_unchanged` at 0.9.0.dev6 (4bd3a0f) was
@@ -454,8 +459,10 @@ fn without_a_scorer_the_preview_is_unchanged() {
 /// teams of pcsa bebd4a0: other previews of the shipped pool, another build table), whose 874 teams alone
 /// still give it (with pcsa's 1bfb9a1 export of the same teams: 0x3dbe_5261_983d_b181). Re-pinned for the
 /// shipped pool of 0.9.0.dev13 (153 dated ladder teams of pcsa 61dc7f7, 42 sets of the 874 repaired), whose
-/// predecessor (0.9.0.dev11's pool) still gives 0x9f5c_3194_c36a_de03.
-const PREVIEW_DIGEST_DEV11: u64 = 0xa8fd_8730_a02f_a526;
+/// predecessor (0.9.0.dev11's pool) still gives 0x9f5c_3194_c36a_de03. Re-pinned for the shipped pool of
+/// 0.9.0.dev15 (352 pcsa-ladder teams with build alternatives and brings, 26 op.gg teams at weight 3: other
+/// previews drawn); 0.9.0.dev13's pool gave 0xa8fd_8730_a02f_a526.
+const PREVIEW_DIGEST_DEV11: u64 = 0x250e_ac72_fc09_9882;
 
 /// With `previewms=0` a preview is a pure function of the Battle and the options: two players give equal
 /// batches, picks and notes (but the times).
