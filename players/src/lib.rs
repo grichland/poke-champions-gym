@@ -92,12 +92,15 @@ pub struct TeamSets {
     pub brought: [u32; 6],
     /// battles recorded (`brings` entries)
     pub battles: u32,
+    /// the team's `weight` (None: not given, 1): a build table counts its sets that many times
+    /// (0.9.0.dev15)
+    pub weight: Option<f64>,
 }
 
 impl TeamSets {
-    /// Nothing beyond the plain sets: no alternatives, no recorded brings.
+    /// Nothing beyond the plain sets: no alternatives, no recorded brings, no weight other than 1.
     pub fn is_plain(&self) -> bool {
-        self.members.iter().all(|m| m.is_empty()) && self.battles == 0
+        self.members.iter().all(|m| m.is_empty()) && self.battles == 0 && self.weight.map_or(true, |w| w == 1.0)
     }
 }
 

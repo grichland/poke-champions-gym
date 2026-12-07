@@ -1113,3 +1113,91 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Charizard | no | Charizardite Y | Blaze | Modest | 2/0/0/32/0/32 | Weather Ball, Air Slash, Solar Beam, Flamethrower | - | moves ladder, item ladder, ability world, nature world, points world (27% of 5) | builds-review batch 2 (Claude, 5 Dec rerun) |
 | Sneasler | yes | Normal Gem | Unburden | Adamant | 2/32/0/0/0/32 | Dire Claw, Close Combat, Throat Chop, Fake Out | moves Fake Out, Close Combat; item Normal Gem (consumed) | moves world, item confirmed, ability world, nature authored, points world (55% of 2) | builds-review batch 2 (Claude, 5 Dec rerun) |
 | Lucario | yes | Lucarionite Z | Inner Focus | Timid | 2/0/0/32/0/32 | Vacuum Wave, Dark Pulse, Aura Sphere, Flash Cannon | moves Vacuum Wave, Dark Pulse, Aura Sphere; item Lucarionite Z (mega stone); Mega Lucario-Mega-Z | moves world, item confirmed, ability web:https://championsbattledata.com/api/battle/Singles/lucario, nature world, points world (45% of 3) | builds-review batch 2 (Claude, 5 Dec rerun) |
+
+## 20261205T180103-990397f8
+
+| Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
+|---|---|---|---|---|---|---|---|---|---|
+| Skarmory | yes | Mental Herb | Sturdy | Careful | 32/0/2/0/32/0 | Iron Defense, Roost, Body Press, Iron Head | moves Iron Defense, Roost, Body Press, Iron Head; speed 81..106 | moves confirmed, item authored, ability world, nature authored, points authored (45% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Heatran | no | Leftovers | Flash Fire | Modest | 32/0/0/32/2/0 | Flamethrower, Earth Power, Flash Cannon, Will-O-Wisp | - | moves web:https://championsbattledata.com/api/battle/Singles/heatran, item web:https://championsbattledata.com/api/battle/Singles/heatran, ability world, nature world, points world (40% of 4) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Meganium | no | Meganiumite | Leaf Guard | Modest | 2/0/0/32/0/32 | Solar Beam, Weather Ball, Dazzling Gleam, Synthesis | - | moves ladder, item ladder, ability world, nature world, points world (45% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Greninja | no | Greninjite | Protean | Timid | 2/0/0/32/0/32 | Flip Turn, Sludge Wave, Dark Pulse, Hydro Cannon | - | moves ladder, item ladder, ability ladder, nature world, points world (25% of 6) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Garchomp | yes | Focus Sash | Rough Skin | Adamant | 2/32/0/0/0/32 | Stealth Rock, Earthquake, Dragon Tail, Rock Tomb | moves Stealth Rock, Earthquake; ability Rough Skin; speed 109..? | moves world, item world, ability confirmed, nature world, points world (64% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Basculegion | no | Choice Scarf | Adaptability | Jolly | 2/32/0/0/0/32 | Wave Crash, Aqua Jet, Flip Turn, Last Respects | - | moves ladder, item world, ability world, nature world, points world (35% of 5) | 2026-12-07-1 batch-1 reviewer (Claude) |
+
+## 20261205T225408-eb6b8948
+
+| Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
+|---|---|---|---|---|---|---|---|---|---|
+| Primarina | no | Assault Vest | Torrent | Modest | 32/0/2/32/0/0 | Moonblast, Sparkling Aria, Aqua Jet, Flip Turn | - | moves ladder, item web:https://championsbattledata.com/api/battle/Singles/primarina, ability world, nature world, points world (40% of 7) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Garchomp | no | Garchompite Z | Rough Skin | Timid | 2/0/0/32/0/32 | Earth Power, Draco Meteor, Flamethrower, Dragon Pulse | - | moves ladder, item ladder, ability ladder, nature world, points world (25% of 8) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Regieleki | yes | Choice Specs | Transistor | Timid | 2/0/0/32/0/32 | Thunderbolt, Thunder Cage, Volt Switch, Thunder | - | moves world, item world, ability world, nature world, points world (53% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Golisopod | yes | Golisopite | Emergency Exit | Adamant | 32/32/0/0/2/0 | Swords Dance, Leech Life, Sucker Punch, Aqua Jet | moves Swords Dance, Leech Life, Sucker Punch; item Golisopite (mega stone); Mega Golisopod-Mega; speed ?..101 | moves confirmed, item confirmed, ability world, nature world, points world | 2026-12-07-1 batch-1 reviewer (Claude) + checker 7 Dec |
+| Basculegion | no | Choice Scarf | Adaptability | Jolly | 2/32/0/0/0/32 | Wave Crash, Aqua Jet, Flip Turn, Last Respects | - | moves ladder, item world, ability world, nature world, points world (35% of 5) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Dragonite | yes | Choice Band | Multiscale | Adamant | 2/32/0/0/0/32 | Fire Punch, Extreme Speed, Outrage, Earthquake | moves Fire Punch | moves world, item world, ability world, nature world, points world (61% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+
+## 20261205T230203-3064e956
+
+| Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
+|---|---|---|---|---|---|---|---|---|---|
+| Garchomp | no | Garchompite Z | Rough Skin | Timid | 2/0/0/32/0/32 | Earth Power, Draco Meteor, Flamethrower, Dragon Pulse | - | moves ladder, item ladder, ability ladder, nature world, points world (25% of 8) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Meowscarada | no | Life Orb | Protean | Jolly | 2/32/0/0/0/32 | Flower Trick, Knock Off, Triple Axel, U-turn | - | moves ladder, item ladder, ability ladder, nature world, points world (30% of 5) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Primarina | yes | Assault Vest | Torrent | Modest | 32/0/2/32/0/0 | Moonblast, Aqua Jet, Sparkling Aria, Flip Turn | moves Moonblast, Aqua Jet; speed ?..123 | moves world, item world, ability world, nature world, points world (72% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Golisopod | yes | Golisopite | Emergency Exit | Adamant | 32/32/0/0/2/0 | Drill Run, Swords Dance, Sucker Punch, Leech Life | moves Drill Run; item Golisopite (mega stone); Mega Golisopod-Mega; speed ?..101 | moves world, item confirmed, ability world, nature world, points world (58% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Hippowdon | no | Sitrus Berry | Sand Stream | Impish | 32/0/32/0/2/0 | Earthquake, Yawn, Stealth Rock, Slack Off | - | moves ladder, item ladder, ability ladder, nature world, points world (40% of 5) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Heatran | yes | Leftovers | Flash Fire | Modest | 2/0/0/32/0/32 | Magma Storm, Earth Power, Flash Cannon, Dark Pulse | - | moves world, item world, ability world, nature world, points world (42% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+
+## 20261205T230747-6a9c434d
+
+| Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
+|---|---|---|---|---|---|---|---|---|---|
+| Greninja | yes | Greninjite | Protean | Timid | 2/0/0/32/0/32 | Dark Pulse, Flip Turn, Sludge Wave, Hydro Cannon | moves Dark Pulse; item Greninjite (mega stone); ability Protean; Mega Greninja-Mega | moves world, item confirmed, ability confirmed, nature world, points world (58% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Venusaur | no | Venusaurite | Overgrow | Bold | 32/0/32/0/2/0 | Leech Seed, Earth Power, Giga Drain, Synthesis | - | moves ladder, item ladder, ability world, nature world, points world (35% of 5) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Primarina | yes | Assault Vest | Torrent | Modest | 32/0/2/32/0/0 | Sparkling Aria, Aqua Jet, Moonblast, Flip Turn | moves Sparkling Aria, Aqua Jet; speed ?..106 | moves world, item world, ability world, nature world, points world (70% of 2) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Corviknight | yes | Rocky Helmet | Pressure | Impish | 32/0/32/0/2/0 | U-turn, Body Press, Iron Defense, Roost | item Rocky Helmet (shown); ability Pressure | moves world, item confirmed, ability confirmed, nature world, points world (56% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Heatran | no | Air Balloon | Flash Fire | Modest | 2/0/0/32/0/32 | Flash Cannon, Magma Storm, Earth Power, Dark Pulse | - | moves ladder, item ladder, ability world, nature world, points world (45% of 7) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Mimikyu | no | Life Orb | Disguise | Adamant | 2/32/0/0/0/32 | Shadow Claw, Play Rough, Shadow Sneak, Swords Dance | - | moves ladder, item ladder, ability ladder, nature world, points world (48% of 5) | 2026-12-07-1 batch-1 reviewer (Claude) |
+
+## 20261205T231423-b3bddc0d
+
+| Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
+|---|---|---|---|---|---|---|---|---|---|
+| Heatran | yes | Air Balloon | Flash Fire | Bold | 32/0/32/0/2/0 | Lava Plume, Earth Power, Stealth Rock, Taunt | moves Lava Plume; item Air Balloon (shown); speed ?..141 | moves world, item confirmed, ability world, nature web:https://championsbattledata.com/api/battle/Singles/heatran, points authored (55% of 2) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Golisopod | no | Golisopite | Emergency Exit | Adamant | 32/32/0/0/2/0 | First Impression, Leech Life, Iron Head, Sucker Punch | - | moves ladder, item ladder, ability ladder, nature world, points world (40% of 4) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Dragapult | no | Focus Sash | Infiltrator | Jolly | 2/32/0/0/0/32 | Dragon Darts, Phantom Force, Sucker Punch, U-turn | - | moves ladder, item world, ability world, nature world, points world (35% of 5) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Gyarados | no | Rocky Helmet | Intimidate | Adamant | 32/32/2/0/0/0 | Power Whip, Avalanche, Temper Flare, Earthquake | - | moves ladder, item ladder, ability ladder, nature world, points web:https://championsbattledata.com/api/battle/Singles/gyarados (30% of 6) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Tyranitar | no | Tyranitarite | Sand Stream | Adamant | 32/32/2/0/0/0 | Dragon Dance, Ice Punch, Knock Off, Stone Edge | - | moves ladder, item ladder, ability ladder, nature world, points world (30% of 6) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Meganium | yes | Meganiumite | Leaf Guard | Timid | 2/0/0/32/0/32 | Substitute, Weather Ball, Dazzling Gleam, Solar Beam | moves Substitute, Weather Ball; item Meganiumite (mega stone); Mega Meganium-Mega; speed ?..145 | moves world, item confirmed, ability world, nature world, points world (75% of 2) | 2026-12-07-1 batch-1 reviewer (Claude) |
+
+## 20261205T232054-9c02a40c
+
+| Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
+|---|---|---|---|---|---|---|---|---|---|
+| Primarina | no | Assault Vest | Torrent | Modest | 32/0/2/32/0/0 | Moonblast, Sparkling Aria, Aqua Jet, Flip Turn | - | moves ladder, item web:https://championsbattledata.com/api/battle/Singles/primarina, ability world, nature world, points world (40% of 7) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Lucario | yes | Lucarionite | Inner Focus | Jolly | 2/32/0/0/0/32 | Earthquake, Close Combat, Meteor Mash, Swords Dance | moves Earthquake; item Lucarionite (mega stone); Mega Lucario-Mega; speed 99..? | moves world, item confirmed, ability world, nature world, points world (88% of 2) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Greninja | no | Greninjite | Protean | Timid | 2/0/0/32/0/32 | Flip Turn, Sludge Wave, Dark Pulse, Hydro Cannon | - | moves ladder, item ladder, ability ladder, nature world, points world (25% of 6) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Hippowdon | yes | Leftovers | Sand Stream | Impish | 32/0/32/0/2/0 | Yawn, Earthquake, Stealth Rock, Slack Off | ability Sand Stream | moves world, item world, ability confirmed, nature world, points world (53% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Corviknight | yes | Rocky Helmet | Pressure | Impish | 32/0/32/0/2/0 | Body Press, Iron Defense, Roost, U-turn | moves Body Press, Iron Defense; item Rocky Helmet (shown); ability Pressure; speed 78..106 | moves world, item confirmed, ability confirmed, nature world, points world (86% of 2) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Dragapult | no | Focus Sash | Infiltrator | Jolly | 2/32/0/0/0/32 | Dragon Darts, Phantom Force, Sucker Punch, U-turn | - | moves ladder, item world, ability world, nature world, points world (35% of 5) | 2026-12-07-1 batch-1 reviewer (Claude) |
+
+## 20261205T233028-ae845ced
+
+| Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
+|---|---|---|---|---|---|---|---|---|---|
+| Heatran | yes | Leftovers | Flash Fire | Calm | 32/0/2/0/32/0 | Lava Plume, Stealth Rock, Protect, Earth Power | moves Lava Plume, Stealth Rock, Protect; item Leftovers (shown); speed 87..? | moves world, item confirmed, ability world, nature world, points authored (59% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Salamence | no | Salamencite | Intimidate | Adamant | 2/32/0/0/0/32 | Double-Edge, Earthquake, Roost, Dragon Dance | - | moves ladder, item ladder, ability ladder, nature world, points world (40% of 6) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Hippowdon | no | Sitrus Berry | Sand Stream | Impish | 32/0/32/0/2/0 | Earthquake, Yawn, Stealth Rock, Slack Off | - | moves ladder, item ladder, ability ladder, nature world, points world (54% of 4) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Meowscarada | no | Life Orb | Protean | Jolly | 2/32/0/0/0/32 | Flower Trick, Knock Off, Triple Axel, U-turn | - | moves ladder, item ladder, ability ladder, nature world, points world (30% of 5) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Metagross | no | Metagrossite | Clear Body | Jolly | 2/32/0/0/0/32 | Psychic Fangs, Earthquake, Ice Punch, Bullet Punch | - | moves ladder, item ladder, ability world, nature world, points world (35% of 4) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Rotom-Wash | yes | Assault Vest | Levitate | Modest | 32/0/0/32/2/0 | Hydro Pump, Discharge, Dark Pulse, Volt Switch | ability Levitate | moves world, item world, ability confirmed, nature world, points world (45% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+
+## 20261205T235722-91f07f6a
+
+| Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
+|---|---|---|---|---|---|---|---|---|---|
+| Primarina | no | Assault Vest | Torrent | Modest | 32/0/2/32/0/0 | Moonblast, Sparkling Aria, Aqua Jet, Flip Turn | - | moves ladder, item web:https://championsbattledata.com/api/battle/Singles/primarina, ability world, nature world, points world (40% of 7) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Garchomp | yes | Focus Sash | Rough Skin | Adamant | 2/32/0/0/0/32 | Stealth Rock, Earthquake, Dragon Tail, Rock Tomb | moves Stealth Rock; item Focus Sash (consumed); ability Rough Skin; speed 109..? | moves world, item confirmed, ability confirmed, nature world, points world (71% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Golisopod | yes | Golisopite | Emergency Exit | Adamant | 32/32/0/0/2/0 | Iron Head, Sucker Punch, First Impression, Leech Life | moves Iron Head; item Golisopite (mega stone); Mega Golisopod-Mega; speed ?..84 | moves world, item confirmed, ability world, nature world, points world (64% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Heatran | no | Air Balloon | Flash Fire | Modest | 2/0/0/32/0/32 | Flash Cannon, Magma Storm, Earth Power, Dark Pulse | - | moves ladder, item ladder, ability world, nature world, points world (45% of 7) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Rillaboom | no | Miracle Seed | Grassy Surge | Adamant | 32/32/2/0/0/0 | Drum Beating, U-turn, Grassy Glide, High Horsepower | - | moves ladder, item world, ability ladder, nature world, points world (30% of 5) | 2026-12-07-1 batch-1 reviewer (Claude) |
+| Latios | yes | Choice Specs | Levitate | Timid | 2/0/0/32/0/32 | Thunderbolt, Luster Purge, Draco Meteor, Aura Sphere | - | moves world, item world, ability world, nature world, points world (37% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
