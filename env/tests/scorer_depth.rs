@@ -168,9 +168,11 @@ const GOLDEN_CACHED: &[(u64, usize)] = &[(0x455a2632050eae33, 205), (0x21d90d4c8
 /// `GOLDEN_CACHED_13` (0x2c47b9aca7a1a5a8, 227), (0xdd113f6aea826476, 104), (0x58d930da125a77c8, 104).
 /// Since 0.9.0.dev14 `GOLDEN_13` and `GOLDEN_CACHED_13` need `theirmega=1` (`DEV14_OFF`), and `DEV13_OFF`
 /// carries it too.
-const DEV13_OFF: &str = "speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1";
+/// Since 7 Dec 2026 both also carry the owner's preview rules off (`previewmega=0,theirlead=none`, as
+/// `theirmega=1` was added; the digests here search turns only, so they do not move).
+const DEV13_OFF: &str = "speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none";
 /// 0.9.0.dev14's `theirmega` off (its default is 0.3): 0.9.0.dev13's digests.
-const DEV14_OFF: &str = "theirmega=1";
+const DEV14_OFF: &str = "theirmega=1,previewmega=0,theirlead=none";
 /// The one-world case moves too: its fill reads the one-sided speed facts and puts freed points into HP.
 const GOLDEN_13: &[(u64, usize)] = &[(0xe406fe6adcd304fa, 205), (0x1d1b7cc234614790, 99), (0x3d94f3218b49a8fb, 107)];
 const GOLDEN_CACHED_13: &[(u64, usize)] = &[(0x87482c21c4a0e29d, 205), (0xd0534c794b60d815, 99), (0x4f815b7cc741da1a, 107)];

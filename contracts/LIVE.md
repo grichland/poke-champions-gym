@@ -71,6 +71,9 @@ Version 0.10, as CG 0.9.0.dev13 writes it, adds `seenweight` and `seen` to `note
 Version 0.10, as CG 0.9.0.dev14 writes it, adds `holders` and `theirmega` to each world of `notes.search`
 (turns and team preview; section 3, "Search notes") when the lookahead option `theirmega` is below 1, as at
 its default 0.3 (with `theirmega=1` the notes are as before). Only fields were added; nothing the controller sends changes.
+Version 0.10, as CG 0.9.0.dev14 writes it from 7 Dec 2026, adds `theirlead` and `previewmega` to team preview's
+`notes.search` (section 3, "Team preview's search notes") when those lookahead options are on, as by default
+(with `theirlead=none,previewmega=0` the notes are as before). Only fields were added; nothing the controller sends changes.
 Changes bump the version; both sides record the version they speak.
 
 ## 1. Rules
@@ -438,6 +441,14 @@ It takes up to `previewms` (lookahead option, default 5000 ms) to build plus the
 deadline of its own, so the controller waits up to its own preview deadline. A preview the scorer could not
 answer is answered by the matchup preview with `{"answered_by": "fallback", "reason": "preview: ..."}`.
 Without a scorer a picks reply has no `notes.search`, as before.
+Two rules of the owner (CG 0.9.0.dev14, 7 Dec 2026) cut their worlds at team preview, the turn search
+unchanged: `theirlead` (default `grimmsnarl+ninetales+ninetalesalola`, `none` off) keeps, when a listed
+species is among their six, only the worlds it leads (any listed one present); then `previewmega` (default
+1, 0 off) leaves out the worlds whose three holds no Mega Stone holder. A rule that would leave no world
+changes nothing. The worlds left keep their weights (they need not sum to 1), so `worlds` and
+`worlds_available` hold only those. With the option on, the notes carry `theirlead`: null when it removed
+nothing, else `{"leads": [species ids present], "removed": N}`, and `previewmega`: null or the number of
+worlds removed (after `theirlead`).
 With `previewplayouts=1` (contracts/SCORER.md 0.6, section 2.3) the preview then plays our options out to
 the end of the game with the scorer as both sides' policy, and its notes gain `playouts`: the rounds, playouts
 per option, each option's results, the options left, positions, calls and times, and why it chose (SCORER.md

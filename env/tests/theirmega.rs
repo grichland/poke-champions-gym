@@ -333,7 +333,8 @@ fn the_player_notes_and_counts_it() {
     // neither), each with each lead
     let b = preview();
     for (w, worlds_n, n) in [("1", 60, 0), ("0", 36, 1)] {
-        let cfg = Config::check(&format!("lookahead@previewms=0,threads=1,builds={},theirmega={}", builds, w)).unwrap();
+        // the owner's preview rules off (`previewmega` would leave out the 4 threes with neither holder)
+        let cfg = Config::check(&format!("lookahead@previewms=0,threads=1,builds={},theirmega={},previewmega=0,theirlead=none", builds, w)).unwrap();
         let mut p = LookaheadPlayer::with_scorer(cfg, Box::new(env::scorer::Material::default())).unwrap();
         p.teampreview(&b, &mut Rng::new(1));
         let notes = p.search_notes().unwrap();

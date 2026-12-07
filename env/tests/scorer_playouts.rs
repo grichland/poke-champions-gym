@@ -185,20 +185,26 @@ fn zero(_: &Position, _: u8) -> f32 {
 /// eb6da6e, 0.9.0.dev9 before playouts; 0x5b23dde3bf2217e1 at 0.9.0.dev8, before the worlds followed the counts), and `previewplayouts=0` or `previewturns` given change nothing.
 #[test]
 fn without_playouts_the_preview_is_unchanged() {
-    assert_eq!(preview_digest("", 0), DIGEST_DEV14);
-    // 0.9.0.dev14's `theirmega` off: 0.9.0.dev13's digest (the notes carry `holders` and `theirmega` only
+    assert_eq!(preview_digest("", 0), DIGEST_DEV14_RULES);
+    // the owner's preview rules of 7 Dec 2026 off: 0.9.0.dev14's digest before them
+    assert_eq!(preview_digest(RULES_OFF, 0), DIGEST_DEV14);
+    // 0.9.0.dev14's `theirmega` off too: 0.9.0.dev13's digest (the notes carry `holders` and `theirmega` only
     // below 1)
-    assert_eq!(preview_digest(",theirmega=1", 0), DIGEST_DEV13);
+    assert_eq!(preview_digest(&format!(",theirmega=1{}", RULES_OFF), 0), DIGEST_DEV13);
     // and 0.9.0.dev13's evidence off and its notes key (`reasons.damage`) left out: 0.9.0.dev11's digest
-    assert_eq!(preview_digest(",speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1", 1), DIGEST_DEV11);
+    assert_eq!(preview_digest(&format!(",speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1{}", RULES_OFF), 1), DIGEST_DEV11);
 }
+
+/// The owner's team preview rules on their worlds (0.9.0.dev14, 7 Dec 2026) off: `theirlead` and
+/// `previewmega` (env/tests/preview_rules.rs), with which the earlier digests come back.
+const RULES_OFF: &str = ",previewmega=0,theirlead=none";
 
 /// With what 0.9.0.dev11 added to the worlds turned off (`berry=0,sash=0,clause=0`; and dev13's and dev14's) and the notes' new keys
 /// (the `sitrus_berry` and `focus_sash` reasons, `can_mega`) left out, the previews digest as before the world
 /// quality (on the 874 teams alone as at 0.9.0.dev8).
 #[test]
 fn without_the_world_options_the_preview_is_as_before() {
-    assert_eq!(preview_digest(",berry=0,sash=0,clause=0,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1", 2), DIGEST_WORLDS_OFF);
+    assert_eq!(preview_digest(&format!(",berry=0,sash=0,clause=0,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1{}", RULES_OFF), 2), DIGEST_WORLDS_OFF);
 }
 
 /// The notes without the keys `strip` names: 1, what 0.9.0.dev13 added (`damage`); 2, also what
@@ -286,17 +292,24 @@ const DIGEST_DEV13: u64 = 0xb173_4b0d_2c23_a2d5;
 
 /// The same at 0.9.0.dev14: `theirmega` at its default 0.3 weights the worlds whose three does not hold
 /// exactly one Mega Stone holder, and the notes' worlds carry `holders` and `theirmega`. With `theirmega=1`
-/// the previews digest as `DIGEST_DEV13`.
+/// the previews digest as `DIGEST_DEV13`. Since the owner's preview rules (7 Dec 2026) with them off
+/// (`RULES_OFF`).
 const DIGEST_DEV14: u64 = 0x1dc0_1e09_5bf2_c630;
+
+/// The same with the owner's preview rules on, as by default (7 Dec 2026): `theirlead` keeps the worlds a
+/// listed species leads when it is among their six, `previewmega` leaves out the threes without a Mega
+/// Stone holder, and the notes carry `theirlead` and `previewmega`.
+const DIGEST_DEV14_RULES: u64 = 0x71d2_a1ea_9904_925f;
 
 /// With the material scorer (uniform odds, no `ours`: our side the built-in one-turn worst case) and
 /// `previewturns=200`, the playouts reach the game's end; every playout is accounted for. Previews 0, 1 and 5
 /// of `previews(6, 43)` (0.9.0.dev13: on its shipped pool the first two meet no replacement the engine
-/// refuses, the sixth does). As named (`theirmega` 0.3, 0.9.0.dev14's default) and with `theirmega=1`
-/// (0.9.0.dev13's worlds and counts).
+/// refuses, the sixth does). As named (`theirmega` 0.3 and the owner's preview rules on, the defaults), with
+/// the rules off (`RULES_OFF`: 0.9.0.dev14's counts before them) and with `theirmega=1` too (0.9.0.dev13's
+/// worlds and counts).
 #[test]
 fn playouts_reach_the_end_of_the_game() {
-    for (extra, want) in [("", FIXED_REPLACES), (",theirmega=1", FIXED_REPLACES_DEV13)] {
+    for (extra, want) in [("", FIXED_REPLACES_RULES), (RULES_OFF, FIXED_REPLACES), (",theirmega=1,previewmega=0,theirlead=none", FIXED_REPLACES_DEV13)] {
         playouts_end(extra, want);
     }
 }
@@ -341,8 +354,11 @@ fn playouts_end(extra: &str, want: [i64; 3]) {
 const PREVIEWS: [usize; 3] = [0, 1, 5];
 
 /// `replace_fixed` of the previews above with the shipped pool of 0.9.0.dev13 and 0.9.0.dev14's default
-/// `theirmega` (0.3: other worlds weigh more, so other picks and playouts).
+/// `theirmega` (0.3: other worlds weigh more, so other picks and playouts), the owner's preview rules off.
 const FIXED_REPLACES: [i64; 3] = [0, 0, 5];
+
+/// The same with the owner's preview rules on (the default since 7 Dec 2026; `FIXED_REPLACES` with them off).
+const FIXED_REPLACES_RULES: [i64; 3] = [0, 0, 3];
 
 /// The same with `theirmega=1`, as at 0.9.0.dev13 (with 0.9.0.dev11's pool, the first two alone: [3, 0],
 /// preview 0's 3 playouts failing before the fix)

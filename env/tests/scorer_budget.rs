@@ -348,10 +348,12 @@ const WORLDS_OFF_DIGESTS: &[(u64, usize)] = &[(0xc98612880b3d6da9, 12), (0x97c42
 /// back (`DIGESTS`, `DIGESTS_KEEPSWITCHES`, `DIGESTS_CACHED`, `UNSEEN_DIGESTS`, `WORLDS_OFF_DIGESTS` are the
 /// values without that evidence, now pinned with these options off; `*_13` the values with them on and
 /// `theirmega=1`, 0.9.0.dev13's default; `*_14` the default's).
-const DEV13_OFF: &str = ",speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1";
+/// Since 7 Dec 2026 both also carry the owner's preview rules off (`previewmega=0,theirlead=none`, as
+/// `theirmega=1` was added; these cases have no scored team preview, so the digests do not move).
+const DEV13_OFF: &str = ",speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none";
 
 /// 0.9.0.dev14's `theirmega` off (its default is 0.3): the `*_13` digests, 0.9.0.dev13's, come back.
-const DEV14_OFF: &str = ",theirmega=1";
+const DEV14_OFF: &str = ",theirmega=1,previewmega=0,theirlead=none";
 
 /// With what 0.9.0.dev11 and dev13 added to the worlds turned off and `keepswitches=0`, the deeper search
 /// gives the digests without them (on the 874 teams alone 0.9.0.dev10's), on one thread and on three.

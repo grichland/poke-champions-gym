@@ -346,6 +346,17 @@ preview of the README, as without a scorer, which stays exactly as it was: held 
    exactly one Mega Stone holder weighs W times as much before the leads are split, the worlds' weights
    renormalised to their sum; W = 0 leaves it out, since in step 5 a world kept at any weight counts in full
    in the worst term (README, option `theirmega`).
+   Then two rules of the owner (CG 0.9.0.dev14, 7 Dec 2026; team preview only, the turn search unchanged)
+   cut those (world, lead) entries, every `previewdraws` draw and `worlds=1` alike: first `theirlead`
+   (species ids joined by `+`, default `grimmsnarl+ninetales+ninetalesalola`, `none` off): when one of
+   their six (its preview species, or its species) is listed, only the entries whose lead is a listed species
+   present are kept (with several present, any of them leads); then `previewmega` (0|1, default 1): the
+   entries whose three holds no Mega Stone holder (`worlds::stone_holder`, as `theirmega` counts them) are
+   left out; two or more stay (`theirmega` weights them). A rule that would leave no entry changes nothing.
+   The entries kept keep their order and weights, which are not renormalised: step 5 divides by the
+   weights' sum, the worst term and step 6 see only the entries kept, and section 2.3 draws its worlds by
+   weight over them. Rule counts `theirlead` and `previewmega` (previews where the rule removed entries);
+   with an option on the notes carry it (below).
 3. **Positions**: per world in that order, per option, our Battle at **our first turn request** with that
    three and lead of ours against that three and lead of theirs: our Battle at team preview as a Builder, our
    picks, the game started from our team (our sets as the Battle holds them) and the world's builds, the
@@ -934,7 +945,10 @@ of the option sent and `picks` the picks sent; `worlds` every world available, h
 (the first `worlds_used` were asked), `lead` and `three` (members as at turns, the lead first); `matrix[o][w]`
 the value of option o against used world w (null where not built or not finite); `world_count` the worlds
 used; `scorer.positions` the positions asked, `left_out` pairings that could not be built, `obs_ms` building,
-`scorer_ms` the call, `ms` the whole preview. A preview answered by the matchup preview after a failure
+`scorer_ms` the call, `ms` the whole preview. With `theirlead` on (the default), `theirlead`: null when it
+removed nothing, else `{"leads": [the listed species among their six], "removed": N}`; with `previewmega` on
+(the default), `previewmega`: null when it removed nothing, else the number of entries removed (section 2.2
+step 2; CG 0.9.0.dev14, 7 Dec 2026). A preview answered by the matchup preview after a failure
 carries `answered_by` "fallback" and `reason` only (section 2.2 step 7). Without a scorer, or with
 `previewscorer=0`, a preview reply carries no `notes.search`.
 
