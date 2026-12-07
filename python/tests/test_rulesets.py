@@ -134,17 +134,19 @@ def _broken(pool, ruleset):
 
 def test_pools_agree():
     # warned: 25 teams with a Mega's ability Showdown rewrites, and the teams with a set coherence warning
-    # (env/src/coherence.rs; bench/results/2026-12-06-pool-coherence.md for the shipped pool, whose 153 dated
-    # ladder teams add none; 132 warned teams before 0.9.0.dev13 repaired 42 sets in 40 teams, 37 of them now
+    # (env/src/coherence.rs; bench/results/2026-12-06-pool-coherence.md for the shipped pool: 95 of its 874 plain
+    # teams, 1 of its 352 dated pcsa-ladder teams, 7 of its 26 op.gg teams (0.9.0.dev15; the 153 ladder teams of
+    # 0.9.0.dev13 added none); 132 warned teams before 0.9.0.dev13 repaired 42 sets in 40 teams, 37 of them now
     # unwarned: bench/results/2026-12-06-pool-repairs.md)
-    for path, n, warned in zip(SINGLES, (1027, 430), (95, 131)):
+    for path, n, warned in zip(SINGLES, (1252, 430), (103, 131)):
         teams = _load(path)
         assert len(teams) == n
         assert _compare(teams, "regmd-singles") == (0, warned), path
         assert cg.check_teams(str(path), ruleset="regmd-singles") == (n, [])
     # the shipped pool is the rig's 430 teams, in order, with natures and stat points repaired
     # (tools/pools/repair_spreads.py), item names spelled out and members of fewer than four moves (not Ditto)
-    # completed (moves added, an item where none was held), then 444 more teams and 153 dated ladder teams
+    # completed (moves added, an item where none was held), then 444 more teams, 352 dated ladder teams (pcsa's
+    # O format) and 26 dated op.gg teams
     def kept(rig, shipped):
         return (rig["species"], rig["ability"], rig["gender"]) == (shipped["species"], shipped["ability"], shipped["gender"])             and CT.to_id(rig["item"]) in ("", CT.to_id(shipped["item"])) and set(rig["moves"]) <= set(shipped["moves"])             and (len(rig["moves"]) == 4) <= (rig["moves"] == shipped["moves"])
     shipped = _load(SINGLES[0])[:430]
@@ -215,7 +217,7 @@ def test_extra_rulesets_agree():
 def test_ruleset_names_and_paths():
     assert cg.RULESETS == ["regmd-singles", "regmd-doubles"]
     path = str(ROOT / "data/rulesets/regmd-singles.json")
-    assert cg.check_teams(str(SINGLES[0]), ruleset=path) == (1027, [])
+    assert cg.check_teams(str(SINGLES[0]), ruleset=path) == (1252, [])
     assert "regmd-singles" in _raises(ValueError, cg.check_teams, str(SINGLES[0]), ruleset="regzz-singles")
     # a field the engine cannot apply is refused, naming it
     r = _load(path)
@@ -231,10 +233,10 @@ def test_ruleset_names_and_paths():
 def test_environments_take_a_ruleset():
     # singles: no ruleset check unless asked for
     env = cg.BatchEnv(None, 2)
-    assert env.ruleset is None and env.team_count == 1027 and env.team_warnings == []
+    assert env.ruleset is None and env.team_count == 1252 and env.team_warnings == []
     env = cg.BatchEnv(None, 2, ruleset="regmd-singles")
     # one warning per warned team: 25 with a Mega's ability Showdown rewrites, the others set coherence warnings
-    assert env.ruleset == "regmd-singles" and env.team_count == 1027 and len(env.team_warnings) == 95
+    assert env.ruleset == "regmd-singles" and env.team_count == 1252 and len(env.team_warnings) == 103
     msg = _raises(ValueError, cg.BatchEnv, None, 2, ruleset="regmd-doubles")
     assert "doubles" in msg and "singles" in msg, msg
     d = cg.DoublesEnv(None, 2)

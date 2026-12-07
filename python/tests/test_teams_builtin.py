@@ -43,15 +43,16 @@ def test_shipped_pool_accepted_fast():
     t0 = time.perf_counter()
     n, errs = cg.check_teams(TEAMS)
     dt = time.perf_counter() - t0
-    # 874 undated teams, then 153 dated pcsa-ladder teams of 4-5 Dec 2026 (144 in 0.9.0.dev11; pcsa 61dc7f7's
-    # exports in 0.9.0.dev13)
-    assert (n, errs) == (1027, []), (n, errs[:3])
+    # 874 undated teams, then 352 dated pcsa-ladder teams of 4-7 Dec 2026 in pcsa's O format (build
+    # alternatives, brings) and 26 dated op.gg teams at weight 3 (0.9.0.dev15; 153 plain ladder teams of 4-5 Dec
+    # in 0.9.0.dev13, 144 in 0.9.0.dev11)
+    assert (n, errs) == (1252, []), (n, errs[:3])
     assert dt < 1.0, dt
     with open(TEAMS, encoding="utf-8") as f:
-        assert cg.check_teams(f.read()) == (1027, [])
+        assert cg.check_teams(f.read()) == (1252, [])
     env = cg.BatchEnv(TEAMS, 2)
-    assert env.team_count == 1027 and env.team_file_count == 1027 and env.team_errors == []
-    assert env.team_file_index == list(range(1027))
+    assert env.team_count == 1252 and env.team_file_count == 1252 and env.team_errors == []
+    assert env.team_file_index == list(range(1252))
 
 
 def _bad_teams():
@@ -173,18 +174,30 @@ def test_dropped_teams_have_reasons():
 # the ingest alone gives dafab058..., 6aa52f0c..., b6b2e0a1...; live 51f17326..., f6b02d8d..., 9430cf7f...;
 # 0.9.0.dev11's pool still gives 7f0209a1..., 501499cf..., 68bc6dd8...; live c9805859..., 080dd946...,
 # 96c57f56...).
-# The 874 teams alone (a copy of that file) still give dev1's values: 36ffd2e9... (seed 7), 3cbb022a... (123),
-# 92a6e3ed... (stage3); live order 6c07566e..., 2f41065d..., d8944d5f...
+# Since 0.9.0.dev15 the shipped pool (1252 teams) draws by its teams' own weights (op.gg teams at 3), so the
+# unweighted stream is pinned on its 874 plain teams as a pool of their own (_plain_file; the same 874 as in
+# 0.9.0.dev13, 42 sets repaired then, so not dev1's 36ffd2e9..., 3cbb022a..., 92a6e3ed...; live 6c07566e...,
+# 2f41065d..., d8944d5f...). The 1027-team pool's values above were 41944fed... (seed 7), bc5a18fd... (123),
+# e4949bf4... (stage3); live 23a6fecf..., e11fc690..., b2d9fd5d....
 GOLDEN = {
-    (7, 1, "real"): "41944fed08f2bd26acdab07cd6c33855ad6a511c2c2e727c5daf972d4eaffb7c",
-    (7, 4, "real"): "41944fed08f2bd26acdab07cd6c33855ad6a511c2c2e727c5daf972d4eaffb7c",
-    (123, 1, "real"): "bc5a18fdd92e0e214ec8f11352ee1ba6d111264f8fcd932915753de54014b298",
-    (5, 1, "stage3"): "e4949bf4b3685523041c5f35a322c3f2d2c24341be545ce856b75e701f9a25a2",
+    (7, 1, "real"): "d31d00104f01ec63d8ba7c120d294077349922afb1f94d2b946abb0b9c2652e0",
+    (7, 4, "real"): "d31d00104f01ec63d8ba7c120d294077349922afb1f94d2b946abb0b9c2652e0",
+    (123, 1, "real"): "5decd48d750f3ec84c0195ee1929ff7c26fac8a384d49189f11029887949aac5",
+    (5, 1, "stage3"): "dfb8e375f3ffcda5bbbab358154515b389cb2d43aeebcf84838717bd22a611dc",
 }
 
 
-def _digest(seed, threads, team_mode, **kw):
-    env = cg.BatchEnv(TEAMS, 64, seed=seed, threads=threads, team_mode=team_mode, **kw)
+def _plain_file():
+    """The shipped pool's 874 plain teams (the plain lists, in order) as a pool file of their own: no weight,
+    no build alternatives, no brings. The shipped pool draws by its teams' weights since 0.9.0.dev15 (its op.gg
+    teams at 3), so the unweighted draw stream is pinned on these."""
+    teams = [t for t in _shipped() if isinstance(t, list)]
+    assert len(teams) == 874
+    return _write(teams)
+
+
+def _digest(seed, threads, team_mode, teams=TEAMS, **kw):
+    env = cg.BatchEnv(teams, 64, seed=seed, threads=threads, team_mode=team_mode, **kw)
     rng = random.Random(3)
     h = hashlib.sha256()
     for _ in range(600):
@@ -205,34 +218,55 @@ def _digest(seed, threads, team_mode, **kw):
 
 # the same in the live order (a replace request before the rows of its turn)
 GOLDEN_LIVE = {
-    (7, 1, "real"): "23a6fecf24dffd6d62564e9ed75d449e6bbd1984a4db8fee6747176a8d57d1aa",
-    (7, 4, "real"): "23a6fecf24dffd6d62564e9ed75d449e6bbd1984a4db8fee6747176a8d57d1aa",
-    (123, 1, "real"): "e11fc69041c0b5d4ebc592c370738f960cb0972f4bc9b13d97cfa5eefa2e6dc6",
-    (5, 1, "stage3"): "b2d9fd5d7042606e3c0d02637c0753f48302bdc8a2c441c69ce47768ffa4d72c",
+    (7, 1, "real"): "aadc713fc84416be04cd99f406b86e939e6be3782751dad6e4de0ac242ade7fa",
+    (7, 4, "real"): "aadc713fc84416be04cd99f406b86e939e6be3782751dad6e4de0ac242ade7fa",
+    (123, 1, "real"): "1d67431b7e1782060e2ea37fe647120fb0934e95fb9e3868c485261bf54aabf8",
+    (5, 1, "stage3"): "eb8d12d3a7db0cab8fdef94104d8d4410349a7380f13bfd14d188e7aacdcf454",
+}
+
+# the shipped 1252-team pool as it draws by default (0.9.0.dev15), seed 7: the rows-first order and the live
+# order, the same at one thread and at four
+GOLDEN_SHIPPED = {
+    False: "6ed5c8ca631e3c49940bdbf66e7e40dc391704cf7a81e6b1e0af394c7f134c31",
+    True: "393585f527f5473088407eff9a5e007fbc7e972d7202ad0bcc6aa67a4e8f254e",
 }
 
 
 def test_unweighted_stream_unchanged():
-    for (seed, threads, mode), want in GOLDEN.items():
-        assert _digest(seed, threads, mode, replace_before_rows=False) == want, (seed, threads, mode)
-    for (seed, threads, mode), want in GOLDEN_LIVE.items():
-        assert _digest(seed, threads, mode, replace_before_rows=True) == want, (seed, threads, mode)
-    # replace_before_rows defaults to False
-    assert _digest(7, 1, "real") == GOLDEN[(7, 1, "real")]
-    # an agent seat changes nothing without weights
-    assert _digest(7, 1, "real", agent_seat=[g % 2 for g in range(64)], replace_before_rows=False) == GOLDEN[(7, 1, "real")]
+    plain = _plain_file()
+    try:
+        for (seed, threads, mode), want in GOLDEN.items():
+            assert _digest(seed, threads, mode, plain, replace_before_rows=False) == want, (seed, threads, mode)
+        for (seed, threads, mode), want in GOLDEN_LIVE.items():
+            assert _digest(seed, threads, mode, plain, replace_before_rows=True) == want, (seed, threads, mode)
+        # replace_before_rows defaults to False
+        assert _digest(7, 1, "real", plain) == GOLDEN[(7, 1, "real")]
+        # an agent seat changes nothing without weights
+        assert _digest(7, 1, "real", plain, agent_seat=[g % 2 for g in range(64)], replace_before_rows=False) == GOLDEN[(7, 1, "real")]
+    finally:
+        os.remove(plain)
+
+
+def test_shipped_stream_pinned():
+    # the shipped pool as it draws by default (its teams' own weights), both orders
+    assert _digest(7, 1, "real", replace_before_rows=False) == GOLDEN_SHIPPED[False]
+    assert _digest(7, 1, "real", replace_before_rows=True) == GOLDEN_SHIPPED[True]
+    # the thread count changes nothing
+    assert _digest(7, 4, "real", replace_before_rows=False) == GOLDEN_SHIPPED[False]
+    assert _digest(7, 4, "real", replace_before_rows=True) == GOLDEN_SHIPPED[True]
 
 
 def test_weights_are_validated():
-    n = 1027
+    # weights given replace the shipped teams' own
+    n = 1252
     good = [1.0] * n
     cases = [
-        ([1.0] * 5, "5 weights for 1027 teams"),
+        ([1.0] * 5, "5 weights for 1252 teams"),
         (good[:-1] + [-1.0], "negative"),
-        (good[:-1] + [float("nan")], "team 1026 is NaN"),
-        (good[:-1] + [float("inf")], "team 1026 is inf"),
+        (good[:-1] + [float("nan")], "team 1251 is NaN"),
+        (good[:-1] + [float("inf")], "team 1251 is inf"),
         ([0.0] * n, "no accepted team has a positive weight"),
-        ([0.0] * (n - 1) + [2.0], "only team 1026"),
+        ([0.0] * (n - 1) + [2.0], "only team 1251"),
         (["a"] * n, "need numbers"),
         ((good, [0.0] * n), "team_weights[1]: no accepted team"),
         (([1.0] + [0.0] * (n - 1), [1.0] + [0.0] * (n - 1)), "the second seat can draw only team 0"),
@@ -259,8 +293,9 @@ def _z(k, n, p):
 
 def test_weighted_draws_follow_weights():
     """The agent's seat draws team 5 with weight 0.6 (agent seat alternating by game); the other seat
-    draws uniformly among the rest; a second file index map is honoured when teams are dropped."""
-    n = 1027
+    draws uniformly among the rest (the weights given replace the shipped teams' own); a second file index map
+    is honoured when teams are dropped."""
+    n = 1252
     w_agent = [0.4 / (n - 1)] * n
     w_agent[5] = 0.6
     agent = [g % 2 for g in range(2048)]

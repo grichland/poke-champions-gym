@@ -571,7 +571,10 @@ of them.
 15. **Preview is a hint.** An opposing Pokémon that enters and matches none of the six preview species
     takes an unseen preview entry, and the Battle records a preview misread (CF-12).
 16. **No withdraw row.** Baton Pass, Shed Tail, Emergency Exit and Wimp Out write none: the `enter` that
-    follows is the switch (CF-2).
+    follows is the switch (CF-2). Emergency Exit's and Wimp Out's `ability` row is their activation: it takes
+    the holder off the field at once, as Eject Button's `item` row does (rule 9), so at a `replace` request
+    between it and the `enter` the holder is out (a forced exit), and its action this turn, if it had one
+    left, does not come (against a pivot move both sides switch).
 17. **Critical hits** (0.10). A `crit` row marks the move it belongs to (rule 1) as a critical hit in that
     side's record of the turn; several rows for one move mark it once. Nothing else the Battle holds
     changes because of it yet (the HP the move took, the largest hit, the estimates). A critical hit

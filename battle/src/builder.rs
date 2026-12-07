@@ -942,7 +942,8 @@ impl Builder {
         let mut withdrawn = withdrawn;
         if prev.slot.is_some() && !prev.out && prev.slot != Some(w.slot) {
             // the previous Pokémon left without a withdraw row: a drag; Baton Pass, Shed Tail and other
-            // switching moves the game writes no withdraw row for; Emergency Exit or Wimp Out; or a lost row
+            // switching moves the game writes no withdraw row for; Emergency Exit or Wimp Out whose ability
+            // row was not read (the row itself takes the holder out, `ability`); or a lost row
             let old = Who { side, slot: prev.slot.unwrap() };
             let now = self.battle.side(side).now;
             let by_move = now.act == Act::Move && now.mon == prev.slot && now.mv.map_or(false, |m| m.data().self_switch != SelfSwitch::No);
@@ -2095,6 +2096,14 @@ impl Builder {
                 self.battle.ctx.last_ability = Some((w, ab));
             }
             None => self.anomaly(format!("unknown ability {}", ability)),
+        }
+        // Emergency Exit and Wimp Out: the row is their activation, and the holder is going out now, as with
+        // an Eject Button (a forced exit; the `enter` that follows is its replacement). Against a pivot move
+        // both sides switch, and the holder's action this turn, if it had one left, never runs.
+        if matches!(ability, "emergencyexit" | "wimpout") && self.is_active(w) {
+            self.battle.track.sides[w.side.idx()].left_now = true;
+            self.leave(w);
+            self.battle.ctx.withdrawn[w.side.idx()] = Some((w.slot, false));
         }
     }
 

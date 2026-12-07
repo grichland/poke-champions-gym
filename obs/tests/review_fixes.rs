@@ -186,3 +186,76 @@ fn switch_in_cost_uses_the_ability_it_reenters_with() {
     let o = g.obs(ReqKind::Turn);
     assert!(close(row(&o, 0, F10_1), loss));
 }
+
+fn emergency_exit(who: Mon) -> Event {
+    Event::Ability { who, ability: "emergencyexit".into() }
+}
+
+/// The counters without the item and ability row flags (an Eject Button's row is an item row, Emergency
+/// Exit's an ability row).
+fn without_row_flags(mut t: battle::track::Track) -> battle::track::Track {
+    for s in t.sides.iter_mut() {
+        (s.item_now, s.item_last, s.ability_now, s.ability_last) = (false, false, false, false);
+    }
+    t
+}
+
+/// Our U-turn drops their Emergency Exit Golisopod to half before it moves: both sides switch (Champions),
+/// and its move never runs. The Ability row takes their active out, as their Eject Button's Used row does:
+/// at our pivot replace request opp_yet_to_act is 0, and the rows after it give the Battle the Eject Button
+/// gives (the departure counted once).
+#[test]
+fn their_emergency_exit_against_our_pivot() {
+    let preview = ["golisopod", "snorlax", "glimmora", "dragonite", "tyranitar", "mamoswine"];
+    let play = |leave: Event| {
+        let mut g = G::new(pivot_team(), &preview);
+        g.picks([5, 1, 2]);
+        g.evs(vec![enter(own("cinderace")), enter(opp("golisopod")), turn(1), mv(own("cinderace"), "uturn"), hp_opp("golisopod", 100.0, 45.0), leave]);
+        no_anomalies(&g);
+        let at_request = *g.battle();
+        g.evs(vec![Event::Withdraw { who: own("cinderace"), pivot: true }, enter(own("garchomp")), enter(opp("snorlax")), turn(2)]);
+        no_anomalies(&g);
+        (at_request, *g.battle())
+    };
+    let (b, after) = play(emergency_exit(opp("golisopod")));
+    assert_eq!(b.active(Side::Opp), None, "their Golisopod is going out");
+    assert_eq!(b.ctx.withdrawn[1], Some((0, false)), "a forced exit, not a pivot");
+    let d = obs::decision(&b, ReqKind::Replace);
+    assert_eq!((d.kind, d.opp_yet_to_act, d.opp_replacing_too, d.passes_on), (DecisionType::Pivot, false, false, false));
+    let (eb, eafter) = play(Event::Item { who: Some(opp("golisopod")), item: "ejectbutton".into(), what: ItemWhat::Used, of: None });
+    assert_eq!(obs::decision(&eb, ReqKind::Replace), d);
+    assert_eq!((b.sides[1].active, b.sides[1].now, without_row_flags(b.track)), (eb.sides[1].active, eb.sides[1].now, without_row_flags(eb.track)));
+    // after the switches: the same records, actives and counters (their Golisopod left once)
+    assert_eq!(without_row_flags(after.track), without_row_flags(eafter.track));
+    assert_eq!(after.track.sides[1].leave_run, 1);
+    assert_eq!((after.sides[0], after.sides[1].active, after.sides[1].now, after.sides[1].last), (eafter.sides[0], eafter.sides[1].active, eafter.sides[1].now, eafter.sides[1].last));
+    assert_eq!(after.mon(opp_w(0)).ability, Some(AbilityId::from_id("emergencyexit").unwrap()));
+}
+
+/// The mirror: their U-turn into our Emergency Exit Golisopod. A forced exit, they have acted, our active is
+/// out at the request; after the switches the Battle is the one built without the Ability row (the `enter`
+/// alone took our Golisopod out before): the departure is counted once.
+#[test]
+fn our_emergency_exit_against_their_pivot() {
+    let preview = ["meowscarada", "snorlax", "glimmora", "dragonite", "tyranitar", "mamoswine"];
+    let play = |row: bool| {
+        let mut g = G::new(gold(), &preview);
+        g.picks([2, 1, 0]);
+        g.evs(vec![enter(own("golisopod")), enter(opp("meowscarada")), turn(1), mv(opp("meowscarada"), "uturn"), hp_own("golisopod", 152, 60)]);
+        if row {
+            g.ev(emergency_exit(own("golisopod")));
+        }
+        no_anomalies(&g);
+        let at_request = *g.battle();
+        g.evs(vec![Event::Withdraw { who: opp("meowscarada"), pivot: true }, enter(opp("snorlax")), enter(own("garchomp")), turn(2)]);
+        no_anomalies(&g);
+        (at_request, *g.battle())
+    };
+    let (b, after) = play(true);
+    assert_eq!(b.active(Side::Own), None, "our Golisopod is going out");
+    let d = obs::decision(&b, ReqKind::Replace);
+    assert_eq!((d.kind, d.opp_yet_to_act, d.opp_replacing_too, d.passes_on), (DecisionType::ForcedExit, false, false, false));
+    let (_, without) = play(false);
+    assert_eq!((after.sides, without_row_flags(after.track), after.picks), (without.sides, without_row_flags(without.track), without.picks));
+    assert_eq!(after.track.sides[0].leave_run, 1);
+}
