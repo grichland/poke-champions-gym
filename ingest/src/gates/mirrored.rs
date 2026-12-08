@@ -64,6 +64,9 @@ pub struct MirrorCounts {
     /// in the mirror check and in the second count
     pub trap_convention: usize,
     pub completed_trap_convention: usize,
+    /// options parts at a position whose lock is a fill no line settles, by the fill's name
+    pub opt_exempt: BTreeMap<String, usize>,
+    pub completed_opt_exempt: BTreeMap<String, usize>,
     /// reads with the mirror flag on the lines as played, and those whose steps differ from the read of the
     /// relabelled lines
     pub flag_reads: usize,
@@ -93,11 +96,11 @@ fn told(o: &[DSideOptions; 2]) -> [DSideOptions; 2] {
 
 /// The options parts differing with the hidden-trap entries compared per side, and the parts that differ only
 /// by where those entries are told.
-fn options_per_side(built: &[DSideOptions; 2], truth: &[DSideOptions; 2], c: &mut StateCounts) -> (Vec<String>, usize) {
+fn options_per_side(built: &[DSideOptions; 2], truth: &[DSideOptions; 2], c: &mut StateCounts, fills: &[crate::build::Fill]) -> (Vec<String>, usize) {
     let mut raw = StateCounts::default();
-    options(built, truth, &mut raw);
+    options(built, truth, &mut raw, fills);
     let before = c.opt_by_field.values().sum::<usize>();
-    let parts = options(&told(built), &told(truth), c);
+    let parts = options(&told(built), &told(truth), c, fills);
     let after = c.opt_by_field.values().sum::<usize>() - before;
     (parts, raw.opt_by_field.values().sum::<usize>().saturating_sub(after))
 }
@@ -123,6 +126,12 @@ impl MirrorCounts {
         self.completed_faints_differ += o.completed_faints_differ;
         self.trap_convention += o.trap_convention;
         self.completed_trap_convention += o.completed_trap_convention;
+        for (k, v) in o.opt_exempt {
+            *self.opt_exempt.entry(k).or_default() += v;
+        }
+        for (k, v) in o.completed_opt_exempt {
+            *self.completed_opt_exempt.entry(k).or_default() += v;
+        }
         self.flag_reads += o.flag_reads;
         self.flag_differ += o.flag_differ;
         for (a, b) in [(&mut self.opt_by_field, o.opt_by_field), (&mut self.paths_vs_plain, o.paths_vs_plain), (&mut self.completed_opt_by_field, o.completed_opt_by_field), (&mut self.vs_plain_exempt, o.vs_plain_exempt), (&mut self.snap_by_field, o.snap_by_field), (&mut self.snap_exempt, o.snap_exempt), (&mut self.snap_proposed, o.snap_proposed), (&mut self.snap_outside, o.snap_outside)] {
@@ -283,11 +292,11 @@ pub fn check(t: &TapeIn, plain: &[Step], c: &mut MirrorCounts, ex: Example) {
             ex(format!("mirror state {}{}", d.field, if extra > 0 { " (not in the plain read)" } else { "" }), format!("{} {}: built {} truth {}", label, d.at, d.a, d.b));
         }
         let mut scratch = StateCounts::default();
-        let (parts, conv) = options_per_side(&built.doubles_options(), &rl.options(&truth.doubles_options()), &mut scratch);
+        let (parts, conv) = options_per_side(&built.doubles_options(), &rl.options(&truth.doubles_options()), &mut scratch, &fills);
         c.trap_convention += conv;
         if !parts.is_empty() {
             let mut plain_scratch = StateCounts::default();
-            let plain_differs = plain_built.map_or(true, |p| !options_per_side(&p.doubles_options(), &truth.doubles_options(), &mut plain_scratch).0.is_empty());
+            let plain_differs = plain_b.as_ref().map_or(true, |p| !options_per_side(&p.state.doubles_options(), &truth.doubles_options(), &mut plain_scratch, &p.fills).0.is_empty());
             if plain_differs {
                 c.opt_plain_too += scratch.opt_by_field.values().sum::<usize>();
             }
@@ -295,6 +304,9 @@ pub fn check(t: &TapeIn, plain: &[Step], c: &mut MirrorCounts, ex: Example) {
         }
         for (k, v) in scratch.opt_by_field {
             *c.opt_by_field.entry(k).or_default() += v;
+        }
+        for (k, v) in scratch.opt_exempt {
+            *c.opt_exempt.entry(k).or_default() += v;
         }
         if let Some(p) = plain_built {
             let rp = rl.state(&p);
@@ -355,10 +367,13 @@ pub(crate) fn completed(t: &TapeIn, lines: &[Line], c: &mut MirrorCounts, ex: Ex
         c.completed_decisions += 1;
         let rt = rl.state(truth);
         let mut scratch = StateCounts::default();
-        let (parts, conv) = options_per_side(&b.state.doubles_options(), &rl.options(&truth.doubles_options()), &mut scratch);
+        let (parts, conv) = options_per_side(&b.state.doubles_options(), &rl.options(&truth.doubles_options()), &mut scratch, &b.fills);
         c.completed_trap_convention += conv;
+        for (k, v) in scratch.opt_exempt.iter() {
+            *c.completed_opt_exempt.entry(k.clone()).or_default() += v;
+        }
         if let Some(p) = parts.first() {
-            ex("mirror completed options".into(), format!("{} decision {}: {}", t.label, k, p));
+            ex("mirror completed options".into(), format!("{} decision {} (read mirrored {:?}): {}", t.label, k, [read[0].mirror, read[1].mirror], p));
         }
         for (k, v) in scratch.opt_by_field {
             *c.completed_opt_by_field.entry(k).or_default() += v;
@@ -382,12 +397,12 @@ mod tests {
         built[0].pos[1].hidden_switches[2] = true;
         truth[0].pos[1].trapped = true;
         let mut c = StateCounts::default();
-        let (parts, convention) = options_per_side(&built, &truth, &mut c);
+        let (parts, convention) = options_per_side(&built, &truth, &mut c, &[]);
         assert!(parts.is_empty());
         assert!(convention > 0);
         // a trap told on one side only still differs
         truth[0].pos[1].trapped = false;
-        let (parts, _) = options_per_side(&built, &truth, &mut c);
+        let (parts, _) = options_per_side(&built, &truth, &mut c, &[]);
         assert!(!parts.is_empty());
     }
 }

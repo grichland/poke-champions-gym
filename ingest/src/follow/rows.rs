@@ -132,6 +132,7 @@ impl Follower {
                 self.rows.push(Row::Cant { p, why, mv });
                 // a cant line with another Pokémon's [of] (Armor Tail, Queenly Majesty): that one's move fails
                 let by = self.tag_of(tags)?.filter(|&o| o != m);
+                let mut instructed = false;
                 match by {
                     Some(o) => {
                         if let Some(t) = self.battle.t.tally.as_mut().filter(|t| t.user == o) {
@@ -141,12 +142,13 @@ impl Follower {
                     }
                     None => {
                         // an instructed move that could not be used is still a move action of its own
-                        let instructed = std::mem::take(&mut self.instructed) == Some(m);
+                        instructed = std::mem::take(&mut self.instructed) == Some(m);
                         if instructed {
                             self.battle.t.actor = None;
                         }
                         self.t_action(m);
                         self.battle.t.actor_instructed = instructed;
+                        self.t_lock_stopped(m);
                         self.t_cant(m, reason);
                     }
                 }
@@ -164,8 +166,10 @@ impl Follower {
                     if let Some(pos) = self.asked_pos(m) {
                         self.ask.label[m.0 as usize][pos] = Some(Label::new(Choice::Any, Why::Locked));
                     }
-                } else if self.tag_of(tags)?.map_or(true, |o| o == m) {
-                    // a cant line with another Pokémon's [of] (Armor Tail, Queenly Majesty) stops that one's move
+                } else if self.tag_of(tags)?.map_or(true, |o| o == m) && !instructed {
+                    // a cant line with another Pokémon's [of] (Armor Tail, Queenly Majesty) stops that one's move; an
+                    // instructed move's cant line is no choice of its own
+                    self.s_cant(m, mv);
                     self.cant_choice(m, (!mv.is_none()).then_some(mv));
                 }
             }
@@ -190,6 +194,7 @@ impl Follower {
                     None => self.cur_mv().map_or(Fx::None, Fx::Move),
                 };
                 let of = self.who_opt(self.tag_of(tags)?)?;
+                self.s_tag_item(m, tags, false);
                 self.rows.push(Row::Status { p, st: *status, by, of, rest });
                 let t = self.battle.turn;
                 let late = self.residual;
@@ -202,6 +207,7 @@ impl Follower {
             Line::CureStatus { who, tags, .. } => {
                 let m = self.mon_of(who)?;
                 let p = self.who(m)?;
+                self.s_tag_item(m, tags, false);
                 let st = self.rec(m).status;
                 self.rec(m).status = Status::None;
                 self.rec(m).t.tox = 0;
@@ -220,6 +226,7 @@ impl Follower {
             Line::Boost(b) | Line::Unboost(b) | Line::SetBoost(b) => self.boost_line(l, b)?,
             Line::ClearBoost(w) | Line::ClearNegativeBoost(w) | Line::InvertBoost(w) => {
                 let m = self.mon_of(&w.who)?;
+                self.s_tag_item(m, &w.tags, true);
                 if let Some(ab) = w.tags.from().and_then(|f| f.strip_prefix("ability: ")).and_then(ability_named) {
                     let h = self.tag_of(&w.tags)?.unwrap_or(m);
                     let hp = self.who(h)?;
@@ -293,6 +300,10 @@ impl Follower {
                 let mv = move_named(&e.effect).unwrap_or(MoveId::NONE);
                 if e.tags.has(&TagKind::Premajor) {
                     self.rows.push(Row::Once { p: Some(p), fx: Fx::Move(mv), of: None });
+                    // Chilly Reception's state was set at the turn's start, before this turn's other entries
+                    if mv == moves::CHILLYRECEPTION {
+                        self.t_vol_turn_start(m, conds::CHILLYRECEPTION);
+                    }
                 } else {
                     self.rows.push(Row::Prepare { p, mv });
                     self.t_prepare(m, mv);
@@ -308,6 +319,7 @@ impl Follower {
                 let m = self.mon_of(&e.who)?;
                 let p = self.who(m)?;
                 let item = item_named(&e.effect).unwrap_or(ItemId::NONE);
+                self.s_item_line(&e.tags);
                 let by = e.tags.from().map_or(Fx::None, |f| fx_named(f, self.cur_mv()));
                 let of = self.who_opt(self.tag_of(&e.tags)?)?;
                 let what = if matches!(by, Fx::Move(_)) { ItemWhat::Received } else { ItemWhat::Found };
@@ -375,6 +387,7 @@ impl Follower {
                 let m = self.mon_of(&e.who)?;
                 let p = self.who(m)?;
                 let item = item_named(&e.effect).unwrap_or(ItemId::NONE);
+                self.s_enditem_line(&e.tags);
                 // a resist Berry's line can follow Symbiosis' gift: the gift stays held
                 let given = matches!(self.rec(m).item, ItemState::Held(x) if x != item) && e.tags.has(&TagKind::Weaken);
                 if e.tags.from().is_none() && matches!(self.cur_mv(), Some(moves::TRICK | moves::SWITCHEROO)) {
@@ -383,6 +396,8 @@ impl Follower {
                 if item == items::FOCUSSASH {
                     self.rec(m).t.endure_next = true;
                 }
+                // Cud Chew eating its Berry again: the held item, the last item and the item used this turn stay
+                let reeat = e.tags.has(&TagKind::Eat) && e.tags.from().is_none() && self.rec(m).t.cud_eat;
                 // a Berry eaten: Cud Chew eats it again at the end of the next turn (of this one, eaten in the
                 // residual); its own eating ends it
                 if e.tags.has(&TagKind::Eat) && e.tags.from().is_none() && item.data().is_berry {
@@ -390,7 +405,7 @@ impl Follower {
                     let t = &mut self.rec(m).t;
                     t.cud = if std::mem::take(&mut t.cud_eat) { None } else { Some((item, if late { 1 } else { 2 }, late)) };
                 }
-                if !given {
+                if !given && !reeat {
                     self.t_item_lost(m, ItemState::Held(item));
                     self.rec(m).item = ItemState::Gone(item);
                     // Unburden's state when its holder loses an item
@@ -418,11 +433,15 @@ impl Follower {
                 if e.tags.has(&TagKind::Eat) {
                     self.eaten = Some((m, item));
                 }
+                // a Gem used powers its holder's move: its state stays to the turn's end
+                if e.tags.from() == Some("gem") {
+                    self.add_vol(m, conds::GEM, None);
+                }
                 // a popped Air Balloon is not used
                 let used = (matches!(e.tags.from(), None | Some("gem")) && item != items::AIRBALLOON) || e.tags.from() == Some("move: Fling");
-                // a Berry flung: its target eats it when the move lands
+                // a Berry flung: its target eats it when the move lands (not on its Substitute)
                 if e.tags.from() == Some("move: Fling") && item.data().is_berry {
-                    let missed = |t: (u8, u8)| self.battle.t.tally.as_ref().map_or(false, |x| x.targets.iter().any(|a| a.m == t && a.off));
+                    let missed = |t: (u8, u8)| self.battle.t.tally.as_ref().map_or(false, |x| x.targets.iter().any(|a| a.m == t && a.off) || x.subbed.contains(&t));
                     if let Some(t) = self.cur.filter(|c| c.user == m).and_then(|c| c.target).filter(|&t| !missed(t)) {
                         self.rec(t).t.ate_berry = true;
                     }
@@ -433,7 +452,9 @@ impl Follower {
                         self.rec(o).t.ate_berry = true;
                     }
                 }
-                if used {
+                if reeat {
+                    self.rec(m).t.ate_berry = true;
+                } else if used {
                     let t = &mut self.rec(m).t;
                     t.last_item = Some(item);
                     t.used_item = true;
@@ -441,8 +462,9 @@ impl Follower {
                         t.ate_berry = true;
                     }
                 }
+                // an Eject Button or Eject Pack used sends its holder out (not one knocked off or taken)
                 let name = item.id();
-                if name == "ejectbutton" || name == "ejectpack" {
+                if used && (name == "ejectbutton" || name == "ejectpack") {
                     self.battle.t.leaving.push((m, MoveId::NONE));
                 }
             }
@@ -454,6 +476,7 @@ impl Follower {
                 if to == abilities::CUDCHEW && from.is_none() {
                     self.rec(m).t.cud_eat = true;
                 }
+                self.s_ability_line(m, from, &e.tags);
                 match from {
                     Some(from) => {
                         let by = e.tags.from().map_or(Fx::None, |f| fx_named(f, self.cur_mv()));
@@ -487,6 +510,7 @@ impl Follower {
                 if f.tags.has(&TagKind::Upkeep) {
                     return Ok(());
                 }
+                self.s_tag_ability(&f.tags);
                 let w = if f.effect == "none" { Cond::NONE } else { cond_named(&f.effect).unwrap_or(Cond::NONE) };
                 let by = f.tags.from().map_or(Fx::None, |x| fx_named(x, self.cur_mv()));
                 let of = self.who_opt(self.tag_of(&f.tags)?)?;
@@ -499,6 +523,9 @@ impl Follower {
             }
             Line::FieldStart(f) | Line::FieldEnd(f) => {
                 let start = matches!(l, Line::FieldStart(_));
+                if start {
+                    self.s_tag_ability(&f.tags);
+                }
                 let c = cond_named(&f.effect).unwrap_or(Cond::NONE);
                 let by = f.tags.from().map_or(Fx::None, |x| fx_named(x, self.cur_mv()));
                 let of = if start { self.who_opt(self.tag_of(&f.tags)?)? } else { None };
@@ -535,8 +562,7 @@ impl Follower {
                     // a hazard cleared by a move names the move's user and the hazard plainly
                     let clear = matches!(by, Fx::Move(m) if m == moves::DEFOG || m == moves::RAPIDSPIN || m == moves::MORTALSPIN);
                     let plain = !s.effect.starts_with("move: ");
-                    let fullname_kind = c.id() != "spikes";
-                    if !(clear && HAZARDS.contains(&c.id()) && plain && fullname_kind) {
+                    if !(clear && HAZARDS.contains(&c.id()) && plain) {
                         p = of;
                     }
                 }
@@ -580,6 +606,10 @@ impl Follower {
                 self.battle.sides[1].conds = a;
             }
             Line::Block(e) => {
+                if let Ok(m) = self.mon_of(&e.who) {
+                    self.s_block_item(m, e);
+                    self.s_tag_item(m, &e.tags, true);
+                }
                 // a protecting ability shows on its holder (Aroma Veil, Sweet Veil, Flower Veil)
                 if let Some(ab) = e.effect.strip_prefix("ability: ").and_then(ability_named) {
                     let m = self.mon_of(&e.who)?;
@@ -594,6 +624,9 @@ impl Follower {
                 }
             }
             Line::Immune { who, tags, .. } => {
+                if let Ok(m) = self.mon_of(who) {
+                    self.s_tag_item(m, tags, false);
+                }
                 if let Some(ab) = tags.from().and_then(|f| f.strip_prefix("ability: ")).and_then(ability_named) {
                     let m = self.mon_of(who)?;
                     let p = self.who(m)?;
@@ -762,6 +795,7 @@ impl Follower {
         let u = self.mon_of(user)?;
         let p = self.who(u)?;
         let m = move_named(mv).ok_or_else(|| self.unplaced("an unknown move".into()))?;
+        let charged = self.s_charged(u, m);
         let from = tags.from();
         let own = match from {
             None => true,
@@ -805,6 +839,14 @@ impl Follower {
             if let Some(t) = self.battle.t.tally.as_mut().filter(|t| t.user == u) {
                 t.spread = true;
             }
+            // a move at one foe that went at both pays Pressure for each foe standing
+            if matches!(m.data().target, Target::Normal | Target::Any | Target::AdjacentFoe) {
+                let foe = 1 - u.0 as usize;
+                let foes: Vec<track::AbNow> = (0..POSITIONS).filter_map(|p| self.battle.alive_at(foe, p)).map(|r| self.t_ab_of((foe as u8, r))).collect();
+                if let Some(c) = self.rec(u).t.charges.last_mut().filter(|c| c.mv == m && c.base > 0 && !c.against.is_empty()) {
+                    c.against = foes;
+                }
+            }
         }
         if acts {
             self.rec(u).t.tloc_kept = kept;
@@ -824,6 +866,7 @@ impl Follower {
         } else if from == Some("lockedmove") {
             self.rec(u).last_move = Some(m);
         }
+        self.s_move(u, m, own && !instructed && !charged);
         if m == moves::REVIVALBLESSING {
             self.reviver = self.pos_of(u).map(|pos| (u.0, pos));
         }
@@ -895,6 +938,7 @@ impl Follower {
             return Ok(());
         }
         let of_tag = self.tag_of(&h.tags)?;
+        self.s_hp_item(m, from, of_tag);
         let heal = matches!(l, Line::Heal(_));
         if !heal && matches!(from, Some("Leech Seed") | Some("move: Leech Seed")) {
             self.seeded = Some(m);
@@ -965,6 +1009,7 @@ impl Follower {
             if from.is_none() && foreseen.is_none() && drained.is_none() {
                 self.t_hit(m, dealt);
             } else if from == Some("confusion") {
+                self.t_lock_stopped(m);
                 // an instructed move stopped by the hit in confusion is still a move action of its own
                 if self.instructed == Some(m) {
                     self.instructed = None;
@@ -981,8 +1026,10 @@ impl Follower {
             // a hit in confusion is a move's too
             let by_move = (from.is_none() && drained.is_none() && foreseen.is_none() && self.cur.map_or(false, |c| c.user != m)) || from == Some("confusion");
             let multi = self.cur.map_or(false, |c| c.mv.data().multihit.1 > 0);
+            // a foreseen hit's after-hit step runs at once, for a target it left standing only
+            let fore_out = foreseen.is_some() && after == 0;
             let ab = self.t_ab_of(m);
-            self.rec(m).t.pend = (by_move && !multi).then_some(ab);
+            self.rec(m).t.pend = ((by_move && !multi) || fore_out).then_some(ab);
         }
         Ok(())
     }
@@ -1001,6 +1048,7 @@ impl Follower {
             Some(f) => fx_named(f, self.cur_mv()),
             None => self.cur_mv().map_or(Fx::None, Fx::Move),
         };
+        self.s_tag_item(m, &b.tags, false);
         if let (Line::SetBoost(_), Fx::Ability(ab)) = (l, by) {
             self.rows.push(Row::Ability { p, ab, of: None });
             self.t_ab_shown(m, ab);
@@ -1111,6 +1159,15 @@ impl Follower {
                 self.rec(m).volatiles.retain(|x| x.c != conds::LOCKEDMOVE);
             }
         }
+        // Smack Down brings a Pokémon down: its flight or bounce ends (its move is cancelled), and Magnet Rise
+        if c == conds::SMACKDOWN {
+            let (fly, bounce) = (Cond::from_id("fly"), Cond::from_id("bounce"));
+            let charging = self.rec(m).volatiles.iter().any(|v| v.c == conds::TWOTURNMOVE && (Cond::from_id(v.mv.id()) == fly || Cond::from_id(v.mv.id()) == bounce));
+            if charging {
+                self.t_two_turn_end(m);
+            }
+            self.rec(m).volatiles.retain(|v| v.c != conds::MAGNETRISE);
+        }
         // a Substitute frees its maker from a partial trap, with no line
         if c == conds::SUBSTITUTE {
             self.rec(m).volatiles.retain(|v| v.c != conds::PARTIALLYTRAPPED);
@@ -1134,6 +1191,13 @@ impl Follower {
             self.rec(m).t.types = None;
         }
         let c = if e.tags.has(&TagKind::PartiallyTrapped) { Some(conds::PARTIALLYTRAPPED) } else { cond_named(eff) };
+        // a Substitute broken by the running move: the move hit it
+        if c == Some(conds::SUBSTITUTE) && e.tags.from().is_none() {
+            if let Some(t) = self.battle.t.tally.as_mut().filter(|t| t.user != m) {
+                t.touched = true;
+                t.subbed.push(m);
+            }
+        }
         if let Some(c) = c {
             if let Some(v) = self.rec(m).volatiles.iter().find(|v| v.c == c).copied() {
                 // the end a drawn length shows: confusion running out as it tries to move (not cured by a
@@ -1167,7 +1231,12 @@ impl Follower {
             return Ok(());
         }
         let Some(c) = c else { return Ok(()) };
-        if vol_end_shown(c) {
+        // Mental Herb's end of Attract and a spin's end of Leech Seed have their own rows
+        let named = match e.tags.from() {
+            Some(f) => (c == conds::ATTRACT && f == "item: Mental Herb") || (c == conds::LEECHSEED && f.starts_with("move: ")),
+            None => false,
+        };
+        if vol_end_shown(c) || named {
             let by = e.tags.from().map_or(Fx::None, |f| fx_named(f, self.cur_mv()));
             self.rows.push(Row::VolatileEnd { p, c, by });
         }
@@ -1211,7 +1280,9 @@ impl Follower {
         if (eff.ends_with("Substitute") && e.tags.has(&TagKind::Damage)) || eff == "ability: Disguise" || eff == "ability: Ice Face" {
             if let Some(t) = self.battle.t.tally.as_mut().filter(|t| t.user != m) {
                 t.touched = true;
-                if !eff.ends_with("Substitute") {
+                if eff.ends_with("Substitute") {
+                    t.subbed.push(m);
+                } else {
                     t.nothing.push(m);
                 }
             }
@@ -1264,6 +1335,7 @@ impl Follower {
             let ab = ability_named(x).unwrap_or(AbilityId::NONE);
             self.rec(m).ability = Some(ab);
             self.t_ab_shown(m, ab);
+            self.s_ability_spread(ab, e);
             if ab == abilities::MUMMY {
                 // the Mummy holder's ability spreads to the Pokémon named
                 self.rows.push(Row::Ability { p, ab, of: None });
@@ -1279,12 +1351,18 @@ impl Follower {
             }
             // Symbiosis passes the holder's item to the ally that used its own
             if ab == abilities::SYMBIOSIS {
+                self.s_symbiosis();
                 if let (Some(item), Some(to)) = (e.args.first().and_then(|a| item_named(a)), of_m) {
                     self.t_item_lost(m, ItemState::Held(item));
                     self.rec(m).item = ItemState::Gone(item);
                     self.rec(to).item = ItemState::Held(item);
                     let o = self.t_next_order();
                     self.rec(to).t.item_order = o;
+                    // as for an item given by a move: a Choice item starts with no lock
+                    if item.data().is_choice {
+                        self.rec(to).volatiles.retain(|v| v.c != conds::CHOICELOCK);
+                        self.rec(to).t.first_used = None;
+                    }
                 }
             }
             if ab == abilities::COMMANDER {
@@ -1300,6 +1378,10 @@ impl Follower {
             }
             if let Some(c) = self.cur {
                 // Lightning Rod and Storm Drain take a move aimed elsewhere
+                // a line with no target taken before its charge line: the charge is aimed at the taker
+                if (ab.id() == "lightningrod" || ab.id() == "stormdrain") && c.target.is_none() && c.user.0 != m.0 {
+                    self.battle.t.charge_taken = Some((c.user, m));
+                }
                 if (ab.id() == "lightningrod" || ab.id() == "stormdrain") && c.target == Some(m) {
                     if let Some((s, pos)) = c.choice {
                         if let Some(Label { choice: Choice::Move { mv, mega, .. }, .. }) = self.ask.label[s as usize][pos as usize] {
@@ -1317,6 +1399,30 @@ impl Follower {
                     // a charge fired at the Pokémon that took it: the location its first turn kept is not shown
                     if let Some((_, _, v)) = self.rec(c.user).t.fired.filter(|f| f.0 == self.battle.turn) {
                         self.battle.t.drawn.retain(|d| !(d.0 == v.ep && !d.2));
+                    }
+                    // a locked or instructed line that named the Pokémon that took it settles no hidden location:
+                    // the location stays hidden, used again
+                    if c.choice.is_none() {
+                        let t = &mut self.rec(c.user).t;
+                        match t.tloc_settled_now.take() {
+                            Some(true) => {
+                                t.tloc_settled.pop();
+                                t.tloc = None;
+                                t.tloc_unknown = Some(track::TlocUnknown::NotShown);
+                                t.tloc_watch = track::TlocWatch::default();
+                                t.tloc_kept = true;
+                            }
+                            // a drawn location stays drawn, not shown
+                            Some(false) => {
+                                t.tloc_settled.pop();
+                                t.tloc_watch.shown = None;
+                                if t.tloc_unknown.is_none() && t.tloc_watch.abs.is_empty() {
+                                    t.tloc = None;
+                                    t.tloc_unknown = Some(track::TlocUnknown::Drawn);
+                                }
+                            }
+                            None => {}
+                        }
                     }
                 }
             }
@@ -1427,8 +1533,10 @@ impl Follower {
                 t.stalled = true;
             }
         }
+        // a charge of the Pokémon's own (an Encore can put it there) names no other
+        let own_charge = c == conds::FOCUSPUNCH || c == conds::BEAKBLAST;
         let of = match (of, self.cur) {
-            (None, Some(cm)) if cm.user != m => Some(self.who(cm.user)?),
+            (None, Some(cm)) if cm.user != m && !own_charge => Some(self.who(cm.user)?),
             (x, _) => x,
         };
         self.rows.push(Row::Once { p: Some(p), fx: Fx::Cond(c), of });

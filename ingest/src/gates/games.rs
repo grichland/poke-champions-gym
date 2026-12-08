@@ -63,6 +63,10 @@ pub struct GameCounts {
     /// the second count: members never seen completed in roster order, compared only where a completed member
     /// cannot change the result (its completed fields)
     pub mirror: super::mirrored::MirrorCounts,
+    /// the reveal check against the true sheets
+    pub reveals: crate::reveal::check::RevealCounts,
+    /// the guessed side's check against the true sheets
+    pub guess: crate::guess::check::GuessCounts,
     /// examples by key, each with its game number (the lowest numbers are kept)
     pub examples: BTreeMap<String, Vec<(usize, String)>>,
 }
@@ -96,6 +100,8 @@ impl GameCounts {
         self.follow.merge(o.follow);
         self.state.merge(o.state);
         self.mirror.merge(o.mirror);
+        self.reveals.merge(o.reveals, max_ex);
+        self.guess.merge(o.guess, max_ex);
         for (k, v) in o.examples {
             let e = self.examples.entry(k.clone()).or_default();
             e.extend(v);
@@ -268,6 +274,8 @@ pub fn run_game(g: &GameIn, max_ex: usize) -> GameCounts {
     let tin = TapeIn { label: &label, logs: &mlogs, teams: g.teams, picks, mirror: [read[0].mirror, read[1].mirror], start: &mstart, start_rows: &mstart_rows, steps: &msteps, capped, public: true, play: false, recs: &[] };
     let mut ex = |k: String, t: String| found.push((k, t));
     let Some(fsteps) = follower::check(&tin, &mut c.follow, &mut ex) else { return finish(c, found, g.number, max_ex) };
+    c.reveals = crate::reveal::check::game(&fsteps, &lines, [&g.teams[0], &g.teams[1]], &g.picks, &label, max_ex);
+    c.guess = crate::guess::check::game(&fsteps, [&g.teams[0], &g.teams[1]], &picks, &NO_OVERRIDES, &crate::guess::check::Plain, &label, max_ex);
     // the lines as played, read with the mirror flag, give the same steps
     super::mirrored::check_flagged(&lines, &read, &fsteps, &label, &mut c.mirror, &mut ex);
     state::check(&tin, &fsteps, &mut c.state, &mut ex);

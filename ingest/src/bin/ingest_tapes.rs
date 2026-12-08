@@ -143,6 +143,11 @@ fn main() {
     bad += c.state.repeat_differ + c.state.snap_disagree;
     bad += c.mirror.mismatches() + c.mirror.completed_mismatches() + c.mirror.flag_differ;
     bad += c.labels.mismatches();
+    let (reveals, failed) = ingest::reveal::check::report(&c.reveals, 0);
+    for l in reveals {
+        println!("{}", neutral(&l, &dirs));
+    }
+    bad += failed;
     if c.tapes == 0 {
         println!("no tapes were read");
         bad += 1;
@@ -296,6 +301,9 @@ fn report_mirror(m: &ingest::gates::mirrored::MirrorCounts) {
         println!("EXEMPTION (mirror against the plain read) {}: differing paths {}", k, n);
     }
     println!("EXEMPTION (mirror options) {}: differing parts {}", ingest::gates::mirrored::TRAP_CONVENTION, m.trap_convention);
+    for (k, n) in &m.opt_exempt {
+        println!("EXEMPTION (mirror options) {}: differing parts {}", k, n);
+    }
     println!("MIRROR decisions where the plain read gave no built State to compare with {} (must be 0)", m.vs_plain_skipped);
     println!("MIRROR mismatches {} (must be 0)", m.mismatches());
     println!("MIRROR read with the mirror flag on the lines as played against the read of the relabelled lines: reads {} differing {} (must be 0)", m.flag_reads, m.flag_differ);
@@ -307,6 +315,9 @@ fn report_mirror(m: &ingest::gates::mirrored::MirrorCounts) {
         println!("  options {:32} {}", k, n);
     }
     println!("EXEMPTION (mirror, completed members) {}: differing parts {}", ingest::gates::mirrored::TRAP_CONVENTION, m.completed_trap_convention);
+    for (k, n) in &m.completed_opt_exempt {
+        println!("EXEMPTION (mirror, completed members) {}: differing parts {}", k, n);
+    }
     println!("MIRROR completed: options parts differing {} faint counts differing {} (must be 0)", m.completed_opt_by_field.values().sum::<usize>(), m.completed_faints_differ);
 }
 

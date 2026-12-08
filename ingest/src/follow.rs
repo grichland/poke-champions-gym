@@ -16,6 +16,7 @@ use cg_engine::sim::state::Winner;
 use std::collections::VecDeque;
 
 mod rows;
+mod shown;
 pub mod track;
 
 /// Members of a roster at team preview.
@@ -102,6 +103,8 @@ pub struct MonRecord {
     pub commanding: Option<u8>,
     /// what the engine keeps of it, read from the lines (see `track`)
     pub t: track::MonTrack,
+    /// what the lines showed of its brought build (see `crate::reveal`)
+    pub shown: crate::reveal::Shown,
 }
 
 /// A volatile condition as the engine keeps it, with what the lines show of its state.
@@ -139,6 +142,9 @@ pub struct VolRecord {
     pub lost: Option<(u32, ItemId)>,
     /// a locked move's last use ended with its user confused: an end then shows no line
     pub quiet: bool,
+    /// a charging move's first turn with a foe's Follow Me or Rage Powder of this turn standing: that foe, and
+    /// whether it is Rage Powder (a powder)
+    pub redirect: Option<((u8, u8), bool)>,
 }
 
 /// A side condition with its layers and the turn it started.
@@ -179,6 +185,10 @@ pub struct DBattle {
     /// each side read mirrored: its positions a and b exchanged from the log's own (the rules that pick a
     /// position by its place, such as the first foe, follow the log's frame)
     pub mirror: [bool; 2],
+    /// an item line that moves an item or brings one back was read (items may have changed hands)
+    pub items_moved: bool,
+    /// `-item` and `-enditem` lines whose cause is not on the reader's table, by kind and cause, with counts
+    pub unlisted_item_lines: Vec<(String, u32)>,
 }
 
 impl DBattle {
@@ -394,6 +404,8 @@ pub struct Follower {
     future: Vec<((u8, u8), (u8, Option<u8>))>,
     /// the Pokémon a foreseen attack just ended on, its user and the move (the damage that follows is it)
     future_hit: Option<((u8, u8), (u8, u8), MoveId)>,
+    /// what the reveals keep between lines
+    watch: shown::Watch,
 }
 
 /// The base species name a line's ident shows for a species (`Slowking` for `Slowking-Galar`).
@@ -517,6 +529,7 @@ impl Follower {
             seeded: None,
             future: Vec::new(),
             future_hit: None,
+            watch: shown::Watch::default(),
         }
     }
 
@@ -655,6 +668,13 @@ impl Follower {
                     }
                     if self.battle.sides[side].mons.len() < ROSTER {
                         self.battle.sides[side].mons.push(MonRecord { species: sp, form: sp, ..Default::default() });
+                        if let Some(m) = self.battle.sides[side].mons.last_mut() {
+                            m.shown.gender = Some(match details.gender {
+                                Some('M') => 1,
+                                Some('F') => 2,
+                                _ => 0,
+                            });
+                        }
                     }
                 }
                 return Ok(());
@@ -751,7 +771,13 @@ impl Follower {
             _ => {}
         }
         // a foreseen attack's end and a Leech Seed drain speak only for the line right after them
-        if !matches!(l, Line::Damage(_) | Line::Crit(_) | Line::SuperEffective { .. } | Line::Resisted { .. }) {
+        // (a resist Berry eaten and an Endure that holds come between the end and its damage)
+        let between = match l {
+            Line::EndItem(_) => true,
+            Line::Activate(e) => matches!(e.effect.as_str(), "move: Endure" | "ability: Sturdy" | "item: Focus Band"),
+            _ => false,
+        };
+        if !between && !matches!(l, Line::Damage(_) | Line::Crit(_) | Line::SuperEffective { .. } | Line::Resisted { .. }) {
             self.future_hit = None;
         }
         if !matches!(l, Line::Heal(_)) {
@@ -820,6 +846,7 @@ impl Follower {
         self.battle.t.leaving.clear();
         self.battle.t.fainted_pivots.clear();
         self.cur = None;
+        self.s_turn();
         let d = self.new_decision(Kind::Turn, [true, true]);
         self.decisions[d].turn = n;
         self.open = Some(d);
@@ -895,6 +922,8 @@ impl Follower {
                 };
                 if let Some(u) = self.battle.sides[side].at[pos] {
                     self.rec((side as u8, u)).t.revived = true;
+                    // the revival clears its user's switch flag
+                    self.battle.t.leaving.retain(|x| *x != ((side as u8, u), moves::REVIVALBLESSING));
                 }
                 let dec = &mut self.decisions[d];
                 dec.asked[side] = true;
@@ -1166,17 +1195,24 @@ impl Follower {
         if t.0 == user.0 && upos.map_or(false, |up| empty(user.0 as usize, 1 - up as usize)) {
             return Ok((Aim::Any, Why::Retargeted));
         }
+        // a target that stood at the other position when the turn began and came back in: Stalwart and Propeller
+        // Tail follow it there, so either aim is possible
+        let (ts, tp) = (t.0 as usize, tpos as usize);
+        if self.ask.mon[ts][tp] != Some(t.1) && (0..POSITIONS).any(|q| q != tp && self.ask.mon[ts][q] == Some(t.1)) {
+            return Ok((Aim::Any, Why::Retargeted));
+        }
         let loc = if t.0 != user.0 { tpos as i8 + 1 } else { -(tpos as i8) - 1 };
         Ok((Aim::At(loc), Why::Shown))
     }
 
-    /// Commander took hold: a Tatsugiri that had not acted yet this turn went into its ally instead.
+    /// Commander took hold: a Tatsugiri that had not acted yet this turn went into its ally instead (a chosen
+    /// switch of its own is dropped with no line).
     fn commanded(&mut self, m: (u8, u8)) {
         if self.residual {
             return;
         }
         let Some(pos) = self.asked_pos(m) else { return };
-        self.ask.label[m.0 as usize][pos] = Some(Label::new(Choice::AnyMove { mega: None }, Why::Commander));
+        self.ask.label[m.0 as usize][pos] = Some(Label::new(Choice::Any, Why::Commander));
     }
 
     /// Encore took hold: a Pokémon that has not acted yet this turn runs the encored move in place of its choice.

@@ -223,7 +223,7 @@ fn commander_passes_and_a_tatsugiri_going_in_first_did_not_act() {
             "|turn|3",
         ],
     );
-    assert_eq!(label(&s, 1, 0, 0), Label::new(Choice::AnyMove { mega: None }, Why::Commander));
+    assert_eq!(label(&s, 1, 0, 0), Label::new(Choice::Any, Why::Commander));
     assert_eq!(label(&s, 1, 0, 1), Label::new(Choice::Switch(4), Why::Shown));
     assert_eq!(label(&s, 2, 0, 0), Label::new(Choice::Pass, Why::Commander));
     // an aim at the commanding ally is not retargeted at a foe: the named foe is the aim
@@ -398,6 +398,39 @@ fn revival_blessing_is_a_replace_whose_choice_is_the_revived() {
     assert_eq!(label(&s, 3, 1, 1), Label::new(at("Spore", 1), Why::Shown));
     assert!(s[4].rows.iter().any(|r| matches!(r, Row::Revive { p: (0, 1) })));
     assert!(!f.battle.mon(0, 1).fainted);
+}
+
+#[test]
+fn a_pivot_replace_after_a_revival_flags_only_the_pivot_user() {
+    let picks: Picks = [[3, 1, 0, 4], [0, 1, 2, 3]];
+    let (_, s) = follow(
+        picks,
+        &[
+            "|",
+            "|move|p2a: Incineroar|Flare Blitz|p1b: Kingambit",
+            "|-damage|p1b: Kingambit|0 fnt",
+            "|faint|p1b: Kingambit",
+            "|",
+            "|upkeep",
+            "|",
+            "|switch|p1b: Garchomp|Garchomp, L50|100/100",
+            "|turn|2",
+            "|",
+            "|move|p1a: Pawmot|Revival Blessing|p1a: Pawmot",
+            "|",
+            "|-heal|p1: Kingambit|50/100|[from] move: Revival Blessing",
+            "|move|p1b: Garchomp|U-turn|p2a: Incineroar",
+            "|-damage|p2a: Incineroar|70/100",
+            "|",
+            "|switch|p1b: Kingambit|Kingambit, L50|50/100|[from] U-turn",
+            "|",
+            "|upkeep",
+            "|turn|3",
+        ],
+    );
+    assert_eq!(dec(&s, 5).kind, Kind::MidReplace);
+    let rec = s[5].record.as_ref().expect("the pivot replace record");
+    assert_eq!(rec.t.leaving, vec![((0, 0), mv("U-turn"))]);
 }
 
 #[test]
@@ -817,6 +850,201 @@ fn a_spread_move_with_one_foe_immune_still_hits_the_other() {
 }
 
 #[test]
+fn a_spread_status_move_did_not_hit_a_target_named_only_by_its_next_actions_start() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2a: Incineroar|Confuse Ray|p1a: Garchomp",
+            "|-start|p1a: Garchomp|confusion",
+            "|",
+            "|upkeep",
+            "|turn|2",
+            "|",
+            "|move|p2a: Incineroar|Teeter Dance|p1a: Garchomp",
+            "|-start|p1b: Kingambit|confusion",
+            "|-start|p2b: Sinistcha|confusion",
+            "|-end|p1a: Garchomp|confusion",
+            "|move|p1a: Garchomp|Dragon Claw|p2a: Incineroar",
+            "|-damage|p2a: Incineroar|80/100",
+            "|",
+            "|upkeep",
+            "|turn|3",
+        ],
+    );
+    // the confused Garchomp took nothing from Teeter Dance: only Confuse Ray's entry
+    assert_eq!(f.battle.mon(0, 0).t.attacked.len(), 1);
+    assert_eq!(f.battle.mon(0, 1).t.attacked.len(), 1);
+}
+
+#[test]
+fn a_move_on_the_user_and_its_ally_lands_on_the_user_with_the_ally_immune() {
+    use cg_engine::sim::state::MoveResult;
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|Howl|p1a: Garchomp",
+            "|-immune|p1b: Kingambit|[from] ability: Soundproof",
+            "|-boost|p1a: Garchomp|atk|1",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    assert_eq!(f.battle.mon(0, 0).t.last_result, MoveResult::True);
+}
+
+#[test]
+fn an_instructed_status_move_failing_at_its_shown_location_is_no_substitutes_block() {
+    use cg_engine::sim::state::MoveResult;
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1b: Kingambit|Substitute|p1b: Kingambit",
+            "|-start|p1b: Kingambit|Substitute",
+            "|-damage|p1b: Kingambit|75/100",
+            "|move|p2b: Sinistcha|Trick-or-Treat|p1a: Garchomp",
+            "|-start|p1a: Garchomp|typeadd|Ghost|[from] move: Trick-or-Treat",
+            "|move|p2a: Incineroar|Instruct|p2b: Sinistcha",
+            "|-singleturn|p2b: Sinistcha|move: Instruct|[of] p2a: Incineroar",
+            "|move|p2b: Sinistcha|Trick-or-Treat||[still]",
+            "|-fail|p2b: Sinistcha",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    assert_eq!(f.battle.mon(1, 1).t.last_result, MoveResult::False);
+}
+
+#[test]
+fn rest_kept_off_its_user_and_lock_on_under_its_own_lock_fail() {
+    use cg_engine::sim::state::MoveResult;
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2a: Incineroar|Substitute|p2a: Incineroar",
+            "|-start|p2a: Incineroar|Substitute",
+            "|-damage|p2a: Incineroar|75/100",
+            "|move|p1a: Garchomp|Lock-On|p2b: Sinistcha",
+            "|-activate|p1a: Garchomp|move: Lock-On|[of] p2b: Sinistcha",
+            "|",
+            "|upkeep",
+            "|turn|2",
+            "|",
+            "|move|p1a: Garchomp|Lock-On||[still]",
+            "|-fail|p1a: Garchomp",
+            "|move|p1b: Kingambit|Rest|p1b: Kingambit",
+            "|-block|p1b: Kingambit|ability: Sweet Veil|[of] p1b: Kingambit",
+            "|",
+            "|upkeep",
+            "|turn|3",
+        ],
+    );
+    assert_eq!(f.battle.mon(0, 0).t.last_result, MoveResult::False);
+    assert_eq!(f.battle.mon(0, 1).t.last_result, MoveResult::False);
+}
+
+#[test]
+fn an_instructed_use_under_its_users_lock_pays_no_pp() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|Outrage|p2a: Incineroar",
+            "|-damage|p2a: Incineroar|70/100",
+            "|move|p1b: Kingambit|Instruct|p1a: Garchomp",
+            "|-singleturn|p1a: Garchomp|move: Instruct|[of] p1b: Kingambit",
+            "|move|p1a: Garchomp|Outrage|p2a: Incineroar|[from] lockedmove",
+            "|-damage|p2a: Incineroar|40/100",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    let paid: u32 = f.battle.mon(0, 0).t.charges.iter().filter(|c| c.mv == mv("Outrage")).map(|c| c.base as u32).sum();
+    assert_eq!(paid, 1);
+}
+
+#[test]
+fn a_foreseen_hit_leaves_the_after_hit_wait_only_on_a_target_it_knocked_out() {
+    let body = |end: &'static str| {
+        let mut v = vec![
+            "|",
+            "|move|p2a: Incineroar|Future Sight|p1a: Garchomp",
+            "|-start|p2a: Incineroar|move: Future Sight",
+            "|",
+            "|upkeep",
+            "|turn|2",
+            "|",
+            "|move|p2a: Incineroar|Protect|p2a: Incineroar",
+            "|-singleturn|p2a: Incineroar|Protect",
+            "|",
+            "|upkeep",
+            "|turn|3",
+            "|",
+            "|-end|p1a: Garchomp|move: Future Sight",
+            end,
+        ];
+        if end.ends_with("fnt") {
+            v.extend(["|faint|p1a: Garchomp", "|upkeep"]);
+        } else {
+            v.extend(["|upkeep", "|turn|4"]);
+        }
+        v
+    };
+    let (f, _) = follow(PICKS, &body("|-damage|p1a: Garchomp|0 fnt"));
+    assert!(f.battle.mon(0, 0).t.pend.is_some());
+    let (f, _) = follow(PICKS, &body("|-damage|p1a: Garchomp|40/100"));
+    assert!(f.battle.mon(0, 0).t.pend.is_none());
+}
+
+#[test]
+fn wide_guard_failing_with_no_one_left_to_act_keeps_the_stall_count() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|Wide Guard|p1a: Garchomp",
+            "|-singleturn|p1a: Garchomp|Wide Guard",
+            "|move|p1b: Kingambit|Instruct|p1a: Garchomp",
+            "|-singleturn|p1a: Garchomp|move: Instruct|[of] p1b: Kingambit",
+            "|move|p1a: Garchomp|Wide Guard||[still]",
+            "|-fail|p1a: Garchomp",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    assert!(f.battle.mon(0, 0).volatiles.iter().any(|v| v.c == conds::STALL));
+}
+
+#[test]
+fn cud_chew_eating_a_flung_berry_again_keeps_the_held_item() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|Dragon Claw|p2a: Incineroar",
+            "|-damage|p2a: Incineroar|80/100",
+            "|",
+            "|-ability|p2a: Incineroar|Cud Chew",
+            "|-enditem|p2a: Incineroar|Chople Berry|[eat]",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    let m = f.battle.mon(1, 0);
+    assert_eq!(m.item, ItemState::Unknown);
+    assert_eq!(m.t.last_item, None);
+    assert!(!m.t.used_item);
+    assert!(m.t.ate_berry);
+}
+
+#[test]
 fn a_move_used_asleep_keeps_the_location_its_line_names() {
     let (f, s) = follow(PICKS, &["|", "|move|p2b: Sinistcha|Rest|p2b: Sinistcha", "|-status|p2b: Sinistcha|slp|[from] move: Rest", "|", "|upkeep", "|turn|2", "|", "|cant|p2b: Sinistcha|slp", "|move|p2b: Sinistcha|Snore|p1b: Kingambit", "|-damage|p1b: Kingambit|90/100", "|", "|upkeep", "|turn|3"]);
     assert_eq!(label(&s, 2, 1, 1).why, Why::NotActed);
@@ -946,6 +1174,19 @@ fn vol(f: &Follower, side: usize, r: usize, c: Cond) -> Option<VolRecord> {
 }
 
 #[test]
+fn a_choice_lock_on_transform_ends_at_the_next_turn_start() {
+    let body = ["|", "|move|p1a: Garchomp|Transform|p2a: Incineroar", "|-transform|p1a: Garchomp|p2a: Incineroar", "|", "|upkeep"];
+    let (f, _) = follow(PICKS, &body);
+    assert_eq!(vol(&f, 0, 0, conds::CHOICELOCK).map(|v| v.mv), Some(moves::TRANSFORM));
+    // the copied moves hold no Transform: the turn start ends the lock
+    let (f, _) = follow(PICKS, &[&body[..], &["|turn|2"]].concat());
+    assert_eq!(vol(&f, 0, 0, conds::CHOICELOCK), None);
+    // a lock on a move of its own stays
+    let (f, _) = follow(PICKS, &["|", "|move|p1a: Garchomp|Earthquake|p1a: Garchomp|[spread] p2a,p2b", "|", "|upkeep", "|turn|2"]);
+    assert_eq!(vol(&f, 0, 0, conds::CHOICELOCK).map(|v| v.mv), Some(mv("Earthquake")));
+}
+
+#[test]
 fn a_choice_lock_given_away_stays_marked_with_the_item_it_had() {
     let (f, _) = follow(
         PICKS,
@@ -1014,6 +1255,40 @@ fn parting_shot_lands_when_an_ability_keeps_its_drop_off() {
         &["|", "|move|p2a: Incineroar|Parting Shot|p1a: Garchomp", "|-fail|p1a: Garchomp|unboost|[from] ability: Clear Body|[of] p1a: Garchomp", "|move|p2b: Sinistcha|Protect|p2b: Sinistcha", "|-singleturn|p2b: Sinistcha|Protect"],
     );
     assert_eq!(f.battle.mon(0, 0).t.attacked.len(), 1);
+}
+
+#[test]
+fn strength_sap_lands_when_an_ability_keeps_its_drop_off_and_its_user_heals() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2b: Sinistcha|Strength Sap|p1a: Garchomp",
+            "|-fail|p1a: Garchomp|unboost|[from] ability: Clear Body|[of] p1a: Garchomp",
+            "|-heal|p2b: Sinistcha|100/100",
+            "|move|p2a: Incineroar|Protect|p2a: Incineroar",
+            "|-singleturn|p2a: Incineroar|Protect",
+        ],
+    );
+    assert_eq!(f.battle.mon(0, 0).t.attacked.len(), 1);
+}
+
+#[test]
+fn a_drop_kept_off_a_pokemon_the_move_is_not_at_does_not_stop_the_move() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2b: Sinistcha|Skill Swap|p2a: Incineroar",
+            "|-activate|p2b: Sinistcha|Skill Swap|||[of] p2a: Incineroar",
+            "|-ability|p2a: Incineroar|Intimidate|boost",
+            "|-fail|p1b: Kingambit|unboost|Attack|[from] ability: Inner Focus|[of] p1b: Kingambit",
+            "|-unboost|p1a: Garchomp|atk|1",
+            "|move|p1a: Garchomp|Protect|p1a: Garchomp",
+            "|-singleturn|p1a: Garchomp|Protect",
+        ],
+    );
+    assert_eq!(f.battle.mon(1, 0).t.attacked.len(), 1);
 }
 
 #[test]
@@ -1436,6 +1711,65 @@ fn a_charge_fired_into_lightning_rod_keeps_its_location_unshown() {
 }
 
 #[test]
+fn a_charge_fired_into_lightning_rod_settles_no_hidden_location_of_its_user() {
+    let (f, _) = follow_rosters(
+        [P1, ["Incineroar", "Raichu", "Dragonite", "Talonflame", "Pelipper", "Gengar"]],
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|Electro Shot||[still]",
+            "|-prepare|p1a: Garchomp|Electro Shot",
+            "|",
+            "|upkeep",
+            "|turn|2",
+            "|",
+            "|move|p1a: Garchomp|Electro Shot|p2b: Raichu|[from] lockedmove",
+            "|-activate|p2b: Raichu|ability: Lightning Rod",
+        ],
+    );
+    // the location stays hidden, used again by the line
+    let t = &f.battle.mon(0, 0).t;
+    assert!(t.tloc_settled.is_empty());
+    assert_eq!((t.tloc, t.tloc_unknown, t.tloc_kept), (None, Some(crate::follow::track::TlocUnknown::NotShown), true));
+}
+
+#[test]
+fn a_charge_taken_by_lightning_rod_before_its_charge_line_is_caused_by_the_taker() {
+    let (f, _) = follow_rosters(
+        [P1, ["Incineroar", "Raichu", "Dragonite", "Talonflame", "Pelipper", "Gengar"]],
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|Electro Shot||[still]",
+            "|-activate|p2b: Raichu|ability: Lightning Rod",
+            "|-prepare|p1a: Garchomp|Electro Shot",
+        ],
+    );
+    let v = f.battle.mon(0, 0).volatiles.iter().find(|v| v.c == conds::TWOTURNMOVE).copied().expect("a charge");
+    assert_eq!((v.source, v.redirect), (Some((1, 1)), None));
+}
+
+#[test]
+fn a_charge_with_a_foes_rage_powder_standing_keeps_that_foe_for_the_builder() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2a: Incineroar|Rage Powder|p2a: Incineroar",
+            "|-singleturn|p2a: Incineroar|move: Rage Powder",
+            "|move|p1a: Garchomp|Solar Beam||[still]",
+            "|-prepare|p1a: Garchomp|Solar Beam",
+        ],
+    );
+    let v = f.battle.mon(0, 0).volatiles.iter().find(|v| v.c == conds::TWOTURNMOVE).copied().expect("a charge");
+    assert_eq!(v.redirect, Some(((1, 0), true)));
+    // with no redirector the charge keeps none
+    let (f, _) = follow(PICKS, &["|", "|move|p1a: Garchomp|Solar Beam||[still]", "|-prepare|p1a: Garchomp|Solar Beam"]);
+    let v = f.battle.mon(0, 0).volatiles.iter().find(|v| v.c == conds::TWOTURNMOVE).copied().expect("a charge");
+    assert_eq!(v.redirect, None);
+}
+
+#[test]
 fn a_lock_whose_user_was_confused_may_have_ended_with_no_line() {
     let (f, _) = follow(
         PICKS,
@@ -1746,4 +2080,455 @@ fn an_unplaced_line_names_its_kind_and_no_text() {
     let e = f.feed(&parse("|switch|p1a: Mewtwonick|Mewtwo, L50|100/100").unwrap()).unwrap_err();
     let Stop::Unplaced { why, .. } = e else { panic!() };
     assert!(why.ends_with("(switch)") && !why.contains("Mewtwo"), "{}", why);
+}
+
+#[test]
+fn a_rampage_lock_begun_while_confused_and_stopped_next_is_left_open() {
+    let (f, s) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2a: Incineroar|Confuse Ray|p1a: Garchomp",
+            "|-start|p1a: Garchomp|confusion",
+            "|-activate|p1a: Garchomp|confusion",
+            "|move|p1a: Garchomp|Outrage|p2a: Incineroar",
+            "|-damage|p2a: Incineroar|60/100",
+            "|",
+            "|upkeep",
+            "|turn|2",
+            "|",
+            "|-activate|p1a: Garchomp|confusion",
+            "|move|p1a: Garchomp|Outrage|p2a: Incineroar|[from] lockedmove",
+            "|-damage|p2a: Incineroar|40/100",
+            "|",
+            "|upkeep",
+            "|turn|3",
+            "|",
+            "|-activate|p1a: Garchomp|confusion",
+            "|-damage|p1a: Garchomp|80/100|[from] confusion",
+            "|",
+            "|upkeep",
+            "|turn|4",
+            "|",
+            "|move|p1a: Garchomp|Earthquake|p2a: Incineroar",
+            "|-damage|p2a: Incineroar|10/100",
+            "|",
+            "|upkeep",
+            "|turn|5",
+        ],
+    );
+    let rec = s[3].record.as_ref().expect("the turn 3 record");
+    let v = rec.mon(0, 0).volatiles.iter().find(|v| v.c == conds::LOCKEDMOVE).copied().expect("a lock");
+    // the free move after the hit in confusion does not settle it: the lock ended with the hit either way
+    assert_eq!(rec.t.lock_open, vec![(v.ep, track::LOCK_NEXT_STOPPED)]);
+    assert_eq!(rec.t.drawn.iter().find(|d| d.0 == v.ep), Some(&(v.ep, 2, true)));
+    assert_eq!(f.battle.t.lock_open, rec.t.lock_open);
+}
+
+#[test]
+fn a_rampage_lock_begun_while_confused_whose_user_faints_first_is_left_open() {
+    let (_, s) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2a: Incineroar|Confuse Ray|p1a: Garchomp",
+            "|-start|p1a: Garchomp|confusion",
+            "|-activate|p1a: Garchomp|confusion",
+            "|move|p1a: Garchomp|Outrage|p2a: Incineroar",
+            "|-damage|p2a: Incineroar|60/100",
+            "|",
+            "|upkeep",
+            "|turn|2",
+            "|",
+            "|-activate|p1a: Garchomp|confusion",
+            "|move|p1a: Garchomp|Outrage|p2a: Incineroar|[from] lockedmove",
+            "|-damage|p2a: Incineroar|40/100",
+            "|",
+            "|upkeep",
+            "|turn|3",
+            "|",
+            "|move|p2a: Incineroar|Flare Blitz|p1a: Garchomp",
+            "|-damage|p1a: Garchomp|0 fnt",
+            "|faint|p1a: Garchomp",
+            "|",
+            "|upkeep",
+        ],
+    );
+    let rec = s[3].record.as_ref().expect("the turn 3 record");
+    let v = rec.mon(0, 0).volatiles.iter().find(|v| v.c == conds::LOCKEDMOVE).copied().expect("a lock");
+    assert_eq!(rec.t.lock_open, vec![(v.ep, track::LOCK_GONE_FIRST)]);
+}
+
+#[test]
+fn a_cant_line_of_an_instructed_move_is_no_choice() {
+    let (_, s) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1b: Kingambit|Swords Dance|p1b: Kingambit",
+            "|-boost|p1b: Kingambit|atk|2",
+            "|move|p2a: Incineroar|Disable|p1b: Kingambit",
+            "|-start|p1b: Kingambit|Disable|Swords Dance",
+            "|",
+            "|upkeep",
+            "|turn|2",
+            "|",
+            "|move|p1a: Garchomp|Instruct|p1b: Kingambit",
+            "|-singleturn|p1b: Kingambit|move: Instruct|[of] p1a: Garchomp",
+            "|cant|p1b: Kingambit|Disable|Swords Dance",
+            "|move|p1b: Kingambit|Sucker Punch|p2a: Incineroar",
+            "|-damage|p2a: Incineroar|70/100",
+            "|",
+            "|upkeep",
+            "|turn|3",
+        ],
+    );
+    assert_eq!(label(&s, 2, 0, 1), Label::new(at("Sucker Punch", 1), Why::Shown));
+}
+
+#[test]
+fn a_target_back_at_the_other_position_allows_either_aim() {
+    let (_, s) = follow(
+        PICKS,
+        &[
+            "|",
+            "|switch|p2b: Dragonite|Dragonite, L50|100/100",
+            "|move|p2a: Incineroar|U-turn|p2b: Dragonite",
+            "|-damage|p2b: Dragonite|90/100",
+            "|",
+            "|switch|p2a: Sinistcha|Sinistcha, L50|100/100|[from] U-turn",
+            "|move|p1a: Garchomp|Dragon Claw|p2a: Sinistcha",
+            "|-damage|p2a: Sinistcha|50/100",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    // Sinistcha stood at b when the turn began: aimed there, Stalwart or Propeller Tail follow it to a
+    assert_eq!(label(&s, 1, 0, 0), Label::new(any_at("Dragon Claw"), Why::Retargeted));
+}
+
+#[test]
+fn a_foreseen_hit_keeps_its_user_past_an_endure_and_a_resist_berry() {
+    let (_, s) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|Future Sight|p2a: Incineroar",
+            "|-start|p1a: Garchomp|move: Future Sight",
+            "|",
+            "|upkeep",
+            "|turn|2",
+            "|",
+            "|upkeep",
+            "|turn|3",
+            "|",
+            "|move|p2a: Incineroar|Endure|p2a: Incineroar",
+            "|-singleturn|p2a: Incineroar|move: Endure",
+            "|",
+            "|-end|p2a: Incineroar|move: Future Sight",
+            "|-enditem|p2a: Incineroar|Payapa Berry|[eat]",
+            "|-enditem|p2a: Incineroar|Payapa Berry|[weaken]",
+            "|-activate|p2a: Incineroar|move: Endure",
+            "|-damage|p2a: Incineroar|1/100",
+            "|upkeep",
+            "|turn|4",
+        ],
+    );
+    let hit = s[3].rows.iter().find(|r| matches!(r, Row::Hp { p: (1, 0), cause: Fx::Move(_), .. })).copied();
+    assert!(matches!(hit, Some(Row::Hp { of: Some((0, 0)), .. })), "{:?}", hit);
+}
+
+#[test]
+fn hazards_cleared_by_a_spin_name_no_pokemon_and_its_leech_seed_end_has_a_row() {
+    let (_, s) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2a: Incineroar|Spikes|p1a: Garchomp",
+            "|-sidestart|p1: p1|Spikes",
+            "|move|p2b: Sinistcha|Leech Seed|p1a: Garchomp",
+            "|-start|p1a: Garchomp|move: Leech Seed",
+            "|",
+            "|upkeep",
+            "|turn|2",
+            "|",
+            "|move|p1a: Garchomp|Rapid Spin|p2a: Incineroar",
+            "|-damage|p2a: Incineroar|90/100",
+            "|-end|p1a: Garchomp|Leech Seed|[from] move: Rapid Spin|[of] p1a: Garchomp",
+            "|-sideend|p1: p1|Spikes|[from] move: Rapid Spin|[of] p1a: Garchomp",
+            "|",
+            "|upkeep",
+            "|turn|3",
+        ],
+    );
+    let r = &s[2].rows;
+    assert!(r.iter().any(|x| matches!(x, Row::Side { side: 0, what: SideWhat::End, p: None, .. })), "{:?}", r);
+    assert!(r.iter().any(|x| matches!(x, Row::VolatileEnd { p: (0, 0), c, by: Fx::Move(_) } if *c == conds::LEECHSEED)), "{:?}", r);
+}
+
+#[test]
+fn mental_herb_ending_attract_has_a_row_and_an_encored_focus_punch_names_no_other() {
+    let (_, s) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2a: Incineroar|Attract|p1a: Garchomp",
+            "|-start|p1a: Garchomp|Attract",
+            "|-enditem|p1a: Garchomp|Mental Herb",
+            "|-end|p1a: Garchomp|Attract|[from] item: Mental Herb",
+            "|move|p2b: Sinistcha|Encore|p1b: Kingambit",
+            "|-start|p1b: Kingambit|Encore",
+            "|-singleturn|p1b: Kingambit|move: Focus Punch",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    let r = &s[1].rows;
+    assert!(r.iter().any(|x| matches!(x, Row::VolatileEnd { p: (0, 0), c, by: Fx::Item(_) } if *c == conds::ATTRACT)), "{:?}", r);
+    assert!(r.iter().any(|x| matches!(x, Row::Once { p: Some((0, 1)), fx: Fx::Cond(c), of: None } if *c == conds::FOCUSPUNCH)), "{:?}", r);
+}
+
+#[test]
+fn a_choice_item_given_by_symbiosis_starts_with_no_lock() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|Earthquake|p2a: Incineroar",
+            "|-damage|p2a: Incineroar|80/100",
+            "|-damage|p2b: Sinistcha|80/100",
+            "|-damage|p1b: Kingambit|80/100",
+            "|move|p2a: Incineroar|Teatime|p2a: Incineroar",
+            "|-enditem|p2a: Incineroar|Sitrus Berry|[eat]",
+            "|-activate|p2b: Sinistcha|ability: Symbiosis|Choice Band|[of] p2a: Incineroar",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    assert!(!f.battle.mon(1, 0).volatiles.iter().any(|v| v.c == conds::CHOICELOCK));
+}
+
+#[test]
+fn a_disable_bounced_back_by_magic_bounce_keeps_its_whole_length() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2a: Incineroar|Fake Out|p1a: Garchomp",
+            "|-damage|p1a: Garchomp|90/100",
+            "|",
+            "|upkeep",
+            "|turn|2",
+            "|",
+            "|move|p2a: Incineroar|Disable|p1b: Kingambit",
+            "|move|p1b: Kingambit|Disable|p2a: Incineroar|[from] ability: Magic Bounce",
+            "|-start|p2a: Incineroar|Disable|Disable",
+            "|",
+            "|upkeep",
+            "|turn|3",
+        ],
+    );
+    let v = f.battle.mon(1, 0).volatiles.iter().find(|v| v.c == conds::DISABLE).copied().expect("Disable");
+    // the residual of turn 2 has passed: one turn less than its full length
+    assert_eq!(v.dur, conds::DISABLE.data().duration as i8 - 1);
+}
+
+#[test]
+fn a_rampage_move_called_by_another_move_starts_its_lock() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|Copycat|p1a: Garchomp",
+            "|move|p1a: Garchomp|Outrage|p2a: Incineroar|[from] move: Copycat",
+            "|-damage|p2a: Incineroar|60/100",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    let v = f.battle.mon(0, 0).volatiles.iter().find(|v| v.c == conds::LOCKEDMOVE).copied().expect("a lock");
+    assert_eq!((v.mv, v.n), (mv("Outrage"), 1));
+}
+
+#[test]
+fn a_locked_use_that_misses_while_confused_shows_one_more_use_at_least() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|Outrage|p2a: Incineroar",
+            "|-damage|p2a: Incineroar|60/100",
+            "|move|p2a: Incineroar|Confuse Ray|p1a: Garchomp",
+            "|-start|p1a: Garchomp|confusion",
+            "|",
+            "|upkeep",
+            "|turn|2",
+            "|",
+            "|-activate|p1a: Garchomp|confusion",
+            "|move|p1a: Garchomp|Outrage|p2a: Incineroar|[from] lockedmove",
+            "|-miss|p1a: Garchomp|p2a: Incineroar",
+            "|",
+            "|upkeep",
+            "|turn|3",
+        ],
+    );
+    assert!(!f.battle.mon(0, 0).volatiles.iter().any(|v| v.c == conds::LOCKEDMOVE));
+    assert!(f.battle.t.drawn.iter().any(|d| (d.1, d.2) == (2, true)));
+}
+
+#[test]
+fn smack_down_ends_a_bounce_being_charged() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2a: Incineroar|Bounce||[still]",
+            "|-prepare|p2a: Incineroar|Bounce",
+            "|move|p1a: Garchomp|Smack Down|p2a: Incineroar",
+            "|-damage|p2a: Incineroar|80/100",
+            "|-start|p2a: Incineroar|Smack Down",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    let vols = &f.battle.mon(1, 0).volatiles;
+    assert!(!vols.iter().any(|v| v.c == conds::TWOTURNMOVE));
+    assert!(vols.iter().any(|v| v.c == conds::SMACKDOWN));
+}
+
+#[test]
+fn a_charging_move_fired_at_once_that_breaks_a_substitute_keeps_no_charge() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|Substitute|p1a: Garchomp",
+            "|-start|p1a: Garchomp|Substitute",
+            "|-damage|p1a: Garchomp|75/100",
+            "|move|p2a: Incineroar|Solar Beam||[still]",
+            "|-prepare|p2a: Incineroar|Solar Beam",
+            "|-end|p1a: Garchomp|Substitute",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    assert!(!f.battle.mon(1, 0).volatiles.iter().any(|v| v.c == conds::TWOTURNMOVE));
+}
+
+#[test]
+fn chilly_reception_keeps_its_state_from_the_turn_start() {
+    let (_, s) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|Confuse Ray|p2a: Incineroar",
+            "|-start|p2a: Incineroar|confusion",
+            "|-prepare|p2a: Incineroar|Chilly Reception|[premajor]",
+            "|-activate|p2a: Incineroar|confusion",
+            "|move|p2a: Incineroar|Chilly Reception|p2a: Incineroar",
+            "|-weather|Snowscape",
+            "|",
+            "|switch|p2a: Dragonite|Dragonite, L50|100/100|[from] Chilly Reception",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    assert_eq!(dec(&s, 2).kind, Kind::MidReplace);
+    let rec = s[2].record.as_ref().expect("the pivot replace record");
+    let cs: Vec<Cond> = rec.mon(1, 0).volatiles.iter().map(|v| v.c).filter(|&c| c == conds::CHILLYRECEPTION || c == conds::CONFUSION).collect();
+    assert_eq!(cs, vec![conds::CHILLYRECEPTION, conds::CONFUSION]);
+}
+
+#[test]
+fn an_eject_button_knocked_off_sends_no_one_out() {
+    let (_, s) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2a: Incineroar|Knock Off|p1b: Kingambit",
+            "|-damage|p1b: Kingambit|65/100",
+            "|-enditem|p1b: Kingambit|Eject Button|[from] move: Knock Off|[of] p2a: Incineroar",
+            "|move|p2b: Sinistcha|Shadow Ball|p1a: Garchomp",
+            "|-damage|p1a: Garchomp|0 fnt",
+            "|faint|p1a: Garchomp",
+            "|",
+            "|upkeep",
+            "|",
+            "|switch|p1a: Dondozo|Dondozo, L50|100/100",
+            "|turn|2",
+        ],
+    );
+    assert_eq!(dec(&s, 2).kind, Kind::EndReplace);
+    assert!(s[2].record.as_ref().expect("the replace record").t.leaving.is_empty());
+}
+
+#[test]
+fn a_berry_flung_at_a_substitute_is_not_eaten() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|Substitute|p1a: Garchomp",
+            "|-start|p1a: Garchomp|Substitute",
+            "|-damage|p1a: Garchomp|75/100",
+            "|move|p2a: Incineroar|Fling|p1a: Garchomp",
+            "|-activate|p1a: Garchomp|move: Substitute|[damage]",
+            "|-enditem|p2a: Incineroar|Chople Berry|[from] move: Fling",
+            "|move|p2b: Sinistcha|Fling|p1b: Kingambit",
+            "|-damage|p1b: Kingambit|90/100",
+            "|-enditem|p2b: Sinistcha|Pecha Berry|[from] move: Fling",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    assert!(!f.battle.mon(0, 0).t.ate_berry);
+    assert!(f.battle.mon(0, 1).t.ate_berry);
+}
+
+#[test]
+fn an_item_lost_before_unburden_was_given_starts_no_unburden() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2a: Incineroar|Knock Off|p1a: Garchomp",
+            "|-damage|p1a: Garchomp|80/100",
+            "|-enditem|p1a: Garchomp|Choice Scarf|[from] move: Knock Off|[of] p2a: Incineroar",
+            "|move|p2b: Sinistcha|Entrainment|p1a: Garchomp",
+            "|-ability|p1a: Garchomp|Unburden|Rough Skin|[from] move: Entrainment|[of] p2b: Sinistcha",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    assert!(!f.battle.mon(0, 0).volatiles.iter().any(|v| v.c == conds::UNBURDEN));
+}
+
+#[test]
+fn a_gem_used_keeps_its_state_to_the_turns_end() {
+    let (_, s) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|U-turn|p2a: Incineroar",
+            "|-enditem|p1a: Garchomp|Bug Gem|[from] gem",
+            "|-damage|p2a: Incineroar|70/100",
+            "|",
+            "|switch|p1a: Dondozo|Dondozo, L50|100/100|[from] U-turn",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    assert_eq!(dec(&s, 2).kind, Kind::MidReplace);
+    let rec = s[2].record.as_ref().expect("the pivot replace record");
+    assert!(rec.mon(0, 0).volatiles.iter().any(|v| v.c == conds::GEM));
 }
