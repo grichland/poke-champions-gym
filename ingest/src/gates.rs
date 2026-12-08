@@ -75,6 +75,8 @@ pub struct Counts {
     pub state: StateCounts,
     /// the mirror check on the tapes' own text
     pub mirror: mirrored::MirrorCounts,
+    /// the reveal check against the true sheets
+    pub reveals: crate::reveal::check::RevealCounts,
     /// examples by key (bounded)
     pub examples: BTreeMap<String, Vec<String>>,
 }
@@ -115,6 +117,7 @@ impl Counts {
         self.follow.merge(o.follow);
         self.state.merge(o.state);
         self.mirror.merge(o.mirror);
+        self.reveals.merge(o.reveals, max_examples);
         for (k, v) in o.examples {
             let e = self.examples.entry(k).or_default();
             for x in v {
@@ -478,6 +481,8 @@ pub fn run_tape(path: &Path, max: usize) -> Counts {
     let mut ex = |k: String, t: String| found.push((k, t));
     let tin = TapeIn { label: &format!("{}/{}", set, name), logs: &logs, teams: &teams, picks, mirror: [false; 2], start: &start, start_rows: &start_rows, steps: &eng, capped, public: false, play: true, recs: &step_recs };
     if let Some(fsteps) = follower::check(&tin, &mut c.follow, &mut ex) {
+        let read: Vec<Line> = logs.iter().flatten().filter_map(|x| parse(x).ok()).collect();
+        c.reveals = crate::reveal::check::game(&fsteps, &read, [&teams[0], &teams[1]], &picks, &format!("{}/{}", set, name), max);
         state::check(&tin, &fsteps, &mut c.state, &mut ex);
         mirrored::check(&tin, &fsteps, &mut c.mirror, &mut ex);
         // the same log read again

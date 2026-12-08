@@ -509,6 +509,7 @@ impl Follower {
 
     /// A line showed `m`'s ability.
     pub(super) fn t_ab_shown(&mut self, m: (u8, u8), a: AbilityId) {
+        self.s_ability(m, a);
         let faints = self.battle.sides[m.0 as usize].t.faints;
         let t = &mut self.rec(m).t;
         let as_one = matches!(t.ab_now, Some(AbNow::Is(x)) if x == abilities::ASONEGLASTRIER || x == abilities::ASONESPECTRIER);

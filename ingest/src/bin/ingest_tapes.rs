@@ -142,6 +142,11 @@ fn main() {
     bad += c.state.play_mismatches() + (c.state.play_tapes < PLAY_MIN_TAPES && !part) as usize;
     bad += c.state.repeat_differ + c.state.snap_disagree;
     bad += c.mirror.mismatches() + c.mirror.completed_mismatches() + c.mirror.flag_differ;
+    let (reveals, failed) = ingest::reveal::check::report(&c.reveals, 0);
+    for l in reveals {
+        println!("{}", neutral(&l, &dirs));
+    }
+    bad += failed;
     if c.tapes == 0 {
         println!("no tapes were read");
         bad += 1;

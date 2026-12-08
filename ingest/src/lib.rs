@@ -7,8 +7,12 @@
 //! - `follow`: the Follower, the public record, each step's rows and decisions with what the log shows of
 //!   each choice;
 //! - `picks`: the picks read from the whole log, and the games refused;
+//! - `reveal`: what the log shows of each brought build (`Shown`), the test that rules a build out by it
+//!   (`excluded`, `items_free`) and its check on games whose true sheets are known (`reveal::check`);
 //! - `build`: the State builder from the record at a decision, the sheets and the picks, with the table of
 //!   rules for what a public log cannot show (`FILL_RULES`) and the observation columns each reaches;
+//! - `guess`: the builder for a game whose one side is guessed (`build_sheets`), the record-level checks of a
+//!   guess (`check_guess`) and its check on games whose true sheets are known (`guess::check`);
 //! - `label`: what a position's label allows among its legal choices;
 //! - `diff`: every difference between two States, by field;
 //! - `mirror`: a game relabelled into the frame of picks read from its log (slots renumbered, positions
@@ -21,11 +25,13 @@ pub mod diff;
 pub mod follow;
 #[cfg(feature = "harness")]
 pub mod gates;
+pub mod guess;
 pub mod hp;
 pub mod label;
 pub mod line;
 pub mod mirror;
 pub mod picks;
+pub mod reveal;
 pub mod write;
 
 pub use build::FILL_RULES;

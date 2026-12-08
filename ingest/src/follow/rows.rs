@@ -169,6 +169,7 @@ impl Follower {
                 } else if self.tag_of(tags)?.map_or(true, |o| o == m) && !instructed {
                     // a cant line with another Pokémon's [of] (Armor Tail, Queenly Majesty) stops that one's move; an
                     // instructed move's cant line is no choice of its own
+                    self.s_cant(m, mv);
                     self.cant_choice(m, (!mv.is_none()).then_some(mv));
                 }
             }
@@ -193,6 +194,7 @@ impl Follower {
                     None => self.cur_mv().map_or(Fx::None, Fx::Move),
                 };
                 let of = self.who_opt(self.tag_of(tags)?)?;
+                self.s_tag_item(m, tags, false);
                 self.rows.push(Row::Status { p, st: *status, by, of, rest });
                 let t = self.battle.turn;
                 let late = self.residual;
@@ -205,6 +207,7 @@ impl Follower {
             Line::CureStatus { who, tags, .. } => {
                 let m = self.mon_of(who)?;
                 let p = self.who(m)?;
+                self.s_tag_item(m, tags, false);
                 let st = self.rec(m).status;
                 self.rec(m).status = Status::None;
                 self.rec(m).t.tox = 0;
@@ -223,6 +226,7 @@ impl Follower {
             Line::Boost(b) | Line::Unboost(b) | Line::SetBoost(b) => self.boost_line(l, b)?,
             Line::ClearBoost(w) | Line::ClearNegativeBoost(w) | Line::InvertBoost(w) => {
                 let m = self.mon_of(&w.who)?;
+                self.s_tag_item(m, &w.tags, true);
                 if let Some(ab) = w.tags.from().and_then(|f| f.strip_prefix("ability: ")).and_then(ability_named) {
                     let h = self.tag_of(&w.tags)?.unwrap_or(m);
                     let hp = self.who(h)?;
@@ -315,6 +319,7 @@ impl Follower {
                 let m = self.mon_of(&e.who)?;
                 let p = self.who(m)?;
                 let item = item_named(&e.effect).unwrap_or(ItemId::NONE);
+                self.s_item_line(&e.tags);
                 let by = e.tags.from().map_or(Fx::None, |f| fx_named(f, self.cur_mv()));
                 let of = self.who_opt(self.tag_of(&e.tags)?)?;
                 let what = if matches!(by, Fx::Move(_)) { ItemWhat::Received } else { ItemWhat::Found };
@@ -382,6 +387,7 @@ impl Follower {
                 let m = self.mon_of(&e.who)?;
                 let p = self.who(m)?;
                 let item = item_named(&e.effect).unwrap_or(ItemId::NONE);
+                self.s_enditem_line(&e.tags);
                 // a resist Berry's line can follow Symbiosis' gift: the gift stays held
                 let given = matches!(self.rec(m).item, ItemState::Held(x) if x != item) && e.tags.has(&TagKind::Weaken);
                 if e.tags.from().is_none() && matches!(self.cur_mv(), Some(moves::TRICK | moves::SWITCHEROO)) {
@@ -470,6 +476,7 @@ impl Follower {
                 if to == abilities::CUDCHEW && from.is_none() {
                     self.rec(m).t.cud_eat = true;
                 }
+                self.s_ability_line(m, from, &e.tags);
                 match from {
                     Some(from) => {
                         let by = e.tags.from().map_or(Fx::None, |f| fx_named(f, self.cur_mv()));
@@ -503,6 +510,7 @@ impl Follower {
                 if f.tags.has(&TagKind::Upkeep) {
                     return Ok(());
                 }
+                self.s_tag_ability(&f.tags);
                 let w = if f.effect == "none" { Cond::NONE } else { cond_named(&f.effect).unwrap_or(Cond::NONE) };
                 let by = f.tags.from().map_or(Fx::None, |x| fx_named(x, self.cur_mv()));
                 let of = self.who_opt(self.tag_of(&f.tags)?)?;
@@ -515,6 +523,9 @@ impl Follower {
             }
             Line::FieldStart(f) | Line::FieldEnd(f) => {
                 let start = matches!(l, Line::FieldStart(_));
+                if start {
+                    self.s_tag_ability(&f.tags);
+                }
                 let c = cond_named(&f.effect).unwrap_or(Cond::NONE);
                 let by = f.tags.from().map_or(Fx::None, |x| fx_named(x, self.cur_mv()));
                 let of = if start { self.who_opt(self.tag_of(&f.tags)?)? } else { None };
@@ -595,6 +606,10 @@ impl Follower {
                 self.battle.sides[1].conds = a;
             }
             Line::Block(e) => {
+                if let Ok(m) = self.mon_of(&e.who) {
+                    self.s_block_item(m, e);
+                    self.s_tag_item(m, &e.tags, true);
+                }
                 // a protecting ability shows on its holder (Aroma Veil, Sweet Veil, Flower Veil)
                 if let Some(ab) = e.effect.strip_prefix("ability: ").and_then(ability_named) {
                     let m = self.mon_of(&e.who)?;
@@ -609,6 +624,9 @@ impl Follower {
                 }
             }
             Line::Immune { who, tags, .. } => {
+                if let Ok(m) = self.mon_of(who) {
+                    self.s_tag_item(m, tags, false);
+                }
                 if let Some(ab) = tags.from().and_then(|f| f.strip_prefix("ability: ")).and_then(ability_named) {
                     let m = self.mon_of(who)?;
                     let p = self.who(m)?;
@@ -777,6 +795,7 @@ impl Follower {
         let u = self.mon_of(user)?;
         let p = self.who(u)?;
         let m = move_named(mv).ok_or_else(|| self.unplaced("an unknown move".into()))?;
+        let charged = self.s_charged(u, m);
         let from = tags.from();
         let own = match from {
             None => true,
@@ -847,6 +866,7 @@ impl Follower {
         } else if from == Some("lockedmove") {
             self.rec(u).last_move = Some(m);
         }
+        self.s_move(u, m, own && !instructed && !charged);
         if m == moves::REVIVALBLESSING {
             self.reviver = self.pos_of(u).map(|pos| (u.0, pos));
         }
@@ -918,6 +938,7 @@ impl Follower {
             return Ok(());
         }
         let of_tag = self.tag_of(&h.tags)?;
+        self.s_hp_item(m, from, of_tag);
         let heal = matches!(l, Line::Heal(_));
         if !heal && matches!(from, Some("Leech Seed") | Some("move: Leech Seed")) {
             self.seeded = Some(m);
@@ -1027,6 +1048,7 @@ impl Follower {
             Some(f) => fx_named(f, self.cur_mv()),
             None => self.cur_mv().map_or(Fx::None, Fx::Move),
         };
+        self.s_tag_item(m, &b.tags, false);
         if let (Line::SetBoost(_), Fx::Ability(ab)) = (l, by) {
             self.rows.push(Row::Ability { p, ab, of: None });
             self.t_ab_shown(m, ab);
@@ -1313,6 +1335,7 @@ impl Follower {
             let ab = ability_named(x).unwrap_or(AbilityId::NONE);
             self.rec(m).ability = Some(ab);
             self.t_ab_shown(m, ab);
+            self.s_ability_spread(ab, e);
             if ab == abilities::MUMMY {
                 // the Mummy holder's ability spreads to the Pokémon named
                 self.rows.push(Row::Ability { p, ab, of: None });
@@ -1328,6 +1351,7 @@ impl Follower {
             }
             // Symbiosis passes the holder's item to the ally that used its own
             if ab == abilities::SYMBIOSIS {
+                self.s_symbiosis();
                 if let (Some(item), Some(to)) = (e.args.first().and_then(|a| item_named(a)), of_m) {
                     self.t_item_lost(m, ItemState::Held(item));
                     self.rec(m).item = ItemState::Gone(item);

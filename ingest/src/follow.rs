@@ -16,6 +16,7 @@ use cg_engine::sim::state::Winner;
 use std::collections::VecDeque;
 
 mod rows;
+mod shown;
 pub mod track;
 
 /// Members of a roster at team preview.
@@ -102,6 +103,8 @@ pub struct MonRecord {
     pub commanding: Option<u8>,
     /// what the engine keeps of it, read from the lines (see `track`)
     pub t: track::MonTrack,
+    /// what the lines showed of its brought build (see `crate::reveal`)
+    pub shown: crate::reveal::Shown,
 }
 
 /// A volatile condition as the engine keeps it, with what the lines show of its state.
@@ -182,6 +185,10 @@ pub struct DBattle {
     /// each side read mirrored: its positions a and b exchanged from the log's own (the rules that pick a
     /// position by its place, such as the first foe, follow the log's frame)
     pub mirror: [bool; 2],
+    /// an item line that moves an item or brings one back was read (items may have changed hands)
+    pub items_moved: bool,
+    /// `-item` and `-enditem` lines whose cause is not on the reader's table, by kind and cause, with counts
+    pub unlisted_item_lines: Vec<(String, u32)>,
 }
 
 impl DBattle {
@@ -397,6 +404,8 @@ pub struct Follower {
     future: Vec<((u8, u8), (u8, Option<u8>))>,
     /// the Pokémon a foreseen attack just ended on, its user and the move (the damage that follows is it)
     future_hit: Option<((u8, u8), (u8, u8), MoveId)>,
+    /// what the reveals keep between lines
+    watch: shown::Watch,
 }
 
 /// The base species name a line's ident shows for a species (`Slowking` for `Slowking-Galar`).
@@ -520,6 +529,7 @@ impl Follower {
             seeded: None,
             future: Vec::new(),
             future_hit: None,
+            watch: shown::Watch::default(),
         }
     }
 
@@ -658,6 +668,13 @@ impl Follower {
                     }
                     if self.battle.sides[side].mons.len() < ROSTER {
                         self.battle.sides[side].mons.push(MonRecord { species: sp, form: sp, ..Default::default() });
+                        if let Some(m) = self.battle.sides[side].mons.last_mut() {
+                            m.shown.gender = Some(match details.gender {
+                                Some('M') => 1,
+                                Some('F') => 2,
+                                _ => 0,
+                            });
+                        }
                     }
                 }
                 return Ok(());
@@ -829,6 +846,7 @@ impl Follower {
         self.battle.t.leaving.clear();
         self.battle.t.fainted_pivots.clear();
         self.cur = None;
+        self.s_turn();
         let d = self.new_decision(Kind::Turn, [true, true]);
         self.decisions[d].turn = n;
         self.open = Some(d);

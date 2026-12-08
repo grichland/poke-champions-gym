@@ -20,6 +20,11 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+/// The fewest engine games the reveal check counts as a full run.
+const REVEALS_MIN_GAMES: usize = 500;
+/// The fewest asked decisions the guessed side's check counts as a full run (printed, not gated here).
+const GUESS_MIN_DECISIONS: usize = 5_000;
+
 const USAGE: &str =
     "usage: ingest_games --teams FILE [--games N] [--seed N] [--threads N] [--minutes N] [--max-seconds N] [--first-game K] [--limit N] [--examples N] [--examples-file FILE] [--leads-in-roster-order]";
 
@@ -219,6 +224,16 @@ fn main() {
             }
         }
     }
+    // the reveal check: the true build is never excluded
+    let (reveals, reveals_failed) = ingest::reveal::check::report(&c.reveals, REVEALS_MIN_GAMES);
+    for l in reveals {
+        println!("{}", l);
+    }
+    // the guessed side: plumbing and misses are counted; the variants' differing paths are proposals only
+    let (guess, guess_failed) = ingest::guess::check::report(&c.guess, GUESS_MIN_DECISIONS);
+    for l in guess {
+        println!("{}", l);
+    }
     let f = &c.follow;
     let mut bad = c.parse_errors + c.print_diffs;
     bad += f.unplaced + f.row_mismatches() + f.boost_stages_differ + f.views_differ + f.choice_outside() + f.choice_not_one();
@@ -245,6 +260,8 @@ fn main() {
     println!("GAMES mismatches {} (must be 0): {}", bad, parts.join(", "));
     // the mirror flag read has its own line above
     let bad = bad + c.mirror.flag_differ;
+    let bad = bad + reveals_failed;
+    let bad = bad + guess_failed;
     if stopped_seconds.load(Ordering::Relaxed) {
         let n = done.load(Ordering::Relaxed);
         println!("STOPPED after {} units: not a pass (the next part starts at --first-game {})", n, from + n);
