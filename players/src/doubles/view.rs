@@ -250,6 +250,14 @@ fn form_types(sp: SpeciesId) -> [Type; 2] {
     sp.data().types
 }
 
+/// Abilities whose HP row is on their holder while `of` names another Pokémon (the move's user, the Fling
+/// user, the attacker that made it eat a resist Berry). Other abilities' rows name their holder in `of`
+/// (Hospitality, Rough Skin, Liquid Ooze) or name no one.
+fn row_on_holder(a: AbilityId) -> bool {
+    use abilities as A;
+    matches!(a, A::WATERABSORB | A::VOLTABSORB | A::DRYSKIN | A::EARTHEATER | A::CHEEKPOUCH)
+}
+
 impl DView {
     /// The view at team preview: own team in full, the opponent's six species.
     pub fn preview(seat: u8, own: &[MonSpec; ROSTER], opp: &[MonSpec; ROSTER]) -> DView {
@@ -450,10 +458,13 @@ impl DView {
                     self.set_ability(w, ab, op);
                 }
             }
-            Row::Hp { p, cause, of, .. } => {
+            Row::Hp { p, before, after, cause, of } => {
                 self.roster(p, op);
                 match cause {
+                    // an item that healed is the healed one's (Shell Bell's row names the Pokémon hit)
+                    Fx::Item(i) if after > before => self.set_item(p, ItemSeen::Held(i), op),
                     Fx::Item(i) => self.set_item(Self::holder(p, of), ItemSeen::Held(i), op),
+                    Fx::Ability(a) if row_on_holder(a) => self.set_ability(p, a, op),
                     Fx::Ability(a) => self.set_ability(Self::holder(p, of), a, op),
                     _ => {}
                 }
