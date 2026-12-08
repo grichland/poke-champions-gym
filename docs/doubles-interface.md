@@ -1,0 +1,432 @@
+# Doubles: the interface between Champions Gym and the network
+
+Interface version **D1**, approved by the owner on 7 Dec 2026. Part of `docs/doubles-plan.md`.
+
+This file is the whole coordination between the two sides. The Champions Gym side builds what it describes; the
+network side (`pcda-modeling`, later pcda) builds against it. Neither side needs to ask the other anything: what
+is not written here is not promised. Section 10 says how it changes.
+
+Words: a *seat* is a player (0 or 1). A *position* is a place on the field (left 0, right 1). A *single action*
+is one Pokémon's choice, 0..44. A *pair* is a seat's two choices for one decision. *Ours* is the observing
+seat's side.
+
+## 1. Decisions
+
+- The network side is asked two kinds of decision: 1 turn, 2 replace.
+- **Team preview is not asked.** The environment answers it for both seats (section 6, `picker`), and a game's
+  first decision is on turn 1. Kind 0 never appears in a batch.
+- One decision per seat. A turn asks seat 0, then seat 1. A replace asks the seats that must replace, seat 0
+  first. A replace in the middle of a turn (after a pivot move) asks only the seat that pivoted.
+- **A seat is asked only when it has a choice:** when its pair mask holds two or more pairs. A seat with exactly
+  one legal pair is filled by the environment and not asked. A turn in which neither seat has a choice is played
+  without asking.
+- No observation ever shows the other seat's choice for the decision under way.
+
+## 2. Actions
+
+**Single actions** (the numbers of `contracts/MODEL-DOUBLES.md` section 4):
+
+| Actions | Meaning |
+|---|---|
+| 0–19 | move slot m at target t as `m * 5 + t`; t = 0..4 means locations −2, −1, 0, +1, +2 |
+| 20–39 | the same with Mega Evolution |
+| 40–43 | switch to brought slot 0–3 |
+| 44 | pass |
+
+**A pair** is one number: `left * 45 + right`, 0..2024. It answers a turn or a replace decision.
+
+**A position with nothing to decide** has exactly one legal single action:
+
+| Case | Its single action | Its `actions` row |
+|---|---|---|
+| No Pokémon, fainted with no replacement, commanding, not asked in a replace | 44 | zeros |
+| Locked into one of its moves (Outrage, the second turn of Fly) | `m * 5 + 2`: its slot m with no target chosen. The engine keeps the target | the move at the target it keeps |
+| Recharging, a forced move outside its slots; Struggle when it cannot switch | 2 | zeros, and `action_ids` 0 |
+
+A locked or recharging Pokémon cannot switch. A Pokémon left with Struggle that can switch is an ordinary
+position: action 2 is its one move action, beside its switches. Action 2 also means "slot 0 with no target" for
+an ordinary move; the zero row and zero id tell the two apart.
+
+**The leads** stand left and right in roster order; the brought slots are the two leads in roster order, then
+the other two in roster order.
+
+**The pair mask** is 45 × 45, 1 = legal. It is not a product of two lists: a second Mega Evolution, two switches
+to the same Pokémon and the number of switches a replace needs depend on the pair. Every left action that
+appears in a legal pair has at least one legal right action. It is the true mask: nothing is offered and then
+refused. `pair_mask` is the only statement of what is legal; nothing else in the observation should be read as
+a mask.
+
+## 3. The observation
+
+One observation per seat and decision, from that seat's point of view. It shows both team sheets in full; of
+the other side's choice of four it shows only what has been seen (the `brought` row of the table below).
+
+| Array | Shape | Type | Contents |
+|---|---|---|---|
+| `rows` | [12, 219] | float32 | one row per Pokémon: 0–5 ours, 6–11 theirs, roster order, fixed for the whole game |
+| `row_ids` | [12, 11] | int32 | species, form, item, ability, 4 moves, 3 possible abilities |
+| `field` | [59] | float32 | turn, weather, terrain, rooms, both sides' conditions |
+| `positions` | [4, 19] | float32 | ours left, ours right, theirs left, theirs right |
+| `pos_rows` | [4] | int32 | the row standing at each position, −1 empty |
+| `last` | [12, 8] | float32 | what each Pokémon did in the last completed turn |
+| `last_ids` | [12, 2] | int32 | that move's id, its target's row |
+| `context` | [3] | float32 | one-hot: a turn; a replace with the turn over; a replace in the middle of a turn (the rest of the turn is still to be played) |
+| `actions` | [2, 45, 46] | float32 | per own position (left, right) and single action: estimates and facts |
+| `action_ids` | [2, 45] | int32 | per own position and single action: the move id of its slot |
+| `pair_mask` | [45, 45] | uint8 | this seat's legal pairs |
+
+A batch adds a leading dimension N and these per-observation entries:
+
+| Entry | Type | Contents |
+|---|---|---|
+| `seat` | uint8 | whose observation this is. Not an input: the two seats are mirrors |
+| `kind` | uint8 | 1 or 2: the kind of the decision the game is waiting on. 255 for a game or cell with no decision left (sections 5.4 and 6.1); its arrays and other entries are zeros |
+| `slot` | int32 | the game's index in the environment it came from |
+| `episode` | uint64 | which game of that slot |
+| `decision` | int64 | counts the decisions asked in this game, both seats together, from 0 |
+| `turn` | uint16 | the game turn, from 1. `field` holds the same number scaled |
+| `pending` | uint8 | 1 when this is the seat the game is waiting on |
+| `has_decision` | uint8 | 1 when `pair_mask` holds two or more pairs |
+
+Nothing in an observation or a batch says where the game came from: a simulator game, an ingested Showdown game
+(section 5) and a ladder position (section 8) are made by the same function.
+
+An observation made for the seat that is not pending (section 6) carries the pending decision's `kind`,
+`decision` and `turn`, with `pending` 0. Its `pair_mask` is that seat's own legal pairs at this point: its pairs
+for this turn, or the single pair (44, 44) when it has nothing to do in a replace.
+
+**Columns.** `rows`, `field`, `positions`, `last` and `actions` use the column tables of
+`contracts/MODEL-DOUBLES.md` 0.3, section 2.4: same names, order, widths and ranges. `row_ids` and `last_ids`
+keep their id columns, and the vocabularies are the same. Read names and offsets from the spec (section 7), not
+from this text.
+
+**Changed from that contract.**
+
+- `context` is new and 3 wide; the old 24 columns (position asked, the left choice) and `context_ids` are gone.
+- `actions` and `action_ids` gain a leading axis for the own position.
+- `mask` is replaced by `pair_mask`; there is no preview mask.
+- `rows` gains two columns at the end of the row, after the move slots:
+
+| Column | Width | Contents |
+|---|---|---|
+| `first_turn` | 1 | 1 while a first-turn move (Fake Out, First Impression) would work for this Pokémon: it is on the field and has not tried a move since it came on. A try counts even when it was stopped (flinch, sleep, full paralysis, recharging) |
+| `protect_run` | 1 | the protecting moves that worked in a row, as the engine counts them for the chance of the next one, / 3 (clip 1); 0 when the next one is sure to work |
+
+**What is filled differently.** Both sides are filled as that contract fills "ours", except `brought`:
+
+| Column | Here |
+|---|---|
+| `rows.brought` | one-hot brought, not brought, unknown. Ours: the truth. Theirs: brought once it has stood on the field; not brought once four of theirs have stood on the field; unknown until then. The same in every game |
+| `rows.brought_slot` | ours only; theirs 0 |
+| `rows.hp` | exact for both sides |
+| `rows.stats` | true for both sides |
+| `rows.mega` | 1 or 0 for both sides; never 0.5 |
+| `rows.known` | three columns: item known, always 1; item gone or none, the true flag; ability known, always 1 |
+| `rows.moves`, `row_ids` moves | their real four moves in their real slots, with PP |
+| `rows.volatiles`, `rows.first_turn`, `rows.protect_run` | the true ones for both sides |
+| `row_ids` item, ability, form | true for both sides; `row_ids` 8 is the true ability and 9, 10 are 0 |
+| Illusion | a disguised Pokémon is its own row everywhere, also in `last` and `pos_rows` |
+| `positions.speed` | exact: lowest equals highest |
+| `positions.before`, `after` | from exact speeds; a tie sets neither |
+| `positions.best_hit`, `actions.switch_taken` | over all their moves |
+| `actions` | damage, speed and switch columns from true stats, items and abilities, for each own position by itself: the ally's choice is not counted |
+| `actions` rows | filled for every single action that appears in a legal pair; zeros otherwise |
+| `field.seen` | how many of theirs have stood on the field / 4 |
+
+Unchanged in meaning: the turn counters of weather, terrain, rooms and side conditions stay "turns since it
+started", and `last` stays "what it did in the last completed turn".
+
+**Not in the observation:** which of their unseen members were brought; anything the game draws and shows to no
+one (sleep turns left, the next damage roll); how many turns a weather or screen has left; the other seat's
+choice for the decision under way. `best_hit` does not count a Mega Evolution the other side may choose this
+turn. An observation is the same whatever the other seat chose this turn and whichever unseen members the other
+side brought.
+
+## 4. What the network returns, and what its win estimate means
+
+- A pair that is 1 in `pair_mask`. Champions Gym refuses anything else before any game moves.
+- The win estimate belongs to the observing seat: +1 means that seat wins, −1 that it loses. Its target is that
+  seat's result: +1 won, −1 lost, 0 for a tie or a game stopped at the step limit.
+- Champions Gym never reads the win estimate.
+
+## 5. Showdown games
+
+Champions Gym has an ingestor that turns a Showdown replay into a simulator game. The network side never reads a
+replay, a Showdown name, a username or a fill rule: it gets ingested games through the calls and files below.
+Only games that show both team sheets are ingested.
+
+### 5.1 What an ingested game is
+
+- Both teams as on their sheets, with what a sheet does not give filled by the rules of 5.2.
+- It starts on turn 1; there is no preview step. A side's four are the members that stood on the field in the
+  log. A side that showed fewer than four is completed with its first unseen members in roster order.
+- A side whose leads stood the other way round than roster order is mirrored for the whole game, so the rule of
+  section 2 holds.
+- At each decision it is an ordinary simulator game in the state the log shows at that point. Its observation is
+  made by the function of section 3.
+- Its decisions follow the asking rule of section 1. Every asked decision of the game is present, in the order
+  asked, also one where the log shows nothing of the choice: a seat's history has no holes.
+- It ends where the log ends. When the reader cannot place a line, the game is *cut*: its last decisions are
+  those of the last turn read in full. The outcome is the game's in both cases. (*Cut* is only this; a simulator
+  game stopped at the step limit is *truncated*, section 6.)
+
+### 5.2 Fill rules
+
+Fixed, the same for every game of one sheet, and recorded with a version in the manifest.
+
+| What a log does not give | Rule |
+|---|---|
+| Stat points | `tools/pools/showdown_sheets.py`: usage data where it is clear, else its rule |
+| Exact HP | the middle of the HP values that show the logged percent, for the filled build |
+| PP | counted from the moves the log shows |
+| Turns left of sleep, confusion and the like | fixed rules, listed in the manifest |
+| A brought member that never came out | the side's first unseen member in roster order. Its own side sees it as brought; the other side never sees it marked (section 3). A switch to it is never allowed by a label |
+| Whether a move takes a chosen target | the engine's move table, not the log's tags |
+
+### 5.3 Labels
+
+One set per asked decision:
+
+| Entry | Shape | Type | Contents |
+|---|---|---|---|
+| `left_allowed` | [45] | uint8 | the left single actions that fit what the log shows; one 1 when the choice is known |
+| `right_allowed` | [45] | uint8 | the same for the right position |
+| `pair` | | int32 | the pair played, −1 when either part is not fully known |
+| `outcome` | | int8 | +1 this seat won, −1 it lost, 0 no winner |
+| `forfeit` | | uint8 | the game ended by forfeit |
+| `rating` | | int16 | this seat's rating, −1 unknown |
+| `format` | | uint8 | 0 ladder, 1 best of three |
+| `series_game` | | uint8 | the game's number in its best-of-three series, 1 to 3; 0 for a ladder game or when not known |
+| `completed` | [2] | uint8 | this seat's side, the other side: completed with a member that never came out |
+| `team` | [2] | int32 | this seat's team and the other's, as numbers in the set's team list |
+
+How the allowed sets are made:
+
+- The allowed pairs are exactly those with `left_allowed[l] = 1`, `right_allowed[r] = 1` and
+  `pair_mask[l, r] = 1`. There is always at least one. When `pair` is not −1 it is one of them.
+- **Turn decisions.**
+  - A switch and a Mega Evolution both come before every move, so both always show. A position whose Mega
+    Evolution was seen that turn allows only actions 20–39; one whose Mega Evolution was not seen allows none of
+    them.
+  - A Pokémon that did not get to act (it fainted, flinched, slept, was frozen or fully paralysed, or hit itself
+    in confusion) allows every legal move action of its position that fits the rule above, and no switch.
+  - A move named without its target (a redirected move, a move stopped by Disable or Taunt, a move whose foe
+    fainted first) allows that move at every target it could have been aimed at.
+  - A switch is the turn's choice only when it comes before the turn's first move. A switch after a pivot move,
+    Eject Button or Emergency Exit answers a replace decision in the middle of the turn; a drag is no one's
+    choice.
+- **Replace decisions.** A position that replaces allows the switch the log shows (40–43); a position that does
+  not allows 44.
+- **A decision the log never played** (the game ended first) allows every legal single action of both positions.
+- A switch to a filled-in member (5.2) is taken out of every allowed set. If that would leave no pair, the
+  decision allows every legal pair.
+- Intended use: the loss of a decision is minus the log of the summed probability of its allowed pairs. A
+  decision whose labels allow every legal pair teaches nothing and is there for the history.
+
+Games left out, each counted with its reason: no team sheets; an Illusion user on either sheet; a move used that
+the 45 actions cannot express; Ally Switch used; a name the vocabulary does not hold (species, form, move, item
+or ability); a game that never started.
+
+### 5.4 The replay environment
+
+Ingested games are read through the simulator's own calls:
+
+```python
+rep = cg.DoublesReplays(path, games=None, threads=1)   # the ingested set in a folder; games: indices, None = all
+
+rep.games                               # G, how many games it holds
+seat, kind = rep.pending()              # uint8[G] each; kind 255 when a game has no decision left
+obs = rep.observe_open(seat=None, out=None)   # as section 6; zeros for a game with no decision left
+lab = rep.labels()                      # the labels of 5.3 for each game's pending decision
+rep.step()                              # every game with a decision left moves to its next asked decision
+r = rep.results()                       # the games the last step ended
+rep.team_ids()                          # the two teams of each game, as numbers in the set's team list
+rep.reset()                             # every game back to its first decision
+```
+
+- The batch entries are those of section 3: `slot` is the game's index, `episode` its number in the set.
+  `reset` does not change them.
+- `step` takes no actions. A `step` from a game's last decision ends it: from then on its `kind` is 255, its
+  observation and labels are zeros with `pair` −1, and further steps leave it alone. A game does not restart.
+- `results()` has one entry per game: `done` uint8 (1 for the games the last `step` ended), `winner` int8 (0 or
+  1; −1 no winner), `turns` uint16, `cut` uint8, `forfeit` uint8, `episode` uint64.
+- In D1 an ingested game cannot be continued by play.
+
+### 5.5 Row files
+
+The same decisions, written by stepping the replay environment: a folder of `rows-00000.npz`,
+`rows-00001.npz`, ... and `manifest.json`.
+
+- Each `.npz` holds every array of section 3, every batch entry and every label, each with leading dimension N,
+  at most 100,000 rows per file. Rows of a game are together, both seats' rows in the order asked; a game is
+  never split over two files.
+- No usernames and no replay ids are in any file.
+- `manifest.json`: interface version, the spec's hash, vocabulary sizes, the ingestor's version with its fill
+  rules and stat-point options, the number of teams, and per game its `episode`, decision count, both team
+  numbers, whether it was cut, forfeited or completed; counts of partial labels and of games left out, by
+  reason.
+- One tenth of the games are marked held out in the manifest. Teams that met in any game, and all games of one
+  series, are on the same side of the split.
+
+### 5.6 Checks that come with the hand-over
+
+- Engine games written as log lines and read back give the engine's own state at every decision.
+- On the real games, inside Champions Gym: playing a decision's known pairs one turn from its ingested state
+  lands inside what the next ingested state shows (HP inside the roll range, the same faints and field). The rate is reported per
+  turn, with the games that fail.
+- The same log ingested twice gives identical output; the replay environment and the row files hold identical
+  arrays; `doubles_open_check` passes on every file.
+
+## 6. The simulator calls
+
+```python
+import champions_gym as cg
+
+env = cg.DoublesEnv(teams=None, games=N, seed=0, threads=1, max_steps=1000,
+                    per_seat=True, picker="random")
+
+seat, kind = env.pending()              # uint8[N] each: the seat each game waits on, and the kind (1 or 2)
+obs = env.observe_open(seat=None, out=None)
+env.act(actions)                        # int[N]: a pair
+r = env.results()
+env.team_ids()                          # as today: the two teams of each game
+env.builtin_actions("tower")            # int[N]; also "max_damage", "random"
+env.snapshot(g), env.fork(g, seed), env.restore(slot, game, seed=None)   # as today
+
+cg.doubles_pair(left, right) -> int     # left * 45 + right
+cg.doubles_unpair(pair) -> (left, right)
+cg.doubles_open_spec() -> dict          # section 7
+cg.doubles_open_check(obs) -> None      # raises with the first array that breaks this file
+```
+
+- **`per_seat=True`** selects everything in this file. Without it the environment is today's per-position one
+  and nothing here applies. `max_steps` is today's step cap, unchanged.
+- **`teams`** is a teams file; None is the shipped doubles pool. Each game draws both teams from it.
+- **`picker`** answers team preview for both seats before a game's first decision: `"random"` (seeded random
+  picks), a built-in player's name (`"tower"`, `"max_damage"`), or a pair of those, one per seat. In this mode
+  the environment always answers preview itself.
+- **`observe_open`:** `seat=None` gives each game's pending seat. `seat=0` or `1` gives that seat's observation
+  for every game, pending or not (section 3). `out` is written into when given.
+- **`act`** takes one entry per game, for the pending seat of each.
+- **`results()`** describes the games the last `act` ended, as today: `done`, `winner` (0 or 1; −1 for a tie
+  or a truncated game), `turns`, `truncated`, `episode`, `stop` (why a truncated game stopped: 1 the step cap,
+  2 to 4 an engine problem). A finished game restarts inside that same `act` with new
+  teams and new picks: `pending` and `observe_open` then show the new game's first decision, with the next
+  `episode` and `decision` 0. A game that reaches `max_steps` is truncated: `done` 1, `truncated` 1, `winner` −1. No
+  last observation of a finished game is given.
+- **`builtin_actions(name)`** gives each game's pending seat an answer in the same numbering. The built-in
+  players read only what their seat has been shown, as today, and choose inside the true mask. The call does not
+  use up the game's luck.
+- **Luck:** a game is fixed by the environment's `seed`, its `slot` and its `episode`, and is the same for any
+  thread count.
+- **`snapshot`** holds a game at its pending decision, with a choice the other seat has already made this
+  turn, as today.
+- **Speed:** none is promised in D1. Measured figures come with the released wheel (hand-over H5).
+
+### 6.1 Playing a table in bulk
+
+This call is for the table player, which is used on the ladder only. It arrives with hand-over H4, in the
+ladder part of the plan, after the push. The sizes K0 and K1 are the caller's choice.
+
+```python
+child = env.expand(pairs0, pairs1, seed)
+```
+
+- `pairs0` int32 [N, K0], `pairs1` int32 [N, K1]: each game's candidate pairs for seat 0 and seat 1; −1 pads.
+  A game with all −1 on either side is skipped.
+- Every other game must be waiting on a turn decision, of either seat; otherwise the call raises. A choice
+  already made for this turn is not used and not shown. Each candidate must be 1 in its own seat's `pair_mask`;
+  otherwise the call raises before anything is played.
+- `expand` does not change `env`.
+- For each game and each (i, j) with both pairs given, the turn is played once: one *cell*. Cells are numbered
+  by game, then i, then j; skipped games have none.
+- **Luck:** all cells of one game start from the same luck, drawn from `seed`, the game's `slot`, `episode` and
+  `decision`. Cells that play differently use it differently, so this narrows the difference luck makes between
+  cells; it does not remove it. A cell's later decisions go on with its own luck.
+- `child` holds the C cells and has these calls:
+
+| Call | Result |
+|---|---|
+| `child.origin` | `game` int32 [C], `i` int32 [C], `j` int32 [C] |
+| `child.pending()` | `seat` uint8 [C], `kind` uint8 [C]; `kind` 255 for a finished cell |
+| `child.done`, `child.winner` | uint8 [C], int8 [C] (0 or 1; −1 tie or cut); they stay set |
+| `child.observe_open(seat=None, out=None)` | as `env`; for a finished cell, zeros |
+| `child.act(actions)` | int [C]; −1 leaves a cell as it is; an entry for a finished cell is ignored |
+| `child.expand(pairs0, pairs1, seed)` | the same one level deeper; its `origin.game` numbers this child's cells |
+
+- A cell's batch entries: `slot` is the cell number, `episode` that of its origin game, and `decision` and
+  `turn` go on from the origin game's.
+- A cell stops at its next asked decision: a replace, or the next turn's first decision. When both seats must
+  replace, seat 0 is asked first and seat 1 does not see its answer. A cell's games never restart.
+- The caller answers a cell's replaces with `child.act` until its `kind` is 1 or it is finished, and passes −1
+  for every cell it does not want to move.
+
+### 6.2 History
+
+The network keeps its own window of earlier decisions; Champions Gym does not send earlier positions again.
+
+- In an environment, a game is `(slot, episode)`, and a seat's earlier decisions are its own rows of that game
+  with `pending` 1, in the order of `decision`. `decision` counts both seats' decisions; a seat that numbers its
+  own counts its own rows.
+- In a replay environment the same holds, and every asked decision is there (5.1).
+- In a child, a game is its cell number. A cell's earlier decisions are those of its origin game up to the
+  decision `expand` was called at, then the cell's own. A child of a child follows `origin.game` back the same
+  way, one level at a time.
+- An observation with `pending` 0 is a look, not a decision: it is never part of a history.
+
+## 7. The spec
+
+`cg.doubles_open_spec()` returns: `interface` ("D1"), every array with shape, type and range, the column tables
+with names, offsets, widths and ranges, the id columns with their vocabularies, the vocabulary sizes, the type
+order and the volatile order, and `hash`, a hash of all of that.
+
+- The network side takes widths and offsets from the spec by name and records `interface`, `hash` and the
+  vocabulary sizes in every checkpoint.
+- Before hand-over H2 the call does not exist. Until then the column tables of `rows`, `field`, `positions`,
+  `last` and `actions` are those of `cg.doubles_obs_spec()` in the released package, with the two new `rows`
+  columns of section 3 at the end of the row, and the shapes are those of section 3. The network side makes its
+  own sample batches from these; `doubles_open_check` arrives with H2.
+
+## 8. Ladder play (outline)
+
+Fixed now so the network side can shape its player. The exact calls are added to this file, through a change
+request, before phase L2 starts.
+
+- A doubles live session takes the reader's events and holds the battle.
+- At each of our decisions it gives a set of guessed versions of their team as an object like `child` above:
+  one ordinary simulator game per version, all waiting on our decision, with `weights` float32 [V] summing to
+  1. They are built the way ingested games are (section 5): the battle as followed, plus a rule for what is not
+  known, here the guess.
+- The same calls work on it: `observe_open` for either seat, and `expand` once it exists.
+- The observation marks their members only from what has been seen (section 3), so for play from the network
+  alone the versions differ only in their builds. The games behind them each hold a guess of their four, which `expand`
+  needs.
+- For the network's history window it gives our last decisions again under each version's builds.
+- The player is one player with options. From the network alone: the pair probabilities are averaged over the
+  versions by their weights, and the best pair or a sampled pair is played. With the table: K0 of our pairs
+  against K1 of theirs through `expand`.
+- The player returns one pair; the session returns it as the action to tap. If the game refuses a pair (a trap
+  not yet shown), the session asks again and the player gives its next choice.
+- Team preview on the ladder is answered by the session's own picker. Choosing it by scoring first-turn
+  positions, as singles does, is a later request.
+
+## 9. Known limits of D1
+
+- No paired games (the same game with the seats exchanged) and no way to fix which two teams a game gets.
+- Preview picks cannot be given from outside; the environment's picker makes them.
+- The built-in players do not get perfect information.
+- An ingested game can be read but not played on.
+- `expand` comes after the push.
+- Each observation is about 32 KB; `actions` is mostly zeros.
+
+## 10. Changes
+
+- Neither side changes this file by itself, and the two sides do not settle changes between them.
+- A side that needs a change adds a numbered request below (IR-1, IR-2, ...): what, why, what it blocks.
+- The owner decides. An accepted request changes the text above and raises the version (D2, D3, ...).
+- Additions that break nothing (a new call, a new batch entry) raise the version too, so a checkpoint's record
+  stays exact.
+
+### Change requests
+
+None.
