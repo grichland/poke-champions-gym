@@ -1,0 +1,35 @@
+[package]
+name = "ingest"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Showdown doubles logs: lines, the writer of engine games as lines, the follower, the picks and the State builder."
+
+[lib]
+name = "ingest"
+path = "src/lib.rs"
+
+[features]
+default = ["harness"]
+# the tape gates and their tools, which replay tapes through the rig
+harness = ["dep:rig"]
+
+[[bin]]
+name = "ingest_tapes"
+path = "src/bin/ingest_tapes.rs"
+required-features = ["harness"]
+
+[[bin]]
+name = "ingest_games"
+path = "src/bin/ingest_games.rs"
+required-features = ["harness"]
+
+[[test]]
+name = "tapes"
+path = "tests/tapes.rs"
+required-features = ["harness"]
+
+[dependencies]
+cg-engine = { path = "../engine" }
+rig = { path = "../rig", optional = true }
+players = { path = "../players" }
