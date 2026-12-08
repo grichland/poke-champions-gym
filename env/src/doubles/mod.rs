@@ -26,6 +26,7 @@
 //! first asked decision is counted (`DCounters::unasked`) and the slot draws the next one.
 
 pub mod cells;
+pub mod live;
 pub mod observe;
 pub mod open;
 pub mod snapshot;

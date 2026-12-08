@@ -109,3 +109,7 @@ path = "src/doubles_expand_check.rs"
 [[bin]]
 name = "doubles_expand_speed"
 path = "src/doubles_expand_speed.rs"
+
+[[bin]]
+name = "doubles_session_check"
+path = "src/doubles_session_check.rs"
