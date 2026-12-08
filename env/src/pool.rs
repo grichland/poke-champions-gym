@@ -34,6 +34,8 @@ unsafe impl Send for Slot {}
 pub struct Pool {
     shared: Arc<Shared>,
     handles: Vec<JoinHandle<()>>,
+    /// held for a whole `run`: callers on two threads take turns at the one job slot
+    turn: Mutex<()>,
 }
 
 /// How long a worker spins on the job counter before it sleeps.
@@ -55,7 +57,7 @@ impl Pool {
                 std::thread::Builder::new().name(format!("cg-worker-{}", i)).spawn(move || worker(sh, i)).expect("spawn worker")
             })
             .collect();
-        Pool { shared, handles }
+        Pool { shared, handles, turn: Mutex::new(()) }
     }
 
     pub fn threads(&self) -> usize {
@@ -70,6 +72,7 @@ impl Pool {
             f(0);
             return;
         }
+        let _turn = self.turn.lock().unwrap_or_else(|e| e.into_inner());
         let sh = &*self.shared;
         {
             let mut s = sh.lock.lock().unwrap();

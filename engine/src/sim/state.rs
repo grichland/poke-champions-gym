@@ -687,6 +687,11 @@ impl State {
     pub fn mon_mut(&mut self, side: usize, slot: usize) -> &mut Mon {
         &mut self.sides[side].mons[slot]
     }
+    /// The turn under way still has its end to play: its Residual action is queued (a replace asked in
+    /// the middle of a turn, not one at its end or before turn 1).
+    pub fn turn_unfinished(&self) -> bool {
+        self.queue.as_slice().iter().any(|a| a.kind == ActionKind::Residual)
+    }
     /// the brought Pokémon of a side
     #[inline]
     pub fn team(&self, side: usize) -> &[Mon] {

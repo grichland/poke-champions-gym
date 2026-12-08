@@ -7,12 +7,18 @@
 //!
 //! Usage: doubles_run --a max_damage --b random --games 2000 [--seed 1] [--threads 8] [--cap 300]
 //!        [--slots 1024] [--teams tools/rig/data/doubles/teams.json] [--ruleset regmd-doubles|PATH|none]
-//!        [--keep-unimplemented] [--problems] [--fired]
+//!        [--keep-unimplemented] [--problems] [--fired] [--per-seat [--picker own|random]]
 //! Prints one summary line; `--problems` adds the engine's problems (panics, errors, effects not
 //! implemented) with examples; `--fired` how often each rule of `tower` fired (both seats together) and, when
 //! A is `tower`, A's rules per game in its wins and its losses.
+//!
+//! `--per-seat` plays per-seat environments (`DoublesEnv::new_per_seat`, one pair per seat decision, team
+//! preview answered by the environment) as a paired design: two environments with the same seed, A in seat
+//! 0 of the first and in seat 1 of the second, the slots and games split between them (the first gets the
+//! larger half); each counts its own first games to finish. `--picker own` (default) answers each seat's
+//! preview with its own player, `random` with seeded random picks. Not with `--fired`.
 
-use env::doubles::{DConfig, DoublesEnv, Stop};
+use env::doubles::{DConfig, DCounters, DoublesEnv, Stop};
 use env::ruleset::{GameType, Ruleset, DEFAULT_DOUBLES};
 use env::teams::{read_file, TeamPool};
 use players::doubles::tower;
@@ -46,6 +52,11 @@ fn main() {
     let pool = Arc::new(pool.at_least_two().unwrap_or_else(|e| panic!("{}", e)));
     let slots: usize = get("--slots").map_or(games.min(1024), |x| x.parse().expect("--slots"));
     let cfg = DConfig { games: slots, seed, max_steps: cap, stop_on_unimplemented: !has("--keep-unimplemented") };
+    if has("--per-seat") {
+        let picker = get("--picker").unwrap_or_else(|| "own".into());
+        per_seat(pool, cfg, [a.as_str(), b.as_str()], &picker, games, threads, has("--fired"), has("--problems"));
+        return;
+    }
     let mut env = DoublesEnv::new(pool, cfg);
     env.set_threads(threads);
     let names = [a.as_str(), b.as_str()];
@@ -141,6 +152,95 @@ fn main() {
         }
     }
     if has("--problems") {
+        for (k, n) in &c.problems.counts {
+            println!("  {:6} {}", n, k);
+            for ex in c.problems.examples.get(k).into_iter().flatten() {
+                println!("         {}", ex);
+            }
+        }
+    }
+}
+
+/// `--per-seat`: the paired design of two per-seat environments (A in seat 0 of the first, in seat 1 of the
+/// second), each counting its own first games to finish; one summary line.
+#[allow(clippy::too_many_arguments)]
+fn per_seat(pool: Arc<TeamPool>, cfg: DConfig, names: [&str; 2], picker: &str, games: usize, threads: usize, fired: bool, problems: bool) {
+    assert!(!fired, "--fired is not available with --per-seat");
+    assert!(cfg.games >= 2 && games >= 2, "--per-seat needs at least 2 slots and 2 games (they are split between two environments)");
+    let (a, b) = (names[0], names[1]);
+    // per environment: the seat A sits in, its slots and its games
+    let halves = [(0usize, cfg.games.div_ceil(2), games.div_ceil(2)), (1, cfg.games / 2, games / 2)];
+    let (mut a_wins, mut a_seat_wins, mut a_seat_games) = (0u64, [0u64; 2], [0u64; 2]);
+    let (mut turns_sum, mut turns_max, mut truncated) = (0u64, 0u16, 0u64);
+    let mut by_stop = [0u64; 5];
+    let mut c = DCounters::default();
+    let mut decisions = 0u64;
+    let t0 = Instant::now();
+    let mut used_threads = 1;
+    for (a_seat, slots, n) in halves {
+        let seat_names = if a_seat == 0 { [a, b] } else { [b, a] };
+        let pickers = match picker {
+            "own" => seat_names,
+            "random" => ["random", "random"],
+            x => panic!("--picker: own or random, not {:?}", x),
+        };
+        let mut env = DoublesEnv::new_per_seat(pool.clone(), DConfig { games: slots, ..cfg }, pickers).unwrap_or_else(|e| panic!("{}", e));
+        env.set_threads(threads);
+        used_threads = env.threads();
+        let mut acts = vec![0u16; slots];
+        let mut finished = 0usize;
+        while finished < n {
+            env.players_actions(&seat_names, |_, seat| seat as usize, cfg.seed, &mut acts).unwrap_or_else(|e| panic!("{}", e));
+            env.act(&acts).unwrap_or_else(|e| panic!("{}", e));
+            decisions += slots as u64;
+            for r in env.results() {
+                if !r.done || finished >= n {
+                    continue;
+                }
+                finished += 1;
+                a_seat_games[a_seat] += 1;
+                turns_sum += r.turns as u64;
+                turns_max = turns_max.max(r.turns);
+                if r.truncated {
+                    truncated += 1;
+                }
+                by_stop[r.stop.code() as usize] += 1;
+                if r.winner == Some(a_seat as u8) {
+                    a_wins += 1;
+                    a_seat_wins[a_seat] += 1;
+                }
+            }
+        }
+        c.merge(&env.counters);
+    }
+    let secs = t0.elapsed().as_secs_f64();
+    let pct = |x: u64, n: u64| 100.0 * x as f64 / n.max(1) as f64;
+    println!(
+        "{} vs {} (doubles, per-seat, picker {}, paired: two environments of seed {}, A in seat 0 of one and seat 1 of the other): {} games, A {:.1}% (A seat0 {:.1}%, A seat1 {:.1}%), turns mean {:.1} max {}, truncated {} (cap {}, panic {}, unimplemented {}, engine error {}), refusals {}, auto {}, unasked {}, steps {}, {:.0} battles/s, {:.0} decisions/s, threads {}",
+        a,
+        b,
+        picker,
+        cfg.seed,
+        games,
+        pct(a_wins, games as u64),
+        pct(a_seat_wins[0], a_seat_games[0]),
+        pct(a_seat_wins[1], a_seat_games[1]),
+        turns_sum as f64 / games as f64,
+        turns_max,
+        truncated,
+        by_stop[Stop::Cap.code() as usize],
+        by_stop[Stop::Panic.code() as usize],
+        by_stop[Stop::Unimplemented.code() as usize],
+        by_stop[Stop::EngineError.code() as usize],
+        c.refusals,
+        c.auto,
+        c.unasked,
+        c.steps,
+        games as f64 / secs,
+        decisions as f64 / secs,
+        used_threads,
+    );
+    if problems {
         for (k, n) in &c.problems.counts {
             println!("  {:6} {}", n, k);
             for ex in c.problems.examples.get(k).into_iter().flatten() {

@@ -429,4 +429,34 @@ request, before phase L2 starts.
 
 ### Change requests
 
-None.
+All from the Champions Gym side after phase C1 (decisions per seat). Each says what was built; none is decided.
+The text above is unchanged until the owner decides.
+
+| Id | What | Why | Blocks |
+|---|---|---|---|
+| IR-1 | A call `env.pair_masks()` giving uint8 [N, 45, 45] for the pending seats, without the rest of the observation | A player that needs only the mask (random play, a check) should not pay for `observe_open` | Nothing: `observe_open` carries `pair_mask` |
+| IR-2 | Section 1: a replace in the middle of a turn asks every seat that must replace, seat 0 first, not only the seat that pivoted | The engine asks both seats when a pivot move sets off the other side's Eject Button. Seen once or twice in 10,000 games | Nothing: built this way |
+| IR-3 | Section 6: a game that ends before either seat had a choice is not in `results()`; it is counted in `counters()["unasked"]` and its `episode` number is skipped. 64 such games in a row in one slot raise an error naming the slot | Section 1 fills a seat with one legal pair, so such a game has no decision to return. Not seen in 35,000 games on three team pools | Nothing: built this way |
+| IR-4 | Section 6: in this mode `restore` writes only into a slot whose game has not been acted on since it started, and a game held from the other mode is refused | A restored game replaces the slot's game; its decisions so far would otherwise be mixed into one `(slot, episode)` history (6.2) | Nothing: built this way |
+| IR-5 | Section 6: `picker` given without `per_seat=True` is refused; `per_seat=True` without `picker` uses `"random"` | The per-position mode asks preview itself | Nothing: built this way |
+| IR-6 | Sections 1 and 6: "a game's first decision is on turn 1" becomes "a game has no preview decision". The first asked decision can be later than turn 1 when a seat has one legal pair on turn 1 | Follows from the asking rule of section 1 | Nothing: built this way |
+| IR-7 | Section 6, `builtin_actions`: say that choosing inside the true mask can tell a built-in player of a trap or Imprison it has not been shown, by the absence of a switch or move | DP-Q27 says the built-in players play with what a player would see. In this mode nothing is refused, so the true mask is the only one there is. 0.5% of decisions in the checks | Nothing: built this way |
+| IR-8 | Section 6: say what a slot is after the error of IR-3 (today: every later `act` raises the same error; the environment has to be made again) | Not specified in D1 | Nothing |
+
+From the Champions Gym side after phase C2 (the open observation). Each says what was built; none is decided.
+
+| Id | What | Why | Blocks |
+|---|---|---|---|
+| IR-9 | Section 3, `turn`: "the game turn, from 1" becomes "from 1 in every game this engine produces; 0 is reserved for a replace asked before turn 1". No such replace was produced: over 202 games with 836 leads built to provoke one, no decision was asked at turn 0. `doubles_open_check` accepts turn 0 only with `kind` 2 | The engine has no start effect that switches a lead out, but the entry for turn 0 costs nothing and a later engine could need it | Nothing: the network side may treat turn 0 as never seen |
+| IR-10 | Section 3, `first_turn`: "has not tried a move since it came in" becomes "the engine's entry counter: 1 from the Pokémon's entry until its first move action". A try that was stopped (flinch, sleep, full paralysis, recharge) counts as the move action; so does a move copied through Dancer. It is 1 whether or not the Pokémon can act, and a Pokémon given no move action keeps 1 (a commanding Tatsugiri, as long as it commands). Ally Switch is not an entry | This is what the engine uses for first-turn moves (Fake Out, First Impression), so the column tells the network exactly when those work | Nothing: built this way |
+| IR-11 | Section 3: (a) `rows.mega` "can Mega Evolve" is the game's own flag for the Pokémon (0 once its side has Mega Evolved), and `field.mega_used` is the game's record that the side has Mega Evolved, not whether the sheet lists a Mega species. (b) "exact speed" is the speed estimate over the true stats, item, ability, status, boosts and field; it does not model Unburden, Slow Start, the Speed boost of Protosynthesis and Quark Drive, Utility Umbrella cancelling Swift Swim or Chlorophyll, or an ability suppressed by Gastro Acid, Neutralizing Gas or an ability-ignoring move. Where these apply, `speed`, `before`, `after`, `switch_faster` and `switch_slower` follow the estimate, not the engine | (a) A sheet's listed Mega of a member not yet seen would otherwise tell a seat which members were brought. (b) The speed columns come from the same function the built-in players use; the engine's own turn order is not exposed per position | Nothing: built this way; (b) is listed in the contract's limits |
+
+From the Champions Gym side after phase C5 (`expand`, section 6.1). Each says what was built; none is decided.
+
+| Id | What | Why | Blocks |
+|---|---|---|---|
+| IR-12 | 6.1, `winner`: "-1 for a tie or a truncated cell (the step cap, counted from the game's start, or an engine problem)" in place of "tie or cut". | "Cut" is the word for ingested games. A cell carries the game's step count, so the cap is the game's. | Nothing. |
+| IR-13 | 6.1, a clarification: a finished cell, or a cell waiting on a replace, is skipped when its row of candidates is all -1 and raises when given candidates. `pending()` gives seat 0 and kind 255 for a finished cell. `winner` is -1 while `done` is 0; `done` and `winner` stay set once set. | The text does not say what a second `expand` does with such cells. | Nothing. |
+| IR-14 | 6.1, a clarification: "`slot` is the cell number" holds for live cells. A finished cell's observation is all zero with `kind` 255, for either seat, also when written over a reused buffer. | Section 3 says an ended game's entries are zero; 6.1 reads as if `slot` were always set. | Nothing. |
+| IR-15 | 6.1: one call's cells are limited to 4 GiB (about 16.6 KB a cell), with an error beyond it. A candidate outside -1 and 0 to 2024 raises before anything is played. `origin.i` and `origin.j` are column numbers with padding counted. A child with no cells is allowed. | Limits and edge cases the text leaves open. | Nothing. |
+| IR-16 | 6.1: the luck of a cell is `doubles_cell_seed(seed, slot, episode, decision)` with the game's own `slot`, `episode` and the pending seat's `decision` at the call (a new public call); at depth 2 `slot` is the cell number in the child. Decision numbering in a cell: when seat 0 is pending and seat 1 has two or more legal pairs, the cell's next asked decision is D+2 (D+1 is seat 1's decision of this turn, answered by its candidate); otherwise D+1. | The player needs both to line a cell's history up with the game's, and to get the same table again from the same seed. | The table player's history window (network side M4). |

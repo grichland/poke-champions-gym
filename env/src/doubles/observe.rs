@@ -197,6 +197,7 @@ impl DSlot {
 
     /// The pending decision as the observation reads it.
     pub fn decision_view(&self) -> Decision<'_> {
+        assert!(self.seat_mode.is_none(), "a per-seat game has no per-position decision view");
         let p = self.pending;
         let po = &self.opts[p.seat as usize].pos[(p.pos as usize).min(1)];
         let forced = p.kind == DKind::Turn && po.kind == PosKind::Move && (po.struggle || po.forced.is_some());
@@ -205,13 +206,14 @@ impl DSlot {
 
     /// The observation of the pending decision for the seat asked.
     pub fn observe_into(&self, out: DObsOut<'_>) {
+        assert!(self.seat_mode.is_none(), "a per-seat game has no per-position observation");
         let seat = self.pending.seat as usize;
         observe_doubles_into(&self.views[seat], &self.decision_view(), self.first_choice(), out);
     }
 }
 
 impl DoublesEnv {
-    /// Game g's observation for its pending seat.
+    /// Game g's observation for its pending seat (per-position mode only: panics in per-seat mode).
     pub fn observe_game(&self, g: usize, out: &mut DObs) {
         self.slots[g].observe_into(out.out());
     }
@@ -219,6 +221,9 @@ impl DoublesEnv {
     /// Every game's observation for its pending seat, on `threads` threads of the environment's workers
     /// (None: all of them). The same for any thread count.
     pub fn observe_batch(&self, mut out: DObsBatch<'_>, threads: Option<usize>) -> Result<(), String> {
+        if self.per_seat() {
+            return Err("observe: a per-seat environment has no per-position observation".into());
+        }
         let n = out.games()?;
         if n != self.len() {
             return Err(format!("observe: arrays for {} games, the environment has {}", n, self.len()));
@@ -303,11 +308,13 @@ impl DoublesEnv {
             *l = DLabel { decision: s.decision, seat: s.pending.seat, kind: s.pending.kind, pos: s.pending.pos, action: actions.get(g).copied().unwrap_or(0), refused: false };
         }
         self.act(actions)?;
+        // per-seat mode offers only what the game accepts: nothing is refused
+        let per_seat = self.per_seat();
         for (g, l) in labels.iter_mut().enumerate() {
             let s = &self.slots[g];
             // a refusal asks the same seat again from its left position (or its right one when the left is
             // filled) without playing a step; an accepted choice moves on to a later position, seat or step
-            l.refused = !self.results[g].done && l.kind != DKind::Preview && s.act_steps == 0 && s.pending.seat == l.seat && s.pending.pos <= l.pos && s.pending.kind == l.kind;
+            l.refused = !per_seat && !self.results[g].done && l.kind != DKind::Preview && s.act_steps == 0 && s.pending.seat == l.seat && s.pending.pos <= l.pos && s.pending.kind == l.kind;
         }
         Ok(())
     }

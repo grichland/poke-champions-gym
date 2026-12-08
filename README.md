@@ -1371,7 +1371,8 @@ with Struggle only is not asked.
 
 ## Doubles
 
-`cg.DoublesEnv(teams=None, games=N, seed=0, threads=1, max_steps=1000, ruleset="regmd-doubles")` runs N
+`cg.DoublesEnv(teams=None, games=N, seed=0, threads=1, max_steps=1000, ruleset="regmd-doubles", per_seat=False,
+picker=None)` runs N
 doubles games of Regulation M-D (Showdown `[Gen 9 Champions] VGC 2026 Reg M-D`: bring 4 of 6, two leads,
 level 50, one Mega Evolution per side; `teams` None: `cg.DOUBLES_TEAMS`, 452 legal doubles teams, all open team
 sheets from Showdown's M-D doubles games with stat points chosen by `tools/pools/showdown_sheets.py`; the rig keeps
@@ -1460,6 +1461,72 @@ whose game has not started, of this or another environment with the same setting
 None a snapshot plays on exactly as the original game given the same actions; a seed draws all luck from
 then on from it.
 
+**Per-seat mode.** Everything above describes the default per-position mode. `per_seat=True` selects the
+per-seat mode of `docs/doubles-interface.md` (the interface the doubles network is built against):
+
+- One decision per seat. `pending()` gives (seat, kind): kind 1 turn or 2 replace, never 0. The action is a
+  pair `left * 45 + right`, 0..2024, of the two positions' single actions above (`cg.doubles_pair(left,
+  right)`, `cg.doubles_unpair(pair)`). The legal pairs come from the engine's true options: nothing is
+  offered and then refused (`counters()['refusals']` stays 0). A seat is asked only when it has two or more
+  legal pairs; a seat with one is filled, and a step in which no seat has a choice is played without asking.
+  `legal_actions(g)` and `DoublesSnapshot.legal_actions()` give pair numbers; `builtin_actions(name)` gives
+  each pending seat's pair.
+- Team preview is answered by the environment: `picker` is a built-in player's name for both seats, or a pair
+  of names (seat 0, seat 1); None means `"random"`. A game's first decision is on turn 1, and a game that ends
+  before any decision is asked is counted in `counters()['unasked']` (and `'games'`) while the slot draws the
+  next one. `picker` without `per_seat=True` is refused.
+- `observe()` and `masks()` are per-position only and raise `CGError` here; the per-seat observation is
+  `observe_open()` and the legal pairs `legal_actions(g)`. `labels()` gives the decision id answered (counted
+  per game from 0) and refused 0.
+- `observe_open(seat=None, out=None, threads=None)` gives the open (perfect-information) observation of
+  `contracts/MODEL-DOUBLES-OPEN.md` (interface D1) as a `cg.DoublesOpenObs` of [N, ...] arrays: both team
+  sheets in full, of the other side's four only those that have stood on the field, `context` (turn, replace
+  at the end of a turn, replace in the middle of one), `actions` for both own positions and the seat's
+  `pair_mask` [45, 45], with the batch entries `seat, kind, slot, episode, decision, turn, pending,
+  has_decision`. `seat` None is each game's pending seat; 0 or 1 that seat in every game, pending or not
+  (`pending` 0). `out` from `cg.new_doubles_open_obs(N)` is written into. The same for any thread count; the
+  call changes nothing in the environment. `cg.doubles_open_spec()` gives the arrays, columns, id columns,
+  vocabularies, type and volatile orders and their `hash`; `cg.doubles_open_check(obs)` checks a batch
+  against the contract and raises `CGError` naming the first array that fails.
+  `snapshot`, `fork` and `restore` work as above; a save restores only into an environment of its own mode,
+  in per-seat mode into a slot whose game has not been acted on since it started.
+- `doubles_run --per-seat [--picker own|random]` plays the built-in players in this mode (`own`: each player
+  answers its own seat's preview; two environments with the same seed, A in seat 0 in one and in seat 1 in the
+  other). `doubles_seat_check --games N --seed S` plays random legal pairs, checks every seat decision's 2,025
+  pairs against the engine, and compares each game with the per-position mode fed the same picks and actions.
+  A game kept after its end (`set_keep_end`) gives `kind` 255 and zeros. After a `CGError` the contents of
+  `out` are undefined.
+  `doubles_open_twin --games N --seed S` plays each game beside three twins whose unseen back members of the
+  other side are exchanged for ones it did not bring (both back slots, or one of them), and compares the
+  checked seat's open observation at every decision until an exchanged member is seen; it also answers
+  seat 0 with up to six legal pairs and compares seat 1's observation, and edits the other side's queued
+  moves in a copy. Which members have entered it records itself from the rows played; every open view and
+  observation must show exactly those as brought.
+- `doubles_collect_speed` (Rust) and `bench/python/doubles_collect_speed.py` time a training collection with
+  no network: each step `observe_open` of every game's pending seat into reused arrays, a random legal pair per
+  game drawn from `pair_mask` (the same seeded draw in both, so both play the same games), `act` and
+  `results()`. Each cell prints one `key=value` line (asked decisions, games per second, seconds for 9,000
+  games, time per decision and share of each section, bytes written, peak working set, machine load);
+  `--sweep` runs a grid of games in flight and threads within `--max-minutes`. The Python tool's `--variant
+  copy` adds a store's copy of every array and `gather` also the asked games' rows gathered for a network.
+  The sections tile the counted loop by construction, so their shares add up to one by design; the draw runs
+  on one thread and is the tool's own cost.
+- `DoublesEnv.expand(pairs0, pairs1, seed)` (per-seat mode, `docs/doubles-interface.md` section 6.1) plays a
+  table of candidate pairs: int32 [N, K0] and [N, K1], -1 padding, a row all -1 skips the game. Each (i, j)
+  of a game at a turn becomes a cell of a `DoublesCells`, numbered by game, then i, then j: a copy of the game
+  with the turn played with both pairs, stopped at its next asked decision (a replace, or the next turn) or
+  finished. All cells of a game share the luck `doubles_cell_seed(seed, slot, episode, decision)` of the
+  game's `observe_open` entries; a cell numbers its decisions as the game would have. The cells have
+  `origin`, `done`, `winner`, `pending()`, `observe_open` (a finished cell all zero with `kind` 255), `act`
+  (answer replaces; -1 leaves a cell as it is) and `expand` one level deeper. The environment is unchanged;
+  everything is checked before anything is played; the cells' memory is limited to 4 GiB a call. The cells
+  are played on the environment's worker threads, the same cells for any thread count.
+  `doubles_expand_check --games N --seed S` plays random games and expands every third turn decision with
+  random candidate lists; it compares every cell with the same turn played by hand (the per-seat calls) and
+  its first step with the bare engine, plays depth 2 the same way, and prints decisions by numbering case,
+  cells by how they stopped and mismatches (exit 1 on any). `doubles_expand_speed` times the copy, the play
+  and one seat's observation per cell for K x K tables (K = 4, 8, 16) and depth 2, with the bytes per cell.
+
 **Exactness.** The doubles rules were checked against Showdown by replaying recorded Showdown battles with
 every random event forced to Showdown's draw: 4,637 doubles battles replay identically (200 ladder-team and
 400 doubles-pool battles, 37 scripted scenarios, held-out batches of 1,000, 1,000 and 2,000 battles), as
@@ -1480,7 +1547,7 @@ for one set. Exactness is claimed only for what the tapes cover.
 
 `./target/release/doubles_run.exe --a max_damage --b random --games 20000 --threads 16` prints a one-line
 summary (win rates by seat, turns, truncations by cause, refusals, battles/s, decisions/s); `--ruleset NAME|PATH|none`
-(default `regmd-doubles`) as in Python.
+(default `regmd-doubles`) as in Python; `--per-seat [--picker own|random]` plays the per-seat mode.
 
 ## Tests
 
@@ -1609,6 +1676,8 @@ before a model plays on the phone: `docs/neural-player.md`; an adapter for pcsa-
 - `contracts/LIVE.md`: the battle-log events a Battle is built from, in training (emitted by the engine)
   and live (from a phone controller).
 - `contracts/SCORER.md`: what `lookahead` asks a caller's scorer and what the scorer returns.
+- `contracts/MODEL-DOUBLES.md`, `contracts/MODEL-DOUBLES-OPEN.md`: the doubles observations, per position and
+  per seat (open).
 
 ## Layout
 

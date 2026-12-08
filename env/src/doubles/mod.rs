@@ -18,10 +18,19 @@
 //!
 //! Games are independent and step on a persistent worker pool (`set_threads`) with results identical to
 //! one thread for the same seed. Action layout: `players::doubles::layout`.
+//!
+//! Per-seat mode (`DoublesEnv::new_per_seat`): the environment answers team preview with its pickers
+//! (`seat_picks`), and each decision is one seat's pair `left * 45 + right` from the true options
+//! (`layout::pair_mask`): nothing is offered and then refused. A seat with exactly one legal pair is filled,
+//! not asked; a step in which no seat has a choice is played without asking. A game that ends before its
+//! first asked decision is counted (`DCounters::unasked`) and the slot draws the next one.
 
+pub mod cells;
 pub mod observe;
+pub mod open;
 pub mod snapshot;
 pub mod twin;
+pub mod versions;
 
 use crate::pool::{Chunks, Pool, Shards};
 use crate::teams::{mix, Team, TeamMode, TeamPool};
@@ -33,13 +42,17 @@ use cg_engine::sim::outcome::{EffectRef, Seeded};
 use cg_engine::sim::state::{State, Winner, MAX_ACTIVE, MAX_TEAM, SIDES};
 use cg_engine::sim::{Kind, Row};
 use emit::check::Tally;
-use players::doubles::view::DView;
-use players::doubles::{by_name, DoublesPlayer, NAMES};
+use obs::doubles::open::OpenKind;
+use players::doubles::view::{kept_target, DView};
+use players::doubles::{by_name, Decision, DoublesPlayer, NAMES};
 use players::Rng;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex};
 
-pub use players::doubles::layout::{self, describe, preview_action, preview_picks, DKind, N_ACTIONS, N_PREVIEW, N_TURN};
+pub use players::doubles::layout::{self, describe, pair, preview_action, preview_picks, unpair, DKind, N_ACTIONS, N_PAIRS, N_PREVIEW, N_TURN};
+
+/// Games in a row a per-seat slot may end before any decision is asked before it is stuck (a broken pool).
+pub const MAX_UNASKED_RUN: u32 = 64;
 
 /// Why a game ended without a winner decided by the battle.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -119,6 +132,8 @@ pub struct DCounters {
     pub engine_errors: u64,
     /// the engine's problems: panics, errors and effects not implemented, by message, with examples
     pub problems: Tally,
+    /// per-seat mode: games that ended before any decision was asked (also counted in `games`)
+    pub unasked: u64,
 }
 
 impl DCounters {
@@ -135,6 +150,7 @@ impl DCounters {
         self.unimplemented += b.unimplemented;
         self.engine_errors += b.engine_errors;
         self.problems.merge(&b.problems);
+        self.unasked += b.unasked;
     }
 }
 
@@ -162,6 +178,8 @@ pub struct DSlot {
     pub mask: [bool; N_ACTIONS],
     /// what each seat knows
     pub views: [DView; SIDES],
+    /// per-seat mode: each seat's open view (perfect information), beside `views`; None per position
+    pub open_views: Option<Box<[DView; SIDES]>>,
     /// id of the pending decision (per game, from 1, never reset)
     pub decision: u64,
     /// the rows of the last step (or of the start)
@@ -171,7 +189,21 @@ pub struct DSlot {
     pub act_steps: u32,
     /// a finished game keeps its last State and views instead of restarting (the twin check reads them)
     pub keep_end: bool,
+    /// the game has ended and the slot holds it (`keep_end`)
+    pub ended: bool,
     unimpl_seen: u32,
+    /// per-seat mode: the two seats' preview pickers (None: per-position mode)
+    pub seat_mode: Option<[&'static str; 2]>,
+    /// per-seat mode: the episode the game was drawn as (a restored game keeps its own)
+    pub draw_episode: u64,
+    /// per-seat mode: decisions asked in this game so far (the next decision's id)
+    pub asked_in_game: u64,
+    /// per-seat mode: the game has not been acted on since it started (a restore may replace it)
+    pub fresh: bool,
+    /// per-seat mode: games in a row that ended before any decision was asked
+    unasked_run: u32,
+    /// per-seat mode: the slot gave up drawing games (`MAX_UNASKED_RUN` in a row ended unasked)
+    pub stuck: bool,
 }
 
 /// What a game's step reads; the counts it adds go to `c`.
@@ -288,12 +320,20 @@ impl DSlot {
             chosen: [[None; MAX_ACTIVE]; SIDES],
             mask: [true; N_ACTIONS],
             views: [DView::default(); SIDES],
+            open_views: None,
             decision: 0,
             rows: Vec::with_capacity(96),
             act_rows: Vec::with_capacity(96),
             act_steps: 0,
             keep_end: false,
+            ended: false,
             unimpl_seen: 0,
+            seat_mode: None,
+            draw_episode: 0,
+            asked_in_game: 0,
+            fresh: false,
+            unasked_run: 0,
+            stuck: false,
         }
     }
 
@@ -318,8 +358,16 @@ impl DSlot {
         self.mask = [true; N_ACTIONS];
         self.decision += 1;
         self.views = [DView::preview(0, &teams[0], &teams[1]), DView::preview(1, &teams[1], &teams[0])];
+        if self.seat_mode.is_some() {
+            let ov = [DView::preview_open(0, &teams[0], &teams[1]), DView::preview_open(1, &teams[1], &teams[0])];
+            match self.open_views.as_mut() {
+                Some(b) => **b = ov,
+                None => self.open_views = Some(Box::new(ov)),
+            }
+        }
         self.rows.clear();
         self.unimpl_seen = 0;
+        self.ended = false;
     }
 
     fn reset(&mut self, cx: &DCtx) {
@@ -336,17 +384,11 @@ impl DSlot {
         let PosChoice::Move { index, mega, target } = c else { return layout::choice_action(&self.opts[seat].pos[pos], c) };
         let sd = &self.state.sides[seat];
         let Some(slot) = sd.slot_at(pos) else { return layout::PASS };
-        let m = &sd.mons[slot];
         match self.state.locked_move((seat, slot)) {
             None if index == STRUGGLE || index >= 4 => layout::PASS,
             None => layout::move_action(index, target, mega),
-            Some(mv) => match m.moves().iter().position(|ms| ms.id == mv && !mv.is_none()) {
-                Some(i) => {
-                    // the engine's rule: the two-turn move's own location, else the last one used
-                    let kept = sd.pos[pos].vol(conds::TWOTURNMOVE).map(|v| v.data).filter(|&l| l != 0).unwrap_or(m.last_move_tloc);
-                    let loc = if chooses_target(mv.data().target) && (-2..=2).contains(&kept) { kept } else { 0 };
-                    layout::move_action(i as u8, loc, false)
-                }
+            Some(mv) => match kept_target(&self.state, seat, pos, slot, mv) {
+                Some((i, loc)) => layout::move_action(i, loc, false),
                 None => layout::PASS,
             },
         }
@@ -372,6 +414,7 @@ impl DSlot {
 
     /// One action for the pending decision (inside its mask). Returns the result when the game ended.
     pub fn act(&mut self, cx: &mut DCtx, a: u16) -> Option<DResult> {
+        debug_assert!(self.seat_mode.is_none(), "a per-position action for a per-seat slot");
         self.act_rows.clear();
         self.act_steps = 0;
         let seat = self.pending.seat as usize;
@@ -392,6 +435,14 @@ impl DSlot {
     }
 
     fn start(&mut self, cx: &mut DCtx) -> Option<DResult> {
+        if let Some(r) = self.open(cx) {
+            return Some(r);
+        }
+        self.after_step(cx)
+    }
+
+    /// Starts the battle from both picks; the result when the engine could not.
+    fn open(&mut self, cx: &mut DCtx) -> Option<DResult> {
         let picks = [self.picks[0].unwrap(), self.picks[1].unwrap()];
         self.rows.clear();
         self.rng = Seeded::new(mix(self.episode_seed, 1));
@@ -407,10 +458,15 @@ impl DSlot {
         for seat in 0..SIDES {
             self.views[seat].start(&self.state, picks[seat], picks[1 - seat], &self.rows);
         }
+        if let Some(ov) = self.open_views.as_mut() {
+            for seat in 0..SIDES {
+                ov[seat].start(&self.state, picks[seat], picks[1 - seat], &self.rows);
+            }
+        }
         cx.c.rows += self.rows.len() as u64;
         self.act_rows.extend_from_slice(&self.rows);
         self.act_steps += 1;
-        self.after_step(cx)
+        None
     }
 
     /// Asks the next position that has something to decide, from (`seat`, `pos`) on, filling the others;
@@ -479,6 +535,15 @@ impl DSlot {
     }
 
     fn resolve(&mut self, cx: &mut DCtx) -> Option<DResult> {
+        if let Some(r) = self.play(cx) {
+            return Some(r);
+        }
+        self.next(cx, 0, 0)
+    }
+
+    /// Plays one step with every side's choices and reads the options after it; the result when the game
+    /// ended.
+    fn play(&mut self, cx: &mut DCtx) -> Option<DResult> {
         let mut ch: [Option<[PosChoice; MAX_ACTIVE]>; SIDES] = [None; SIDES];
         for side in 0..SIDES {
             if deciding(self.truth[side].kind) {
@@ -507,10 +572,24 @@ impl DSlot {
         for seat in 0..SIDES {
             self.views[seat].update(&self.state, p[1 - seat], &self.rows);
         }
-        self.after_step(cx)
+        if let Some(ov) = self.open_views.as_mut() {
+            for seat in 0..SIDES {
+                ov[seat].update(&self.state, p[1 - seat], &self.rows);
+            }
+        }
+        self.settle(cx)
     }
 
     fn after_step(&mut self, cx: &mut DCtx) -> Option<DResult> {
+        if let Some(r) = self.settle(cx) {
+            return Some(r);
+        }
+        self.next(cx, 0, 0)
+    }
+
+    /// After the start or a step: ends the game when it is over or cannot go on, else reads both sides'
+    /// options.
+    fn settle(&mut self, cx: &mut DCtx) -> Option<DResult> {
         let u = self.state.unimpl;
         if u.count > self.unimpl_seen {
             self.unimpl_seen = u.count;
@@ -533,7 +612,7 @@ impl DSlot {
         if !deciding(self.truth[0].kind) && !deciding(self.truth[1].kind) {
             return self.problem(cx, Stop::EngineError, "no decision and not ended".into(), format!("turn {}", self.state.turn));
         }
-        self.next(cx, 0, 0)
+        None
     }
 
     /// The engine could not go on: the problem is counted and the game ends as truncated.
@@ -557,16 +636,188 @@ impl DSlot {
             _ => None,
         };
         let r = DResult { done: true, winner, turns: st.turn, truncated: !ended, episode: self.episode, stop };
+        self.ended = true;
         cx.c.games += 1;
         if r.truncated {
             cx.c.truncated += 1;
         }
-        if !self.keep_end {
+        // a per-seat slot restarts in its caller (`act_pair`, `seat_restart`), never from here
+        if !self.keep_end && self.seat_mode.is_none() {
             self.episode += 1;
             self.reset(cx);
         }
         r
     }
+
+    /// Per-seat mode.
+    pub fn per_seat(&self) -> bool {
+        self.seat_mode.is_some()
+    }
+
+    /// The pair mask of the pending seat (from its true options).
+    pub fn pair_mask(&self) -> [bool; N_PAIRS] {
+        layout::pair_mask(&self.truth[self.pending.seat as usize])
+    }
+
+    /// Per-seat mode: one pair for the pending seat (inside its pair mask). Returns the result when the game
+    /// ended; the slot has then restarted with a new game at its first asked decision.
+    pub fn act_pair(&mut self, cx: &mut DCtx, a: u16) -> Option<DResult> {
+        debug_assert!(self.seat_mode.is_some(), "a pair for a per-position slot");
+        self.fresh = false;
+        self.act_rows.clear();
+        self.act_steps = 0;
+        let seat = self.pending.seat as usize;
+        let (l, r) = unpair(a);
+        let t = &self.truth[seat];
+        self.chosen[seat] = [layout::pos_choice(&t.pos[0], l), layout::pos_choice(&t.pos[1], r)];
+        let res = self.drive(cx, seat + 1);
+        if res.is_some() && !self.keep_end {
+            // the rows stay those of the game that ended
+            let (rows, steps) = (std::mem::take(&mut self.act_rows), self.act_steps);
+            self.episode += 1;
+            self.seat_restart(cx);
+            self.act_rows = rows;
+            self.act_steps = steps;
+        }
+        res
+    }
+
+    /// Per-seat mode: asks the next seat with a choice from `seat` on, filling a seat with one legal pair and
+    /// playing steps until a seat is asked (None) or the game ended.
+    fn drive(&mut self, cx: &mut DCtx, mut seat: usize) -> Option<DResult> {
+        loop {
+            while seat < SIDES {
+                let t = self.truth[seat];
+                if deciding(t.kind) && self.chosen[seat][0].is_none() {
+                    let m = layout::pair_mask(&t);
+                    let mut legal = (0..N_PAIRS).filter(|&p| m[p]);
+                    let Some(first) = legal.next() else {
+                        return self.problem(cx, Stop::EngineError, "no legal choice for a seat".into(), format!("p{}", seat + 1));
+                    };
+                    if legal.next().is_some() {
+                        let kind = if t.kind == Kind::Replace { DKind::Replace } else { DKind::Turn };
+                        self.pending = DPending { seat: seat as u8, kind, pos: 0 };
+                        self.decision = self.asked_in_game;
+                        self.asked_in_game += 1;
+                        self.unasked_run = 0;
+                        cx.c.asked += 1;
+                        return None;
+                    }
+                    let (l, r) = unpair(first as u16);
+                    self.chosen[seat] = [layout::pos_choice(&t.pos[0], l), layout::pos_choice(&t.pos[1], r)];
+                    if t.pos.iter().any(|p| p.kind != PosKind::Pass) {
+                        cx.c.auto += 1;
+                    }
+                }
+                seat += 1;
+            }
+            if let Some(r) = self.play(cx) {
+                return Some(r);
+            }
+            seat = 0;
+        }
+    }
+
+    /// Per-seat mode: draws the slot's next game (episode `self.episode`), answers its preview with the
+    /// pickers and plays to its first asked decision. A game that ends first is counted as unasked and the
+    /// next episode is drawn. False when `MAX_UNASKED_RUN` games in a row ended so (the slot is stuck).
+    fn seat_restart(&mut self, cx: &mut DCtx) -> bool {
+        let pickers = self.seat_mode.expect("a per-seat slot");
+        loop {
+            self.reset(cx);
+            self.seat_fresh();
+            let (views, seed) = (&self.views, self.episode_seed);
+            let ended = match catch_unwind(AssertUnwindSafe(|| seat_picks(pickers, views, seed))) {
+                Ok(p) => self.seat_play_to_first(cx, p),
+                Err(p) => self.problem(cx, Stop::Panic, format!("panic: {}", panic_text(p)), "preview".into()),
+            };
+            if ended.is_none() {
+                return true;
+            }
+            cx.c.unasked += 1;
+            self.unasked_run += 1;
+            self.episode += 1;
+            if self.unasked_run >= MAX_UNASKED_RUN {
+                self.stuck = true;
+                return false;
+            }
+        }
+    }
+
+    /// Per-seat mode, a game just drawn (`begin`): its first decision is the next one asked.
+    fn seat_fresh(&mut self) {
+        self.mask = [false; N_ACTIONS];
+        self.draw_episode = self.episode;
+        self.asked_in_game = 0;
+        self.decision = 0;
+        self.fresh = true;
+        self.act_rows.clear();
+        self.act_steps = 0;
+    }
+
+    /// Per-seat mode: starts the drawn game from both seats' picks and plays to its first asked decision
+    /// (None) or its end.
+    fn seat_play_to_first(&mut self, cx: &mut DCtx, picks: [[u8; 4]; 2]) -> Option<DResult> {
+        self.picks = [Some(picks[0]), Some(picks[1])];
+        match self.open(cx) {
+            Some(r) => Some(r),
+            None => match self.settle(cx) {
+                Some(r) => Some(r),
+                None => self.drive(cx, 0),
+            },
+        }
+    }
+
+    /// A per-seat game with the given teams and picks (roster indices by brought slot, the two leads
+    /// first), episode 0 of slot `index`, played to its first asked decision; for tests and tools. No pool
+    /// draw and no picker is used for it (`pickers` are the slot's for the games after it). Err with the
+    /// reason when the game ends or stops before any decision is asked.
+    pub fn seat_with(cx: &mut DCtx, index: usize, teams: [Team; 2], ids: [usize; 2], picks: [[u8; 4]; 2], episode_seed: u64, pickers: [&'static str; 2]) -> Result<DSlot, String> {
+        for p in &picks {
+            if p.iter().any(|&x| x as usize >= players::doubles::view::ROSTER) || (0..4).any(|i| p[..i].contains(&p[i])) {
+                return Err(format!("seat_with: picks {:?} are not four distinct roster indices", p));
+            }
+        }
+        let mut s = DSlot::new(index, teams);
+        s.seat_mode = Some(pickers);
+        s.begin(ids, teams, episode_seed);
+        s.seat_fresh();
+        let before = cx.c.problems.counts.clone();
+        match s.seat_play_to_first(cx, picks) {
+            None => Ok(s),
+            Some(r) => {
+                let why: Vec<&str> = cx.c.problems.counts.iter().filter(|(k, n)| before.get(*k) != Some(*n)).map(|(k, _)| k.as_str()).collect();
+                Err(format!("seat_with: the game ended before any decision was asked ({:?}, turn {}, winner {:?}) {}", r.stop, r.turns, r.winner, why.join("; ")))
+            }
+        }
+    }
+
+    /// Per-seat mode: the kind of the pending decision as the open observation gives it. A replace is in
+    /// the middle of a turn while the turn's end is still queued (`State::turn_unfinished`).
+    pub fn open_kind(&self) -> OpenKind {
+        match self.pending.kind {
+            DKind::Replace if self.state.turn_unfinished() => OpenKind::ReplaceMid,
+            DKind::Replace => OpenKind::ReplaceEnd,
+            _ => OpenKind::Turn,
+        }
+    }
+}
+
+/// The team preview answers of two pickers (built-in player names), both from the preview views:
+/// `picks[seat]` for seat 0 and 1, each picker's source seeded `mix(episode_seed, 2 + seat)`. An answer
+/// outside the 90 preview actions is action 0.
+pub fn seat_picks(pickers: [&str; 2], views: &[DView; 2], episode_seed: u64) -> [[u8; 4]; 2] {
+    let all = [true; N_ACTIONS];
+    let mut out = [[0u8; 4]; 2];
+    for seat in 0..2 {
+        let mut p = by_name(pickers[seat]).unwrap_or_else(|| panic!("no built-in doubles player {:?}", pickers[seat]));
+        let mut rng = Rng::new(mix(episode_seed, 2 + seat as u64));
+        let d = Decision { kind: DKind::Preview, pos: 0, mask: &all, partner: None, forced: false };
+        let a = p.choose(&views[seat], &d, &mut rng);
+        let a = if (a as usize) < N_PREVIEW { a } else { 0 };
+        out[seat] = preview_picks(a).expect("a preview action");
+    }
+    out
 }
 
 /// One chunk of games' counts in one `act`, merged in game order afterwards.
@@ -584,8 +835,11 @@ pub struct DoublesEnv {
     pub games_done: u64,
     pub decisions: u64,
     pub counters: DCounters,
-    workers: Option<Pool>,
+    /// shared with the cells `expand` makes
+    workers: Option<Arc<Pool>>,
     locals: Vec<Mutex<Local>>,
+    /// per-seat mode: the pickers (each slot holds them too)
+    pickers: Option<[&'static str; 2]>,
 }
 
 /// Games per unit of work handed to a worker.
@@ -596,7 +850,7 @@ fn chunk_len(n: usize, threads: usize) -> usize {
 impl DoublesEnv {
     pub fn new(pool: Arc<TeamPool>, cfg: DConfig) -> DoublesEnv {
         assert!(pool.teams.len() >= 2, "a doubles pool needs two teams");
-        let mut env = DoublesEnv { cfg, pool, slots: Vec::with_capacity(cfg.games), results: vec![DResult::default(); cfg.games], games_done: 0, decisions: 0, counters: DCounters::default(), workers: None, locals: Vec::new() };
+        let mut env = DoublesEnv { cfg, pool, slots: Vec::with_capacity(cfg.games), results: vec![DResult::default(); cfg.games], games_done: 0, decisions: 0, counters: DCounters::default(), workers: None, locals: Vec::new(), pickers: None };
         let mut c = DCounters::default();
         for g in 0..cfg.games {
             let mut s = DSlot::new(g, [env.pool.teams[0], env.pool.teams[1]]);
@@ -606,11 +860,88 @@ impl DoublesEnv {
         env
     }
 
+    /// An environment in per-seat mode: team preview answered by `pickers` (built-in player names, seat 0
+    /// then seat 1), one pair per seat decision. Each game is at its first asked decision. Errors on an
+    /// unknown picker, `max_steps` 0, or a pool whose games end before any decision is asked.
+    pub fn new_per_seat(pool: Arc<TeamPool>, cfg: DConfig, pickers: [&str; 2]) -> Result<DoublesEnv, String> {
+        let mut names = [""; 2];
+        for (k, p) in pickers.iter().enumerate() {
+            names[k] = NAMES.iter().copied().find(|n| n == p).ok_or_else(|| format!("no built-in doubles player {:?} ({})", p, NAMES.join(", ")))?;
+        }
+        if cfg.max_steps == 0 {
+            return Err("a per-seat environment needs max_steps of at least 1".into());
+        }
+        if pool.teams.len() < 2 {
+            return Err("a doubles pool needs two teams".into());
+        }
+        let mut env = DoublesEnv { cfg, pool, slots: Vec::with_capacity(cfg.games), results: vec![DResult::default(); cfg.games], games_done: 0, decisions: 0, counters: DCounters::default(), workers: None, locals: Vec::new(), pickers: Some(names) };
+        for g in 0..cfg.games {
+            let mut s = DSlot::new(g, [env.pool.teams[0], env.pool.teams[1]]);
+            s.seat_mode = Some(names);
+            let ok = s.seat_restart(&mut DCtx { cfg: &env.cfg, pool: &env.pool, c: &mut env.counters });
+            if !ok {
+                return Err(format!("game {}: {} games in a row ended before any decision was asked", g, MAX_UNASKED_RUN));
+            }
+            env.slots.push(s);
+        }
+        Ok(env)
+    }
+
+    /// Per-seat mode (`new_per_seat`).
+    pub fn per_seat(&self) -> bool {
+        self.pickers.is_some()
+    }
+
+    /// The preview pickers of a per-seat environment.
+    pub fn pickers(&self) -> Option<[&'static str; 2]> {
+        self.pickers
+    }
+
+    /// The pair mask of game `g`'s pending seat (per-seat mode; `pair(left, right)` indexes it).
+    pub fn pair_mask(&self, g: usize) -> [bool; N_PAIRS] {
+        self.slots[g].pair_mask()
+    }
+
+    /// Every game's pair mask as bytes (1 legal), `N_PAIRS` per game in game order, on the environment's
+    /// workers. The same for any thread count.
+    pub fn pair_masks_into(&self, out: &mut [u8]) -> Result<(), String> {
+        let n = self.slots.len();
+        if out.len() != n * N_PAIRS {
+            return Err(format!("pair masks: {} bytes, need {} x {}", out.len(), n, N_PAIRS));
+        }
+        let fill = |a: usize, part: &mut [u8]| {
+            for (i, row) in part.chunks_mut(N_PAIRS).enumerate() {
+                let m = self.slots[a + i].pair_mask();
+                for (o, x) in row.iter_mut().zip(m.iter()) {
+                    *o = *x as u8;
+                }
+            }
+        };
+        let threads = self.threads();
+        let Some(pool) = self.workers.as_ref().filter(|_| threads > 1 && n >= 32) else {
+            fill(0, out);
+            return Ok(());
+        };
+        let ch = chunk_len(n, threads);
+        let chunks = Chunks::new(n.div_ceil(ch));
+        let sh = Shards::new(out);
+        let job = |_: usize| {
+            while let Some(c) = chunks.take() {
+                let (a, b) = (c * ch, ((c + 1) * ch).min(n));
+                // each chunk is handed out once: its bytes are this worker's alone
+                let part = unsafe { sh.part(a * N_PAIRS, b * N_PAIRS) };
+                fill(a, part);
+            }
+        };
+        pool.run(&job);
+        Ok(())
+    }
+
     /// Worker threads `act` and the built-in players use (1: the calling thread only).
     pub fn set_threads(&mut self, threads: usize) {
         let t = threads.max(1);
         if t != self.threads() {
-            self.workers = (t > 1).then(|| Pool::new(t));
+            self.workers = (t > 1).then(|| Arc::new(Pool::new(t)));
         }
     }
 
@@ -636,6 +967,13 @@ impl DoublesEnv {
 
     pub fn slot(&self, g: usize) -> &DSlot {
         &self.slots[g]
+    }
+
+    /// Finished games keep their last State and views instead of restarting (tools that read them).
+    pub fn set_keep_end(&mut self, on: bool) {
+        for s in &mut self.slots {
+            s.keep_end = on;
+        }
     }
 
     pub fn pending(&self, g: usize) -> DPending {
@@ -692,9 +1030,26 @@ impl DoublesEnv {
         if actions.len() != n {
             return Err(format!("act: {} actions for {} games", actions.len(), n));
         }
+        let per_seat = self.per_seat();
+        if per_seat {
+            if let Some(g) = self.slots.iter().position(|s| s.stuck) {
+                return Err(format!("act: game {} is stuck: {} games in a row ended before any decision was asked", g, MAX_UNASKED_RUN));
+            }
+        }
         for (g, &a) in actions.iter().enumerate() {
             let s = &self.slots[g];
-            if (a as usize) >= N_ACTIONS || !s.mask[a as usize] {
+            if per_seat {
+                let p = s.pending;
+                if !layout::pair_legal(&s.truth[p.seat as usize], a) {
+                    let what = if (a as usize) < N_PAIRS {
+                        let (l, r) = unpair(a);
+                        format!("{} / {}", describe(p.kind, l), describe(p.kind, r))
+                    } else {
+                        format!("out of 0..{}", N_PAIRS)
+                    };
+                    return Err(format!("act: game {} seat {}: pair {} ({}) not legal for {:?}", g, p.seat, a, what, p.kind));
+                }
+            } else if (a as usize) >= N_ACTIONS || !s.mask[a as usize] {
                 let p = s.pending;
                 return Err(format!("act: game {} seat {} position {}: action {} ({}) not legal for {:?}", g, p.seat, p.pos, a, describe(p.kind, a), p.kind));
             }
@@ -704,7 +1059,8 @@ impl DoublesEnv {
         if threads == 1 || n < 32 {
             let mut cx = DCtx { cfg: &self.cfg, pool: &self.pool, c: &mut self.counters };
             for g in 0..n {
-                self.results[g] = self.slots[g].act(&mut cx, actions[g]).unwrap_or_default();
+                let s = &mut self.slots[g];
+                self.results[g] = if per_seat { s.act_pair(&mut cx, actions[g]) } else { s.act(&mut cx, actions[g]) }.unwrap_or_default();
             }
         } else {
             let ch = chunk_len(n, threads);
@@ -724,7 +1080,7 @@ impl DoublesEnv {
                     let mut loc = locals[c].lock().unwrap();
                     let mut cx = DCtx { cfg, pool, c: &mut loc.counters };
                     for i in 0..b - a {
-                        rs[i] = ss[i].act(&mut cx, actions[a + i]).unwrap_or_default();
+                        rs[i] = if per_seat { ss[i].act_pair(&mut cx, actions[a + i]) } else { ss[i].act(&mut cx, actions[a + i]) }.unwrap_or_default();
                     }
                 }
             };
@@ -736,11 +1092,15 @@ impl DoublesEnv {
             }
         }
         self.games_done += self.results.iter().filter(|r| r.done).count() as u64;
+        if let Some(g) = self.slots.iter().position(|s| s.stuck) {
+            return Err(format!("act: game {} is stuck: {} games in a row ended before any decision was asked", g, MAX_UNASKED_RUN));
+        }
         Ok(())
     }
 
     /// The action built-in player `names[which(g, seat)]` takes at every game's pending decision, its
-    /// source seeded `mix(mix(seed, g), decision)`. The same for any thread count.
+    /// source seeded `mix(mix(seed, g), decision)`; in per-seat mode the pair it gives the pending seat
+    /// (`builtin_pair`). The same for any thread count.
     pub fn players_actions(&self, names: &[&str], which: impl Fn(usize, u8) -> usize + Sync, seed: u64, out: &mut [u16]) -> Result<(), String> {
         for n in names {
             if by_name(n).is_none() {
@@ -753,7 +1113,11 @@ impl DoublesEnv {
             |ps, g, s| {
                 let k = which(g, s.pending.seat);
                 let p = ps[k].get_or_insert_with(|| by_name(names[k]).expect("player"));
-                builtin_action(p.as_mut(), g, s, seed)
+                if s.per_seat() {
+                    builtin_pair(p.as_mut(), g, s, seed)
+                } else {
+                    builtin_action(p.as_mut(), g, s, seed)
+                }
             },
         );
         Ok(())
@@ -763,6 +1127,45 @@ impl DoublesEnv {
     pub fn builtin_actions(&self, name: &str, seed: u64, out: &mut [u16]) -> Result<(), String> {
         self.players_actions(&[name], |_, _| 0, seed, out)
     }
+}
+
+/// Per-seat mode: the pair player `p` gives game `g`'s pending seat, its left then its right position
+/// asked as single decisions, one source seeded `mix(mix(mix(seed, g), draw_episode), decision)` for both.
+/// A position with one legal action (no Pokémon, locked, recharging, a forced replace) takes it without
+/// asking the player. An answer outside its mask is the lowest legal one.
+pub fn builtin_pair(p: &mut dyn DoublesPlayer, g: usize, s: &DSlot, seed: u64) -> u16 {
+    let seat = s.pending.seat as usize;
+    let kind = s.pending.kind;
+    let t = &s.truth[seat];
+    let pm = layout::pair_mask(t);
+    let mut rng = Rng::new(mix(mix(mix(seed, g as u64), s.draw_episode), s.decision));
+    let forced = |po: &PosOptions| po.struggle || po.forced.is_some();
+    // one position's answer from its mask, the player asked only when it has a choice
+    let mut half = |d: &Decision, rng: &mut Rng| -> u16 {
+        let first = d.first_legal().unwrap_or(0);
+        if d.legal().nth(1).is_none() {
+            return first;
+        }
+        let a = p.choose(&s.views[seat], d, rng);
+        if (a as usize) < N_TURN && d.mask[a as usize] {
+            a
+        } else {
+            first
+        }
+    };
+    let mut lm = [false; N_ACTIONS];
+    for l in 0..N_TURN {
+        lm[l] = pm[l * N_TURN..(l + 1) * N_TURN].iter().any(|x| *x);
+    }
+    let l = half(&Decision { kind, pos: 0, mask: &lm, partner: None, forced: forced(&t.pos[0]) }, &mut rng);
+    let mut rm = [false; N_ACTIONS];
+    rm[..N_TURN].copy_from_slice(&pm[l as usize * N_TURN..(l as usize + 1) * N_TURN]);
+    let partner = match (kind, layout::pos_choice(&t.pos[0], l)) {
+        (DKind::Turn, Some(c)) => Some(s.told_action(seat, 0, c)),
+        _ => None,
+    };
+    let r = half(&Decision { kind, pos: 1, mask: &rm, partner, forced: forced(&t.pos[1]) }, &mut rng);
+    pair(l, r)
 }
 
 /// The action player `p` takes at game `g`'s pending decision (the first legal one if it answers outside
@@ -819,5 +1222,173 @@ mod tests {
         assert_eq!(c1.games, c4.games);
         assert!(c1.games > 10, "{:?}", c1);
         assert_eq!(c1.engine_errors, 0, "{:?}", c1.problems.counts);
+    }
+
+    fn seat_cfg(games: usize, seed: u64) -> DConfig {
+        DConfig { games, seed, max_steps: 300, stop_on_unimplemented: true }
+    }
+
+    /// A pair's engine choices under a side's true options.
+    fn decode_pair(t: &DSideOptions, p: u16) -> [PosChoice; 2] {
+        let (l, r) = unpair(p);
+        [layout::pos_choice(&t.pos[0], l).unwrap(), layout::pos_choice(&t.pos[1], r).unwrap()]
+    }
+
+    /// Every one of the 2,025 pairs of the pending seat against the engine: inside the mask accepted,
+    /// outside refused unless it names the same choices as a pair inside (a Struggle or forced position).
+    fn check_against_engine(s: &DSlot, m: &[bool; N_PAIRS]) -> u64 {
+        let seat = s.pending.seat as usize;
+        let t = &s.truth[seat];
+        let inside: Vec<[PosChoice; 2]> = (0..N_PAIRS as u16).filter(|&p| m[p as usize]).map(|p| decode_pair(t, p)).collect();
+        let mut aliases = 0;
+        for p in 0..N_PAIRS as u16 {
+            let cs = decode_pair(t, p);
+            let ok = s.state.accepts_doubles(seat, Some(&cs)).is_ok();
+            if m[p as usize] {
+                assert!(ok, "pair {:?} in the mask refused: {:?}", unpair(p), s.state.accepts_doubles(seat, Some(&cs)));
+            } else if ok {
+                let (l, r) = unpair(p);
+                let twin = (0..N_PAIRS as u16).filter(|&q| m[q as usize]).find(|&q| decode_pair(t, q) == cs).expect("an accepted pair outside the mask");
+                let (tl, tr) = unpair(twin);
+                let forced = |k: usize| t.pos[k].struggle || t.pos[k].forced.is_some();
+                assert!((l == tl || forced(0)) && (r == tr || forced(1)), "pair {:?} outside the mask accepted", unpair(p));
+                aliases += 1;
+            }
+        }
+        assert!(!inside.is_empty());
+        assert!(s.state.accepts_doubles(seat, None).is_err());
+        let other = 1 - seat;
+        if !deciding(s.truth[other].kind) {
+            assert!(s.state.accepts_doubles(other, None).is_ok());
+        }
+        aliases
+    }
+
+    /// Random legal pairs in a per-seat environment: a hash of every result and pair, the counters, and
+    /// the decisions checked against the engine.
+    fn play_seat(threads: usize, games: usize, seed: u64, calls: usize, check: bool) -> (u64, DCounters, u64) {
+        let mut env = DoublesEnv::new_per_seat(pool(), seat_cfg(games, seed), ["random", "random"]).unwrap();
+        env.set_threads(threads);
+        assert!(env.per_seat());
+        let mut out = vec![0u16; games];
+        let mut masks = vec![0u8; games * N_PAIRS];
+        let mut h: u64 = 0;
+        let mut checked = 0u64;
+        for i in 0..calls {
+            env.pair_masks_into(&mut masks).unwrap();
+            for g in 0..games {
+                let s = env.slot(g);
+                assert_ne!(s.pending.kind, DKind::Preview, "a preview pending");
+                assert_eq!(s.pending.pos, 0);
+                assert!(!s.mask.iter().any(|x| *x));
+                let m = env.pair_mask(g);
+                assert!(masks[g * N_PAIRS..(g + 1) * N_PAIRS].iter().zip(m.iter()).all(|(a, b)| (*a != 0) == *b));
+                let legal: Vec<u16> = (0..N_PAIRS as u16).filter(|&p| m[p as usize]).collect();
+                assert!(legal.len() >= 2, "a seat asked with {} pairs", legal.len());
+                if check && (i + g) % 8 == 0 {
+                    check_against_engine(s, &m);
+                    checked += 1;
+                }
+                let mut rng = Rng::new(mix(mix(seed, i as u64), g as u64));
+                out[g] = legal[rng.below(legal.len())];
+                h = mix(h, out[g] as u64);
+            }
+            env.act(&out).unwrap();
+            for (g, r) in env.results().iter().enumerate() {
+                if r.done {
+                    h = mix(h, ((r.winner.map_or(2, |w| w as u64)) << 32) | ((r.turns as u64) << 8) | r.stop.code() as u64);
+                    let s = env.slot(g);
+                    assert_eq!(s.decision, 0, "the new game's first decision");
+                    assert_eq!(s.draw_episode, s.episode);
+                    assert!(s.fresh);
+                }
+            }
+        }
+        (h, env.counters.clone(), checked)
+    }
+
+    #[test]
+    fn per_seat_random_pairs_stay_legal_and_threads_agree() {
+        let (h1, c1, checked) = play_seat(1, 64, 11, 500, true);
+        let (h4, c4, _) = play_seat(4, 64, 11, 500, false);
+        let (h7, c7, _) = play_seat(7, 64, 11, 500, false);
+        println!("{:?} checked {}", c1, checked);
+        assert_eq!(h1, h4);
+        assert_eq!(h1, h7);
+        for c in [&c4, &c7] {
+            assert_eq!((c1.asked, c1.auto, c1.steps, c1.rows, c1.games, c1.truncated, c1.unasked), (c.asked, c.auto, c.steps, c.rows, c.games, c.truncated, c.unasked));
+        }
+        assert!(c1.asked >= 32_000 && c1.games > 500, "{:?}", c1);
+        assert!(checked > 3000);
+        assert_eq!(c1.refusals, 0);
+        assert_eq!(c1.engine_errors + c1.panics + c1.unimplemented, 0, "{:?}", c1.problems.counts);
+    }
+
+    #[test]
+    fn per_seat_builtins_answer_inside_the_mask() {
+        let games = 48;
+        let run = |threads: usize| {
+            let mut env = DoublesEnv::new_per_seat(pool(), seat_cfg(games, 5), ["tower", "max_damage"]).unwrap();
+            env.set_threads(threads);
+            let mut out = vec![0u16; games];
+            let mut trace = Vec::new();
+            for i in 0..150 {
+                env.players_actions(&["tower", "max_damage", "random"], |g, seat| (g + seat as usize) % 3, 9 + i, &mut out).unwrap();
+                for g in 0..games {
+                    assert!(env.pair_mask(g)[out[g] as usize], "game {} pair {:?}", g, unpair(out[g]));
+                }
+                trace.extend_from_slice(&out);
+                env.act(&out).unwrap();
+            }
+            (trace, env.counters.games)
+        };
+        let (t1, g1) = run(1);
+        let (t5, g5) = run(5);
+        assert_eq!(t1, t5);
+        assert_eq!(g1, g5);
+        assert!(g1 > 20);
+    }
+
+    #[test]
+    fn per_seat_restore_plays_on_as_the_original() {
+        let games = 8;
+        let mut a = DoublesEnv::new_per_seat(pool(), seat_cfg(games, 3), ["random", "random"]).unwrap();
+        let mut out = vec![0u16; games];
+        for i in 0..5 {
+            a.builtin_actions("random", i, &mut out).unwrap();
+            a.act(&out).unwrap();
+        }
+        let save = a.save(2);
+        assert!(save.per_seat());
+        assert_eq!(save.pair_mask(), a.pair_mask(2));
+        let mut b = DoublesEnv::new_per_seat(pool(), seat_cfg(games, 3), ["random", "random"]).unwrap();
+        b.restore(2, &save, None).unwrap();
+        assert!(b.restore(2, &save, None).unwrap_err().contains("being played"));
+        let per_pos = DoublesEnv::new(pool(), seat_cfg(games, 3));
+        let mut per_pos_target = DoublesEnv::new(pool(), seat_cfg(games, 3));
+        assert!(per_pos_target.restore(0, &save, None).unwrap_err().contains("other settings"));
+        assert!(b.restore(3, &per_pos.save(0), None).unwrap_err().contains("other settings"));
+        for i in 5..40 {
+            a.builtin_actions("random", i, &mut out).unwrap();
+            let mut o2 = vec![0u16; games];
+            b.builtin_actions("random", i, &mut o2).unwrap();
+            assert_eq!(out[2], o2[2]);
+            let (sa, sb) = (a.slot(2), b.slot(2));
+            assert_eq!(format!("{:?}", (sa.state, sa.views, sa.pending, sa.chosen, sa.decision)), format!("{:?}", (sb.state, sb.views, sb.pending, sb.chosen, sb.decision)));
+            a.act(&out).unwrap();
+            b.act(&o2).unwrap();
+            if a.results()[2].done {
+                assert_eq!(a.results()[2].winner, b.results()[2].winner);
+                break;
+            }
+        }
+    }
+
+    #[test]
+    fn per_seat_constructor_refuses() {
+        let e = DoublesEnv::new_per_seat(pool(), seat_cfg(2, 1), ["random", "nobody"]).err().unwrap();
+        assert!(e.contains("nobody") && e.contains("tower"), "{}", e);
+        let e = DoublesEnv::new_per_seat(pool(), DConfig { max_steps: 0, ..seat_cfg(2, 1) }, ["random", "random"]).err().unwrap();
+        assert!(e.contains("max_steps"), "{}", e);
     }
 }
