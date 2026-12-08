@@ -664,6 +664,22 @@ fn dragon_darts_pays_pressure_on_the_target_and_its_ally() {
 }
 
 #[test]
+fn a_move_at_one_foe_that_went_at_both_pays_pressure_for_each_foe_standing() {
+    let line = |spread: &str| format!("|move|p1a: Garchomp|Expanding Force|p2b: Sinistcha{}", spread);
+    let (one, both) = (line(""), line("|[spread] p2a,p2b"));
+    let game = |l: &str| follow(&["|", l, "|-damage|p2a: Incineroar|80/100", "|-damage|p2b: Sinistcha|80/100", "|", "|upkeep", "|turn|2"]);
+    let force = |t: &mut [Vec<MonSpec>; 2]| t[0][0].moves[3] = mv("Expanding Force");
+    // at both foes: one for the use and one for Incineroar's Pressure
+    let st = built_with(&game(&both), 2, force).state;
+    let (now, max) = pp(&st, 0, 0, "Expanding Force");
+    assert_eq!(max - now, 2);
+    // at Sinistcha alone: no Pressure
+    let st = built_with(&game(&one), 2, force).state;
+    let (now, max) = pp(&st, 0, 0, "Expanding Force");
+    assert_eq!(max - now, 1);
+}
+
+#[test]
 fn a_mega_draws_one_ability_order_and_a_guard_draws_one() {
     let s = follow(&[
         "|",
@@ -936,6 +952,28 @@ fn a_pivot_user_is_flagged_at_the_mid_turn_replace_and_a_fainted_one_is_not() {
     let b = built(&s, 3);
     assert_eq!(s[3].decision.as_ref().unwrap().kind, Kind::EndReplace);
     assert!(b.state.sides[0].mons[1].switch_flag);
+}
+
+#[test]
+fn emergency_exit_in_the_residual_flags_its_pokemon_at_the_end_of_turn_replace() {
+    let s = follow(&[
+        "|",
+        "|move|p1b: Kingambit|Will-O-Wisp|p2a: Incineroar",
+        "|-status|p2a: Incineroar|brn",
+        "|move|p1a: Garchomp|Earthquake|p2a: Incineroar",
+        "|-damage|p2a: Incineroar|55/100 brn",
+        "|",
+        "|-damage|p2a: Incineroar|49/100 brn|[from] brn",
+        "|upkeep",
+        "|-activate|p2a: Incineroar|ability: Emergency Exit",
+        "|",
+        "|switch|p2a: Dragonite|Dragonite, L50|100/100",
+        "|turn|2",
+    ]);
+    assert_eq!(s[2].decision.as_ref().unwrap().kind, Kind::EndReplace);
+    let m = &built(&s, 2).state.sides[1].mons[0];
+    assert!(m.switch_flag && m.skip_pursuit);
+    assert_eq!(m.switch_flag_move, MoveId::NONE);
 }
 
 #[test]
@@ -1424,6 +1462,89 @@ fn a_drawn_location_is_shown_by_the_line_when_the_users_sheet_keeps_its_target()
         t[1][1].ability = abilities::STALWART;
     });
     assert!(b.fills.iter().any(|f| f.rule == TLOC_DRAWN && (f.side, f.at) == (0, 0)));
+}
+
+#[test]
+fn a_drawn_location_the_next_locked_line_shows_settles_the_decision_before_it() {
+    let s = follow(&[
+        "|",
+        // Sinistcha leaves before the rampage: the line names the Pokémon a new draw gave
+        "|switch|p2b: Dragonite|Dragonite, L50|100/100",
+        "|move|p1a: Garchomp|Outrage|p2b: Dragonite",
+        "|-damage|p2b: Dragonite|60/100",
+        "|",
+        "|upkeep",
+        "|turn|2",
+        "|",
+        // both foes stood since the turn began: the locked use hits the Pokémon at the location kept
+        "|move|p1a: Garchomp|Outrage|p2b: Dragonite|[from] lockedmove",
+        "|-damage|p2b: Dragonite|20/100",
+        "|",
+        "|upkeep",
+        "|turn|3",
+    ]);
+    // the decision between the two lines: the later line settles the location drawn
+    let b = built_with(&s, turn_step(&s, 2), |t| {
+        t[0][0].moves[3] = mv("Outrage");
+        t[0][0].ability = abilities::STALWART;
+    });
+    assert_eq!(b.state.sides[0].mons[0].last_move_tloc, 2);
+    assert!(b.fills.iter().all(|f| f.rule != TLOC_DRAWN));
+    // no Pokémon keeps its target: the later line settles nothing, the first foe is taken
+    let b = built_with(&s, turn_step(&s, 2), |t| t[0][0].moves[3] = mv("Outrage"));
+    assert_eq!(b.state.sides[0].mons[0].last_move_tloc, 1);
+}
+
+#[test]
+fn a_charge_under_a_foes_rage_powder_is_caused_by_the_redirector_unless_the_sheet_is_immune() {
+    let s = follow(&[
+        "|",
+        "|move|p2b: Sinistcha|Rage Powder|p2b: Sinistcha",
+        "|-singleturn|p2b: Sinistcha|move: Rage Powder",
+        "|move|p1a: Garchomp|Solar Beam||[still]",
+        "|-prepare|p1a: Garchomp|Solar Beam",
+        "|",
+        "|upkeep",
+        "|turn|2",
+    ]);
+    let source = |b: &Built| {
+        let x = &b.state.sides[0].pos[0];
+        x.volatiles[..x.nvolatiles as usize].iter().find(|v| v.id == conds::TWOTURNMOVE).map(|v| v.source)
+    };
+    let b = built_with(&s, turn_step(&s, 2), |t| t[0][0].moves[3] = mv("Solar Beam"));
+    assert_eq!(source(&b), Some(5));
+    // Overcoat keeps the powder off: the move is not taken
+    let b = built_with(&s, turn_step(&s, 2), |t| {
+        t[0][0].moves[3] = mv("Solar Beam");
+        t[0][0].ability = abilities::OVERCOAT;
+    });
+    assert_ne!(source(&b), Some(5));
+}
+
+#[test]
+fn a_commanding_tatsugiri_is_never_the_drawn_location() {
+    let s = follow(&[
+        "|",
+        "|switch|p1a: Tatsugiri|Tatsugiri, L50|100/100",
+        "|switch|p1b: Dondozo|Dondozo, L50|100/100",
+        "|-activate|p1a: Tatsugiri|ability: Commander|[of] p1b: Dondozo",
+        "|",
+        "|upkeep",
+        "|turn|2",
+        "|",
+        "|move|p2a: Incineroar|Outrage|p1b: Dondozo",
+        "|-damage|p1b: Dondozo|80/100",
+        "|",
+        "|upkeep",
+        "|turn|3",
+    ]);
+    // Stalwart on the user's sheet: the engine drew among the foes that are not commanding, the one Dondozo
+    let b = built_with(&s, turn_step(&s, 3), |t| {
+        t[1][0].moves[3] = mv("Outrage");
+        t[1][0].ability = abilities::STALWART;
+    });
+    assert_eq!(b.state.sides[1].mons[0].last_move_tloc, 2);
+    assert!(b.fills.iter().all(|f| f.rule != TLOC_DRAWN));
 }
 
 #[test]

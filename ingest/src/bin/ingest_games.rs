@@ -184,6 +184,9 @@ fn main() {
         println!("  {:40} {}", k, n);
     }
     println!("EXEMPTION (completed members) {}: differing parts {}", ingest::gates::mirrored::TRAP_CONVENTION, m.completed_trap_convention);
+    for (k, n) in &m.completed_opt_exempt {
+        println!("EXEMPTION (completed members) {}: differing parts {}", k, n);
+    }
     println!("COMPLETED options parts differing {} faint counts differing {} (must be 0)", m.completed_opt_by_field.values().sum::<usize>(), m.completed_faints_differ);
     println!("MIRROR read with the mirror flag on the lines as played against the read of the relabelled lines: reads {} differing {} (must be 0)", m.flag_reads, m.flag_differ);
     println!(

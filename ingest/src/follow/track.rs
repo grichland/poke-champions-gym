@@ -26,11 +26,12 @@ pub struct TlocWatch {
     pub user: Option<AbNow>,
 }
 
-/// What a hit on a Substitute took: all of a Substitute not hit before (full when made), or not shown.
+/// What a hit on a Substitute took: all of a Substitute not hit before (full when made), or not shown (with the
+/// holder, whose Substitute's HP bounds it).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SubDealt {
     Full((u8, u8)),
-    Unknown,
+    Unknown((u8, u8)),
 }
 
 /// HP a hit took, as the lines show it: the Pokémon hit, and its HP before and after with the colour letters
@@ -100,6 +101,8 @@ pub struct Tally {
     pub named: Vec<(u8, u8)>,
     /// targets a line showed the hit took nothing from (Disguise, Ice Face)
     pub nothing: Vec<(u8, u8)>,
+    /// targets whose Substitute took the hit
+    pub subbed: Vec<(u8, u8)>,
     /// the user lost HP to the move's cost after its hits (recoil, Life Orb, a crash): a faint from it comes
     /// after the move's result is set
     pub cost_after: bool,
@@ -146,11 +149,13 @@ pub struct Charge {
 }
 
 /// A Trick or Switcheroo whose target the log did not show: (Pokémon, its item order then) for the user and
-/// for each Pokémon it could have been aimed at.
+/// for each Pokémon it could have been aimed at, and the effect order when it was used (an order above it was
+/// made after it).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TrickUnseen {
     pub user: ((u8, u8), u32),
     pub cands: Vec<((u8, u8), u32)>,
+    pub at: u32,
 }
 
 /// An ability as the record knows it: named, or the one on a Pokémon's sheet, which the builder reads.
@@ -266,6 +271,9 @@ pub struct MonTrack {
     /// value (filled in from the whole log)
     pub tloc_ep: u32,
     pub tloc_settled: Vec<(u32, i8)>,
+    /// the last move line settled a location (true: one not shown; false: one drawn), which a redirection
+    /// after the line takes back
+    pub tloc_settled_now: Option<bool>,
     /// move actions tried since it came in
     pub actions: u16,
     /// its action of this turn has begun
@@ -393,6 +401,9 @@ pub struct BattleTrack {
     pub vol_ep: u32,
     /// the Pokémon whose charging move showed its first turn in the running move
     pub charging: Option<(u8, u8)>,
+    /// a move line with no target taken by an ability (Lightning Rod, Storm Drain) before its charge line: the
+    /// user and the Pokémon that took it
+    pub charge_taken: Option<((u8, u8), (u8, u8))>,
     /// the Metronome item's state before the running move's use counted (a charge turn does not count)
     pub metronome_before: Option<((u8, u8), VolRecord)>,
     /// the record when the engine last set the speeds (a decision's choices, each move action, the residual)
@@ -400,6 +411,9 @@ pub struct BattleTrack {
     /// the drawn number of each volatile whose end was read: (its number, the number, whether it is only the
     /// smallest the log has not ruled out); filled in from the whole log
     pub drawn: Vec<(u32, i8, bool)>,
+    /// each lock begun or extended by a use while its user was confused whose end no line shows: its number and
+    /// why (`LOCK_NEXT_STOPPED`, `LOCK_GONE_FIRST`); filled in from the whole log
+    pub lock_open: Vec<(u32, u8)>,
     /// each Pokémon that a later line shows flinched, with the turn; filled in from the whole log
     pub flinched: Vec<((u8, u8), u32)>,
     /// Pokémon to leave the field in the middle of the turn, with the move that sends them (none for an item
@@ -420,6 +434,8 @@ pub struct BattleTrack {
     pub turn_abs: Vec<AbNow>,
     /// at the turn's start: the roster index standing with HP at each position
     pub turn_at: [[Option<u8>; 2]; 2],
+    /// at the turn's start: the position holds a commanding Tatsugiri (never a drawn target)
+    pub turn_commanding: [[bool; 2]; 2],
 }
 
 /// A condition on a position: its side and position, the Pokémon that set it and the turn it was set in.
@@ -486,6 +502,8 @@ impl Follower {
         t.cud = None;
         t.slow = false;
         t.pend = None;
+        // Unburden's state ends with its ability, and a new Unburden starts none for an item lost before
+        self.rec(m).volatiles.retain(|v| !(v.c == conds::UNBURDEN && v.if_ability == abilities::UNBURDEN));
         self.t_new_ability(m);
     }
 
@@ -822,6 +840,18 @@ impl Follower {
     }
 
     /// A volatile starts on `m` (or starts again: each condition's own restart), caused by `src`. Its index.
+    /// A volatile the engine set at the turn's start (a priority charge) and the log shows only later: placed
+    /// before the entries made this turn.
+    pub(super) fn t_vol_turn_start(&mut self, m: (u8, u8), c: Cond) {
+        let i = self.t_vol_add(m, c, None);
+        let turn = self.battle.turn;
+        let r = self.rec(m);
+        if let Some(j) = r.volatiles.iter().position(|v| v.since == turn && v.c != c).filter(|&j| j < i) {
+            let v = r.volatiles.remove(i);
+            r.volatiles.insert(j, v);
+        }
+    }
+
     pub(super) fn t_vol_add(&mut self, m: (u8, u8), c: Cond, src: Option<(u8, u8)>) -> usize {
         let turn = self.battle.turn;
         if let Some(i) = self.rec(m).volatiles.iter().position(|v| v.c == c) {
@@ -845,7 +875,8 @@ impl Follower {
             return i;
         }
         let will = self.t_will_move(m);
-        let acting = self.battle.t.actor == Some(m);
+        // its own move is the one running (not one bounced back at it by Magic Bounce)
+        let acting = self.battle.t.actor == Some(m) && self.cur.map_or(true, |c| c.user == m);
         let turns = self.rec(m).t.turns;
         let last = self.rec(m).t.last_move.unwrap_or(MoveId::NONE);
         let cur = self.cur_mv_t();
@@ -908,6 +939,26 @@ impl Follower {
         self.t_vol_least(&v);
     }
 
+    /// A lock whose end no line shows, and why.
+    pub(super) fn t_lock_open(&mut self, ep: u32, why: u8) {
+        if !self.battle.t.lock_open.iter().any(|x| x.0 == ep) {
+            self.battle.t.lock_open.push((ep, why));
+        }
+    }
+
+    /// The next action of a Pokémon with a lock begun while confused was stopped (a hit in confusion, a `cant`
+    /// line): the engine ends the lock with no line, whether or not it had a use left.
+    pub(super) fn t_lock_stopped(&mut self, m: (u8, u8)) {
+        let Some(v) = self.rec(m).volatiles.iter().find(|v| v.c == conds::LOCKEDMOVE).copied() else { return };
+        if !v.quiet || self.battle.t.drawn.iter().any(|x| x.0 == v.ep) {
+            return;
+        }
+        self.t_lock_open(v.ep, LOCK_NEXT_STOPPED);
+        if let Some(n) = least_of(&v) {
+            self.t_vol_drawn(v.ep, n, true);
+        }
+    }
+
     /// The drawn number of a volatile, settled.
     pub(super) fn t_vol_drawn(&mut self, ep: u32, n: i8, least: bool) {
         if !self.battle.t.drawn.iter().any(|x| x.0 == ep) {
@@ -926,6 +977,10 @@ impl Follower {
     pub(super) fn t_vols_clear(&mut self, m: (u8, u8)) {
         let vs = std::mem::take(&mut self.rec(m).volatiles);
         for v in &vs {
+            // a lock begun while confused, still open when its user goes before its next action
+            if v.c == conds::LOCKEDMOVE && v.quiet && !self.battle.t.drawn.iter().any(|x| x.0 == v.ep) {
+                self.t_lock_open(v.ep, LOCK_GONE_FIRST);
+            }
             self.t_vol_least(v);
         }
         self.t_unlink(m, &vs);
@@ -1076,7 +1131,12 @@ impl Follower {
             Some(x) if x < 0 => self.battle.alive_at(u.0 as usize, (-x) as usize - 1).map(|r| (u.0, r)),
             _ => None,
         };
-        let src = at.or(Some(u));
+        // an ability that took the move shows where it went; else a foe's Follow Me or Rage Powder of this turn
+        // took it when the sheets allow (the builder reads them)
+        let taken = self.battle.t.charge_taken.take().filter(|x| x.0 == u).map(|x| x.1);
+        let redirect = self.redirectors.clone().into_iter().find(|&r| r.0 == foe && self.pos_of(r).is_some() && !self.rec(r).fainted);
+        let powder = redirect.map_or(false, |r| self.rec(r).volatiles.iter().any(|v| v.c == conds::RAGEPOWDER));
+        let src = taken.or(at).or(Some(u));
         // an ally that fainted stays the target; a foe that fainted does not
         let mut stood = [0usize, 1].map(|s| [0usize, 1].map(|p| if s == u.0 as usize { self.battle.sides[s].at[p] } else { self.battle.alive_at(s, p) }));
         // no foe standing: the engine aims at the foe in its first position, fainted or not
@@ -1087,6 +1147,9 @@ impl Follower {
         let i = self.t_vol_add(u, conds::TWOTURNMOVE, src);
         self.rec(u).volatiles[i].mv = mv;
         self.rec(u).volatiles[i].stood = stood;
+        if taken.is_none() {
+            self.rec(u).volatiles[i].redirect = redirect.map(|r| (r, powder));
+        }
         if let Some(c) = Cond::from_id(mv.id()) {
             self.t_vol_add(u, c, src);
         }
@@ -1132,6 +1195,10 @@ impl Follower {
                 if !m.fainted {
                     m.t.turns += 1;
                 }
+                // a Choice lock on Transform ends at the turn start: the copied moves do not hold it
+                if m.transformed.is_some() {
+                    m.volatiles.retain(|v| !(v.c == conds::CHOICELOCK && v.mv == moves::TRANSFORM));
+                }
             }
             sd.t.faint_last = std::mem::take(&mut sd.t.faint_this);
         }
@@ -1142,6 +1209,7 @@ impl Follower {
                 let a = self.battle.alive_at(side, pos);
                 self.battle.t.turn_alive[side][pos] = a.is_some();
                 self.battle.t.turn_at[side][pos] = a;
+                self.battle.t.turn_commanding[side][pos] = a.map_or(false, |r| self.battle.sides[side].mons[r as usize].commanding.is_some());
                 if let Some(r) = a {
                     abs.push(self.t_ab_of((side as u8, r)));
                 }
@@ -1171,13 +1239,24 @@ impl Follower {
         if d.category != Category::Status || d.flags & flag::BYPASSSUB != 0 || !hidden {
             return false;
         }
+        // Lock-On fails on its user's own lock before any target is tried
+        if mv == moves::LOCKON && self.battle.sides[user.0 as usize].mons[user.1 as usize].volatiles.iter().any(|v| v.c == conds::LOCKON) {
+            return false;
+        }
         let (foes, ally) = match d.target {
             Target::Normal | Target::Any => (true, true),
             Target::AdjacentFoe => (true, false),
             Target::AdjacentAlly => (false, true),
             _ => return false,
         };
-        let subbed = |s: u8| (0..POSITIONS).filter_map(|p| self.battle.alive_at(s as usize, p).map(|r| (s, r))).any(|m| m != user && self.battle.sides[m.0 as usize].mons[m.1 as usize].volatiles.iter().any(|v| v.c == conds::SUBSTITUTE));
+        let has_sub = |m: (u8, u8)| m != user && self.battle.sides[m.0 as usize].mons[m.1 as usize].volatiles.iter().any(|v| v.c == conds::SUBSTITUTE);
+        // an instructed use goes at the location its line before showed: only the Pokémon there can block it
+        let mt = &self.battle.sides[user.0 as usize].mons[user.1 as usize].t;
+        if let (true, Some(x), None) = (self.battle.t.actor == Some(user) && self.battle.t.actor_instructed, mt.tloc, mt.tloc_unknown) {
+            let (s, p) = if x > 0 { (1 - user.0, (x - 1) as usize) } else { (user.0, (-x - 1) as usize) };
+            return p < POSITIONS && self.battle.alive_at(s as usize, p).map_or(false, |r| has_sub((s, r)));
+        }
+        let subbed = |s: u8| (0..POSITIONS).filter_map(|p| self.battle.alive_at(s as usize, p).map(|r| (s, r))).any(has_sub);
         (foes && subbed(1 - user.0)) || (ally && subbed(user.0))
     }
 
@@ -1193,6 +1272,9 @@ impl Follower {
         } else if t.null_fail {
             MoveResult::Null
         } else if t.hits > 0 || t.healed > 0 || t.targets.iter().any(|a| !a.off && !capped(a.m)) {
+            MoveResult::True
+        } else if t.mv.data().target == Target::Allies && t.started.contains(&t.user) && !capped(t.user) {
+            // a move on the user and its ally that landed on the user (Howl with the ally immune)
             MoveResult::True
         } else if (t.misses > 0 && !field_wide(t.mv)) || t.targets.iter().any(|a| capped(a.m)) {
             // a move on the whole field (Perish Song) is not undone by one Pokémon kept out of it
@@ -1285,7 +1367,7 @@ impl Follower {
                 let fresh = !self.rec(m).t.sub_hit;
                 let t = &mut self.rec(user).t;
                 t.last_damage = Dealt::default();
-                t.sub_dealt = Some(if broke && fresh { SubDealt::Full(m) } else { SubDealt::Unknown });
+                t.sub_dealt = Some(if broke && fresh { SubDealt::Full(m) } else { SubDealt::Unknown(m) });
             }
         }
         let off = match l {
@@ -1314,8 +1396,14 @@ impl Follower {
                 if m == user && args.first().map(String::as_str) == Some("unboost") && tags.from().map_or(false, |f| f.starts_with("ability: ")) {
                     return Ok(());
                 }
-                // Parting Shot lands though the target's ability keeps its drop off (the drop is in its hit handler)
-                let parting = self.battle.t.tally.as_ref().unwrap().mv == moves::PARTINGSHOT;
+                // a drop kept off a Pokémon the move is not at (Intimidate given by Skill Swap) is not about the move
+                let from_ability = args.first().map(String::as_str) == Some("unboost") && tags.from().map_or(false, |f| f.starts_with("ability: "));
+                if m != user && from_ability && !self.battle.t.tally.as_ref().unwrap().targets.iter().any(|a| a.m == m) {
+                    return Ok(());
+                }
+                // Parting Shot lands though the target's ability keeps its drop off (the drop is in its hit handler);
+                // so does Strength Sap, whose heal still counts (with no heal it fails on its user)
+                let parting = matches!(self.battle.t.tally.as_ref().unwrap().mv, moves::PARTINGSHOT | moves::STRENGTHSAP);
                 if parting && m != user && args.first().map(String::as_str) == Some("unboost") && tags.from().map_or(false, |f| f.starts_with("ability: ")) {
                     return Ok(());
                 }
@@ -1343,9 +1431,10 @@ impl Follower {
                     if why.is_none() && matches!(mv.data().target, Target::AllAdjacentFoes | Target::AllAdjacent) {
                         t.fail_one += 1;
                     }
-                    // a protecting move that failed loses the stall count
+                    // a protecting move that failed loses the stall count; Wide Guard and Quick Guard fail only
+                    // with no one left to act, which keeps it
                     let mv = self.battle.t.tally.as_ref().unwrap().mv;
-                    if mv.data().stalling_move || mv == moves::WIDEGUARD || mv == moves::QUICKGUARD {
+                    if mv.data().stalling_move && mv != moves::WIDEGUARD && mv != moves::QUICKGUARD {
                         self.rec(m).volatiles.retain(|v| v.c != conds::STALL);
                     }
                 }
@@ -1385,6 +1474,12 @@ impl Follower {
                 let m = self.mon_of(&e.who)?;
                 // Parting Shot lands though Flower Veil keeps its drop off (the drop is in its hit handler)
                 let drop_only = e.effect == "ability: Flower Veil" && self.battle.t.tally.as_ref().unwrap().mv == moves::PARTINGSHOT;
+                // Rest kept off its own user fails
+                if m == user && self.battle.t.tally.as_ref().unwrap().mv == moves::REST {
+                    self.battle.t.tally.as_mut().unwrap().fail = true;
+                    self.t_settle_result();
+                    return Ok(());
+                }
                 if m == user || drop_only {
                     return Ok(());
                 }
@@ -1454,6 +1549,7 @@ impl Follower {
 
     /// The running move is over: an attackedBy entry on each target it landed on.
     pub(super) fn t_end_move(&mut self) {
+        self.battle.t.charge_taken = None;
         let Some(mut t) = self.battle.t.tally.take() else { return };
         if partial(&t) {
             t.fail = false;
@@ -1519,6 +1615,10 @@ impl Follower {
                 if let Some(v) = self.rec(t.user).volatiles.iter().find(|v| v.c == conds::LOCKEDMOVE).copied() {
                     if !confused {
                         self.t_vol_drawn(v.ep, 3, false);
+                    } else if !t.fresh {
+                        // this locked use shows the lock had one more use at least
+                        let n = (v.n + 1).max(v.lo).min(3);
+                        self.t_vol_drawn(v.ep, n, n < 3);
                     }
                 }
                 self.t_vol_end(t.user, conds::LOCKEDMOVE);
@@ -1565,10 +1665,10 @@ impl Follower {
             if damaging && a.lines == 0 {
                 continue;
             }
-            // a status move whose effect on a target shows a line did nothing where none named it (confusion
-            // on the confused)
+            // a status move whose effect on a target shows a line did nothing where no effect line named it
+            // (confusion on the confused; an end or the next action's start is no effect)
             let shows = d.volatile_status != Cond::NONE || d.status != Status::None || d.boosts.is_some();
-            if !damaging && shows && !t.named.contains(&a.m) {
+            if !damaging && shows && !t.started.contains(&a.m) {
                 continue;
             }
             // a status move whose stat changes were all at their limit on a target did not hit it
@@ -1703,7 +1803,9 @@ impl Follower {
         }
         self.t_move_vols(u, mv, locked, target, from == Some("ability: Magic Bounce"));
         let targets = self.t_aimed(u, mv, target);
-        self.battle.t.tally = Some(Tally { user: u, mv, targets, fresh: action && !locked, ..Default::default() });
+        // a move called by another (Copycat, Metronome) starts a lock as a chosen one does
+        let called = from.map_or(false, |f| f.starts_with("move: "));
+        self.battle.t.tally = Some(Tally { user: u, mv, targets, fresh: (action && !locked) || called, ..Default::default() });
         self.rec(u).t.this_result = MoveResult::True;
         self.rec(u).t.last_damage = Dealt::default();
         self.rec(u).t.sub_dealt = None;
@@ -1736,6 +1838,7 @@ impl Follower {
         // the target not drawing moves
         let held = |p: usize| self.battle.alive_at(foe as usize, p).map_or(false, |r| self.battle.sides[foe as usize].mons[r as usize].commanding.is_none());
         let sure = target.map_or(false, |t| t.0 == foe && !self.redirectors.contains(&t)) && (0..POSITIONS).all(held);
+        self.rec(u).t.tloc_settled_now = None;
         if action || locked {
             let fill = self.t_first_foe(u);
             let again = locked || reused;
@@ -1743,10 +1846,38 @@ impl Follower {
             t.last_move = Some(mv);
             t.this_turn = Some(mv);
             let open = t.tloc.is_none() && t.tloc_unknown == Some(TlocUnknown::NotShown);
-            // a later locked or instructed line that names its target surely settles the hidden location
+            // a location drawn at one random foe that no line has shown yet
+            let random = mv.data().target == Target::RandomNormal;
+            let drawn_open = random && t.tloc.is_none() && t.tloc_unknown == Some(TlocUnknown::Drawn) && t.tloc_watch.shown.is_none();
+            // the same taken as the first foe, drawn because a Pokémon that keeps its target may stand
+            let watched = random && t.tloc.is_some() && t.tloc_unknown.is_none() && !t.tloc_watch.abs.is_empty() && t.tloc_watch.shown.is_none();
+            // a later locked or instructed line that names its target surely settles the hidden location; a drawn
+            // one only for a user that keeps its target (the builder reads that from the sheet)
             match tloc {
-                Ok(x) if again && open && sure => t.tloc_settled.push((t.tloc_ep, x)),
+                Ok(x) if again && open && sure => {
+                    t.tloc_settled.push((t.tloc_ep, x));
+                    t.tloc_settled_now = Some(true);
+                }
+                Ok(x) if again && drawn_open => {
+                    t.tloc_settled.push((t.tloc_ep, x));
+                    t.tloc_settled_now = Some(false);
+                }
+                Err(TlocUnknown::Drawn) if again && drawn_open => {
+                    if let Some(v) = watch.shown {
+                        t.tloc_settled.push((t.tloc_ep, v));
+                        t.tloc_settled_now = Some(false);
+                    }
+                }
+                Ok(_) if again && watched => {
+                    if let Some(v) = watch.shown {
+                        t.tloc_settled.push((t.tloc_ep, v));
+                        t.tloc_settled_now = Some(false);
+                    }
+                }
                 Err(TlocUnknown::NotShown) if !(again && open) => t.tloc_ep += 1,
+                // a new drawn location: its own key for what a later line settles
+                Err(TlocUnknown::Drawn) if !again => t.tloc_ep += 1,
+                Ok(_) if !again && random && !watch.abs.is_empty() => t.tloc_ep += 1,
                 _ => {}
             }
             // a location newly hidden is filled by the fixed rule; one kept by a later line keeps its fill
@@ -1772,7 +1903,7 @@ impl Follower {
                 .map(|x| stamp(self, x))
                 .collect();
             let user = stamp(self, u);
-            self.battle.t.tricks.push(TrickUnseen { user, cands });
+            self.battle.t.tricks.push(TrickUnseen { user, cands, at: self.battle.t.order });
         }
         let magic_room = self.battle.rooms.iter().any(|r| r.0 == conds::MAGICROOM);
         let lock_fail = match self.rec(u).t.first_used {
@@ -1782,7 +1913,8 @@ impl Follower {
         if self.rec(u).t.first_used.is_none() {
             self.rec(u).t.first_used = Some(mv);
         }
-        if action && mv != moves::STRUGGLE {
+        // an instructed use under its user's lock pays no PP (a locked move never does)
+        if action && mv != moves::STRUGGLE && !locked {
             self.rec(u).t.charges.push(Charge { mv, base: 1, against, unseen, marks_used: true, entry, transformed, restore: None, lock_fail });
         } else if !locked && !ability && !action {
             // a called move: Pressure is paid from the caller's slot
@@ -1884,9 +2016,11 @@ impl Follower {
         let foes: Vec<usize> = (0..POSITIONS).map(|p| self.battle.log_pos(foe, p)).filter(|&p| self.battle.t.turn_alive[foe][p]).collect();
         let tracks = |a: &AbNow| matches!(a, AbNow::Is(x) if *x == abilities::STALWART || *x == abilities::PROPELLERTAIL);
         let mut abs: Vec<AbNow> = self.battle.t.turn_abs.clone();
+        // the abilities now of the Pokémon that stood at the turn's start (a Mega form chosen this turn); one
+        // that came in since was not in play when the actions were resolved
         for side in 0..2 {
             for p in 0..POSITIONS {
-                if let Some(r) = self.battle.alive_at(side, p) {
+                if let Some(r) = self.battle.alive_at(side, p).filter(|&r| self.battle.t.turn_at[side][p] == Some(r)) {
                     let a = self.t_ab_of((side as u8, r));
                     if !abs.contains(&a) {
                         abs.push(a);
@@ -1899,12 +2033,18 @@ impl Follower {
         let drawn = match tt {
             Target::Self_ | Target::All | Target::AllySide | Target::AllyTeam | Target::AdjacentAllyOrSelf => Ok(own),
             Target::AdjacentAlly => Ok(-(1 - pos as i8 + 1)),
-            _ => match foes.as_slice() {
-                // with no foe standing, the foe's first position in the engine's order
-                [] => Ok(self.battle.log_pos(foe, 0) as i8 + 1),
-                [p] => Ok(*p as i8 + 1),
-                _ => Err(TlocUnknown::Drawn),
-            },
+            _ => {
+                // a commanding Tatsugiri is never drawn
+                let open: Vec<usize> = foes.iter().copied().filter(|&p| !self.battle.t.turn_commanding[foe][p]).collect();
+                match (foes.as_slice(), open.as_slice()) {
+                    // with no foe standing, the foe's first position in the engine's order
+                    ([], _) => Ok(self.battle.log_pos(foe, 0) as i8 + 1),
+                    // only a commanding Tatsugiri: no target, no location
+                    (_, []) => Ok(0),
+                    (_, [p]) => Ok(*p as i8 + 1),
+                    _ => Err(TlocUnknown::Drawn),
+                }
+            }
         };
         let redraws = matches!(tt, Target::RandomNormal | Target::AllAdjacent | Target::AllAdjacentFoes | Target::FoeSide | Target::Allies);
         if redraws && !d.tracks_target && !abs.iter().any(tracks) {
@@ -2033,6 +2173,12 @@ fn t_leave(t: &mut MonTrack) {
     t.used_item = false;
 }
 
+/// A lock begun or extended by a use while its user was confused, whose user's next action was a hit in
+/// confusion or a `cant` line: no line shows whether it was still on.
+pub const LOCK_NEXT_STOPPED: u8 = 1;
+/// The same lock whose user fainted, was forced out or saw the game end before its next action.
+pub const LOCK_GONE_FIRST: u8 = 2;
+
 /// The smallest drawn number of a volatile the log has not ruled out, for those with a drawn number.
 pub fn least_of(v: &VolRecord) -> Option<i8> {
     match v.c {
@@ -2048,17 +2194,22 @@ pub fn least_of(v: &VolRecord) -> Option<i8> {
 /// locked line settled, from what has been read.
 pub fn settle_steps(steps: &mut [Step], last: &DBattle) {
     let mut drawn = last.t.drawn.clone();
+    let mut lock_open = last.t.lock_open.clone();
     for side in &last.sides {
         for m in &side.mons {
             for v in &m.volatiles {
                 if let (false, Some(n)) = (drawn.iter().any(|x| x.0 == v.ep), least_of(v)) {
                     drawn.push((v.ep, n, true));
+                    if v.c == conds::LOCKEDMOVE && v.quiet && !lock_open.iter().any(|x| x.0 == v.ep) {
+                        lock_open.push((v.ep, LOCK_GONE_FIRST));
+                    }
                 }
             }
         }
     }
     let settle = |rec: &mut DBattle| {
         rec.t.drawn = drawn.clone();
+        rec.t.lock_open = lock_open.clone();
         rec.t.flinched = last.t.flinched.clone();
         for side in 0..2 {
             for (r, m) in rec.sides[side].mons.iter_mut().enumerate() {

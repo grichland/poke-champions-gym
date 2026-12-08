@@ -139,6 +139,9 @@ pub struct VolRecord {
     pub lost: Option<(u32, ItemId)>,
     /// a locked move's last use ended with its user confused: an end then shows no line
     pub quiet: bool,
+    /// a charging move's first turn with a foe's Follow Me or Rage Powder of this turn standing: that foe, and
+    /// whether it is Rage Powder (a powder)
+    pub redirect: Option<((u8, u8), bool)>,
 }
 
 /// A side condition with its layers and the turn it started.
@@ -751,7 +754,13 @@ impl Follower {
             _ => {}
         }
         // a foreseen attack's end and a Leech Seed drain speak only for the line right after them
-        if !matches!(l, Line::Damage(_) | Line::Crit(_) | Line::SuperEffective { .. } | Line::Resisted { .. }) {
+        // (a resist Berry eaten and an Endure that holds come between the end and its damage)
+        let between = match l {
+            Line::EndItem(_) => true,
+            Line::Activate(e) => matches!(e.effect.as_str(), "move: Endure" | "ability: Sturdy" | "item: Focus Band"),
+            _ => false,
+        };
+        if !between && !matches!(l, Line::Damage(_) | Line::Crit(_) | Line::SuperEffective { .. } | Line::Resisted { .. }) {
             self.future_hit = None;
         }
         if !matches!(l, Line::Heal(_)) {
@@ -895,6 +904,8 @@ impl Follower {
                 };
                 if let Some(u) = self.battle.sides[side].at[pos] {
                     self.rec((side as u8, u)).t.revived = true;
+                    // the revival clears its user's switch flag
+                    self.battle.t.leaving.retain(|x| *x != ((side as u8, u), moves::REVIVALBLESSING));
                 }
                 let dec = &mut self.decisions[d];
                 dec.asked[side] = true;
@@ -1166,17 +1177,24 @@ impl Follower {
         if t.0 == user.0 && upos.map_or(false, |up| empty(user.0 as usize, 1 - up as usize)) {
             return Ok((Aim::Any, Why::Retargeted));
         }
+        // a target that stood at the other position when the turn began and came back in: Stalwart and Propeller
+        // Tail follow it there, so either aim is possible
+        let (ts, tp) = (t.0 as usize, tpos as usize);
+        if self.ask.mon[ts][tp] != Some(t.1) && (0..POSITIONS).any(|q| q != tp && self.ask.mon[ts][q] == Some(t.1)) {
+            return Ok((Aim::Any, Why::Retargeted));
+        }
         let loc = if t.0 != user.0 { tpos as i8 + 1 } else { -(tpos as i8) - 1 };
         Ok((Aim::At(loc), Why::Shown))
     }
 
-    /// Commander took hold: a Tatsugiri that had not acted yet this turn went into its ally instead.
+    /// Commander took hold: a Tatsugiri that had not acted yet this turn went into its ally instead (a chosen
+    /// switch of its own is dropped with no line).
     fn commanded(&mut self, m: (u8, u8)) {
         if self.residual {
             return;
         }
         let Some(pos) = self.asked_pos(m) else { return };
-        self.ask.label[m.0 as usize][pos] = Some(Label::new(Choice::AnyMove { mega: None }, Why::Commander));
+        self.ask.label[m.0 as usize][pos] = Some(Label::new(Choice::Any, Why::Commander));
     }
 
     /// Encore took hold: a Pokémon that has not acted yet this turn runs the encored move in place of its choice.

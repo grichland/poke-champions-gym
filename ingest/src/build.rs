@@ -25,16 +25,19 @@ pub struct Fill {
     pub side: u8,
     /// brought slot, or position for a position's field
     pub at: u8,
-    /// the move slot, for a fill of one move's PP
+    /// the move slot, for a fill of one move's PP; the brought slot of the position's Pokémon, for a lock's
     pub mv: Option<u8>,
     /// how far the filled value may lie above the engine's, and below it (a PP fill's doubt)
     pub bound: (u8, u8),
+    /// the largest engine value the fill stands for (a hit on a Substitute: the Substitute's HP); for a failed
+    /// item swap, the effect order when it was used
+    pub cap: u16,
 }
 
 impl Fill {
     pub fn new(rule: &'static str, side: u8, at: u8) -> Fill {
         assert!(FILL_RULES.iter().any(|r| r.0 == rule), "a fill rule not in the list: {}", rule);
-        Fill { rule, side, at, mv: None, bound: (0, 0) }
+        Fill { rule, side, at, mv: None, bound: (0, 0), cap: 0 }
     }
 }
 
@@ -96,6 +99,14 @@ pub const MID_QUEUE: &str = "mid_queue";
 /// Speed-order numbers and caches the engine rebuilds: as the engine sets them from the built State.
 pub const ENGINE_CACHE: &str = "engine_cache";
 
+/// A rampage use by a Pokémon already confused whose next action was a hit in confusion or a `cant` line: no
+/// line shows whether the lock was still on. Taken as ended on that use (the smallest length the log has not
+/// ruled out); the lock and the options that follow from it, until the next move line or until it leaves.
+pub const LOCK_STOPPED: &str = "lock_stopped";
+/// The same lock when its user fainted, was forced out or saw the game end before its next action: taken as
+/// ended; the lock volatile only.
+pub const LOCK_GONE: &str = "lock_gone";
+
 /// Every rule of the builder's table of what a public log cannot show: its id (the `Fill.rule` it gives) and
 /// its text.
 pub const FILL_RULES: &[(&str, &str)] = &[
@@ -114,6 +125,8 @@ pub const FILL_RULES: &[(&str, &str)] = &[
     (HP_PERCENT, "an HP shown as a percent: the lower middle of the values of the build that show it"),
     (MID_QUEUE, "the queue at a replace in the middle of a turn: the Residual action only"),
     (ENGINE_CACHE, "speed-order numbers and caches: as the engine sets them from the built State"),
+    (LOCK_STOPPED, "a rampage use by an already confused Pokémon whose next action is a hit in confusion or a cant"),
+    (LOCK_GONE, "a rampage use by an already confused Pokémon that fainted, was forced out or saw the game end before its next action"),
 ];
 
 /// The text of a rule id of `FILL_RULES` or `GATE_CASES` (the id itself when it is neither).
@@ -193,6 +206,18 @@ pub const EXEMPT_TABLE: &[Exempt] = &[
             "actions.power",
         ],
         how: "the HP share, and the damage shares of the current HP; move power where the move's power reads HP",
+    },
+    Exempt {
+        rule: LOCK_STOPPED,
+        fields: &["pos.volatiles", "mon.trapped", "mon.moves.disabled", "options"],
+        columns: &["mask", "actions.aim"],
+        how: "the lock's presence decides the pair mask (the locked move only, no switch) and the locked row of actions",
+    },
+    Exempt {
+        rule: LOCK_GONE,
+        fields: &["pos.volatiles"],
+        columns: &["mask", "actions.aim"],
+        how: "the lock's presence decides the pair mask and the locked row of actions; the options stay compared",
     },
     Exempt { rule: MID_QUEUE, fields: &["queue"], columns: &[], how: "not read: the decision's kind comes from whether the turn is unfinished, which the Residual action alone decides" },
     Exempt { rule: ENGINE_CACHE, fields: &["mon.speed"], columns: &[], how: "not read: the views compute speed from stats, boosts and conditions" },
@@ -603,9 +628,10 @@ fn volatiles(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, ov: &Override
             }
             let Some(slot) = slot_of(picks, side, r as usize) else { continue };
             let me = side as u8 * 4 + slot as u8;
-            let (ability, item, tloc) = {
+            let (ability, item, tloc, grass) = {
                 let m = &st.sides[side].mons[slot];
-                (m.ability, m.item, m.last_move_tloc)
+                let grass = m.types[..(m.ntypes as usize).min(2)].contains(&Type::Grass) || m.added_type == Type::Grass;
+                (m.ability, m.item, m.last_move_tloc, grass)
             };
             let mut out: Vec<Volatile> = Vec::new();
             // a charging move that fired this turn keeps its two-turn state until the residual
@@ -630,7 +656,14 @@ fn volatiles(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, ov: &Override
                 if !rec.t.drawn.iter().any(|d| d.0 == v.ep) && v.source.is_none() {
                     fills.push(Fill::new(TWO_TURN_HIDDEN, side as u8, pos as u8));
                 }
-                (loc, v.source.or(at), v.mv)
+                // a foe's Follow Me or Rage Powder of the charge turn took the move when the sheets let it
+                let tracks = v.mv.data().tracks_target || ability == abilities::STALWART || ability == abilities::PROPELLERTAIL;
+                let single = !matches!(v.mv.data().target, Target::All | Target::FoeSide | Target::AllySide | Target::AllyTeam | Target::AllAdjacent | Target::AllAdjacentFoes | Target::Allies);
+                let redirect = v.redirect.filter(|&(_, powder)| {
+                    let immune = grass || ability == abilities::OVERCOAT;
+                    single && !tracks && !(powder && immune)
+                });
+                (loc, redirect.map(|x| x.0).or(v.source).or(at), v.mv)
             });
             for v in &vols {
                 // a condition kept only with an ability or an item (a Choice lock: any Choice item)
@@ -666,6 +699,16 @@ fn volatiles(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, ov: &Override
                         c if c == conds::LOCKEDMOVE => {
                             // the lock ended on its last use
                             if v.n >= n {
+                                // begun while confused and no line shows its end
+                                let open = rec.t.lock_open.iter().find(|x| x.0 == v.ep).map(|x| x.1);
+                                let rule = match open {
+                                    Some(crate::follow::track::LOCK_NEXT_STOPPED) => Some(LOCK_STOPPED),
+                                    Some(crate::follow::track::LOCK_GONE_FIRST) => Some(LOCK_GONE),
+                                    _ => None,
+                                };
+                                if let (true, true, Some(rule)) = (least, v.quiet, rule) {
+                                    fills.push(Fill { mv: Some(slot as u8), ..Fill::new(rule, side as u8, pos as u8) });
+                                }
                                 continue;
                             }
                             x.data = n - v.res;
@@ -852,7 +895,7 @@ fn trick_orders(rec: &DBattle, picks: &Picks, st: &mut State, fills: &mut Vec<Fi
             }
             _ if can.iter().any(|c| c.3) => {
                 for c in can.iter().filter(|c| c.3) {
-                    fills.push(Fill::new(TRICK_UNSEEN, c.0 .0, c.2 as u8));
+                    fills.push(Fill { cap: tr.at.min(u16::MAX as u32) as u16, ..Fill::new(TRICK_UNSEEN, c.0 .0, c.2 as u8) });
                 }
                 // taken as aimed at the one foe whose item could be taken, when there is one
                 let foes: Vec<_> = can.iter().filter(|c| c.3 && c.0 .0 != u.0).collect();
@@ -1131,12 +1174,13 @@ fn build_mon(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, side: usize, 
         Some(TlocUnknown::NotShown) if settled.is_some() => m.last_move_tloc = settled.unwrap_or(0),
         Some(TlocUnknown::NotShown) => fills.push(hidden(TLOC_NOT_SHOWN)),
         // drawn: a user whose sheet keeps its target hit the Pokémon at the location drawn, which its line showed
-        Some(TlocUnknown::Drawn) => match kept_shown {
+        // or the next locked line showed it
+        Some(TlocUnknown::Drawn) => match kept_shown.or(settled.filter(|_| t.tloc_watch.user.map_or(false, keeps))) {
             Some(v) => m.last_move_tloc = v,
             None => fills.push(hidden(TLOC_DRAWN)),
         },
         // taken as the first foe: a Pokémon whose sheet gives Stalwart or Propeller Tail made the engine draw it
-        None if t.tloc_watch.abs.iter().any(|&a| keeps(a)) => match kept_shown.or(t.tloc_watch.alt) {
+        None if t.tloc_watch.abs.iter().any(|&a| keeps(a)) => match kept_shown.or(settled.filter(|_| t.tloc_watch.user.map_or(false, keeps))).or(t.tloc_watch.alt) {
             Some(v) => m.last_move_tloc = v,
             None => fills.push(Fill::new(TLOC_DRAWN, side as u8, slot)),
         },
@@ -1158,7 +1202,8 @@ fn build_mon(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, side: usize, 
     // a hit on a Substitute: all of one not hit before, else not shown
     match t.sub_dealt {
         Some(SubDealt::Full((hs, hr))) => m.last_damage = teams_maxhp(teams, hs as usize, hr as usize, ov) / 4,
-        Some(SubDealt::Unknown) => fills.push(Fill::new(SUB_DEALT, side as u8, slot)),
+        // the engine makes a Substitute of a quarter of the holder's maximum HP, rounded down
+        Some(SubDealt::Unknown((hs, hr))) => fills.push(Fill { cap: teams_maxhp(teams, hs as usize, hr as usize, ov) / 4, ..Fill::new(SUB_DEALT, side as u8, slot) }),
         None => {}
     }
     m.hurt_this_turn = t.hurt.map(|h| {
@@ -1278,8 +1323,8 @@ fn slot_conds(rec: &DBattle, picks: &Picks, st: &mut State) {
     }
 }
 
-/// The request of a replace decision: the sides asked switch. At the turn's end the flagged Pokémon are those
-/// fainted at a position; in the middle of a turn they are the leaving ones, with the move that sends them.
+/// The request of a replace decision: the sides asked switch. The flagged Pokémon are those leaving, with the
+/// move that sends them, and at the turn's end also those fainted at a position.
 fn replace_request(st: &mut State, dec: &Decision, rec: &DBattle, picks: &Picks) {
     st.request = Request::Switch;
     for side in 0..2 {
@@ -1301,8 +1346,8 @@ fn replace_request(st: &mut State, dec: &Decision, rec: &DBattle, picks: &Picks)
                     }
                 }
             }
-            continue;
         }
+        // the leaving ones (in the residual: Emergency Exit), with the move that sends them
         for &((s, r), mv) in &rec.t.leaving {
             let Some(slot) = slot_of(picks, s as usize, r as usize).filter(|_| s as usize == side) else { continue };
             if sd.mons[slot].fainted || sd.pos_of_slot(slot).is_none() {

@@ -475,8 +475,18 @@ fn view_diff(a: &DView, b: &DView) -> String {
     for i in 0..xl.len().max(yl.len()) {
         let (p, q) = (xl.get(i).copied().unwrap_or(""), yl.get(i).copied().unwrap_or(""));
         if p != q {
-            // the nearest field names above, for context
-            let ctx: Vec<&str> = xl[..i.min(xl.len())].iter().rev().filter(|l| l.trim_end().ends_with('{') || l.trim_end().ends_with('[')).take(3).copied().collect();
+            // the path of fields above it, for context
+            let indent = |l: &str| l.len() - l.trim_start().len();
+            let mut ctx: Vec<String> = vec![];
+            let mut d = indent(p);
+            for (j, l) in xl[..i.min(xl.len())].iter().enumerate().rev() {
+                if indent(l) < d {
+                    d = indent(l);
+                    // a list element's place in its list
+                    let k = xl[..j].iter().rev().take_while(|m| indent(m) >= d).filter(|m| indent(m) == d && !m.trim_start().starts_with(['}', ']', ')'])).count();
+                    ctx.push(format!("{}#{}", l.trim(), k));
+                }
+            }
             out += &format!("  at {}\n    engine   {}\n    follower {}\n", ctx.iter().rev().map(|s| s.trim()).collect::<Vec<_>>().join(" "), p.trim(), q.trim());
             n += 1;
             if n >= 6 {

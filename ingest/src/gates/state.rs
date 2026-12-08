@@ -47,6 +47,8 @@ pub struct StateCounts {
     pub opt_positions: usize,
     pub opt_equal: usize,
     pub opt_by_field: BTreeMap<String, usize>,
+    /// options parts at a position a fill names (a lock no line settles), by the fill's name
+    pub opt_exempt: BTreeMap<String, usize>,
     /// Showdown's request as a second oracle: parts compared and differing, for the built State and (to
     /// check the projection) for the engine's own
     pub oracle_compared: usize,
@@ -54,6 +56,10 @@ pub struct StateCounts {
     pub oracle_truth: BTreeMap<String, usize>,
     /// request parts that differ only by a fill, by the fill's exemption
     pub oracle_exempt: BTreeMap<String, usize>,
+    /// request entries of a move the options hold disabled by a hidden effect, compared as Showdown shows them
+    /// (usable), for the built State and the engine's own
+    pub oracle_hidden_built: usize,
+    pub oracle_hidden_truth: usize,
     /// positions of the request not compared, by reason
     pub oracle_skipped: BTreeMap<String, usize>,
     /// decisions the Follower gave with no record (none is built or compared)
@@ -105,6 +111,14 @@ fn speed_inputs_differ(all: &[crate::diff::Diff], at: &str) -> bool {
 
 /// The table's rule for the queue at a replace in the middle of a turn: Residual only.
 pub const EXEMPT_MID_QUEUE: &str = "the queue at a replace in the middle of a turn (Residual only; Residual queued in both)";
+/// A flinch on a Pokémon that leaves at a replace in the middle of a turn: no line shows it, and it has no
+/// effect because the Pokémon leaves.
+pub const EXEMPT_FLINCH_LEAVING: &str = "a flinch on a Pokémon that leaves at a replace in the middle of a turn";
+/// A side condition's order made after a failed item swap with a hidden target, in a game where that fill was
+/// made: its rank follows the fill.
+pub const EXEMPT_ORDER_AFTER_SWAP: &str = "a side condition's order made after a failed item swap with a hidden target";
+/// The same for an ability or item order outside the fill's own side (proposed, still a mismatch).
+pub const PROPOSED_ORDER_AFTER_SWAP: &str = "an ability or item order made after a failed item swap with a hidden target, on the other side";
 /// The table's rule for Substitute: full when made, exempt afterwards.
 pub const EXEMPT_SUB_HP: &str = crate::build::SUB_HIT;
 
@@ -137,6 +151,7 @@ pub const OUT_STALE_ON: &str = "turn-start flags of a Pokémon on the field in a
 pub const OUT_LEAST_ABOVE: &str = "a smallest-not-ruled-out fill above the engine's value";
 pub const OUT_PP_BOUND: &str = "a PP fill outside its bound (one point per use with a hidden target)";
 pub const OUT_SPEED_SAME: &str = "a speed the builder's own update gives as the engine stored it";
+pub const OUT_SUB_BOUND: &str = "a Substitute hit's damage outside its bound (1 to the Substitute's HP)";
 
 /// The lock on the Pokémon at a brought slot, as the engine reads the stored location at its next use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,10 +215,13 @@ impl StateCounts {
         self.opt_positions += o.opt_positions;
         self.opt_equal += o.opt_equal;
         add(&mut self.opt_by_field, o.opt_by_field);
+        add(&mut self.opt_exempt, o.opt_exempt);
         self.oracle_compared += o.oracle_compared;
         add(&mut self.oracle_built, o.oracle_built);
         add(&mut self.oracle_truth, o.oracle_truth);
         add(&mut self.oracle_exempt, o.oracle_exempt);
+        self.oracle_hidden_built += o.oracle_hidden_built;
+        self.oracle_hidden_truth += o.oracle_hidden_truth;
         add(&mut self.oracle_skipped, o.oracle_skipped);
         self.no_record += o.no_record;
         self.play_tapes += o.play_tapes;
@@ -267,8 +285,22 @@ pub(crate) fn classify(all: Vec<crate::diff::Diff>, fills: &[crate::build::Fill]
                 ex(EXEMPT_MID_QUEUE);
                 continue;
             }
+            if d.field == "pos.volatiles" && d.a == "[]" && d.b == format!("{:?}", [conds::FLINCH]) && leaving_at(a, &d.at) && leaving_at(b, &d.at) {
+                ex(EXEMPT_FLINCH_LEAVING);
+                continue;
+            }
+        }
+        // an order made after a failed item swap with a hidden target: its rank follows the swap's fill
+        let swap = fills.iter().filter(|f| f.rule == crate::build::TRICK_UNSEEN).map(|f| f.cap).min();
+        let after_swap = swap.map_or(false, |s| order_value(&d.a).map_or(false, |v| v > s) && order_value(&d.b).map_or(false, |v| v > s));
+        if d.field == "side.conds.order" && after_swap {
+            ex(EXEMPT_ORDER_AFTER_SWAP);
+            continue;
         }
         let cov: Vec<&crate::build::Fill> = fills.iter().filter(|f| fill_covers(f, &d)).collect();
+        if cov.is_empty() && (d.field == "mon.ab_order" || d.field == "mon.item_order") && after_swap {
+            *proposed.entry(PROPOSED_ORDER_AFTER_SWAP.to_string()).or_default() += 1;
+        }
         if let Some(f) = cov.first() {
             let (side, slot) = (f.side as usize, f.at as usize);
             match f.rule {
@@ -316,6 +348,14 @@ pub(crate) fn classify(all: Vec<crate::diff::Diff>, fills: &[crate::build::Fill]
                         }
                     }
                 }
+                // what a hit on a Substitute took: at least 1, at most the Substitute's HP
+                r if r == crate::build::SUB_DEALT => match num(&d.b) {
+                    Some(y) if y >= 1 && y <= f.cap as i64 => ex(crate::build::fill_text(r)),
+                    _ => {
+                        off(OUT_SUB_BOUND);
+                        out.push(d);
+                    }
+                },
                 r => ex(crate::build::fill_text(r)),
             }
             continue;
@@ -331,6 +371,26 @@ pub(crate) fn classify(all: Vec<crate::diff::Diff>, fills: &[crate::build::Fill]
         out.push(d);
     }
     out
+}
+
+/// The number of an order compared by rank (`rank R (V)`).
+fn order_value(s: &str) -> Option<u16> {
+    s.rsplit('(').next()?.strip_suffix(')')?.parse().ok()
+}
+
+/// The Pokémon at a position (`p<side> pos <a|b>`) of a State is flagged to leave.
+fn leaving_at(st: &State, at: &str) -> bool {
+    let mut w = at.split(' ');
+    let side = match w.next().and_then(|s| s.strip_prefix('p')).and_then(|s| s.parse::<usize>().ok()) {
+        Some(s @ 1..=2) => s - 1,
+        _ => return false,
+    };
+    let pos = match (w.next(), w.next(), w.next()) {
+        (Some("pos"), Some("a"), None) => 0,
+        (Some("pos"), Some("b"), None) => 1,
+        _ => return false,
+    };
+    st.sides[side].slot_at(pos).map_or(false, |s| st.sides[side].mons[s].switch_flag)
 }
 
 /// The speed the engine's own update gives the Pokémon at a place (`p<side> slot <k>`) of a State.
@@ -361,6 +421,14 @@ fn fill_covers(f: &crate::build::Fill, d: &crate::diff::Diff) -> bool {
         r if r == crate::build::TRICK_UNSEEN => (d.field == "mon.item_order" || d.field == "mon.ab_order") && d.at.starts_with(&format!("p{} slot ", f.side + 1)),
         // the stored location and the Pokémon aimed at, of the two-turn state and the move's own condition
         r if r == crate::build::TWO_TURN_HIDDEN => (d.field == "vol.data" || d.field == "vol.source") && at_pos() && charge_vol(&d.at),
+        // a lock no line settles: the lock alone in the position's list, and the flags that follow from it
+        r if r == crate::build::LOCK_STOPPED || r == crate::build::LOCK_GONE => {
+            let lock = format!("{:?}", vec![conds::LOCKEDMOVE]);
+            let only_lock = (d.a == "[]" && d.b == lock) || (d.a == lock && d.b == "[]");
+            let here = d.at == format!("p{} pos {}", f.side + 1, ["a", "b"][f.at as usize & 1]);
+            let flags = r == crate::build::LOCK_STOPPED && (d.field == "mon.trapped" || d.field == "mon.moves.disabled") && f.mv.map_or(false, |k| at_fill(&d.at, f.side, k));
+            (d.field == "pos.volatiles" && here && only_lock) || flags
+        }
         _ => EXEMPT_FILLS.iter().any(|(r, field)| *r == f.rule && *field == d.field) && at_fill(&d.at, f.side, f.at),
     }
 }
@@ -460,8 +528,14 @@ fn percent_damage(built: &crate::build::Built, truth: &State, raw: Vec<crate::di
     out
 }
 
-/// The options of two States compared part by part at every position.
-pub(crate) fn options(a: &[DSideOptions; 2], b: &[DSideOptions; 2], c: &mut StateCounts) -> Vec<String> {
+/// The options parts a lock sets at its position (`State::doubles_options`: the locked move alone with no
+/// target to choose and no Mega Evolution, and the trap a lock makes, which takes the switches).
+const LOCK_PARTS: [&str; 5] = ["moves", "targets", "mega", "switches", "trapped"];
+
+/// The options of two States compared part by part at every position. At a position where the built State's
+/// lock is a fill (a rampage use by a Pokémon already confused, its next action stopped), the parts that follow
+/// from the lock (`LOCK_PARTS`) are that fill's exemption, counted by its name and the part.
+pub(crate) fn options(a: &[DSideOptions; 2], b: &[DSideOptions; 2], c: &mut StateCounts, fills: &[crate::build::Fill]) -> Vec<String> {
     let mut parts = Vec::new();
     for side in 0..2 {
         if a[side].kind != b[side].kind || a[side].need != b[side].need {
@@ -484,8 +558,13 @@ pub(crate) fn options(a: &[DSideOptions; 2], b: &[DSideOptions; 2], c: &mut Stat
                 ("hidden moves", x.hidden_moves == y.hidden_moves),
                 ("pass", x.pass == y.pass),
             ];
+            let lock_fill = fills.iter().any(|f| f.rule == crate::build::LOCK_STOPPED && f.side as usize == side && f.at as usize == pos);
             let mut same = true;
             for (k, ok) in checks {
+                if !ok && lock_fill && LOCK_PARTS.contains(&k) {
+                    *c.opt_exempt.entry(format!("{}, part {}", crate::build::fill_text(crate::build::LOCK_STOPPED), k)).or_default() += 1;
+                    continue;
+                }
                 if !ok {
                     same = false;
                     *c.opt_by_field.entry(k.into()).or_default() += 1;
@@ -505,10 +584,13 @@ pub(crate) fn options(a: &[DSideOptions; 2], b: &[DSideOptions; 2], c: &mut Stat
 /// the reason.
 /// A PP difference at a move slot whose PP the builder filled (Pressure on a hidden target), where the engine's
 /// own State agrees with the request, is that fill's exemption (`exempt`, counted by its name).
-fn oracle(req: &Json, st: &State, opts: &[DSideOptions; 2], exempt: Option<(&[crate::build::Fill], &State)>) -> (usize, Vec<String>, Vec<&'static str>) {
+/// A move disabled by a hidden effect (Imprison, not told to the last position in play) is shown usable by
+/// Showdown, as the options' hidden entry says; the last number counts those entries.
+fn oracle(req: &Json, st: &State, opts: &[DSideOptions; 2], exempt: Option<(&[crate::build::Fill], &State)>) -> (usize, Vec<String>, Vec<&'static str>, usize) {
     let mut n = 0;
     let mut out = Vec::new();
     let mut skipped = Vec::new();
+    let mut hidden = 0;
     for (side, sid) in ["p1", "p2"].iter().enumerate() {
         let Some(active) = req.get(sid).and_then(|r| r.get("active")).and_then(Json::as_arr) else { continue };
         for (pos, a) in active.iter().enumerate().take(2) {
@@ -539,7 +621,9 @@ fn oracle(req: &Json, st: &State, opts: &[DSideOptions; 2], exempt: Option<(&[cr
             for (i, mj) in ms.iter().enumerate() {
                 n += 2;
                 let disabled = matches!(mj.get("disabled"), Some(Json::Bool(true)));
-                if disabled == o.moves[i] {
+                // a move disabled by a hidden effect (Imprison) shows as usable where it is not told
+                hidden += o.hidden_moves[i] as usize;
+                if disabled == (o.moves[i] || o.hidden_moves[i]) {
                     out.push("disabled".into());
                 }
                 if let Some(pp) = mj.get("pp").and_then(Json::as_i64) {
@@ -566,7 +650,7 @@ fn oracle(req: &Json, st: &State, opts: &[DSideOptions; 2], exempt: Option<(&[cr
             }
         }
     }
-    (n, out, skipped)
+    (n, out, skipped, hidden)
 }
 
 /// The same log read twice: identical steps, records and built States.
@@ -646,10 +730,14 @@ pub fn check(t: &TapeIn, fsteps: &[Step], c: &mut StateCounts, ex: Example) {
   truth {}", label, side + 1, slot, f(x), f(y)));
                 }
             }
-            let g = |s: &State| format!("uid {} active {} target {}", s.active_uid, s.active_pokemon, s.active_target);
+            let g = |s: &State| {
+                let conds: Vec<String> = s.sides.iter().enumerate().flat_map(|(i, sd)| sd.conds().iter().map(move |c| format!("p{} {} {}", i + 1, c.id.id(), c.order))).collect();
+                format!("uid {} active {} target {} effect order {} side orders {:?}", s.active_uid, s.active_pokemon, s.active_target, s.effect_order, conds)
+            };
             ex("state dump".into(), format!("{}
   built {}
-  truth {}", label, g(&built.state), g(truth)));
+  truth {}
+  fills {:?}", label, g(&built.state), g(truth), built.fills));
         }
         let raw = all_diffs(&built.state, truth);
         let raw = if t.public { public_hp(&built.state, truth, raw, c) } else { raw };
@@ -673,7 +761,13 @@ pub fn check(t: &TapeIn, fsteps: &[Step], c: &mut StateCounts, ex: Example) {
             ex("snapshot disagrees".into(), format!("{}: snapshot differs {} paths {}", label, snap_differs, raw.len()));
         }
         let mid = (dec.kind == Kind::MidReplace).then_some(truth);
+        let (proposed_before, outside_before) = (c.proposed.values().sum::<usize>(), c.outside.values().sum::<usize>());
         let diffs = classify(raw, &built.fills, &mut c.exempt, &mut c.proposed, &mut c.outside, mid, &built.state, truth);
+        if c.proposed.values().sum::<usize>() > proposed_before || c.outside.values().sum::<usize>() > outside_before {
+            for d in diffs.iter().filter(|d| d.field == "mon.last_move_tloc" || d.field == "mon.last_damage" || d.field == "mon.moves.pp" || d.field.starts_with("vol.")) {
+                ex(format!("state proposed or outside {}", d.field), format!("{} {}: built {} truth {}", label, d.at, d.a, d.b));
+            }
+        }
         // a hidden location is a real one, never a placeholder
         for p in placeholders(&built) {
             c.tloc_placeholder += 1;
@@ -681,14 +775,16 @@ pub fn check(t: &TapeIn, fsteps: &[Step], c: &mut StateCounts, ex: Example) {
         }
         // options, with Showdown's request as a second oracle at turn decisions
         let (ob, ot) = (built.state.doubles_options(), truth.doubles_options());
-        for p in options(&ob, &ot, c).into_iter().take(1) {
+        for p in options(&ob, &ot, c, &built.fills).into_iter().take(1) {
             ex("options differ".into(), format!("{} {}", label, p));
         }
         if let (Kind::Turn, Some(rec)) = (dec.kind, t.recs.get(k)) {
             if let Some(req) = rec.get("showdown") {
-                let (n, bad, skipped) = oracle(req, &built.state, &ob, Some((&built.fills, truth)));
-                let (_, bad_t, _) = oracle(req, truth, &ot, None);
+                let (n, bad, skipped, hidden) = oracle(req, &built.state, &ob, Some((&built.fills, truth)));
+                let (_, bad_t, _, hidden_t) = oracle(req, truth, &ot, None);
                 c.oracle_compared += n;
+                c.oracle_hidden_built += hidden;
+                c.oracle_hidden_truth += hidden_t;
                 for k in skipped {
                     *c.oracle_skipped.entry(k.to_string()).or_default() += 1;
                 }
@@ -783,6 +879,22 @@ mod tests {
         assert_eq!(out.iter().map(|x| x.at.as_str()).collect::<Vec<_>>(), ["p1 slot 0", "p2 slot 3"]);
         assert_eq!(ex.get(crate::build::fill_text(TLOC_NOT_SHOWN)), Some(&1));
         assert_eq!(ex.get(crate::build::fill_text(STALE_FLAGS)), Some(&1));
+    }
+
+    #[test]
+    fn a_flinch_is_exempt_only_on_a_pokemon_leaving_at_a_mid_turn_replace() {
+        let mut a = State { active_n: 2, team_n: 4, ..State::default() };
+        for sd in a.sides.iter_mut() {
+            sd.active = [0, 1];
+        }
+        a.sides[0].mons[0].switch_flag = true;
+        let flinch = |at: &str| Diff { field: "pos.volatiles", at: at.into(), a: "[]".into(), b: format!("{:?}", [conds::FLINCH]) };
+        let (mut ex, mut pr) = (BTreeMap::new(), BTreeMap::new());
+        let out = classify(vec![flinch("p1 pos a"), flinch("p1 pos b")], &[], &mut ex, &mut pr, &mut BTreeMap::new(), Some(&a), &a, &a);
+        assert_eq!(out.iter().map(|x| x.at.as_str()).collect::<Vec<_>>(), ["p1 pos b"]);
+        assert_eq!(ex.get(EXEMPT_FLINCH_LEAVING), Some(&1));
+        // not at a replace in the middle of a turn: no exemption
+        assert_eq!(classify(vec![flinch("p1 pos a")], &[], &mut ex, &mut pr, &mut BTreeMap::new(), None, &a, &a).len(), 1);
     }
 
     #[test]
@@ -926,7 +1038,7 @@ mod tests {
             Fill { mv: Some(2), bound: (0, 1), ..Fill::new(PRESSURE_UNSEEN, 0, 1) },
             Fill::new(TRICK_UNSEEN, 1, 0),
             Fill::new(TWO_TURN_HIDDEN, 0, 1),
-            Fill::new(SUB_DEALT, 1, 2),
+            Fill { cap: 40, ..Fill::new(SUB_DEALT, 1, 2) },
         ];
         let all = vec![
             d("mon.moves.pp", "p1 slot 1 move 2"),
@@ -949,6 +1061,39 @@ mod tests {
     }
 
     #[test]
+    fn a_substitute_hit_fill_holds_only_from_one_to_the_substitutes_hp() {
+        use crate::build::{Fill, SUB_DEALT};
+        let st = State::default();
+        let fills = [Fill { cap: 40, ..Fill::new(SUB_DEALT, 1, 2) }];
+        let v = |b: i64| Diff { field: "mon.last_damage", at: "p2 slot 2".into(), a: "0".into(), b: b.to_string() };
+        let (mut ex, mut pr, mut out_c) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        let out = classify(vec![v(1), v(40), v(0), v(41)], &fills, &mut ex, &mut pr, &mut out_c, None, &st, &st);
+        assert_eq!(out.iter().map(|x| x.b.as_str()).collect::<Vec<_>>(), ["0", "41"]);
+        assert_eq!(ex.get(crate::build::fill_text(SUB_DEALT)), Some(&2));
+        assert_eq!(out_c.get(OUT_SUB_BOUND), Some(&2));
+    }
+
+    #[test]
+    fn a_side_order_made_after_a_failed_hidden_item_swap_is_exempt_and_other_orders_are_only_proposed() {
+        use crate::build::{Fill, TRICK_UNSEEN};
+        let st = State::default();
+        let o = |field: &'static str, at: &str, a: u16, b: u16| Diff { field, at: at.into(), a: format!("rank 3 ({})", a), b: format!("rank 2 ({})", b) };
+        let all = || vec![o("side.conds.order", "p1 reflect", 20, 20), o("side.conds.order", "p1 tailwind", 9, 9), o("mon.ab_order", "p1 slot 3", 14, 14), o("mon.item_order", "p2 slot 1", 14, 14)];
+        // no swap in the game: every order counts
+        let (mut ex, mut pr) = (BTreeMap::new(), BTreeMap::new());
+        assert_eq!(classify(all(), &[], &mut ex, &mut pr, &mut BTreeMap::new(), None, &st, &st).len(), 4);
+        // a swap at order 13 whose fill is on side 2: the side order made after it is exempt, the one before
+        // counts; the ability order on side 1 is proposed and still counts; side 2's is the fill's own
+        let fills = [Fill { cap: 13, ..Fill::new(TRICK_UNSEEN, 1, 1) }];
+        let (mut ex, mut pr) = (BTreeMap::new(), BTreeMap::new());
+        let out = classify(all(), &fills, &mut ex, &mut pr, &mut BTreeMap::new(), None, &st, &st);
+        assert_eq!(out.iter().map(|x| x.at.as_str()).collect::<Vec<_>>(), ["p1 tailwind", "p1 slot 3"]);
+        assert_eq!(ex.get(EXEMPT_ORDER_AFTER_SWAP), Some(&1));
+        assert_eq!(pr.get(PROPOSED_ORDER_AFTER_SWAP), Some(&1));
+        assert_eq!(ex.get(crate::build::fill_text(TRICK_UNSEEN)), Some(&1));
+    }
+
+    #[test]
     fn the_request_oracle_counts_the_positions_it_does_not_compare() {
         let mut st = State { active_n: 2, team_n: 4, ..State::default() };
         st.sides[0].active = [0, 1];
@@ -956,8 +1101,51 @@ mod tests {
         st.sides[0].mons[0].nmoves = 4;
         let opts = st.doubles_options();
         let req = Json::parse(r#"{"p1":{"active":[{"moves":[{"move":"Outrage","pp":5}]},{"moves":[]}]}}"#).unwrap();
-        let (n, _, skipped) = oracle(&req, &st, &opts, None);
+        let (n, _, skipped, _) = oracle(&req, &st, &opts, None);
         assert_eq!(n, 0);
         assert_eq!(skipped.len(), 2);
+    }
+
+    #[test]
+    fn the_request_oracle_reads_a_move_disabled_by_a_hidden_effect_as_shown_usable() {
+        let mut st = State { active_n: 2, team_n: 4, ..State::default() };
+        st.sides[0].active = [0, 1];
+        st.sides[0].mons[0].nmoves = 1;
+        st.sides[0].mons[0].moves[0].pp = 5;
+        let mut opts = [DSideOptions::default(), DSideOptions::default()];
+        opts[0].pos[0].kind = PosKind::Move;
+        opts[0].pos[0].hidden_moves[0] = true;
+        let req = Json::parse(r#"{"p1":{"active":[{"moves":[{"move":"Round","pp":5,"disabled":false}]}]}}"#).unwrap();
+        let (_, bad, _, hidden) = oracle(&req, &st, &opts, None);
+        assert!(bad.is_empty());
+        assert_eq!(hidden, 1);
+        // shown disabled while the options hide it: a mismatch
+        let shown = Json::parse(r#"{"p1":{"active":[{"moves":[{"move":"Round","pp":5,"disabled":true}]}]}}"#).unwrap();
+        assert_eq!(oracle(&shown, &st, &opts, None).1, vec!["disabled".to_string()]);
+        // not hidden: the request must show it disabled
+        opts[0].pos[0].hidden_moves[0] = false;
+        let (_, bad, _, hidden) = oracle(&req, &st, &opts, None);
+        assert_eq!((bad, hidden), (vec!["disabled".to_string()], 0));
+    }
+
+    #[test]
+    fn a_stopped_lock_fill_exempts_only_the_options_parts_a_lock_sets() {
+        use crate::build::{Fill, LOCK_STOPPED};
+        let (mut a, b) = ([DSideOptions::default(); 2], [DSideOptions::default(); 2]);
+        a[0].pos[1].moves[0] = true;
+        a[0].pos[1].trapped = true;
+        a[0].pos[1].hidden_moves[2] = true;
+        a[1].pos[0].moves[0] = true;
+        let fills = [Fill::new(LOCK_STOPPED, 0, 1)];
+        let mut c = StateCounts::default();
+        let parts = options(&a, &b, &mut c, &fills);
+        // the lock's own parts at its position are exempt by part; a hidden move there and the other side count
+        let name = crate::build::fill_text(LOCK_STOPPED);
+        assert_eq!(c.opt_exempt.get(&format!("{}, part moves", name)), Some(&1));
+        assert_eq!(c.opt_exempt.get(&format!("{}, part trapped", name)), Some(&1));
+        assert_eq!(c.opt_exempt.len(), 2);
+        assert_eq!(c.opt_by_field.get("hidden moves"), Some(&1));
+        assert_eq!(c.opt_by_field.get("moves"), Some(&1));
+        assert_eq!(parts.len(), 2);
     }
 }

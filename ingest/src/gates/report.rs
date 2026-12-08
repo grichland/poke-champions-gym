@@ -33,6 +33,9 @@ pub fn report_state(s: &super::state::StateCounts, tapes: bool) {
     for (k, n) in &s.opt_by_field {
         println!("  {:40} {}", k, n);
     }
+    for (k, n) in &s.opt_exempt {
+        println!("EXEMPTION (options) {}: differing parts {}", k, n);
+    }
     println!("OPTIONS mismatched parts {} (must be 0)", s.opt_mismatches());
     // the request, play and repeat sections are the tapes'
     if tapes {
@@ -46,6 +49,10 @@ pub fn report_state(s: &super::state::StateCounts, tapes: bool) {
         for (k, n) in &s.oracle_built {
             println!("  the built State against the request, {:28} {}", k, n);
         }
+        println!(
+            "OPTIONS request entries of a move disabled by a hidden effect, compared as Showdown shows them to the last position in play (usable): built State {} engine's own {} (the hidden flag itself is an options part above)",
+            s.oracle_hidden_built, s.oracle_hidden_truth
+        );
         for (k, n) in &s.oracle_exempt {
             println!("EXEMPTION (request) {}: differing parts {}", k, n);
         }
