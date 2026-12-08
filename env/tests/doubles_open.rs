@@ -1,4 +1,4 @@
-//! The open (perfect-information) observation per seat (`DoublesEnv::observe_open`, interface D1 section 3):
+//! The open (perfect-information) observation per seat (`DoublesEnv::observe_open`, interface D2 section 3):
 //! its layout against the per-position contract's tables; every observation of both seats valid
 //! (`obs::doubles::open::check`) and true against the State over random games; the same whatever the other
 //! seat chose; the same for any thread count and seat argument; carried by snapshot, fork and restore;
@@ -1694,6 +1694,6 @@ fn kind_255_is_all_zero() {
 
 #[test]
 fn the_spec_hash_is_pinned() {
-    assert_eq!(op::spec_hash(), "c03c82ecd69f2b73");
-    assert_eq!(op::INTERFACE, "D1");
+    assert_eq!(op::spec_hash(), "038f226ea13a1f6a");
+    assert_eq!(op::INTERFACE, "D2");
 }

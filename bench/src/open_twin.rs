@@ -1,5 +1,5 @@
 //! The twin check of the open observation behind `doubles_open_twin` (and `env/tests/doubles_open_twin.rs`,
-//! which includes this file). Interface D1 section 3: an observation is the same whichever unseen members
+//! which includes this file). Interface D2 section 3: an observation is the same whichever unseen members
 //! the other side brought, and whatever the other seat chose this turn.
 //!
 //! Each game is drawn as a per-seat environment draws slot g's first game (teams, the pickers' picks, the

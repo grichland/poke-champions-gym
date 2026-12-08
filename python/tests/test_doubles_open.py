@@ -34,7 +34,7 @@ def need_numpy():
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONTRACT = os.path.join(HERE, "..", "..", "contracts", "MODEL-DOUBLES-OPEN.md")
-PINNED_HASH = "c03c82ecd69f2b73"
+PINNED_HASH = "038f226ea13a1f6a"
 SHAPES = {
     "rows": (12, 219), "row_ids": (12, 11), "field": (59,), "positions": (4, 19), "pos_rows": (4,),
     "last": (12, 8), "last_ids": (12, 2), "context": (3,), "actions": (2, 45, 46), "action_ids": (2, 45),
@@ -78,7 +78,7 @@ def _same(a, b):
 def test_spec_keys_shapes_and_hash():
     spec = cg.doubles_open_spec()
     assert set(spec) == {"interface", "arrays", "columns", "move_slot", "id_columns", "vocab", "types", "volatiles", "hash"}
-    assert spec["interface"] == "D1"
+    assert spec["interface"] == "D2"
     assert spec["hash"] == PINNED_HASH and re.fullmatch(r"[0-9a-f]{16}", spec["hash"])
     assert list(spec["arrays"]) == list(cg.DoublesOpenObs._fields)
     for name, (shape, dtype, lo, hi, what) in spec["arrays"].items():
@@ -121,7 +121,7 @@ def test_contract_holds_the_hash():
     # the contract ships with the repository: a missing file is a failure
     assert os.path.isfile(CONTRACT), CONTRACT
     text = open(CONTRACT, encoding="utf-8").read()
-    assert "\nInterface D1," in text
+    assert "\nInterface D2," in text
     assert "spec hash `%s`" % cg.doubles_open_spec()["hash"] in text
 
 

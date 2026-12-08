@@ -611,7 +611,7 @@ impl PyDoublesEnv {
         py.detach(move || guarded(|| env.observe_open(of_seat, out, threads))).map_err(err)
     }
 
-    /// Per-seat mode: plays a table of pairs (interface D1 section 6.1): `pairs0` int32 [N, K0] and `pairs1`
+    /// Per-seat mode: plays a table of pairs (interface D2 section 6.1): `pairs0` int32 [N, K0] and `pairs1`
     /// int32 [N, K1] (C-contiguous, read as given), each game's candidate pairs for seat 0 and seat 1, -1
     /// padding. Returns the `DoublesCells` of every (i, j) of every game not skipped; changes nothing in the
     /// environment. Runs without the GIL on the environment's workers.
@@ -765,7 +765,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 
 /// The doubles observation's buffers and layout for Python.
-mod obs_bufs {
+pub(crate) mod obs_bufs {
     use crate::tensors::{disjoint, slice_mut, span, writable};
     use crate::err;
     use env::doubles::observe::DObsBatch;

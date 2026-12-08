@@ -1,10 +1,10 @@
 # CG doubles open observation contract
 
-Interface D1, the perfect-information observation of the per-seat mode. Owned by CG. What a model receives
+Interface D2, the perfect-information observation of the per-seat mode. Owned by CG. What a model receives
 from CG at each seat decision of a per-seat doubles game (`DoublesEnv(..., per_seat=True, ruleset=...)`:
 four of six brought, two Pokémon on the field per side; the ruleset is the environment's argument). It
 writes down section 3 of `docs/doubles-interface.md`
-(interface D1) as a contract; the decisions, the actions and the simulator calls are in that file's sections
+(interface D2) as a contract; the decisions, the actions and the simulator calls are in that file's sections
 1, 2 and 6. The per-position observation (`observe()`, `contracts/MODEL-DOUBLES.md` 0.3) is unchanged and
 separate.
 
@@ -52,7 +52,7 @@ pair of candidates, the turn played with both, stopped at its next asked decisio
 the same checks. A cell's game never restarts: a finished cell is all zero with `kind` 255 for either seat, also
 over what `out` held. In Rust: `env::doubles::cells::DCells::observe_open`.
 
-`cg.doubles_open_spec()` gives `interface` ("D1"), `arrays` (name: shape of one observation, dtype, lo, hi,
+`cg.doubles_open_spec()` gives `interface` ("D2"), `arrays` (name: shape of one observation, dtype, lo, hi,
 meaning; the batch entries included), `columns` (per float array: name, offset, size, lo, hi, meaning),
 `move_slot` (the columns inside one move slot of `rows`, the same way), `id_columns` with their
 vocabularies, `vocab` sizes (`row`: the rows a row id indexes), `types` (the type order), `volatiles` (the
@@ -132,8 +132,8 @@ move slots:
 | `rows.volatiles`, `first_turn`, `protect_run` | the true ones for both sides |
 | `row_ids` item, ability, form | true for both sides; column 8 is the true ability, 9 and 10 are 0 |
 | Illusion | an Illusion user is its own row everywhere, also in `last` and `pos_rows`; the Pokémon it imitates is untouched |
-| `positions.speed` | exact: lowest equals highest |
-| `positions.before`, `after` | from exact speeds; a tie sets neither |
+| `positions.speed` | the speed estimate over the true stats, item, ability, status, boosts and field (section 5): lowest equals highest |
+| `positions.before`, `after` | from these speeds; a tie sets neither |
 | `positions.best_hit`, `actions.switch_taken` | over all their moves |
 | `actions` | damage, speed and switch columns from true stats, items and abilities, for each own position by itself: the ally's choice is not counted |
 | `actions` rows | filled for every single action of the position that appears in a legal pair; zeros otherwise |
@@ -239,7 +239,7 @@ Batch entries (one per observation, after the arrays):
 | Columns | Name | Range | Meaning |
 |---|---|---|---|
 | 0 | `occupied` | 0 .. 1 | a Pokémon not fainted stands here |
-| 1–2 | `speed` | 0 .. 4 | effective speed / 500 (clip 4), exact: lowest equals highest |
+| 1–2 | `speed` | 0 .. 4 | effective speed / 500 (clip 4), the speed estimate over the true values: lowest equals highest |
 | 3–6 | `before` | 0 .. 1 | moves before position j (positions order) at equal priority: strictly faster, Trick Room counted; a tie sets neither |
 | 7–10 | `after` | 0 .. 1 | moves after position j at equal priority |
 | 11–14 | `slot_conditions` | 0 .. 1 | at this position: Wish, Future Sight / Doom Desire, Healing Wish, Revival Blessing |
@@ -318,7 +318,7 @@ Type order (every type column): bug, dark, dragon, electric, fairy, fighting, fi
 
 Volatile order (`rows` volatiles): aquaring, attract, charge, confusion, curse, disable, dragoncheer, encore, flashfire, focusenergy, gastroacid, healblock, imprison, ingrain, leechseed, magnetrise, mustrecharge, octolock, partiallytrapped, powershift, powertrick, saltcure, smackdown, stockpile, substitute, syrupbomb, taunt, torment, uproar, yawn, trapped, protosynthesis, quarkdrive, banefulbunker, beakblast, destinybond, electrify, endure, focuspunch, followme, helpinghand, kingsshield, protect, ragepowder, roost, spikyshield, commanding, commanded.
 
-Interface D1, spec hash `c03c82ecd69f2b73`.
+Interface D2, spec hash `038f226ea13a1f6a`.
 <!-- columns:end -->
 
 ## 3. What `doubles_open_check` tests
@@ -371,8 +371,8 @@ raises naming the first array that fails:
 
 | Item | Value |
 |---|---|
-| Interface | D1 (`docs/doubles-interface.md`) |
-| Column tables | `obs/src/doubles/open.rs` (`INTERFACE` D1); the hash is in the generated list |
+| Interface | D2 (`docs/doubles-interface.md`) |
+| Column tables | `obs/src/doubles/open.rs` (`INTERFACE` D2); the hash is in the generated list |
 | Widths | rows 219, row ids 11, field 59, positions 19, last 8 + 2, context 3, actions 2 × 45 × 46, pair mask 45 × 45 |
 | Game data | CG's engine tables, under the ruleset the environment is given (`ruleset=`) |
 

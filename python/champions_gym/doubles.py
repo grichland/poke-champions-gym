@@ -655,7 +655,7 @@ def new_doubles_obs(games: int) -> DoublesObs:
 
 
 def doubles_open_spec() -> dict:
-    """The open observation's layout (contracts/MODEL-DOUBLES-OPEN.md): ``interface`` ("D1"), ``arrays``
+    """The open observation's layout (contracts/MODEL-DOUBLES-OPEN.md): ``interface`` ("D2"), ``arrays``
     {name: (shape of one observation, dtype, lo, hi, meaning)} in `DoublesOpenObs` order (the batch entries
     last, shape ()), ``columns`` {array: [(name, offset, size, lo, hi, meaning)]} for the float arrays,
     ``move_slot`` [(name, offset, size, lo, hi, meaning)] inside one move slot of ``rows``, ``id_columns``

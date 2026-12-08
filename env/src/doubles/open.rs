@@ -1,4 +1,4 @@
-//! The open (perfect-information) observation of per-seat games (`obs::doubles::open`, interface D1
+//! The open (perfect-information) observation of per-seat games (`obs::doubles::open`, interface D2
 //! section 3): for each game the pending seat's or a given seat's observation from its open view and true
 //! options, with the batch entries, written into caller-provided flat arrays shaped [N, ...] on the
 //! environment's workers. Nothing in the environment changes.
@@ -70,7 +70,7 @@ impl DOpenBatch<'_> {
     }
 
     /// Game `i`'s arrays (relative to this batch).
-    fn one(&mut self, i: usize) -> DOpenOut<'_> {
+    pub(super) fn one(&mut self, i: usize) -> DOpenOut<'_> {
         let s = |k: usize| i * LENS[k]..(i + 1) * LENS[k];
         DOpenOut {
             rows: &mut self.rows[s(0)],
@@ -87,7 +87,7 @@ impl DOpenBatch<'_> {
         }
     }
 
-    fn set(&mut self, i: usize, e: &OpenEntries) {
+    pub(super) fn set(&mut self, i: usize, e: &OpenEntries) {
         self.seat[i] = e.seat;
         self.kind[i] = e.kind;
         self.slot[i] = e.slot;

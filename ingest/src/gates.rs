@@ -16,6 +16,7 @@ use std::path::Path;
 
 pub mod follower;
 pub mod games;
+pub mod labels;
 pub mod mirrored;
 pub mod report;
 pub mod state;
@@ -75,6 +76,8 @@ pub struct Counts {
     pub state: StateCounts,
     /// the mirror check on the tapes' own text
     pub mirror: mirrored::MirrorCounts,
+    /// the seat labels
+    pub labels: labels::LabelCounts,
     /// examples by key (bounded)
     pub examples: BTreeMap<String, Vec<String>>,
 }
@@ -115,6 +118,7 @@ impl Counts {
         self.follow.merge(o.follow);
         self.state.merge(o.state);
         self.mirror.merge(o.mirror);
+        self.labels.merge(o.labels);
         for (k, v) in o.examples {
             let e = self.examples.entry(k).or_default();
             for x in v {
@@ -480,6 +484,7 @@ pub fn run_tape(path: &Path, max: usize) -> Counts {
     if let Some(fsteps) = follower::check(&tin, &mut c.follow, &mut ex) {
         state::check(&tin, &fsteps, &mut c.state, &mut ex);
         mirrored::check(&tin, &fsteps, &mut c.mirror, &mut ex);
+        labels::check(&tin, &fsteps, &mut c.labels, &mut ex);
         // the same log read again
         let mut again = follower::FollowCounts::default();
         let mut quiet = |_: String, _: String| {};

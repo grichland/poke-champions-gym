@@ -1,5 +1,5 @@
 //! The perfect-information ("open") doubles observation of one seat (docs/doubles-interface.md section 3,
-//! interface D1): both team sheets in full, the other side's choice of four only as far as it has been seen.
+//! interface D2): both team sheets in full, the other side's choice of four only as far as it has been seen.
 //! Written from the seat's open view (`DView::preview_open`) and its true options alone; the arrays of the
 //! per-position contract (0.3) are written by the same code (`Ctx`), so the shared column tables keep their
 //! names, offsets, widths and ranges. Rows gain `first_turn` and `protect_run`; `context` says the kind of
@@ -15,7 +15,7 @@ use players::doubles::view::{DView, ItemSeen, ROSTER};
 use players::doubles::Decision;
 
 /// The interface these tables implement.
-pub const INTERFACE: &str = "D1";
+pub const INTERFACE: &str = "D2";
 
 pub const N_ROWS: usize = l::N_ROWS;
 pub const N_POS: usize = l::N_POS;
@@ -86,7 +86,7 @@ pub static FIELD_COLS: &[Col] = table! {
 
 pub static POS_COLS: &[Col] = table! {
     l::P_OCC, "occupied", 1, 0.0, 1.0, "a Pokémon not fainted stands here";
-    l::P_SPEED, "speed", 2, 0.0, 4.0, "effective speed / 500 (clip 4), exact: lowest equals highest";
+    l::P_SPEED, "speed", 2, 0.0, 4.0, "effective speed / 500 (clip 4), the speed estimate over the true values: lowest equals highest";
     l::P_BEFORE, "before", 4, 0.0, 1.0, "moves before position j (positions order) at equal priority: strictly faster, Trick Room counted; a tie sets neither";
     l::P_AFTER, "after", 4, 0.0, 1.0, "moves after position j at equal priority";
     l::P_SLOT, "slot_conditions", 4, 0.0, 1.0, "at this position: Wish, Future Sight / Doom Desire, Healing Wish, Revival Blessing";
@@ -761,6 +761,6 @@ mod tests {
     #[test]
     fn the_hash_is_pinned() {
         // changes only with the interface: a new value means a new interface version
-        assert_eq!(spec_hash(), "c03c82ecd69f2b73", "{}", canonical_text());
+        assert_eq!(spec_hash(), "038f226ea13a1f6a", "{}", canonical_text());
     }
 }

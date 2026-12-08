@@ -1,4 +1,4 @@
-//! `expand` and its cells (`env::doubles::cells`, interface D1 section 6.1): every cell equals the same turn
+//! `expand` and its cells (`env::doubles::cells`, interface D2 section 6.1): every cell equals the same turn
 //! played by hand and the bare engine's replay (`expand_check`, the code behind `doubles_expand_check`), with
 //! all four rows of the numbering table; the environment changes in nothing and plays on as a twin that
 //! never expanded; every kind of stop occurs (built teams, an origin near the step cap, and an origin State

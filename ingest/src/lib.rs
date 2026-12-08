@@ -9,7 +9,9 @@
 //! - `picks`: the picks read from the whole log, and the games refused;
 //! - `build`: the State builder from the record at a decision, the sheets and the picks, with the table of
 //!   rules for what a public log cannot show (`FILL_RULES`) and the observation columns each reaches;
-//! - `label`: what a position's label allows among its legal choices;
+//! - `label`: what a position's label allows among its legal choices, and a seat's label over its legal pairs;
+//! - `game`: a game of a clean set as steps built on demand, the seats asked at each and their labels;
+//! - `turn`: the one-turn check: a step's known pairs played from its State against the next step;
 //! - `diff`: every difference between two States, by field;
 //! - `mirror`: a game relabelled into the frame of picks read from its log (slots renumbered, positions
 //!   exchanged on a mirrored side);
@@ -19,6 +21,7 @@
 pub mod build;
 pub mod diff;
 pub mod follow;
+pub mod game;
 #[cfg(feature = "harness")]
 pub mod gates;
 pub mod hp;
@@ -26,6 +29,7 @@ pub mod label;
 pub mod line;
 pub mod mirror;
 pub mod picks;
+pub mod turn;
 pub mod write;
 
 pub use build::FILL_RULES;

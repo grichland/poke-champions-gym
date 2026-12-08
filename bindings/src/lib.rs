@@ -24,10 +24,11 @@ use pyo3::types::PyBytes;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
-mod doubles;
+pub(crate) mod doubles;
 pub(crate) mod game;
 mod live;
 mod masks;
+mod replays;
 mod scorer;
 mod tensors;
 mod view;
@@ -1140,6 +1141,7 @@ fn _cg(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tensors::learnset_into, m)?)?;
     game::register(m)?;
     doubles::register(m)?;
+    replays::register(m)?;
     live::register(m)?;
     masks::register(m)?;
     scorer::register(m)?;

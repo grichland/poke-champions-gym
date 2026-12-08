@@ -29,6 +29,7 @@ pub mod cells;
 pub mod live;
 pub mod observe;
 pub mod open;
+pub mod replays;
 pub mod snapshot;
 pub mod twin;
 pub mod versions;
@@ -205,6 +206,39 @@ pub struct DSlot {
     unasked_run: u32,
     /// per-seat mode: the slot gave up drawing games (`MAX_UNASKED_RUN` in a row ended unasked)
     pub stuck: bool,
+    /// the game's start and steps, kept when on (tools); off by default, never copied
+    pub trace: Recorder,
+}
+
+/// A game's start (State and rows) and every step played since.
+#[derive(Clone, Debug, Default)]
+pub struct Trace {
+    pub start: (State, Vec<Row>),
+    pub steps: Vec<TraceStep>,
+}
+
+/// One step played: each side's choices, the step's rows and the State after it.
+#[derive(Clone, Debug)]
+pub struct TraceStep {
+    pub choices: [Option<[PosChoice; MAX_ACTIVE]>; SIDES],
+    pub rows: Vec<Row>,
+    pub after: State,
+}
+
+/// A slot's trace when switched on. A copy of the slot (a cell, a clone) gets an empty one.
+#[derive(Default)]
+pub struct Recorder(pub Option<Box<Trace>>);
+
+impl Clone for Recorder {
+    fn clone(&self) -> Self {
+        Recorder(None)
+    }
+}
+
+impl std::fmt::Debug for Recorder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Recorder")
+    }
 }
 
 /// What a game's step reads; the counts it adds go to `c`.
@@ -335,6 +369,7 @@ impl DSlot {
             fresh: false,
             unasked_run: 0,
             stuck: false,
+            trace: Recorder(None),
         }
     }
 
@@ -464,6 +499,10 @@ impl DSlot {
                 ov[seat].start(&self.state, picks[seat], picks[1 - seat], &self.rows);
             }
         }
+        if let Some(t) = self.trace.0.as_mut() {
+            t.start = (self.state, self.rows.clone());
+            t.steps.clear();
+        }
         cx.c.rows += self.rows.len() as u64;
         self.act_rows.extend_from_slice(&self.rows);
         self.act_steps += 1;
@@ -577,6 +616,9 @@ impl DSlot {
             for seat in 0..SIDES {
                 ov[seat].update(&self.state, p[1 - seat], &self.rows);
             }
+        }
+        if let Some(t) = self.trace.0.as_mut() {
+            t.steps.push(TraceStep { choices: ch, rows: self.rows.clone(), after: self.state });
         }
         self.settle(cx)
     }
@@ -774,6 +816,16 @@ impl DSlot {
     /// draw and no picker is used for it (`pickers` are the slot's for the games after it). Err with the
     /// reason when the game ends or stops before any decision is asked.
     pub fn seat_with(cx: &mut DCtx, index: usize, teams: [Team; 2], ids: [usize; 2], picks: [[u8; 4]; 2], episode_seed: u64, pickers: [&'static str; 2]) -> Result<DSlot, String> {
+        DSlot::seat_with_trace(cx, index, teams, ids, picks, episode_seed, pickers, false)
+    }
+
+    /// `seat_with` with the recorder on from the start (`trace`).
+    pub fn seat_with_recorder(cx: &mut DCtx, index: usize, teams: [Team; 2], ids: [usize; 2], picks: [[u8; 4]; 2], episode_seed: u64, pickers: [&'static str; 2]) -> Result<DSlot, String> {
+        DSlot::seat_with_trace(cx, index, teams, ids, picks, episode_seed, pickers, true)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn seat_with_trace(cx: &mut DCtx, index: usize, teams: [Team; 2], ids: [usize; 2], picks: [[u8; 4]; 2], episode_seed: u64, pickers: [&'static str; 2], record: bool) -> Result<DSlot, String> {
         for p in &picks {
             if p.iter().any(|&x| x as usize >= players::doubles::view::ROSTER) || (0..4).any(|i| p[..i].contains(&p[i])) {
                 return Err(format!("seat_with: picks {:?} are not four distinct roster indices", p));
@@ -783,6 +835,9 @@ impl DSlot {
         s.seat_mode = Some(pickers);
         s.begin(ids, teams, episode_seed);
         s.seat_fresh();
+        if record {
+            s.trace = Recorder(Some(Box::default()));
+        }
         let before = cx.c.problems.counts.clone();
         match s.seat_play_to_first(cx, picks) {
             None => Ok(s),

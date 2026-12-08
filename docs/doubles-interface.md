@@ -274,8 +274,8 @@ The same decisions, written by stepping the replay environment: a folder of `row
 
 - Engine games written as log lines and read back give the engine's own state at every decision.
 - On the real games, inside Champions Gym: playing a decision's known pairs one turn from its ingested state
-  lands inside what the next ingested state shows (HP inside the roll range, the same faints and field). The rate is reported per
-  turn, with the games that fail.
+  lands inside what the next ingested state shows (HP inside the roll range, the same faints and field). The
+  rate is reported per turn, with the games that fail.
 - The same log ingested twice gives identical output; the replay environment and the row files hold identical
   arrays; `doubles_open_check` passes on every file.
 
@@ -311,19 +311,19 @@ cg.doubles_open_check(obs) -> None      # raises with the first array that break
 - **`observe_open`:** `seat=None` gives each game's pending seat. `seat=0` or `1` gives that seat's observation
   for every game, pending or not (section 3). `out` is written into when given.
 - **`act`** takes one entry per game, for the pending seat of each.
-- **`results()`** describes the games the last `act` ended, as today: `done`, `winner` (0 or 1; −1 for a tie
-  or a truncated game), `turns`, `truncated`, `episode`, `stop` (why a truncated game stopped: 1 the step cap,
-  2 to 4 an engine problem). A finished game restarts inside that same `act` with new
-  teams and new picks: `pending` and `observe_open` then show the new game's first decision, with the next
-  `episode` and `decision` 0 (not necessarily on turn 1). A game that ends before either seat had a choice is not
-  in `results()`: it is counted in `counters()["unasked"]` and its `episode` number is skipped. 64 such games in a
-  row in one slot raise an error naming the slot; after that error every later `act` raises the same error, and
-  the environment has to be made again. A game that reaches `max_steps` is truncated: `done` 1, `truncated` 1, `winner` −1. No
-  last observation of a finished game is given.
-- **`builtin_actions(name)`** gives each game's pending seat an answer in the same numbering. The built-in
-  players read only what their seat has been shown, as today, and choose inside the true mask. In this mode nothing is refused, so the true mask
-  is the only one there is, and choosing inside it can tell a built-in player of a trap or Imprison it has not
-  been shown, by the absence of a switch or move. The call does not use up the game's luck.
+- **`results()`** describes the games the last `act` ended, as today: `done`, `winner` (0 or 1; −1 for a tie or a
+  truncated game), `turns`, `truncated`, `episode`, `stop` (why a truncated game stopped: 1 the step cap, 2 to 4 an
+  engine problem). A finished game restarts inside that same `act` with new teams and new picks: `pending` and
+  `observe_open` then show the new game's first decision, with the next `episode` and `decision` 0 (not necessarily
+  on turn 1). A game that ends before either seat had a choice is not in `results()`: it is counted in
+  `counters()["unasked"]` and its `episode` number is skipped. 64 such games in a row in one slot raise an error
+  naming the game; after that error every later `act` raises the same error, and the environment has to be made
+  again. A game that reaches `max_steps` is truncated: `done` 1, `truncated` 1, `winner` −1. No last observation of
+  a finished game is given.
+- **`builtin_actions(name)`** gives each game's pending seat an answer in the same numbering. The built-in players
+  read only what their seat has been shown, as today, and choose inside the true mask. In this mode nothing is
+  refused, so the true mask is the only one there is, and choosing inside it can tell a built-in player of a trap
+  or Imprison it has not been shown, by the absence of a switch or move. The call does not use up the game's luck.
 - **Luck:** a game is fixed by the environment's `seed`, its `slot` and its `episode`, and is the same for any
   thread count.
 - **`restore`** writes only into a slot whose game has not been acted on since it started, and refuses a game
@@ -354,10 +354,10 @@ child = env.expand(pairs0, pairs1, seed)
   is allowed.
 - For each game and each (i, j) with both pairs given, the turn is played once: one *cell*. Cells are numbered
   by game, then i, then j; skipped games have none.
-- **Luck:** all cells of one game start from the same luck, `doubles_cell_seed(seed, slot, episode, decision)`
-  (a public call), with the game's own `slot` and `episode` and the pending seat's `decision` at the call; at
-  depth 2 `slot` is the cell number in the child. Cells that play differently use it differently, so this narrows the difference luck makes between
-  cells; it does not remove it. A cell's later decisions go on with its own luck.
+- **Luck:** all cells of one game start from the same luck, `doubles_cell_seed(seed, slot, episode, decision)` (a
+  public call), with the game's own `slot` and `episode` and the pending seat's `decision` at the call; at depth 2
+  `slot` is the cell number in the child. Cells that play differently use it differently, so this narrows the
+  difference luck makes between cells; it does not remove it. A cell's later decisions go on with its own luck.
 - `child` holds the C cells and has these calls:
 
 | Call | Result |
@@ -369,10 +369,10 @@ child = env.expand(pairs0, pairs1, seed)
 | `child.act(actions)` | int [C]; −1 leaves a cell as it is; an entry for a finished cell is ignored |
 | `child.expand(pairs0, pairs1, seed)` | the same one level deeper; its `origin.game` numbers this child's cells |
 
-- A cell's batch entries: `slot` is the cell number for live cells (a finished cell's entries are zero),
-  `episode` that of its origin game, and `decision` and `turn` go on from the origin game's. Decision numbering
-  in a cell: when seat 0 is pending and seat 1 has two or more legal pairs, the cell's next asked decision is
-  D+2 (D+1 is seat 1's decision of this turn, answered by its candidate); otherwise D+1.
+- A cell's batch entries: `slot` is the cell number for live cells (for a finished cell every entry but `kind` is
+  zero, and `kind` is 255), `episode` that of its origin game, and `decision` and `turn` go on from the origin
+  game's. Decision numbering in a cell: when seat 0 is pending and seat 1 has two or more legal pairs, the cell's
+  next asked decision is D+2 (D+1 is seat 1's decision of this turn, answered by its candidate); otherwise D+1.
 - A cell stops at its next asked decision: a replace, or the next turn's first decision. When both seats must
   replace, seat 0 is asked first and seat 1 does not see its answer. A cell's games never restart.
 - The caller answers a cell's replaces with `child.act` until its `kind` is 1 or it is finished, and passes −1
@@ -415,8 +415,8 @@ request, before phase L2 starts.
   1. They are built the way ingested games are (section 5): the battle as followed, plus a rule for what is not
   known, here the guess.
 - The same calls work on it: `observe_open` for either seat, and `expand` once it exists.
-- The observation marks their members only from what has been seen (section 3), so for play from the network
-  alone the versions differ only in their builds. The games behind them each hold a guess of their four, which `expand`
+- The observation marks their members only from what has been seen (section 3), so for play from the network alone
+  the versions differ only in their builds. The games behind them each hold a guess of their four, which `expand`
   needs.
 - For the network's history window it gives our last decisions again under each version's builds.
 - The player is one player with options. From the network alone: the pair probabilities are averaged over the
@@ -475,7 +475,8 @@ were accepted and are in the text above as D2; IR-1 was declined (`observe_open`
 | IR-7 | Section 6, `builtin_actions`: say that choosing inside the true mask can tell a built-in player of a trap or Imprison it has not been shown, by the absence of a switch or move | DP-Q27 says the built-in players play with what a player would see. In this mode nothing is refused, so the true mask is the only one there is. 0.5% of decisions in the checks | Nothing: built this way |
 | IR-8 | Section 6: say what a slot is after the error of IR-3 (today: every later `act` raises the same error; the environment has to be made again) | Not specified in D1 | Nothing |
 
-From the Champions Gym side after phase C2 (the open observation). Each says what was built. IR-9 to IR-11 were accepted and are in the text above as D2.
+From the Champions Gym side after phase C2 (the open observation). Each says what was built. IR-9 to IR-11 were
+accepted and are in the text above as D2.
 
 | Id | What | Why | Blocks |
 |---|---|---|---|
@@ -483,7 +484,8 @@ From the Champions Gym side after phase C2 (the open observation). Each says wha
 | IR-10 | Section 3, `first_turn`: "has not tried a move since it came in" becomes "the engine's entry counter: 1 from the Pokémon's entry until its first move action". A try that was stopped (flinch, sleep, full paralysis, recharge) counts as the move action; so does a move copied through Dancer. It is 1 whether or not the Pokémon can act, and a Pokémon given no move action keeps 1 (a commanding Tatsugiri, as long as it commands). Ally Switch is not an entry | This is what the engine uses for first-turn moves (Fake Out, First Impression), so the column tells the network exactly when those work | Nothing: built this way |
 | IR-11 | Section 3: (a) `rows.mega` "can Mega Evolve" is the game's own flag for the Pokémon (0 once its side has Mega Evolved), and `field.mega_used` is the game's record that the side has Mega Evolved, not whether the sheet lists a Mega species. (b) "exact speed" is the speed estimate over the true stats, item, ability, status, boosts and field; it does not model Unburden, Slow Start, the Speed boost of Protosynthesis and Quark Drive, Utility Umbrella cancelling Swift Swim or Chlorophyll, or an ability suppressed by Gastro Acid, Neutralizing Gas or an ability-ignoring move. Where these apply, `speed`, `before`, `after`, `switch_faster` and `switch_slower` follow the estimate, not the engine | (a) A sheet's listed Mega of a member not yet seen would otherwise tell a seat which members were brought. (b) The speed columns come from the same function the built-in players use; the engine's own turn order is not exposed per position | Nothing: built this way; (b) is listed in the contract's limits |
 
-From the Champions Gym side after phase C5 (`expand`, section 6.1). Each says what was built. IR-12 to IR-16 were accepted and are in the text above as D2.
+From the Champions Gym side after phase C5 (`expand`, section 6.1). Each says what was built. IR-12 to IR-16 were
+accepted and are in the text above as D2.
 
 | Id | What | Why | Blocks |
 |---|---|---|---|
@@ -493,7 +495,9 @@ From the Champions Gym side after phase C5 (`expand`, section 6.1). Each says wh
 | IR-15 | 6.1: one call's cells are limited to 4 GiB (about 16.6 KB a cell), with an error beyond it. A candidate outside -1 and 0 to 2024 raises before anything is played. `origin.i` and `origin.j` are column numbers with padding counted. A child with no cells is allowed. | Limits and edge cases the text leaves open. | Nothing. |
 | IR-16 | 6.1: the luck of a cell is `doubles_cell_seed(seed, slot, episode, decision)` with the game's own `slot`, `episode` and the pending seat's `decision` at the call (a new public call); at depth 2 `slot` is the cell number in the child. Decision numbering in a cell: when seat 0 is pending and seat 1 has two or more legal pairs, the cell's next asked decision is D+2 (D+1 is seat 1's decision of this turn, answered by its candidate); otherwise D+1. | The player needs both to line a cell's history up with the game's, and to get the same table again from the same seed. | The table player's history window (network side M4). |
 
-From the Champions Gym side with the first stage of phase L3 (the live contract `contracts/LIVE-DOUBLES.md` and its message layer). Not decided. The session itself is not built yet: these say what the later stages build unless the owner decides otherwise.
+From the Champions Gym side with the first stage of phase L3 (the live contract `contracts/LIVE-DOUBLES.md` and its
+message layer). Not decided. The session itself is not built yet: these say what the later stages build unless the
+owner decides otherwise.
 
 | Id | What | Why | Blocks |
 |---|---|---|---|
@@ -501,3 +505,17 @@ From the Champions Gym side with the first stage of phase L3 (the live contract 
 | IR-30 | Section 8, "the session returns it as the action to tap" and "asks again": the reply is two orders, the left position then the right, in the game's own letters (the session undoes its mirroring, ours and theirs), with `forced` and `pass` for a position that has no choice. A refusal is a new request with `refused`. The loop: the ranked pairs in order, the player again when the ranking is used up, at most 32 refusals, then a seeded legal pair. A refused switch at a named position is remembered while the same foes stand. The mask handed to the player is the game's offer, never the engine's. After a cut the session sends no orders: the reply names the cut and the controller acts alone | The sentence is a one-line outline; the player's `ranking` depends on the exact loop | The network side's player; the ladder entry point |
 | IR-31 | Section 8, "Team preview on the ladder is answered by the session's own picker": the picks reply is four indices, the two leads first in roster order, then the other two in roster order. The picks named at the battle's start are as played (first at the left; our side is then mirrored when the leads stand against roster order, and the session undoes that in every message) and are answered as given. The picker is `random` or a built-in name. Their six are the species the preview shows, in the order shown; no team sheet is read | Section 2 says leads stand left and right in roster order and the brought slots are the two leads in roster order, then the other two; this says how our side keeps that on a real game | The ladder entry point |
 | IR-32 | Sections 8 and 9: a version waiting on a replace in the middle of a turn holds only the end-of-turn part of that turn (the other actors' moves are not rebuilt); `act` on it is allowed and skips the rest of the turn; the session does not play a table from it; the ladder `context` for such a decision is "a replace in the middle of a turn", as section 3 says | Section 9 says an ingested game can be read but not played on, while a guessed version can be played on one turn at a time: the two statements meet here | The ladder entry point; the table player at replaces (it skips them) |
+
+From the Champions Gym side after phase C4 (the labels of Showdown games, the replay environment and the row
+files). Each says what was built. IR-21 was decided by the owner as written here; the others are not decided. IR-23
+is withdrawn and its number is not used again.
+
+| Id | What | Why | Blocks |
+|---|---|---|---|
+| IR-17 | Section 5.5: the row files also hold `cut` (uint8) and `held_out` (uint8) per row, the game's value on every row of the game; `slot` in the files is the game's index in the set | The network side's store reads both per row; a chunk's own slot would collide across files, and the store keys a game by `(slot, seat)` | Nothing: built this way |
+| IR-18 | Section 5.3, games left out: the list gains a team the ruleset refuses, the log's roster is not the team's, a line that does not parse, fewer than two leads shown, no seat was ever asked, cut before the first asked decision; and a list of cut causes: a line the reader cannot place, a build or option error, a label that meets no legal pair, a seat or kind the built State disagrees with | The replay environment counts each; the manifest of the row files holds the counts | Nothing: built this way |
+| IR-19 | Section 5.1, "cut": a cut found by the reader drops the whole turn; a cut found while building or labelling drops the failing step and the later ones (the earlier steps of that turn were read in full by the reader, so their labels are complete) | 5.1 says "the last turn read in full"; a label or build failure is found step by step | Nothing: built this way |
+| IR-20 | Section 5.4: the added attributes and calls `episodes`, `held_out`, `left_out`, `report`, `turn_check` and `cut_causes`; the ruleset is read from the set's manifest (a manifest without one is refused); `slot` is the game's index among the games held and `episode` its index in the set; a set folder holds `games.jsonl.gz` (or `games.jsonl`), `teams.json` and `manifest.json` | The class has to find the ruleset, and the interface names none; the extra calls are what the checks and the manifest read | Nothing: built this way |
+| IR-21 | Section 5.3, `forfeit`: 1 for a game that ended by an explicit forfeit only; a loss through inactivity has `forfeit` 0. The manifest of the row files keeps `end` per game, so the two can be told apart | Decided by the owner | Nothing: built this way |
+| IR-22 | Section 5.6, second check: the one-turn check plays only the known pairs of steps that are not replaces in the middle of a turn. The stop numbers stay with the owner; the tool takes them as options and calls them proposed | The builder rebuilds only the end-of-turn part at a replace in the middle of a turn, so the engine cannot play the rest of that turn | Nothing: built this way |
+| IR-23 | Withdrawn: the interface has no class word "unseen" and no array carries it; "unseen" for a decision widened by the filled-in rule is a counting word of the manifest only | | |

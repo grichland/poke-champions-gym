@@ -1,4 +1,4 @@
-//! `DoublesCells`: the cells `DoublesEnv.expand` makes (env::doubles::cells, interface D1 section 6.1).
+//! `DoublesCells`: the cells `DoublesEnv.expand` makes (env::doubles::cells, interface D2 section 6.1).
 
 use super::obs_bufs::OpenBufs;
 use crate::{err, guarded, panic_text, read_ints};

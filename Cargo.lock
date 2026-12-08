@@ -17,6 +17,7 @@ dependencies = [
  "cg-engine",
  "emit",
  "env",
+ "ingest",
  "obs",
  "players",
  "rig",
@@ -53,6 +54,7 @@ dependencies = [
  "battle",
  "cg-engine",
  "emit",
+ "ingest",
  "obs",
  "players",
 ]

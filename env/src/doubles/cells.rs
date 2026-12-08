@@ -1,4 +1,4 @@
-//! Cells (interface D1 section 6.1): copies of per-seat games in which both seats' pairs for the current
+//! Cells (interface D2 section 6.1): copies of per-seat games in which both seats' pairs for the current
 //! turn are given and the turn is played, each to its next asked decision or its end (`DoublesEnv::expand`,
 //! `DCells::expand`). A cell never restarts. It keeps its origin game's episode, step count and decision
 //! numbers, and draws its luck from `cell_seed`. Nothing in the environment or in a parent `DCells` changes.
@@ -329,7 +329,7 @@ impl DoublesEnv {
         DCellsCtx { cfg: self.cfg, pool: self.pool.clone(), workers: self.workers.clone(), threads: self.threads() }
     }
 
-    /// Plays a table of pairs (interface D1 section 6.1): `pairs0` N x `k0` and `pairs1` N x `k1` values,
+    /// Plays a table of pairs (interface D2 section 6.1): `pairs0` N x `k0` and `pairs1` N x `k1` values,
     /// row g the candidates of game g's seat 0 and seat 1, -1 padding. A game whose row is all -1 on either
     /// side is skipped. Every other game must wait on a turn decision of either seat, and every candidate
     /// must be legal for its seat; any error is returned before a cell is made. Each (i, j) of a game with

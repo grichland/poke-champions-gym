@@ -1,8 +1,9 @@
 # Showdown replay tools
 
 Tools that turn public Showdown doubles replays into a *clean set* for the doubles ingestor
-(`docs/doubles-plan.md` 4.5, `docs/doubles-interface.md` section 5). Standard library only; run them with any
-Python 3.10 or later from the repository root.
+(`docs/doubles-plan.md` 4.5, `docs/doubles-interface.md` section 5). Standard library only, except `rows.py` and
+`check_rows.py`, which need numpy and the champions_gym wheel of this repository; run them with any Python 3.10 or
+later from the repository root.
 
 | Tool | What it does |
 |---|---|
@@ -10,6 +11,8 @@ Python 3.10 or later from the repository root.
 | `sheets.py` | turns each side's open team sheet into a Champions Gym team, with stat points filled |
 | `clean.py` | turns raw replays into a clean set: battle lines with no names, teams, counts |
 | `tables.py` | builds the doubles build table and bring counts from a clean set, and measures them on its held-out games |
+| `rows.py` | turns a clean set into row files: every asked decision as the deciding seat's open observation and its labels |
+| `check_rows.py` | checks row files against their clean set, and runs the one-turn check on its games |
 | `common.py` | Showdown ids, file hashes and the private-folder check the tools share |
 
 ## Privacy rules
@@ -203,10 +206,81 @@ made-up counts file with its reference is in `env/tests/data` and is compared by
 Known limit: the reference finds a pair only under its sorted key `"A|B"`, as `tables.py` writes it; the engine
 reads either order.
 
+## rows.py
+
+```
+python tools/showdown/rows.py --set SET_DIR --out DIR [--threads N] [--chunk G] [--max-rows N] [--max-seconds S]
+       [--replace]
+```
+
+Reads the set through `champions_gym.DoublesReplays` (with `PYTHONPATH=python` after `bash tools/build/python-ext.sh`),
+in set order and in chunks of `--chunk` games (default 512), on `--threads` workers (default 1). Each chunk is
+stepped to its end; at every step the pending seat's open observation and labels of every game with a decision
+left are kept, after `doubles_open_check` passes on them.
+
+- **Rows**: one row per asked decision, a game's rows together in decision order, games in episode order. The
+  arrays are the nineteen of the open observation (`doubles_open_spec()["arrays"]`), the ten labels of
+  `ReplayLabels`, then `cut` and `held_out` (uint8, the game's value on every row). `slot` is rewritten to the
+  game's index in the set, so `(slot, episode)` is unique across files.
+- **Files**: `rows-00000.npz`, `rows-00001.npz`, ...; a file is closed when the next game would pass `--max-rows`
+  (default 100,000); a game is never split, and one larger than the cap stops the run. The boundaries depend on
+  the games' row counts only. The writer is deterministic (entries in name order, a fixed date, deflate level 1,
+  `.npy` 1.0, no pickles; written as `.part` and renamed): the same set gives byte-identical files for any
+  `--chunk` and `--threads` on one machine.
+- **Checks** before a chunk's rows go to a file (a failure stops the run with exit 1, names the episode and
+  writes no more files): shapes and dtypes; `kind` 1 or 2, `pending` 1, `seat` 0 or 1, `has_decision` 1;
+  `decision` 0, 1, 2, ... in each game; the allowed sets are 0/1, inside the pair mask, and meet in at least one
+  legal pair; `pair` is -1 or the one pair both sets name; `cut`, `held_out`, `format`, `series_game` equal within
+  a game, `team`, `completed`, `rating`, `outcome` within a seat of a game, and the two seats' `team` swapped.
+- **`manifest.json`** (sorted keys, no time, no path, no name): the tool and its version, the interface, the spec
+  hash and vocabulary sizes; `ingest` (the reader's version and fill rules, the set's stat-point options and fill
+  rule); `set` (the set manifest's SHA-256, ruleset, games, held-out rule); the number of teams; every array's
+  shape and dtype; what `slot` means; per file its rows, games and SHA-256; per game its episode, decisions,
+  file, first row, teams, cut and cut cause, forfeit, completed sides, held out, format, series, series game and
+  end; the counts (games read, kept, held out, rows, decisions by kind, label classes, position classes, games
+  cut, forfeits, ties, the forfeit check's counts); games left out by reason (the set manifest's and the
+  environment's) with the environment's episodes; cuts by cause and by line kind.
+- `--out` must lie outside every git work tree or be ignored there, and is refused when it holds row files or a
+  manifest, unless `--replace` (which deletes only those). `--max-seconds` (default 0, none) stops between
+  chunks: no manifest, the finished counts and "stopped", exit 2.
+- The console gets counts only, the seconds and the peak working set of the process.
+
+## check_rows.py
+
+```
+python tools/showdown/check_rows.py --set SET_DIR --rows DIR [--rows DIR2] [--ratings] [--turns SAMPLES]
+       [--stop-overall 0.80] [--stop-turn1 0.90] [--stop-reading 0.03] [--min-tested 5000] [--threads N]
+       [--max-seconds S]
+```
+
+Eight counts, each must be 0 (exit 1 otherwise):
+
+1. with two folders: files whose SHA-256 differ, manifests that differ, names in one only;
+2. `DoublesReplays` stepped to the end against the files: every row at the same game and decision, every array
+   compared by its bytes; rows missing, extra and different by array;
+3. `doubles_open_check` on each file: failing files;
+4. the checks of `rows.py`, re-derived from the arrays: failing rows;
+5. the manifest against the files: each file's rows, games and SHA-256, each game's entry, the counts (and the
+   ones only the environment knows against its report);
+6. a forbidden word (`rating`, `name`, `id`, `replay`, `time`, `date`, `path`) as a key of the manifest, of a game
+   entry or of the counts, or as a word of a file name;
+7. held out: teams in a held-out and in another game, series with games on both sides;
+8. per row, the game-level labels re-derived from the set's own `games.jsonl`: `outcome`, `forfeit` (an explicit
+   forfeit only), `rating`, `format`, `series_game`, `team`, `held_out`.
+
+`--turns SAMPLES` runs `DoublesReplays.turn_check(SAMPLES, 0)` in chunks of 64 games and prints the tested and
+inside turns by game turn (1 to 9, 10 and up) and overall, the skipped steps by reason, the shown HP values with
+no interval, the failing turns by cause and turn, the failing games by the cause of their first failing turn,
+the same by format, and the stop numbers marked proposed: a verdict only from `--min-tested` tested turns on.
+`--ratings` prints the sides of the games in the files by rating band, to the console only. `--max-seconds`
+stops between files or chunks: the finished counts and "stopped", exit 2, not a pass.
+
 ## Tests
 
 ```
 python -m pytest -p no:cacheprovider -q tools/showdown/tests
 ```
 
-They need no engine build and no network.
+They need no engine build and no network. The tests of `rows.py` and `check_rows.py` need numpy (they skip
+without it) and run on a fake `champions_gym` of made-up games; one test also runs `rows.py` with the real wheel on
+a few engine games when the wheel and the bench tool `doubles_replay_check` are built.

@@ -1479,7 +1479,7 @@ per-seat mode of `docs/doubles-interface.md` (the interface the doubles network 
   `observe_open()` and the legal pairs `legal_actions(g)`. `labels()` gives the decision id answered (counted
   per game from 0) and refused 0.
 - `observe_open(seat=None, out=None, threads=None)` gives the open (perfect-information) observation of
-  `contracts/MODEL-DOUBLES-OPEN.md` (interface D1) as a `cg.DoublesOpenObs` of [N, ...] arrays: both team
+  `contracts/MODEL-DOUBLES-OPEN.md` (interface D2) as a `cg.DoublesOpenObs` of [N, ...] arrays: both team
   sheets in full, of the other side's four only those that have stood on the field, `context` (turn, replace
   at the end of a turn, replace in the middle of one), `actions` for both own positions and the seat's
   `pair_mask` [45, 45], with the batch entries `seat, kind, slot, episode, decision, turn, pending,
