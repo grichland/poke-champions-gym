@@ -462,11 +462,11 @@ only (G2-7, G2-8.x).
 **Decision block** (G10-x), read from the Battle and the request:
 - At a replace with the turn's rows in: Revival Blessing (our active chose it), else fainted replacement
   (our active fainted), else our own pivot move (U-turn, Volt Switch, Flip Turn, Parting Shot, Chilly
-  Reception, Baton Pass, Shed Tail), else forced exit (Eject Button, Emergency Exit, Wimp Out, Red Card,
-  Roar-like).
+  Reception, Baton Pass, Shed Tail; also their Parting Shot our Magic Bounce reflected, which makes our
+  active its user), else forced exit (Eject Button, Emergency Exit, Wimp Out, Red Card, Roar-like).
 - G10-2.1: their active is on the field, alive, and has not acted this turn (on a normal turn: 1 when it is
-  alive). One taken out before acting by its own Emergency Exit, Wimp Out or Eject Button (against our
-  pivot move both sides switch, and its action never comes) gives 0.
+  alive). Hurting itself in its confusion is acting. One taken out before acting by its own Emergency Exit,
+  Wimp Out or Eject Button (against our pivot move both sides switch, and its action never comes) gives 0.
   G10-2.2: a fainted replacement while their active also fainted and they have Pokémon left (their switch
   at the same moment for another cause, a pivot move against our Emergency Exit, does not set it). G10-2.3:
   Shed Tail, or Baton Pass with a stat stage or a passable volatile.

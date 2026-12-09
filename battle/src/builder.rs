@@ -757,6 +757,7 @@ impl Builder {
         b.ctx.own_switch = None;
         b.ctx.delayed = false;
         b.ctx.last_hp = None;
+        b.ctx.bounced = [None; 2];
         for s in b.sides.iter_mut() {
             s.last = s.now;
             s.now = TurnRecord::default();
@@ -1046,6 +1047,7 @@ impl Builder {
             }
         }
         b.ctx.withdrawn[side.idx()] = None;
+        b.ctx.bounced[side.idx()] = None;
         if turn != START_TURN {
             if forced {
                 let r = &mut b.side_mut(side).now;
@@ -1209,6 +1211,10 @@ impl Builder {
         }
         if let Some(ab) = by_ability {
             self.reveal_ability(w, ab);
+            // a reflected Parting Shot switches out the Pokémon that reflected it (its user now) when it works
+            if id.data().self_switch != SelfSwitch::No {
+                self.battle.ctx.bounced[side.idx()] = Some((w.slot, id));
+            }
             return;
         }
         if let Some(c) = by_move {
