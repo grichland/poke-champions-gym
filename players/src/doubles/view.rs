@@ -10,10 +10,15 @@
 //! disguised goes to that row. When the disguise breaks, that row is put back as it was and the Illusion
 //! user becomes seen, with what it showed while disguised. A disguised Pokémon that faints is shown as the
 //! one it imitated fainting.
+//!
+//! An open view (`preview_open`, perfect information) fills both teams from their sets and reads every
+//! seen Pokémon of either side from the State, on the field or not; a member of the other side not yet
+//! seen keeps its preview fill. It applies no disguise and also keeps the open-only `DMon` facts.
 
 use crate::view::{build_stats, neutral_stats};
 use cg_engine::sim::battle::STRUGGLE;
 use cg_engine::sim::data::*;
+use cg_engine::sim::doubles::chooses_target;
 use cg_engine::sim::log::{vol_start_show, Fx, ItemWhat, Row, SideWhat, VolShow, Who};
 use cg_engine::sim::options::MonSpec;
 use cg_engine::sim::state::{State, MAX_ACTIVE, MAX_TEAM};
@@ -84,6 +89,18 @@ pub struct DMon {
     pub boosts: [i8; 7],
     pub vols: [Cond; MAX_VOLS],
     pub nvols: u8,
+    // written in an open view only (default otherwise)
+    /// on the field, not fainted, and no move tried since it came in (a first-turn move works)
+    pub first_turn: bool,
+    /// on the field: protecting moves that worked in a row as the engine counts them (1..3; 0 none)
+    pub protect_run: u8,
+    /// own, locked into a move of its slots: the target location the engine keeps (0 none or no target)
+    pub kept_loc: i8,
+    /// the game's own flag: the Mega form it can still Mega Evolve into
+    pub can_mega: Option<SpeciesId>,
+    /// own: the set's nature and stat points (Mega form stats)
+    pub nature: u8,
+    pub evs: [u8; 6],
 }
 
 impl DMon {
@@ -184,6 +201,8 @@ impl DSideView {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DView {
     pub seat: u8,
+    /// perfect information (`preview_open`): the other side is read as the own side is, without disguise
+    pub open: bool,
     pub turn: u16,
     pub sides: [DSideView; 2],
     /// weather and terrain (`c` NONE when there is none)
@@ -250,29 +269,54 @@ fn form_types(sp: SpeciesId) -> [Type; 2] {
     sp.data().types
 }
 
+/// A Pokémon's row from its set, as at team preview.
+fn fill_set(m: &mut DMon, s: &MonSpec) {
+    m.species = s.species;
+    m.form = s.species;
+    m.slot = -1;
+    m.position = -1;
+    m.stats = build_stats(s.species, s.nature, s.evs);
+    m.hp = m.stats[0];
+    m.maxhp = m.stats[0];
+    m.hp_pct = 100.0;
+    m.types = form_types(s.species);
+    m.moves = s.moves;
+    m.nmoves = s.nmoves;
+    m.item = if s.item.is_none() { ItemSeen::Gone } else { ItemSeen::Held(s.item) };
+    m.ability = Some(s.ability);
+    for k in 0..s.nmoves as usize {
+        m.pp[k] = s.moves[k].data().max_pp;
+        m.max_pp[k] = m.pp[k];
+    }
+}
+
+/// The move slot of a locked Pokémon's move `mv` (`State::locked_move`) at position `pos` and the target
+/// location the engine keeps: the two-turn move's own location, else the last one used; 0 for a move that
+/// takes none. None when its slots lack the move.
+pub fn kept_target(s: &State, side: usize, pos: usize, slot: usize, mv: MoveId) -> Option<(u8, i8)> {
+    let sd = &s.sides[side];
+    let m = &sd.mons[slot];
+    let i = m.moves().iter().position(|ms| ms.id == mv && !mv.is_none())?;
+    let kept = sd.pos[pos].vol(conds::TWOTURNMOVE).map(|v| v.data).filter(|&l| l != 0).unwrap_or(m.last_move_tloc);
+    let loc = if chooses_target(mv.data().target) && (-2..=2).contains(&kept) { kept } else { 0 };
+    Some((i as u8, loc))
+}
+
+/// The engine's run of protecting moves from its counter (3, 9, 27 and more).
+fn protect_run(counter: i16) -> u8 {
+    match counter {
+        c if c >= 27 => 3,
+        c if c >= 9 => 2,
+        _ => 1,
+    }
+}
+
 impl DView {
     /// The view at team preview: own team in full, the opponent's six species.
     pub fn preview(seat: u8, own: &[MonSpec; ROSTER], opp: &[MonSpec; ROSTER]) -> DView {
         let mut v = DView { seat, roster_of: [[-1; MAX_TEAM]; 2], ..DView::default() };
         for (i, s) in own.iter().enumerate() {
-            let m = &mut v.sides[0].mons[i];
-            m.species = s.species;
-            m.form = s.species;
-            m.slot = -1;
-            m.position = -1;
-            m.stats = build_stats(s.species, s.nature, s.evs);
-            m.hp = m.stats[0];
-            m.maxhp = m.stats[0];
-            m.hp_pct = 100.0;
-            m.types = form_types(s.species);
-            m.moves = s.moves;
-            m.nmoves = s.nmoves;
-            m.item = if s.item.is_none() { ItemSeen::Gone } else { ItemSeen::Held(s.item) };
-            m.ability = Some(s.ability);
-            for k in 0..s.nmoves as usize {
-                m.pp[k] = s.moves[k].data().max_pp;
-                m.max_pp[k] = m.pp[k];
-            }
+            fill_set(&mut v.sides[0].mons[i], s);
         }
         for (i, s) in opp.iter().enumerate() {
             let m = &mut v.sides[1].mons[i];
@@ -283,6 +327,26 @@ impl DView {
             m.stats = neutral_stats(s.species);
             m.hp_pct = 100.0;
             m.types = form_types(s.species);
+        }
+        v
+    }
+
+    /// The open view at team preview: both teams in full from their sets. A member of the other side is
+    /// read from the State once it has been seen; until then its row stays this fill.
+    pub fn preview_open(seat: u8, own: &[MonSpec; ROSTER], opp: &[MonSpec; ROSTER]) -> DView {
+        let mut v = DView::preview(seat, own, opp);
+        v.open = true;
+        for (rel, team) in [(0, own), (1, opp)] {
+            for (i, s) in team.iter().enumerate() {
+                let m = &mut v.sides[rel].mons[i];
+                fill_set(m, s);
+                // the engine's canMegaEvo at the start
+                m.can_mega = s.item.data().mega_stone.iter().find(|(from, _)| *from == s.species).map(|(_, to)| *to);
+                if rel == 0 {
+                    m.nature = s.nature;
+                    m.evs = s.evs;
+                }
+            }
         }
         v
     }
@@ -385,7 +449,7 @@ impl DView {
             Row::Enter { p, forced } => {
                 let rel = self.rel(p.0);
                 self.transformed[rel][p.1 as usize % MAX_TEAM] = false;
-                if rel == 1 {
+                if rel == 1 && !self.open {
                     self.disguise_on(s, p, op, rows);
                 }
                 if !forced {
@@ -537,6 +601,7 @@ impl DView {
 
     /// What the State shows now: HP, status, forms, positions, boosts, shown volatiles, the field.
     fn refresh(&mut self, s: &State) {
+        let open = self.open;
         for side in 0..2usize {
             let rel = self.rel(side as u8);
             let sd = &s.sides[side];
@@ -558,7 +623,7 @@ impl DView {
                 v.position = pos.map_or(-1, |p| p as i8);
                 // an opposing Pokémon off the field shows what it showed when it left (Regenerator heals
                 // unseen); its status changes only by the rows that show it
-                if rel == 1 && pos.is_none() && !m.fainted {
+                if rel == 1 && pos.is_none() && !m.fainted && !open {
                     v.nvols = 0;
                     v.boosts = [0; 7];
                     v.types = form_types(v.form);
@@ -569,7 +634,15 @@ impl DView {
                 if disguised.is_none() {
                     v.form = m.species;
                 }
-                if rel == 0 {
+                if open {
+                    let on = pos.filter(|_| !m.fainted);
+                    v.first_turn = on.is_some() && m.active_move_actions == 0;
+                    v.protect_run = on.and_then(|p| sd.pos[p].vol(conds::STALL)).map_or(0, |x| protect_run(x.counter));
+                    let kept = if rel == 0 { on.and_then(|p| s.locked_move((side, slot)).and_then(|mv| kept_target(s, side, p, slot, mv))) } else { None };
+                    v.kept_loc = kept.map_or(0, |k| k.1);
+                    v.can_mega = m.can_mega;
+                }
+                if rel == 0 || open {
                     v.hp = m.hp;
                     v.maxhp = m.maxhp;
                     v.hp_pct = if m.maxhp == 0 { 0.0 } else { m.hp as f32 * 100.0 / m.maxhp as f32 };
@@ -611,7 +684,8 @@ impl DView {
             }
             let turn = self.turn;
             let sv = &mut self.sides[rel];
-            sv.mega_used = sv.mega_used || sd.mega_spent || sd.mons[..s.team_n as usize].iter().any(|m| m.species.data().is_mega);
+            // an open view: the game's own record only (a listed Mega species of an unseen member is not read)
+            sv.mega_used = sv.mega_used || sd.mega_spent || (!open && sd.mons[..s.team_n as usize].iter().any(|m| m.species.data().is_mega));
             let ids: Vec<Cond> = sd.conds().iter().map(|c| c.id).collect();
             sv.since.retain(&ids);
             sv.nconds = 0;

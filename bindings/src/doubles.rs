@@ -1,20 +1,23 @@
 //! `DoublesEnv` for Python: N doubles games, one pending decision each (seat, kind, position), actions in
 //! the doubles layout (`players::doubles::layout`): turn and replace 0..45, preview 0..90, masks of 90.
+//! In per-seat mode (`per_seat=True`) each decision is a seat's pair `left * 45 + right`, 0..2025, and
+//! team preview is answered by the environment's pickers (docs/doubles-interface.md).
 
 use crate::{err, guarded, panic_text, read_ints, ruleset_arg, tensors};
 use env::ruleset::{GameType, DEFAULT_DOUBLES};
 use env::doubles::twin::twin_check;
-use env::doubles::{describe, preview_action, preview_picks, DConfig, DKind, DoublesEnv, N_ACTIONS, N_PREVIEW, N_TURN};
+use env::doubles::{describe, pair, preview_action, preview_picks, unpair, DConfig, DKind, DoublesEnv, N_ACTIONS, N_PAIRS, N_PREVIEW, N_TURN};
 use env::teams::{read_file, TeamPool};
 use players::doubles::layout::{MEGA0, PASS, SWITCH0, TARGET_LOCS};
 use players::doubles::view::{CondSeen, DMon, DSideView, DView, Did, ItemSeen};
 use players::doubles::NAMES;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyDict};
+use pyo3::types::{PyBytes, PyDict, PyString, PyTuple};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
+mod cells;
 mod snapshot;
 
 #[pyclass(name = "DoublesEnv", module = "champions_gym._cg")]
@@ -146,17 +149,53 @@ impl PyDoublesEnv {
         }
         Ok(g as usize)
     }
+    /// Raises for a per-position call on a per-seat environment.
+    fn per_position_only(&self, what: &str) -> PyResult<()> {
+        if self.env.per_seat() {
+            return Err(err(format!("{}: per-position mode only, this environment is per-seat (legal pairs: legal_actions; the per-seat observation: observe_open)", what)));
+        }
+        Ok(())
+    }
+    /// The largest action plus one `act` takes in this mode.
+    fn n_acts(&self) -> usize {
+        if self.env.per_seat() {
+            N_PAIRS
+        } else {
+            N_ACTIONS
+        }
+    }
+}
+
+/// The two pickers of a per-seat environment: None ("random" for both), a name for both seats, or a
+/// sequence of two names (seat 0, seat 1).
+fn picker_names(picker: Option<&Bound<'_, PyAny>>) -> PyResult<[String; 2]> {
+    let Some(p) = picker else {
+        return Ok(["random".to_string(), "random".to_string()]);
+    };
+    if let Ok(s) = p.cast::<PyString>() {
+        let s = s.to_string();
+        return Ok([s.clone(), s]);
+    }
+    let v: Vec<String> = p.extract().map_err(|_| err("picker: a built-in player's name, or a pair of names (seat 0, seat 1)"))?;
+    match <[String; 2]>::try_from(v) {
+        Ok(a) => Ok(a),
+        Err(v) => Err(err(format!("picker: {} names, need 2 (seat 0, seat 1)", v.len()))),
+    }
 }
 
 #[pymethods]
 impl PyDoublesEnv {
     #[new]
-    #[pyo3(signature = (teams, games, seed = 0, threads = 1, max_steps = 1000, strict_teams = false, stop_on_unimplemented = true, ruleset = Some(DEFAULT_DOUBLES), recent = None, since = None))]
+    #[pyo3(signature = (teams, games, seed = 0, threads = 1, max_steps = 1000, strict_teams = false, stop_on_unimplemented = true, ruleset = Some(DEFAULT_DOUBLES), recent = None, since = None, per_seat = false, picker = None))]
     #[allow(clippy::too_many_arguments)]
-    fn new(py: Python<'_>, teams: &str, games: usize, seed: u64, threads: usize, max_steps: u32, strict_teams: bool, stop_on_unimplemented: bool, ruleset: Option<&str>, recent: Option<usize>, since: Option<&str>) -> PyResult<Self> {
+    fn new(py: Python<'_>, teams: &str, games: usize, seed: u64, threads: usize, max_steps: u32, strict_teams: bool, stop_on_unimplemented: bool, ruleset: Option<&str>, recent: Option<usize>, since: Option<&str>, per_seat: bool, picker: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
         if games == 0 {
             return Err(err("games must be at least 1"));
         }
+        if !per_seat && picker.is_some() {
+            return Err(err("picker: only with per_seat=True (the per-position mode asks team preview)"));
+        }
+        let pickers = if per_seat { Some(picker_names(picker)?) } else { None };
         let filter = env::teams::DateFilter::new(recent, since).map_err(PyValueError::new_err)?;
         let path = teams.to_string();
         let rs = ruleset_arg(ruleset, Some(GameType::Doubles))?;
@@ -170,7 +209,11 @@ impl PyDoublesEnv {
         let env = py
             .detach(move || {
                 guarded(|| {
-                    let mut e = DoublesEnv::new(pool, DConfig { games, seed, max_steps, stop_on_unimplemented });
+                    let cfg = DConfig { games, seed, max_steps, stop_on_unimplemented };
+                    let mut e = match &pickers {
+                        Some([a, b]) => DoublesEnv::new_per_seat(pool, cfg, [a.as_str(), b.as_str()])?,
+                        None => DoublesEnv::new(pool, cfg),
+                    };
                     e.set_threads(threads);
                     Ok(e)
                 })
@@ -245,8 +288,15 @@ impl PyDoublesEnv {
         self.env.games_done
     }
 
-    /// (seat uint8[N], kind uint8[N], position uint8[N]); kind 0 preview, 1 turn, 2 replace.
-    fn pending<'py>(&self, py: Python<'py>) -> PyResult<(Bound<'py, PyBytes>, Bound<'py, PyBytes>, Bound<'py, PyBytes>)> {
+    /// Per-seat mode: one decision per seat, a pair each.
+    #[getter]
+    fn per_seat(&self) -> bool {
+        self.env.per_seat()
+    }
+
+    /// (seat uint8[N], kind uint8[N], position uint8[N]); kind 0 preview, 1 turn, 2 replace. Per-seat mode:
+    /// (seat uint8[N], kind uint8[N]), kind 1 or 2.
+    fn pending<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyTuple>> {
         self.check()?;
         let n = self.env.len();
         let col = |f: &dyn Fn(usize) -> u8| {
@@ -257,12 +307,29 @@ impl PyDoublesEnv {
                 Ok(())
             })
         };
-        Ok((col(&|g| self.env.pending(g).seat)?, col(&|g| self.env.pending(g).kind.code())?, col(&|g| self.env.pending(g).pos)?))
+        let seat = col(&|g| self.env.pending(g).seat)?;
+        let kind = col(&|g| self.env.pending(g).kind.code())?;
+        if self.env.per_seat() {
+            return PyTuple::new(py, [seat, kind]);
+        }
+        PyTuple::new(py, [seat, kind, col(&|g| self.env.pending(g).pos)?])
     }
 
-    /// bool[N, 90] as bytes (a turn or replace uses the first 45).
+    /// Per-seat mode: every game's pair mask as bytes, `N * 2025` (game, left, right), 1 legal. Runs
+    /// without the GIL on the environment's workers.
+    fn pair_masks<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        self.check()?;
+        if !self.env.per_seat() {
+            return Err(err("pair_masks: per-seat mode only (per_seat=True)"));
+        }
+        let env = &self.env;
+        PyBytes::new_with(py, env.len() * N_PAIRS, |b| py.detach(|| guarded(|| env.pair_masks_into(b))).map_err(err))
+    }
+
+    /// bool[N, 90] as bytes (a turn or replace uses the first 45). Per-position mode only.
     fn masks<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         self.check()?;
+        self.per_position_only("masks")?;
         PyBytes::new_with(py, self.env.len() * N_ACTIONS, |b| {
             for (g, row) in b.chunks_exact_mut(N_ACTIONS).enumerate() {
                 for (x, &m) in row.iter_mut().zip(self.env.mask(g).iter()) {
@@ -273,15 +340,19 @@ impl PyDoublesEnv {
         })
     }
 
-    /// The legal actions of game g's pending decision.
+    /// The legal actions of game g's pending decision (per-seat mode: its legal pairs).
     fn legal_actions(&self, g: i64) -> PyResult<Vec<usize>> {
         self.check()?;
         let g = self.game_index(g)?;
+        if self.env.per_seat() {
+            let m = self.env.pair_mask(g);
+            return Ok((0..N_PAIRS).filter(|&p| m[p]).collect());
+        }
         Ok((0..N_ACTIONS).filter(|&a| self.env.mask(g)[a]).collect())
     }
 
-    /// One action per game (int32 or int64 buffer of length N). Raises CGError on an illegal one before any
-    /// game moves.
+    /// One action per game (int32 or int64 buffer of length N; per-seat mode: a pair each). Raises CGError
+    /// on an illegal one before any game moves.
     fn act(&mut self, py: Python<'_>, actions: &Bound<'_, PyAny>) -> PyResult<()> {
         self.check()?;
         let mut ints = std::mem::take(&mut self.ints);
@@ -292,10 +363,15 @@ impl PyDoublesEnv {
             self.ints = ints;
             return Err(err(m));
         }
+        let top = self.n_acts();
+        let per_seat = self.env.per_seat();
         for (g, &a) in ints.iter().enumerate() {
-            if !(0..N_ACTIONS as i64).contains(&a) {
+            if !(0..top as i64).contains(&a) {
                 let p = self.env.pending(g);
                 self.ints = ints;
+                if per_seat {
+                    return Err(err(format!("act: game {} seat {}: action {} outside 0..{}", g, p.seat, a, top)));
+                }
                 return Err(err(format!("act: game {} seat {} position {}: action {} outside 0..{}", g, p.seat, p.pos, a, N_ACTIONS)));
             }
             self.acts[g] = a as u16;
@@ -359,7 +435,8 @@ impl PyDoublesEnv {
 
     /// Writes into `out` (writable C-contiguous int32 or int64, length N) the action built-in doubles player
     /// `name` takes at every game's pending decision, its source seeded `mix_seed(mix_seed(seed, g),
-    /// decision)` (seed None: the environment's). Runs without the GIL on the environment's workers.
+    /// decision)` (seed None: the environment's). Per-seat mode: the pending seat's pair, seeded by game,
+    /// the episode the game was drawn as and decision. Runs without the GIL on the environment's workers.
     #[pyo3(signature = (name, out, seed = None))]
     fn builtin_into(&self, py: Python<'_>, name: &str, out: &Bound<'_, PyAny>, seed: Option<u64>) -> PyResult<()> {
         self.check()?;
@@ -397,7 +474,8 @@ impl PyDoublesEnv {
     }
 
     /// Counts since creation, as a dict; `problems` maps each engine problem (panic, error, effect not
-    /// implemented) to (count, examples).
+    /// implemented) to (count, examples). Per-seat mode adds `unasked`: games that ended before any
+    /// decision was asked (also in `games`).
     fn counters<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         let c = &self.env.counters;
         let d = PyDict::new(py);
@@ -415,6 +493,9 @@ impl PyDoublesEnv {
             ("engine_errors", c.engine_errors),
         ] {
             d.set_item(k, v)?;
+        }
+        if self.env.per_seat() {
+            d.set_item("unasked", c.unasked)?;
         }
         let p = PyDict::new(py);
         for (k, n) in &c.problems.counts {
@@ -438,8 +519,8 @@ impl PyDoublesEnv {
     }
 
     /// Puts a copy of `game` into slot `slot`, waiting on its pending decision; `seed` None keeps the
-    /// game's own source. Only into a slot whose game has not started, from an environment with the same
-    /// settings and teams.
+    /// game's own source. Only into a slot whose game has not started (per-seat mode: not acted on since
+    /// it started), from an environment with the same settings, mode and teams.
     #[pyo3(signature = (slot, game, seed = None))]
     fn restore(&mut self, slot: i64, game: &snapshot::PyDoublesSnapshot, seed: Option<u64>) -> PyResult<()> {
         self.check()?;
@@ -450,7 +531,7 @@ impl PyDoublesEnv {
     /// Every game's observation for its pending seat (contracts/MODEL-DOUBLES.md), written into sixteen
     /// writable C-contiguous buffers: the twelve arrays of `doubles_obs_spec()` with a leading N, then
     /// seat u8[N], kind u8[N], position u8[N], decision i64[N]. Runs without the GIL on the environment's
-    /// workers (`threads` None: all of them); the same for any thread count.
+    /// workers (`threads` None: all of them); the same for any thread count. Per-position mode only.
     #[pyo3(signature = (rows, row_ids, field, positions, pos_rows, last, last_ids, context, context_ids, actions, action_ids, mask, seat, kind, pos, decision, threads = None))]
     #[allow(clippy::too_many_arguments)]
     fn observe_into(
@@ -475,6 +556,7 @@ impl PyDoublesEnv {
         threads: Option<usize>,
     ) -> PyResult<()> {
         self.check()?;
+        self.per_position_only("observe")?;
         let bufs = obs_bufs::DBufs::get(self.env.len(), [rows, row_ids, field, positions, pos_rows, last, last_ids, context, context_ids, actions, action_ids, mask, seat, kind, pos, decision])?;
         // the buffers stay held by `bufs` for the whole call and were checked disjoint
         let out = unsafe { bufs.out() };
@@ -482,17 +564,84 @@ impl PyDoublesEnv {
         py.detach(move || guarded(|| env.observe_batch(out, threads))).map_err(err)
     }
 
+    /// Per-seat mode: every game's open observation (contracts/MODEL-DOUBLES-OPEN.md) for its pending seat
+    /// (`of_seat` None) or for seat `of_seat` in every game, written into nineteen writable C-contiguous
+    /// buffers: the eleven arrays of `doubles_open_spec()` with a leading N, then seat u8[N], kind u8[N],
+    /// slot i32[N], episode u64[N], decision i64[N], turn u16[N], pending u8[N], has_decision u8[N]. Runs
+    /// without the GIL on the environment's workers (`threads` None: all of them); the same for any thread
+    /// count; changes nothing in the environment. Ended games restart here, so kind is 1 or 2 (255 is a
+    /// finished cell of `DoublesCells`, or a game kept after its end in Rust tools). After an error the
+    /// contents of the buffers are undefined.
+    #[pyo3(signature = (rows, row_ids, field, positions, pos_rows, last, last_ids, context, actions, action_ids, pair_mask, seat, kind, slot, episode, decision, turn, pending, has_decision, of_seat = None, threads = None))]
+    #[allow(clippy::too_many_arguments)]
+    fn observe_open_into(
+        &self,
+        py: Python<'_>,
+        rows: &Bound<'_, PyAny>,
+        row_ids: &Bound<'_, PyAny>,
+        field: &Bound<'_, PyAny>,
+        positions: &Bound<'_, PyAny>,
+        pos_rows: &Bound<'_, PyAny>,
+        last: &Bound<'_, PyAny>,
+        last_ids: &Bound<'_, PyAny>,
+        context: &Bound<'_, PyAny>,
+        actions: &Bound<'_, PyAny>,
+        action_ids: &Bound<'_, PyAny>,
+        pair_mask: &Bound<'_, PyAny>,
+        seat: &Bound<'_, PyAny>,
+        kind: &Bound<'_, PyAny>,
+        slot: &Bound<'_, PyAny>,
+        episode: &Bound<'_, PyAny>,
+        decision: &Bound<'_, PyAny>,
+        turn: &Bound<'_, PyAny>,
+        pending: &Bound<'_, PyAny>,
+        has_decision: &Bound<'_, PyAny>,
+        of_seat: Option<u8>,
+        threads: Option<usize>,
+    ) -> PyResult<()> {
+        self.check()?;
+        if !self.env.per_seat() {
+            return Err(err("observe_open: a per-position environment has no open observation (per_seat=True; per-position mode: observe)"));
+        }
+        let a = [rows, row_ids, field, positions, pos_rows, last, last_ids, context, actions, action_ids, pair_mask, seat, kind, slot, episode, decision, turn, pending, has_decision];
+        let bufs = obs_bufs::OpenBufs::get(self.env.len(), a)?;
+        // the buffers stay held by `bufs` for the whole call and were checked disjoint
+        let out = unsafe { bufs.out() };
+        let env = &self.env;
+        py.detach(move || guarded(|| env.observe_open(of_seat, out, threads))).map_err(err)
+    }
+
+    /// Per-seat mode: plays a table of pairs (interface D2 section 6.1): `pairs0` int32 [N, K0] and `pairs1`
+    /// int32 [N, K1] (C-contiguous, read as given), each game's candidate pairs for seat 0 and seat 1, -1
+    /// padding. Returns the `DoublesCells` of every (i, j) of every game not skipped; changes nothing in the
+    /// environment. Runs without the GIL on the environment's workers.
+    fn expand(&self, py: Python<'_>, pairs0: &Bound<'_, PyAny>, pairs1: &Bound<'_, PyAny>, seed: u64) -> PyResult<cells::PyDoublesCells> {
+        self.check()?;
+        if !self.env.per_seat() {
+            return Err(err("expand: a per-position environment has no cells (per_seat=True)"));
+        }
+        let n = self.env.len();
+        let (a, b) = (cells::Pairs::get(pairs0, "pairs0", n)?, cells::Pairs::get(pairs1, "pairs1", n)?);
+        // held by `a` and `b` for the call
+        let (v0, v1) = unsafe { (a.values(), b.values()) };
+        let env = &self.env;
+        let child = py.detach(|| guarded(|| env.expand(v0, v1, a.k, b.k, seed))).map_err(err)?;
+        Ok(cells::PyDoublesCells::new(child))
+    }
+
     /// `act`, returning per game the decision id the action answered (int64[N]) and whether the game
-    /// refused it (uint8[N]; the seat is asked again from its left position), as bytes.
+    /// refused it (uint8[N]; the seat is asked again from its left position; always 0 in per-seat mode), as
+    /// bytes.
     fn act_labelled<'py>(&mut self, py: Python<'py>, actions: &Bound<'_, PyAny>) -> PyResult<(Bound<'py, PyBytes>, Bound<'py, PyBytes>)> {
         self.check()?;
         let mut ints = std::mem::take(&mut self.ints);
         read_ints(py, actions, &mut ints)?;
         let n = self.env.len();
+        let top = self.n_acts();
         let bad = if ints.len() != n {
             Some(format!("act: {} actions for {} games", ints.len(), n))
         } else {
-            ints.iter().position(|a| !(0..N_ACTIONS as i64).contains(a)).map(|g| format!("act: game {}: action {} outside 0..{}", g, ints[g], N_ACTIONS))
+            ints.iter().position(|a| !(0..top as i64).contains(a)).map(|g| format!("act: game {}: action {} outside 0..{}", g, ints[g], top))
         };
         if let Some(m) = bad {
             self.ints = ints;
@@ -544,6 +693,26 @@ fn py_preview_action(picks: (u8, u8, u8, u8)) -> PyResult<usize> {
     preview_action([picks.0, picks.1, picks.2, picks.3]).map(|a| a as usize).ok_or_else(|| err(format!("picks {:?}: need four distinct roster indices 0..5", picks)))
 }
 
+/// The pair of a seat's left and right single actions (0..45 each): `left * 45 + right`.
+#[pyfunction(name = "doubles_pair")]
+fn py_pair(left: i64, right: i64) -> PyResult<usize> {
+    let r = 0..N_TURN as i64;
+    if !r.contains(&left) || !r.contains(&right) {
+        return Err(err(format!("doubles_pair: left {} and right {} must be in 0..{}", left, right, N_TURN)));
+    }
+    Ok(pair(left as u16, right as u16) as usize)
+}
+
+/// The left and right single actions of a pair 0..2025.
+#[pyfunction(name = "doubles_unpair")]
+fn py_unpair(p: i64) -> PyResult<(usize, usize)> {
+    if !(0..N_PAIRS as i64).contains(&p) {
+        return Err(err(format!("doubles_unpair: pair {} outside 0..{}", p, N_PAIRS)));
+    }
+    let (l, r) = unpair(p as u16);
+    Ok((l as usize, r as usize))
+}
+
 /// A doubles action as text for a kind (0 preview, 1 turn, 2 replace).
 #[pyfunction(name = "doubles_describe_action")]
 fn py_describe(kind: u8, action: i64) -> PyResult<String> {
@@ -575,9 +744,13 @@ fn py_twin_check<'py>(py: Python<'py>, teams: &str, games: usize, seed: u64, max
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyDoublesEnv>()?;
     m.add_class::<snapshot::PyDoublesSnapshot>()?;
+    m.add_class::<cells::PyDoublesCells>()?;
+    m.add_function(wrap_pyfunction!(cells::py_cell_seed, m)?)?;
     m.add_function(wrap_pyfunction!(py_preview_picks, m)?)?;
     m.add_function(wrap_pyfunction!(py_preview_action, m)?)?;
     m.add_function(wrap_pyfunction!(py_describe, m)?)?;
+    m.add_function(wrap_pyfunction!(py_pair, m)?)?;
+    m.add_function(wrap_pyfunction!(py_unpair, m)?)?;
     m.add_function(wrap_pyfunction!(py_twin_check, m)?)?;
     m.add("DOUBLES_BUILTIN_PLAYERS", NAMES.to_vec())?;
     m.add("DOUBLES_N_ACTIONS", N_ACTIONS)?;
@@ -592,10 +765,13 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 
 /// The doubles observation's buffers and layout for Python.
-mod obs_bufs {
+pub(crate) mod obs_bufs {
     use crate::tensors::{disjoint, slice_mut, span, writable};
+    use crate::err;
     use env::doubles::observe::DObsBatch;
+    use env::doubles::open::DOpenBatch;
     use obs::doubles::layout::{all_tables, ARRAYS, ID_COLS, VOL_NAMES};
+    use obs::doubles::open;
     use obs::doubles::LENS;
     use obs::vocab;
     use pyo3::buffer::PyBuffer;
@@ -688,8 +864,213 @@ mod obs_bufs {
         Ok(d)
     }
 
+    /// The nineteen buffers of an open observation batch, checked.
+    pub struct OpenBufs {
+        /// rows, field, positions, last, context, actions
+        f: [PyBuffer<f32>; 6],
+        /// row_ids, pos_rows, last_ids, action_ids, slot
+        i: [PyBuffer<i32>; 5],
+        /// pair_mask, seat, kind, pending, has_decision
+        u: [PyBuffer<u8>; 5],
+        episode: PyBuffer<u64>,
+        decision: PyBuffer<i64>,
+        turn: PyBuffer<u16>,
+    }
+
+    impl OpenBufs {
+        pub fn get(n: usize, a: [&Bound<'_, PyAny>; 19]) -> PyResult<OpenBufs> {
+            let name = |k: usize| open::ARRAYS[k].name;
+            let len = |k: usize| n * open::LENS[k];
+            let b = OpenBufs {
+                f: [
+                    writable(a[0], name(0), len(0))?,
+                    writable(a[2], name(2), len(2))?,
+                    writable(a[3], name(3), len(3))?,
+                    writable(a[5], name(5), len(5))?,
+                    writable(a[7], name(7), len(7))?,
+                    writable(a[8], name(8), len(8))?,
+                ],
+                i: [writable(a[1], name(1), len(1))?, writable(a[4], name(4), len(4))?, writable(a[6], name(6), len(6))?, writable(a[9], name(9), len(9))?, writable(a[13], "slot", n)?],
+                u: [writable(a[10], name(10), len(10))?, writable(a[11], "seat", n)?, writable(a[12], "kind", n)?, writable(a[17], "pending", n)?, writable(a[18], "has_decision", n)?],
+                episode: writable(a[14], "episode", n)?,
+                decision: writable(a[15], "decision", n)?,
+                turn: writable(a[16], "turn", n)?,
+            };
+            let mut spans = Vec::with_capacity(19);
+            spans.extend(b.f.iter().zip([0, 2, 3, 5, 7, 8]).map(|(x, k)| span(name(k), x)));
+            spans.extend(b.i.iter().zip([name(1), name(4), name(6), name(9), "slot"]).map(|(x, k)| span(k, x)));
+            spans.extend(b.u.iter().zip([name(10), "seat", "kind", "pending", "has_decision"]).map(|(x, k)| span(k, x)));
+            spans.push(span("episode", &b.episode));
+            spans.push(span("decision", &b.decision));
+            spans.push(span("turn", &b.turn));
+            disjoint(&spans)?;
+            Ok(b)
+        }
+
+        /// # Safety
+        /// As `slice_mut`: the buffers are held by `self` and were checked disjoint.
+        pub unsafe fn out(&self) -> DOpenBatch<'_> {
+            DOpenBatch {
+                rows: slice_mut(&self.f[0]),
+                row_ids: slice_mut(&self.i[0]),
+                field: slice_mut(&self.f[1]),
+                positions: slice_mut(&self.f[2]),
+                pos_rows: slice_mut(&self.i[1]),
+                last: slice_mut(&self.f[3]),
+                last_ids: slice_mut(&self.i[2]),
+                context: slice_mut(&self.f[4]),
+                actions: slice_mut(&self.f[5]),
+                action_ids: slice_mut(&self.i[3]),
+                pair_mask: slice_mut(&self.u[0]),
+                seat: slice_mut(&self.u[1]),
+                kind: slice_mut(&self.u[2]),
+                slot: slice_mut(&self.i[4]),
+                episode: slice_mut(&self.episode),
+                decision: slice_mut(&self.decision),
+                turn: slice_mut(&self.turn),
+                pending: slice_mut(&self.u[3]),
+                has_decision: slice_mut(&self.u[4]),
+            }
+        }
+    }
+
+    /// The open observation's layout (contracts/MODEL-DOUBLES-OPEN.md): interface, arrays and batch entries
+    /// (name, shape, dtype, lo, hi, meaning), float columns (array, name, offset, size, lo, hi, meaning), the
+    /// columns inside a move slot (`move_slot`: name, offset, size, lo, hi, meaning), id columns (array,
+    /// column, vocabulary, meaning), vocabulary sizes, the type and volatile orders, the hash of all of
+    /// these, and the contract's generated column list.
+    #[pyfunction]
+    fn doubles_open_spec<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let d = PyDict::new(py);
+        d.set_item("interface", open::INTERFACE)?;
+        let arrays: Vec<_> = open::ARRAYS.iter().chain(open::ENTRIES.iter()).map(|a| (a.name, a.shape.to_vec(), a.dtype, a.lo, a.hi, a.what)).collect();
+        d.set_item("arrays", arrays)?;
+        let mut cols = Vec::new();
+        for (name, t) in open::all_tables() {
+            for c in t {
+                cols.push((name, c.name, c.offset, c.size, c.lo, c.hi, c.what));
+            }
+        }
+        d.set_item("columns", cols)?;
+        let slot: Vec<_> = open::SLOT_COLS.iter().map(|c| (c.name, c.offset, c.size, c.lo, c.hi, c.what)).collect();
+        d.set_item("move_slot", slot)?;
+        d.set_item("id_columns", open::ID_COLS.to_vec())?;
+        d.set_item("vocab", open::vocab_sizes().to_vec())?;
+        let types: Vec<&str> = cg_engine::sim::data::ALL_TYPES[..18].iter().map(|t| t.id()).collect();
+        d.set_item("types", types)?;
+        d.set_item("volatiles", VOL_NAMES.to_vec())?;
+        d.set_item("hash", open::spec_hash())?;
+        d.set_item("markdown", open::columns_markdown())?;
+        Ok(d)
+    }
+
+    /// A readable C-contiguous buffer of `T` (read-only allowed) whose shape is `shape`.
+    fn readable<T: pyo3::buffer::Element>(obj: &Bound<'_, PyAny>, name: &str, shape: &[usize]) -> PyResult<PyBuffer<T>> {
+        let b = PyBuffer::<T>::get(obj).map_err(|e| err(format!("doubles_open_check: {}: {}", name, e)))?;
+        if b.shape() != shape {
+            return Err(err(format!("doubles_open_check: {}: shape {:?}, need {:?}", name, b.shape(), shape)));
+        }
+        if !b.is_c_contiguous() {
+            return Err(err(format!("doubles_open_check: {}: buffer is not C-contiguous", name)));
+        }
+        Ok(b)
+    }
+
+    /// The buffer's elements, read while the GIL is held.
+    ///
+    /// # Safety
+    /// The buffer must stay alive and unchanged while the slice is used.
+    unsafe fn slice<'a, T: pyo3::buffer::Element>(b: &'a PyBuffer<T>) -> &'a [T] {
+        std::slice::from_raw_parts(b.buf_ptr() as *const T, b.item_count())
+    }
+
+    /// Checks a batch of open observations against the contract (`obs::doubles::open::check`): the nineteen
+    /// buffers of `DoublesOpenObs` (numpy arrays or memoryviews, read-only allowed), their shapes and dtypes
+    /// compared with the spec first. Raises CGError naming the first array that fails.
+    #[pyfunction]
+    #[pyo3(signature = (rows, row_ids, field, positions, pos_rows, last, last_ids, context, actions, action_ids, pair_mask, seat, kind, slot, episode, decision, turn, pending, has_decision))]
+    #[allow(clippy::too_many_arguments)]
+    fn doubles_open_check(
+        rows: &Bound<'_, PyAny>,
+        row_ids: &Bound<'_, PyAny>,
+        field: &Bound<'_, PyAny>,
+        positions: &Bound<'_, PyAny>,
+        pos_rows: &Bound<'_, PyAny>,
+        last: &Bound<'_, PyAny>,
+        last_ids: &Bound<'_, PyAny>,
+        context: &Bound<'_, PyAny>,
+        actions: &Bound<'_, PyAny>,
+        action_ids: &Bound<'_, PyAny>,
+        pair_mask: &Bound<'_, PyAny>,
+        seat: &Bound<'_, PyAny>,
+        kind: &Bound<'_, PyAny>,
+        slot: &Bound<'_, PyAny>,
+        episode: &Bound<'_, PyAny>,
+        decision: &Bound<'_, PyAny>,
+        turn: &Bound<'_, PyAny>,
+        pending: &Bound<'_, PyAny>,
+        has_decision: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        let seat_b = PyBuffer::<u8>::get(seat).map_err(|e| err(format!("doubles_open_check: seat: {}", e)))?;
+        if seat_b.dimensions() != 1 {
+            return Err(err(format!("doubles_open_check: seat: shape {:?}, need [N]", seat_b.shape())));
+        }
+        let n = seat_b.shape()[0];
+        let shape = |k: usize| -> Vec<usize> { std::iter::once(n).chain(open::ARRAYS[k].shape.iter().copied()).collect() };
+        let f = [
+            readable::<f32>(rows, "rows", &shape(0))?,
+            readable::<f32>(field, "field", &shape(2))?,
+            readable::<f32>(positions, "positions", &shape(3))?,
+            readable::<f32>(last, "last", &shape(5))?,
+            readable::<f32>(context, "context", &shape(7))?,
+            readable::<f32>(actions, "actions", &shape(8))?,
+        ];
+        let i = [
+            readable::<i32>(row_ids, "row_ids", &shape(1))?,
+            readable::<i32>(pos_rows, "pos_rows", &shape(4))?,
+            readable::<i32>(last_ids, "last_ids", &shape(6))?,
+            readable::<i32>(action_ids, "action_ids", &shape(9))?,
+            readable::<i32>(slot, "slot", &[n])?,
+        ];
+        let u = [
+            readable::<u8>(pair_mask, "pair_mask", &shape(10))?,
+            readable::<u8>(seat, "seat", &[n])?,
+            readable::<u8>(kind, "kind", &[n])?,
+            readable::<u8>(pending, "pending", &[n])?,
+            readable::<u8>(has_decision, "has_decision", &[n])?,
+        ];
+        let episode = readable::<u64>(episode, "episode", &[n])?;
+        let decision = readable::<i64>(decision, "decision", &[n])?;
+        let turn = readable::<u16>(turn, "turn", &[n])?;
+        // read with the GIL held; nothing here runs Python code
+        let (f, i, u) = unsafe { (f.each_ref().map(|b| slice(b)), i.each_ref().map(|b| slice(b)), u.each_ref().map(|b| slice(b))) };
+        let (episode, decision, turn) = unsafe { (slice(&episode), slice(&decision), slice(&turn)) };
+        let l = open::LENS;
+        for g in 0..n {
+            let at = |k: usize| g * l[k]..(g + 1) * l[k];
+            let o = open::DOpenRef {
+                rows: &f[0][at(0)],
+                row_ids: &i[0][at(1)],
+                field: &f[1][at(2)],
+                positions: &f[2][at(3)],
+                pos_rows: &i[1][at(4)],
+                last: &f[3][at(5)],
+                last_ids: &i[2][at(6)],
+                context: &f[4][at(7)],
+                actions: &f[5][at(8)],
+                action_ids: &i[3][at(9)],
+                pair_mask: &u[0][at(10)],
+            };
+            let e = open::OpenEntries { seat: u[1][g], kind: u[2][g], slot: i[4][g], episode: episode[g], decision: decision[g], turn: turn[g], pending: u[3][g], has_decision: u[4][g] };
+            open::check(o, &e).map_err(|m| err(format!("doubles_open_check: observation {}: {}", g, m)))?;
+        }
+        Ok(())
+    }
+
     pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
         m.add_function(wrap_pyfunction!(doubles_obs_spec, m)?)?;
+        m.add_function(wrap_pyfunction!(doubles_open_spec, m)?)?;
+        m.add_function(wrap_pyfunction!(doubles_open_check, m)?)?;
         Ok(())
     }
 }

@@ -13,7 +13,9 @@
 //!   rules for what a public log cannot show (`FILL_RULES`) and the observation columns each reaches;
 //! - `guess`: the builder for a game whose one side is guessed (`build_sheets`), the record-level checks of a
 //!   guess (`check_guess`) and its check on games whose true sheets are known (`guess::check`);
-//! - `label`: what a position's label allows among its legal choices;
+//! - `label`: what a position's label allows among its legal choices, and a seat's label over its legal pairs;
+//! - `game`: a game of a clean set as steps built on demand, the seats asked at each and their labels;
+//! - `turn`: the one-turn check: a step's known pairs played from its State against the next step;
 //! - `diff`: every difference between two States, by field;
 //! - `mirror`: a game relabelled into the frame of picks read from its log (slots renumbered, positions
 //!   exchanged on a mirrored side);
@@ -23,6 +25,7 @@
 pub mod build;
 pub mod diff;
 pub mod follow;
+pub mod game;
 #[cfg(feature = "harness")]
 pub mod gates;
 pub mod guess;
@@ -32,6 +35,7 @@ pub mod line;
 pub mod mirror;
 pub mod picks;
 pub mod reveal;
+pub mod turn;
 pub mod write;
 
 pub use build::FILL_RULES;

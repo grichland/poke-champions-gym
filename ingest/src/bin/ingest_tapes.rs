@@ -151,6 +151,7 @@ fn main() {
     bad += c.state.play_mismatches() + (c.state.play_tapes < PLAY_MIN_TAPES && !part) as usize;
     bad += c.state.repeat_differ + c.state.snap_disagree;
     bad += c.mirror.mismatches() + c.mirror.completed_mismatches() + c.mirror.flag_differ;
+    bad += c.labels.mismatches();
     let (reveals, failed) = ingest::reveal::check::report(&c.reveals, 0);
     for l in reveals {
         println!("{}", neutral(&l, &dirs));
@@ -272,6 +273,7 @@ fn report(c: &Counts) {
     report_follow(&c.follow);
     report_state(&c.state, true);
     report_mirror(&c.mirror);
+    ingest::gates::labels::report(&c.labels);
 }
 
 fn report_mirror(m: &ingest::gates::mirrored::MirrorCounts) {

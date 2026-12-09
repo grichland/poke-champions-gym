@@ -304,6 +304,17 @@ impl State {
         Sim::with_log(self, o, log).commit_positions(choices);
         Ok(())
     }
+
+    /// Whether `step_doubles` would take these choices for `side` (None: the side gives none). Changes nothing.
+    pub fn accepts_doubles(&self, side: usize, choices: Option<&[PosChoice; MAX_ACTIVE]>) -> Result<(), String> {
+        let op = self.doubles_side_options(side);
+        match (op.kind, choices) {
+            (Kind::Turn | Kind::Replace, None) => Err(format!("p{} must choose", side + 1)),
+            (Kind::Wait | Kind::Done, Some(_)) => Err(format!("p{} has no decision", side + 1)),
+            (_, None) => Ok(()),
+            (_, Some(cs)) => check_side(side, &op, cs, self.active_n as usize),
+        }
+    }
 }
 
 /// Why Showdown refuses a choice its request offers at one position: "trapped" (a trap not yet revealed) or

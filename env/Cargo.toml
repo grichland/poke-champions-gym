@@ -15,3 +15,4 @@ battle = { path = "../battle" }
 emit = { path = "../emit" }
 obs = { path = "../obs" }
 players = { path = "../players" }
+ingest = { path = "../ingest", default-features = false }

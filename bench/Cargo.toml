@@ -25,6 +25,7 @@ battle = { path = "../battle" }
 emit = { path = "../emit" }
 players = { path = "../players" }
 obs = { path = "../obs" }
+ingest = { path = "../ingest", default-features = false }
 
 [[bin]]
 name = "obs_env"
@@ -89,3 +90,31 @@ path = "src/world_shares.rs"
 [[bin]]
 name = "preview_playouts"
 path = "src/preview_playouts.rs"
+
+[[bin]]
+name = "doubles_seat_check"
+path = "src/doubles_seat_check.rs"
+
+[[bin]]
+name = "doubles_open_twin"
+path = "src/doubles_open_twin.rs"
+
+[[bin]]
+name = "doubles_collect_speed"
+path = "src/doubles_collect_speed.rs"
+
+[[bin]]
+name = "doubles_expand_check"
+path = "src/doubles_expand_check.rs"
+
+[[bin]]
+name = "doubles_expand_speed"
+path = "src/doubles_expand_speed.rs"
+
+[[bin]]
+name = "doubles_session_check"
+path = "src/doubles_session_check.rs"
+
+[[bin]]
+name = "doubles_replay_check"
+path = "src/doubles_replay_check.rs"

@@ -16,6 +16,7 @@ use std::path::Path;
 
 pub mod follower;
 pub mod games;
+pub mod labels;
 pub mod mirrored;
 pub mod online;
 pub mod report;
@@ -76,6 +77,8 @@ pub struct Counts {
     pub state: StateCounts,
     /// the mirror check on the tapes' own text
     pub mirror: mirrored::MirrorCounts,
+    /// the seat labels
+    pub labels: labels::LabelCounts,
     /// the reveal check against the true sheets
     pub reveals: crate::reveal::check::RevealCounts,
     /// the online reading against the offline one
@@ -120,6 +123,7 @@ impl Counts {
         self.follow.merge(o.follow);
         self.state.merge(o.state);
         self.mirror.merge(o.mirror);
+        self.labels.merge(o.labels);
         self.reveals.merge(o.reveals, max_examples);
         self.online.merge(o.online);
         for (k, v) in o.examples {
@@ -489,6 +493,7 @@ pub fn run_tape(path: &Path, max: usize) -> Counts {
         c.reveals = crate::reveal::check::game(&fsteps, &read, [&teams[0], &teams[1]], &picks, &format!("{}/{}", set, name), max);
         state::check(&tin, &fsteps, &mut c.state, &mut ex);
         mirrored::check(&tin, &fsteps, &mut c.mirror, &mut ex);
+        labels::check(&tin, &fsteps, &mut c.labels, &mut ex);
         online::check(&tin, &mut c.online, &mut ex);
         // the same log read again
         let mut again = follower::FollowCounts::default();
