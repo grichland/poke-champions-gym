@@ -15,7 +15,7 @@ thread). `status()` and `open_request()` read a copy published before each playe
 and take no lock.
 
 As a process: `python -m champions_gym.doubles_live --ruleset R [--player P] [--player-args JSON] [--seed N]
-[--log-dir D] [--picker P] [--versions N] [--options S]` reads one JSON message per line on stdin and writes
+[--log-dir D] [--picker P] [--versions N] [--options S] [--builds F] [--brings F]` reads one JSON message per line on stdin and writes
 exactly one line per input line on stdout (the reply, or `null`).
 """
 
@@ -151,6 +151,17 @@ def load_doubles_player(spec: Any, player_args: Optional[Dict[str, Any]] = None,
     return obj
 
 
+def _team_set(s: Dict[str, Any]) -> Dict[str, Any]:
+    """A `battle_start.own_team` set as the team files write it (points as evs)."""
+    keys = ("hp", "atk", "def", "spa", "spd", "spe")
+    p = s.get("points") or {}
+    evs = dict(p) if isinstance(p, dict) else dict(zip(keys, p))
+    o = {k: s[k] for k in ("species", "item", "ability", "moves", "nature") if s.get(k) is not None}
+    o["evs"] = {k: int(evs.get(k, 0)) for k in keys}
+    o["gender"] = s.get("gender") or "M"
+    return o
+
+
 @dataclass
 class DoublesRequest:
     """The request the player is asked (contract section 5.3). `pair_mask` [45, 45] is the game's offer cut over
@@ -190,18 +201,15 @@ class DoublesRequest:
         k = (n, options)
         if k in self._versions:
             return self._versions[k]
-        f = getattr(_cg, "doubles_versions", None)
-        if f is None:
-            if s is not None:
-                s._core.note_anomaly("versions", "doubles_versions is not in this build")
-            raise VersionsError("doubles_versions is not in this build")
+        from .versions import doubles_versions
+
         lines = s.lines()[: self.lines_at] if s is not None else []
         try:
-            v = f(
+            v = doubles_versions(
                 lines=lines,
                 seat=self.seat,
-                ruleset=s.ruleset if s is not None else None,
-                own_team=self.own_team,
+                ruleset=s.ruleset if s is not None else "",
+                own_team=[_team_set(x) for x in self.own_team],
                 decision=None,
                 own_four=self.own_four,
                 own_options=self.pair_mask,
@@ -233,15 +241,17 @@ class DoublesSession:
     `picker`: `random` (seeded by the session's seed and the battle tag), a built-in doubles player's name
     (`tower`, `max_damage`: asked on the preview view, seeded as the environment seeds it) or an object with
     `picks(ctx)` giving four roster indices; the session orders them (leads in roster order, then the other two).
-    `tables`, `versions`, `options` go to the versions of a request unchanged. Other keywords are ignored and
-    listed in `ignored_options`.
+    `tables` (`doubles_tables(...)`), `versions`, `options` go to the versions of a request unchanged. Other
+    keywords are ignored and listed in `ignored_options`.
 
-    The reference board of a request's mask comes from the versions of the opponent, which this build does not
-    have: until they exist a turn request is answered with no orders (`notes.last_resort`, an anomaly of source
-    `versions`) and the controller plays the turn alone. Previews and replaces are answered.
+    The reference board of a request's mask is the guessed versions of the opponent, drawn from `tables`; a
+    request whose mask holds one pair is answered with it without versions. Without `tables` there is no
+    reference board: a turn request is answered with no orders (`notes.last_resort`, an anomaly of source
+    `versions`) and the controller plays the turn alone; previews and replaces are answered.
     """
 
-    # the reference board: `none` here; the stand-ins of `_BoardSession` are for tests and checks
+    # the reference board: `none` here (the guessed versions when `tables` are given); the stand-ins of
+    # `_BoardSession` are for tests and checks
     _board: Tuple[str, Optional[str]] = ("none", None)
 
     def __init__(self, *, ruleset: str, player: Any = "random", player_args: Optional[Dict[str, Any]] = None, seed: int = 0, log_dir: Optional[str] = None,
@@ -265,6 +275,8 @@ class DoublesSession:
                 raise TypeError("a picker needs picks(ctx) -> four roster indices")
             self._picker = picker
             picker_name = str(getattr(picker, "name", None) or type(picker).__name__)
+        if tables is not None and not callable(getattr(tables, "cache_counts", None)):
+            raise TypeError("tables: the result of doubles_tables(...), or None")
         self.tables = tables
         self.versions = int(versions)
         self.options = str(options)
@@ -282,6 +294,8 @@ class DoublesSession:
             log_dir=log_dir,
             board=self._board[0],
             truth=self._board[1],
+            tables=getattr(tables, "_t", None),
+            options=self.options,
         )
         self._lock = threading.RLock()
         self._start: Optional[Dict[str, Any]] = None
@@ -540,10 +554,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--picker", default="random")
     ap.add_argument("--versions", type=int, default=8)
     ap.add_argument("--options", default="")
+    ap.add_argument("--builds", default=None, help="builds file of the versions")
+    ap.add_argument("--brings", default=None, help="counts file of the versions")
     a = ap.parse_args(argv)
     stdin = open(sys.stdin.fileno(), "r", encoding="utf-8", errors="replace", newline=None, closefd=False)
     stdout = open(sys.stdout.fileno(), "w", encoding="utf-8", newline="\n", closefd=False)
     try:
+        tables = None
+        if a.builds is not None or a.brings is not None:
+            from .versions import doubles_tables
+
+            tables = doubles_tables(a.builds, a.brings)
         session = DoublesSession(
             ruleset=a.ruleset,
             player=a.player,
@@ -553,11 +574,13 @@ def main(argv: Optional[List[str]] = None) -> int:
             picker=a.picker,
             versions=a.versions,
             options=a.options,
+            tables=tables,
         )
     except Exception as e:
         print("champions_gym.doubles_live: %s" % e, file=sys.stderr)
         return 2
-    print("champions_gym.doubles_live: player %s, seed %d; no reference board in this build: turn requests get no orders" % (session.player_name, a.seed), file=sys.stderr)
+    board = "guessed versions" if tables is not None else "no reference board (no --builds/--brings): turn requests get no orders"
+    print("champions_gym.doubles_live: player %s, seed %d; %s" % (session.player_name, a.seed, board), file=sys.stderr)
     with session:
         for line in stdin:
             line = line.rstrip("\r\n")

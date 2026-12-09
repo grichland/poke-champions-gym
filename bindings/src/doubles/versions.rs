@@ -17,7 +17,7 @@ use std::sync::Arc;
 /// The builds file and the counts file a call reads, each read once, and the finished replays kept.
 #[pyclass(name = "DoublesTables", module = "champions_gym._cg")]
 pub struct PyDoublesTables {
-    t: Arc<VersionTables>,
+    pub(crate) t: Arc<VersionTables>,
 }
 
 #[pymethods]
@@ -196,6 +196,12 @@ impl PyDoublesVersions {
         d.set_item("cands_left", bytes_of(py, &v.cands_left, 4, i32s))?;
         d.set_item("lost", bytes_of(py, &v.lost, 4, |x: u32, o| o.copy_from_slice(&x.to_le_bytes())))?;
         Ok(d)
+    }
+
+    /// Drawn versions left out: one pair for our seat where the given mask holds two or more.
+    #[getter]
+    fn versions_dropped_single_pair(&self) -> u32 {
+        self.v.versions_dropped_single_pair
     }
 
     /// The versions' id texts.

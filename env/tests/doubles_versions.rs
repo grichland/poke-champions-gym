@@ -1523,6 +1523,20 @@ mod slots {
         assert!(is_single_pair(&err), "{}", err);
         // versions_for refuses it before the draw: the reason alone, no version named
         assert_eq!(versions_for(&c, &VersionTables::default()).err(), Some(single_pair_error()));
+        // a given mask of two pairs where the version allows one: the version is dropped, not the call refused
+        // as single_pair; with no version left the call is refused by its own name
+        let other = (0..N_PAIRS).find(|&x| !own[x]).unwrap();
+        one[other / 45][other % 45] = 1;
+        c.own_options = Some(one);
+        let err = assemble(&c, &p, vec![true_version(&g, 1 - seat), true_version(&g, 1 - seat)], None, None, [0; 6]).err().expect("refused");
+        assert!(!is_single_pair(&err) && err.contains("no_version_left") && err.contains("2 dropped"), "{}", err);
+        // a given mask the version keeps two pairs of: nothing dropped
+        let second = (0..N_PAIRS).filter(|&x| own[x]).nth(1).unwrap();
+        one[other / 45][other % 45] = 0;
+        one[second / 45][second % 45] = 1;
+        c.own_options = Some(one);
+        let v = assemble(&c, &p, vec![true_version(&g, 1 - seat)], None, None, [0; 6]).expect("assemble");
+        assert_eq!((v.len(), v.versions_dropped_single_pair), (1, 0));
     }
 
     /// Our seat's legal pairs at decision `p` under the true sheets of both sides.

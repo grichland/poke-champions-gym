@@ -455,7 +455,7 @@ fn run_set(args: &Args, t0: Instant, seconds: f64) -> i32 {
         println!("READER {} {} (must be 0)", k, t.get(k));
         bad += t.get(k);
     }
-    let (lines, rb, unclassed) = report(&t.c, "game");
+    let (lines, rb) = online::report_as(&t.c, "game");
     for l in lines {
         println!("{}", l);
     }
@@ -490,7 +490,7 @@ fn run_set(args: &Args, t0: Instant, seconds: f64) -> i32 {
     if whole && !met {
         bad += 1;
     }
-    finish(&t, args, bad, unclassed, t0, stopped, done, from, false)
+    finish(&t, args, bad, t0, stopped, done, from, false)
 }
 
 fn run_engine(args: &Args, t0: Instant, seconds: f64) -> i32 {
@@ -542,7 +542,7 @@ fn run_engine(args: &Args, t0: Instant, seconds: f64) -> i32 {
     }
     println!("READER {} {} (must be 0)", PANICS, t.get(PANICS));
     bad += t.get(PANICS);
-    let (lines, rb, unclassed) = report(&t.c, "game");
+    let (lines, rb) = online::report_as(&t.c, "game");
     for l in lines {
         println!("{}", l);
     }
@@ -567,21 +567,11 @@ fn run_engine(args: &Args, t0: Instant, seconds: f64) -> i32 {
     if whole && !met && !stopped {
         bad += 1;
     }
-    finish(&t, args, bad, unclassed, t0, stopped, done, from, true)
-}
-
-/// The reader crate's report lines, its must-be-0 total, and the part of that total from the look-ahead fields
-/// with no class of the online reading yet (printed by the reader as unclassed).
-fn report(c: &OnlineCounts, unit: &str) -> (Vec<String>, usize, usize) {
-    let (mut lines, bad) = online::report_as(c, unit);
-    // every look-ahead field has a class in the reader
-    let unclassed: usize = 0;
-    lines.push(format!("READER failures of the reader's report {}; of them in look-ahead fields with no class yet {}; without those {}", bad, unclassed, bad - unclassed.min(bad)));
-    (lines, bad, unclassed)
+    finish(&t, args, bad, t0, stopped, done, from, true)
 }
 
 #[allow(clippy::too_many_arguments)]
-fn finish(t: &Totals, args: &Args, bad: usize, unclassed: usize, t0: Instant, stopped: bool, done: usize, from: usize, texts: bool) -> i32 {
+fn finish(t: &Totals, args: &Args, bad: usize, t0: Instant, stopped: bool, done: usize, from: usize, texts: bool) -> i32 {
     // the examples: kind and game for a set, with their text for engine games
     let mut per: BTreeMap<&str, usize> = BTreeMap::new();
     let mut shown = Vec::new();
@@ -607,7 +597,7 @@ fn finish(t: &Totals, args: &Args, bad: usize, unclassed: usize, t0: Instant, st
             (None, true) => println!("READER examples: {} kinds (give --examples-file to keep them)", per.len()),
         }
     }
-    println!("READER failures {} (must be 0); without the look-ahead fields the reader has not classed yet {}", bad, bad - unclassed.min(bad));
+    println!("READER failures {} (must be 0)", bad);
     println!("time {:.2} s", t0.elapsed().as_secs_f64());
     if stopped {
         println!("STOPPED after {} games, next game index {}: not a pass", done, from + done);

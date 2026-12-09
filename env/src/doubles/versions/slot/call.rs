@@ -3,10 +3,13 @@
 //! a slot, and the slots made cells (`DCells::from_slots`). `DVersions` plays them as a child of `expand` does,
 //! with two rules of its own while a version still waits on its first decision: a turn is played through
 //! `expand` only (`act` is refused), and our seat's pairs are those of its masked set. A decision where our
-//! seat has exactly one pair is refused with the named reason `single_pair` (the game plays that pair).
+//! seat has exactly one pair is refused with the named reason `single_pair` (the game plays that pair). With a
+//! given mask that refusal is the mask's alone: where the mask holds two or more pairs, a version leaving our
+//! seat one is dropped and counted (`versions_dropped_single_pair`), and the call is refused only when none
+//! is left (`no_version_left`).
 
 use super::track::{digest, CacheCounts, VersionCache};
-use super::{follow_steps, from_version, is_single_pair, masked_pairs, replay, single_pair_error, Replayed, VersionParts};
+use super::{follow_steps, from_version, is_single_pair, is_version_one_pair, masked_pairs, replay, single_pair_error, Replayed, VersionParts};
 use crate::complete::BuildKind;
 use crate::doubles::cells::{DCells, DCellsCtx};
 use crate::doubles::open::DOpenBatch;
@@ -333,14 +336,17 @@ pub fn assemble(call: &VersionsCall, p: &Prepared, list: Vec<Version>, order_of:
         done[g] = Some(r);
     }
     let after = cache.map(|c| c.lock().unwrap_or_else(|e| e.into_inner()).counts).unwrap_or_default();
-    let replays: Vec<Arc<Replayed>> = done.into_iter().map(|r| r.expect("every version replayed")).collect();
+    let all_replays: Vec<Arc<Replayed>> = done.into_iter().map(|r| r.expect("every version replayed")).collect();
     let cfg = DConfig::default();
     let pool = Arc::new(TeamPool::default());
     let mut counters = DCounters::default();
     let mut slots: Vec<DSlot> = Vec::with_capacity(n);
     let mut masked = Vec::with_capacity(n);
     let mut lost = Vec::with_capacity(n);
+    let mut kept: Vec<usize> = Vec::with_capacity(n);
+    let mut dropped = 0u32;
     for g in 0..n {
+        let replays = &all_replays;
         let r = &replays[g];
         let s = sheets_of(&list[g]);
         let parts = VersionParts {
@@ -360,7 +366,17 @@ pub fn assemble(call: &VersionsCall, p: &Prepared, list: Vec<Version>, order_of:
             steps: r.steps,
         };
         let mut cx = DCtx { cfg: &cfg, pool: &pool, c: &mut counters };
-        let slot = from_version(&mut cx, parts).map_err(|e| if is_single_pair(&e) { format!("{} (version {})", single_pair_error(), g) } else { format!("version {}: {}", g, e) })?;
+        let slot = match from_version(&mut cx, parts) {
+            Ok(s) => s,
+            // the given mask holds more: this version contradicts the game, so it is left out
+            Err(e) if is_version_one_pair(&e) => {
+                dropped += 1;
+                continue;
+            }
+            Err(e) if is_single_pair(&e) => return Err(format!("{} (version {})", single_pair_error(), g)),
+            Err(e) => return Err(format!("version {}: {}", g, e)),
+        };
+        kept.push(g);
         let own = crate::doubles::layout::pair_mask(&slot.truth[seat]);
         let m = match &call.own_options {
             Some(om) => masked_pairs(&slot.truth[seat], om),
@@ -373,6 +389,12 @@ pub fn assemble(call: &VersionsCall, p: &Prepared, list: Vec<Version>, order_of:
         masked.push(Box::new(m));
         slots.push(slot);
     }
+    if slots.is_empty() && dropped > 0 {
+        return Err(format!("{}: every drawn version leaves our seat one pair where the given mask holds more ({} dropped)", NO_VERSION_LEFT, dropped));
+    }
+    let list: Vec<Version> = kept.iter().map(|&g| list[g].clone()).collect();
+    let replays: Vec<Arc<Replayed>> = kept.iter().map(|&g| all_replays[g].clone()).collect();
+    let n = list.len();
     let ctx = DCellsCtx { cfg, pool, workers: None, threads: 1 };
     let cells = DCells::from_slots(ctx, slots)?;
     let mons = &p.record.sides[1 - seat].mons;
@@ -407,8 +429,12 @@ pub fn assemble(call: &VersionsCall, p: &Prepared, list: Vec<Version>, order_of:
         free: p.free,
         replays,
         list,
+        versions_dropped_single_pair: dropped,
     })
 }
+
+/// The named reason of a call whose drawn versions were all dropped (each left our seat one pair).
+pub const NO_VERSION_LEFT: &str = "no_version_left";
 
 /// The `build_kind` code: given 0, exact 1, matched 2, generated 3.
 pub fn kind_code(k: BuildKind) -> u8 {
@@ -441,6 +467,8 @@ pub struct DVersions {
     pub cache: CacheCounts,
     pub free: bool,
     pub replays: Vec<Arc<Replayed>>,
+    /// drawn versions left out: one pair for our seat where the given mask holds two or more
+    pub versions_dropped_single_pair: u32,
 }
 
 fn reborrow<'b>(o: &'b mut DOpenBatch<'_>) -> DOpenBatch<'b> {

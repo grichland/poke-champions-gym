@@ -174,10 +174,10 @@ def test_the_built_in_random_and_its_options():
     legal = [int(x) for x in np.flatnonzero(rec.requests[0].pair_mask.reshape(-1))]
     assert f["notes"]["pair"] == legal[0]
     assert a["notes"]["pair"] in legal
-    # probe needs the versions, which this build does not have: an anomaly of each source, a last resort
+    # probe builds the request's versions, then answers as random
     p = first("random@probe=1")
-    assert p["notes"]["last_resort"] is True
-    assert p["notes"]["anomalies"] >= 2
+    assert dl.check_reply(p) == "orders" and p["notes"]["pair"] == a["notes"]["pair"]
+    assert not p["notes"].get("last_resort")
 
 
 def test_a_player_that_fails_falls_to_a_last_resort():

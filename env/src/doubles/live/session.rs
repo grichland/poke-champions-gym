@@ -911,7 +911,18 @@ impl LiveCore {
                 self.anomaly("session", "offer_mon_differs".into());
             }
         }
-        let reference: Result<Reference, String> = self.versioner.reference(&input);
+        // an offer of exactly one pair is answered with it, without the board's versions
+        let one_pair = match &offer {
+            Some(of) if !r.replay => {
+                let oo = offer_options(of, o.kind, &self.b.as_ref().unwrap().team, &fr);
+                (board::mask_of(&oo).iter().filter(|x| **x).count() == 1).then_some(oo)
+            }
+            _ => None,
+        };
+        let reference: Result<Reference, String> = match one_pair {
+            Some(oo) => Ok(Reference { opts: oo, state_turn: input.decision.turn, moves: [None, None] }),
+            None => self.versioner.reference(&input),
+        };
         let opts: DSideOptions = match reference {
             Ok(x) => {
                 fr.moves = x.moves;

@@ -1,6 +1,7 @@
 //! The board side of the doubles session: the reference board a request's mask comes from (`Versioner`;
-//! `NoBoard` until the versions of the opponent are built, and two stand-ins: `TruthBoard` builds it from the
-//! true sheets, for checks; `TestOfferBoard` makes the options from the offer alone, for tests), the offer cut
+//! `GuessedBoard`, the guessed versions of the opponent; `NoBoard` when no tables are given; and two
+//! stand-ins: `TruthBoard` builds it from the true sheets, for checks; `TestOfferBoard` makes the options from
+//! the offer alone, for tests), the offer cut
 //! over the board's options, and the mapping between a pair and the two orders of the contract.
 //!
 //! Inside CG every position and target is in CG's order: the two leads in roster order on each side. The game's
@@ -8,7 +9,13 @@
 //! leads did). `Frame` holds what turns one into the other.
 
 use super::message::{Order, Pos, Set, Target, TargetSide};
+use super::picker::spec_of;
 use crate::doubles::offered;
+use crate::doubles::versions::draw::Opts;
+use crate::doubles::versions::slot::call::{draw, orders, prepare, VersionTables, VersionsCall};
+use crate::doubles::versions::slot::{follow_steps, replay};
+use crate::ruleset::Ruleset;
+use std::sync::Arc;
 use cg_engine::sim::data::{conds, to_id, Overrides};
 use cg_engine::sim::doubles::{DSideOptions, PosKind};
 use cg_engine::sim::options::Kind as OptKind;
@@ -82,8 +89,8 @@ impl Versioner for TruthBoard {
     }
 }
 
-/// No reference board: the session's board until the versions of the opponent are built. A turn request gets no
-/// orders; a replace is answered from the offer (it has no targets).
+/// No reference board: the session's board when no tables are given. A turn request gets no orders; a replace
+/// is answered from the offer (it has no targets).
 pub struct NoBoard;
 
 impl Versioner for NoBoard {
@@ -92,6 +99,43 @@ impl Versioner for NoBoard {
     }
     fn name(&self) -> &'static str {
         "none"
+    }
+}
+
+/// The guessed versions of the opponent (the production board): the versions of the request are drawn from
+/// the tables, and the first that replays the lines gives our seat's options.
+pub struct GuessedBoard {
+    pub tables: Arc<VersionTables>,
+    pub ruleset: Ruleset,
+    pub opts: Opts,
+}
+
+impl Versioner for GuessedBoard {
+    fn reference(&self, input: &VersionsInput) -> Result<Reference, String> {
+        let seat = (input.seat as usize).min(1);
+        let own: Vec<MonSpec> = input.own_team.iter().map(spec_of).collect::<Result<_, _>>().map_err(|e| format!("own team: {}", e))?;
+        let own: [MonSpec; 6] = own.try_into().map_err(|_| "own team: not six sets".to_string())?;
+        let call = VersionsCall { lines: &input.lines, seat: input.seat, ruleset: &self.ruleset, own_team: &own, decision: None, own_four: Some(input.own_four), own_options: None, opts: self.opts, episode: input.episode, key: input.key, threads: 1 };
+        let p = prepare(&call)?;
+        let list = draw(&p, &self.ruleset, &self.tables, &self.opts, input.key)?;
+        let ord = orders(&p, &list)?;
+        let mut why = "no version drawn".to_string();
+        for (v, o) in list.iter().zip(&ord) {
+            let steps = follow_steps(&p.lines, o.0, o.1)?;
+            let mut sheets = [own, own];
+            sheets[1 - seat] = v.builds;
+            match replay(&steps, o.0, [&sheets[0], &sheets[1]], seat, &self.ruleset.overrides) {
+                Ok(r) => {
+                    let truth = r.state.doubles_options()[seat];
+                    return Ok(Reference { opts: offered(&r.state, seat, &truth), state_turn: input.decision.turn, moves: slot_moves(&r.state, seat) });
+                }
+                Err(e) => why = e,
+            }
+        }
+        Err(why)
+    }
+    fn name(&self) -> &'static str {
+        "versions"
     }
 }
 

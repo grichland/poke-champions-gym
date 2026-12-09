@@ -72,6 +72,19 @@ pub fn is_single_pair(e: &str) -> bool {
     e.contains(SINGLE_PAIR)
 }
 
+/// The named reason of a version that leaves our seat one pair where the given mask holds two or more.
+pub const VERSION_ONE_PAIR: &str = "version_one_pair";
+
+/// The error text of such a version (the call drops it and counts it).
+pub fn version_one_pair_error() -> String {
+    format!("{}: the version leaves our seat one pair where the given mask holds more", VERSION_ONE_PAIR)
+}
+
+/// Whether an error of `from_version` is a version leaving our seat one pair against the given mask.
+pub fn is_version_one_pair(e: &str) -> bool {
+    e.contains(VERSION_ONE_PAIR)
+}
+
 /// The pairs of `t` that a given mask also allows.
 pub fn masked_pairs(t: &DSideOptions, m: &[[u8; 45]; 45]) -> [bool; N_PAIRS] {
     let mut p = layout::pair_mask(t);
@@ -83,7 +96,8 @@ pub fn masked_pairs(t: &DSideOptions, m: &[[u8; 45]; 45]) -> [bool; N_PAIRS] {
 
 /// The per-seat slot of a version (module doc). Errors: the State has ended; neither seat has a decision; a
 /// pick is not four distinct roster indices; the kind is not the State's for our seat; the given mask leaves
-/// our seat no pair; our seat's pairs (with the given mask) are exactly one (`SINGLE_PAIR`).
+/// our seat no pair; our seat's pairs (with the given mask) are exactly one (`SINGLE_PAIR`, or
+/// `VERSION_ONE_PAIR` when the given mask holds two or more).
 pub fn from_version(cx: &mut DCtx, p: VersionParts) -> Result<DSlot, String> {
     let _ = &cx;
     if p.state.ended {
@@ -118,8 +132,11 @@ pub fn from_version(cx: &mut DCtx, p: VersionParts) -> Result<DSlot, String> {
         Some(m) => masked_pairs(&truth[ours], m),
         None => own,
     };
+    // with a given mask, the single-pair refusal is the mask's alone
+    let shown = p.ours_mask.map(|m| m.iter().flatten().filter(|x| **x != 0).count());
     match given.iter().filter(|x| **x).count() {
         0 => return Err("from_version: the given mask leaves our seat no legal pair".into()),
+        1 if shown.map_or(false, |n| n >= 2) => return Err(format!("from_version: {}", version_one_pair_error())),
         1 => return Err(format!("from_version: {}", single_pair_error())),
         _ => {}
     }

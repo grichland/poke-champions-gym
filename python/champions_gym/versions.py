@@ -142,6 +142,11 @@ class DoublesVersions(DoublesCells):
         return self._arr("lost", "I", (len(self),))
 
     @property
+    def versions_dropped_single_pair(self) -> int:
+        """Drawn versions left out: one pair for our seat where `own_options` holds two or more."""
+        return int(self._c.versions_dropped_single_pair)
+
+    @property
     def rejected(self) -> list:
         """(member, field, reason) the guessed side's check finds; empty for drawn versions."""
         return self._c.rejected()
