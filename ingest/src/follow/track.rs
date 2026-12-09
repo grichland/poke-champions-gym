@@ -114,6 +114,8 @@ pub struct Tally {
     pub fail_one: u8,
     /// the Pokémon the move's lines named other than for no effect (an end, a failure)
     pub started: Vec<(u8, u8)>,
+    /// a target's Mirror Armor sent the drops back
+    pub mirror_armor: bool,
 }
 
 /// A spread move's plain failures on its user were its targets' own, and a line told of its effect on another
@@ -158,6 +160,15 @@ pub struct TrickUnseen {
     pub user: ((u8, u8), u32),
     pub cands: Vec<((u8, u8), u32)>,
     pub at: u32,
+}
+
+/// An item used by a Pokémon with no HP left beside an ally that may have Symbiosis: the ally's item is taken
+/// and put back with no order when the ability is Symbiosis. The ally, its item order then and its ability.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SymbiosisBack {
+    pub holder: (u8, u8),
+    pub stamp: u32,
+    pub ab: AbNow,
 }
 
 /// An ability as the record knows it: named, or the one on a Pokémon's sheet, which the builder reads.
@@ -218,6 +229,8 @@ pub struct MonTrack {
     pub ab_now: Option<AbNow>,
     /// its ability changed since it came in (its ability state started again)
     pub ab_changed: bool,
+    /// the changed ability it held when it last left the field
+    pub ab_gone: Option<AbNow>,
     /// ability-state bits the lines show (`abf`), kept off the field until it comes in again
     pub ab_flags: u8,
     /// once-per-battle ability bits the lines show (`abb`)
@@ -248,6 +261,8 @@ pub struct MonTrack {
     pub faint_time: Status,
     /// times it came in
     pub entries: u32,
+    /// times its stats were set again from its form: each entry and each form change
+    pub stat_sets: u32,
     /// the record as it came in, when its speed was set then (a switch other than a drag) and not since
     pub speed_in: Option<std::sync::Arc<DBattle>>,
     /// the move of its last move action that got past its checks, since it came in
@@ -372,6 +387,8 @@ pub struct BattleTrack {
     /// Trick and Switcheroo with their target not shown: the user and the Pokémon standing it could have aimed
     /// at, each with its item order then (a failed swap puts the items back with no order)
     pub tricks: Vec<TrickUnseen>,
+    /// Symbiosis tries that could not give the item (see `SymbiosisBack`)
+    pub symbiosis_back: Vec<SymbiosisBack>,
     /// the line before was an ability's activation or Uproar (a sleep cured by it is not a wake)
     pub no_wake: bool,
     /// the engine's count of moves begun (each move action and each use of a move)
@@ -399,8 +416,9 @@ pub struct BattleTrack {
     /// the setters' items as the record showed them when the weather and the terrain started
     pub weather_item: ItemState,
     pub terrain_item: ItemState,
-    /// Guard Split and Power Split in order: the move, the user and the target with their stints
-    pub splits: Vec<(MoveId, (u8, u8), u32, (u8, u8), u32)>,
+    /// Guard Split and Power Split in order: the move, then the user and the target, each with its count of stat
+    /// sets and its form then
+    pub splits: Vec<(MoveId, ((u8, u8), u32, SpeciesId), ((u8, u8), u32, SpeciesId))>,
     /// the last volatile numbered
     pub vol_ep: u32,
     /// the Pokémon whose charging move showed its first turn in the running move
@@ -440,6 +458,8 @@ pub struct BattleTrack {
     pub turn_at: [[Option<u8>; 2]; 2],
     /// at the turn's start: the position holds a commanding Tatsugiri (never a drawn target)
     pub turn_commanding: [[bool; 2]; 2],
+    /// at the turn's start: the Pokémon standing that were Ghost types (a Curse's target is resolved then)
+    pub turn_ghosts: Vec<(u8, u8)>,
 }
 
 /// A condition on a position: its side and position, the Pokémon that set it and the turn it was set in.
@@ -483,6 +503,14 @@ impl Follower {
     /// The ability of `m` now, as the record knows it.
     pub(super) fn t_ab_of(&self, m: (u8, u8)) -> AbNow {
         self.battle.sides[m.0 as usize].mons[m.1 as usize].t.ab_now.unwrap_or(self.t_own(m))
+    }
+
+    /// The ability of a foe a use is aimed at, as Pressure sees it: none while Gastro Acid suppresses it.
+    pub(super) fn t_pressure_ab(&self, m: (u8, u8)) -> AbNow {
+        if self.battle.sides[m.0 as usize].mons[m.1 as usize].volatiles.iter().any(|v| v.c == conds::GASTROACID) {
+            return AbNow::Is(AbilityId::NONE);
+        }
+        self.t_ab_of(m)
     }
 
     /// The own ability of `m`: its Mega form's or a lasting form's (Disguise's and Ice Face's keep theirs),
@@ -539,6 +567,7 @@ impl Follower {
         let t = &mut r.t;
         t.ab_now = None;
         t.ab_changed = false;
+        t.ab_gone = None;
         t.ab_flags = 0;
         t.ab_data = 0;
         t.cud = None;
@@ -560,7 +589,9 @@ impl Follower {
             t.ab_flags |= abf::ENDING;
         }
         t.ab_flags &= !abf::UNNERVED;
-        t.ab_now = None;
+        if let Some(a) = t.ab_now.take() {
+            t.ab_gone = Some(a);
+        }
         t.types = None;
         t.xform = None;
         let r = self.rec(m);
@@ -630,6 +661,8 @@ impl Follower {
         }
         r.form = sp;
         r.t.types = None;
+        // a new form sets the stats again (a Guard Split's averages are gone)
+        r.t.stat_sets += 1;
         if lasting {
             r.t.base_form = Some(sp);
             // a lasting form takes its own ability, except Disguise's and Ice Face's (a Mega's comes with its
@@ -740,6 +773,7 @@ impl Follower {
         t.ab_order = ab;
         t.item_order = it;
         t.entries += 1;
+        t.stat_sets += 1;
         t.actions = 0;
         t.turns = 0;
         t.called_back = false;
@@ -1211,6 +1245,7 @@ impl Follower {
         }
         // the actions of the turn are resolved now
         let mut abs = Vec::new();
+        let mut ghosts = Vec::new();
         for side in 0..2 {
             for pos in 0..POSITIONS {
                 let a = self.battle.alive_at(side, pos);
@@ -1219,10 +1254,15 @@ impl Follower {
                 self.battle.t.turn_commanding[side][pos] = a.map_or(false, |r| self.battle.sides[side].mons[r as usize].commanding.is_some());
                 if let Some(r) = a {
                     abs.push(self.t_ab_of((side as u8, r)));
+                    let ty = self.t_types_of((side as u8, r));
+                    if ty.types[..ty.n as usize].contains(&Type::Ghost) {
+                        ghosts.push((side as u8, r));
+                    }
                 }
             }
         }
         self.battle.t.turn_abs = abs;
+        self.battle.t.turn_ghosts = ghosts;
         // attackedBy keeps the entries of attackers still in play
         let live: Vec<(u8, u8)> = (0..2).flat_map(|s| (0..POSITIONS).filter_map(move |p| Some((s, p)))).filter_map(|(s, p)| self.battle.alive_at(s, p).map(|r| (s as u8, r))).collect();
         for side in 0..2 {
@@ -1509,6 +1549,9 @@ impl Follower {
                 if m != user && !t.boosted.contains(&m) {
                     t.capped.push(m);
                 }
+                if m != user {
+                    t.mirror_armor = true;
+                }
                 return Ok(());
             }
             // an ability that takes the move in (Sap Sipper, Storm Drain, Water Absorb): the target is immune
@@ -1633,6 +1676,11 @@ impl Follower {
         }
         // a pivot move that failed or missed every target sends no one out
         if t.mv.data().self_switch != SelfSwitch::No && (t.fail || (!t.targets.is_empty() && !landed)) {
+            self.battle.t.leaving.retain(|x| *x != (t.user, t.mv));
+        }
+        // Parting Shot that dropped no stat (an ability kept the drops off, both at their limit) sends no one
+        // out, unless Mirror Armor sent the drops back
+        if t.mv == moves::PARTINGSHOT && landed && t.boosted.is_empty() && !t.mirror_armor {
             self.battle.t.leaving.retain(|x| *x != (t.user, t.mv));
         }
         // a failed move sets no condition on a position
@@ -1823,14 +1871,14 @@ impl Follower {
         let foe = 1 - u.0;
         let aim = target.or_else(|| tloc.ok().filter(|&x| x > 0).and_then(|x| self.battle.alive_at(foe as usize, x as usize - 1)).map(|r| (foe, r)));
         // a move with no target (`[notarget]`) fails before Pressure is paid
-        let against: Vec<AbNow> = if notarget { vec![] } else { self.t_against(u, mv, aim).into_iter().map(|f| self.t_ab_of(f)).collect() };
+        let against: Vec<AbNow> = if notarget { vec![] } else { self.t_against(u, mv, aim).into_iter().map(|f| self.t_pressure_ab(f)).collect() };
         // with no target shown, a move at one foe (chosen, or drawn as Counter's) may have met any foe standing
         let at_one = !matches!(
             mv.data().target,
             Target::FoeSide | Target::AllySide | Target::AllyTeam | Target::Allies | Target::Self_ | Target::AdjacentAlly | Target::AdjacentAllyOrSelf | Target::All | Target::AllAdjacent | Target::AllAdjacentFoes
         );
         let unseen: Vec<AbNow> = if aim.is_none() && at_one && !notarget && !mv.data().has_flag(flag::MUSTPRESSURE) {
-            let mut v: Vec<AbNow> = (0..POSITIONS).filter_map(|p| self.battle.alive_at(foe as usize, p)).map(|r| self.t_ab_of((foe, r))).collect();
+            let mut v: Vec<AbNow> = (0..POSITIONS).filter_map(|p| self.battle.alive_at(foe as usize, p)).map(|r| self.t_pressure_ab((foe, r))).collect();
             // a move that may be aimed at the ally standing beside it: the ally pays no Pressure
             let ally = (0..POSITIONS).filter_map(|p| self.battle.alive_at(u.0 as usize, p)).any(|r| r != u.1);
             if ally && matches!(mv.data().target, Target::Normal | Target::Any) {
@@ -2016,8 +2064,12 @@ impl Follower {
         let own = -(pos as i8 + 1);
         let d = mv.data();
         let ty = self.t_types_of(u);
+        // Curse goes by the types at the turn's start (before a Mega Evolution of this turn): Showdown sets its
+        // target and location when the turn's actions are queued; its retarget at the move keeps the location
+        let stood = self.battle.t.turn_at[u.0 as usize].contains(&Some(u.1));
+        let ghost = if stood { self.battle.t.turn_ghosts.contains(&u) } else { ty.types[..ty.n as usize].contains(&Type::Ghost) };
         let mut tt = d.target;
-        if mv == moves::CURSE && !ty.types[..ty.n as usize].contains(&Type::Ghost) {
+        if mv == moves::CURSE && !ghost {
             tt = Target::Self_;
         }
         let foe = 1 - u.0 as usize;

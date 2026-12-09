@@ -269,9 +269,10 @@ pub fn project(r: &Row) -> Option<String> {
     })
 }
 
-/// The engine Hp rows the log has no line for (no HP changed, not from a move: Disguise, Ice Face).
+/// The engine Hp rows the log has no line for (no HP changed, not from a move: Disguise, Ice Face). Healing
+/// Wish writes its line at full HP too.
 fn hp_no_line(r: &Row) -> bool {
-    matches!(*r, Row::Hp { before, after, cause, .. } if before == after && !matches!(cause, Fx::Move(_)))
+    matches!(*r, Row::Hp { before, after, cause, .. } if before == after && !matches!(cause, Fx::Move(_)) && cause != Fx::Cond(conds::HEALINGWISH))
 }
 
 /// The projection of a step's rows, with consecutive equal Boost rows made one.

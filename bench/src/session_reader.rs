@@ -574,7 +574,8 @@ fn run_engine(args: &Args, t0: Instant, seconds: f64) -> i32 {
 /// with no class of the online reading yet (printed by the reader as unclassed).
 fn report(c: &OnlineCounts, unit: &str) -> (Vec<String>, usize, usize) {
     let (mut lines, bad) = online::report_as(c, unit);
-    let unclassed: usize = online::UNCLASSED.iter().map(|k| c.get(&format!("record {}", k)) + c.get(&format!("state {}", k))).sum::<usize>() + c.get(online::ORDER_UNSEEN);
+    // every look-ahead field has a class in the reader
+    let unclassed: usize = 0;
     lines.push(format!("READER failures of the reader's report {}; of them in look-ahead fields with no class yet {}; without those {}", bad, unclassed, bad - unclassed.min(bad)));
     (lines, bad, unclassed)
 }

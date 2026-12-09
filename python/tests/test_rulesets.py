@@ -151,7 +151,7 @@ def test_pools_agree():
         return (rig["species"], rig["ability"], rig["gender"]) == (shipped["species"], shipped["ability"], shipped["gender"])             and CT.to_id(rig["item"]) in ("", CT.to_id(shipped["item"])) and set(rig["moves"]) <= set(shipped["moves"])             and (len(rig["moves"]) == 4) <= (rig["moves"] == shipped["moves"])
     shipped = _load(SINGLES[0])[:430]
     assert all(kept(r, s) for a, b in zip(_load(SINGLES[1]), shipped) for r, s in zip(a, b))
-    for path, n in zip(DOUBLES, (300, 452)):
+    for path, n in zip(DOUBLES, (300, 2500)):
         teams = _load(path)
         assert len(teams) == n
         fail, _ = _compare(teams, "regmd-doubles")
@@ -240,7 +240,7 @@ def test_environments_take_a_ruleset():
     msg = _raises(ValueError, cg.BatchEnv, None, 2, ruleset="regmd-doubles")
     assert "doubles" in msg and "singles" in msg, msg
     d = cg.DoublesEnv(None, 2)
-    assert d.ruleset == "regmd-doubles" and d.team_count == 452
+    assert d.ruleset == "regmd-doubles" and d.team_count == 2500
     msg = _raises(ValueError, cg.DoublesEnv, None, 2, ruleset="regmd-singles")
     assert "singles" in msg and "doubles" in msg, msg
     # teams failing the ruleset take the team errors path

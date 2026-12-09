@@ -506,27 +506,30 @@ pub fn build(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, dec: &Decisio
             }
         }
         // Guard Split and Power Split: the two stats averaged in order (each Pokémon's own stats again after it
-        // left), kept while each stays on the field
+        // left or changed form), kept while each stays on the field in the same form
         let mut work: Vec<((u8, u8), u32, [u16; 5])> = Vec::new();
-        for &(mv, a, ea, b, eb) in &rec.t.splits {
+        for &(mv, (a, ea, fa), (b, eb, fb)) in &rec.t.splits {
             let (i, j) = if mv == moves::GUARDSPLIT { (1, 3) } else { (0, 2) };
             let at = |x: (u8, u8)| slot_of(picks, x.0 as usize, x.1 as usize);
             let (Some(sa), Some(sb)) = (at(a), at(b)) else { continue };
-            let mut now = |x: (u8, u8), e: u32, s: usize| -> usize {
+            let mut now = |x: (u8, u8), e: u32, form: SpeciesId, s: usize| -> usize {
+                // the stats it had in its form then: the built ones while it holds that form
+                let m = &sim.s.sides[x.0 as usize].mons[s];
+                let stats = if m.species == form { m.stats } else { form_stats(m, form) };
                 match work.iter().position(|w| w.0 == x) {
                     Some(n) if work[n].1 == e => n,
                     Some(n) => {
-                        work[n] = (x, e, sim.s.sides[x.0 as usize].mons[s].stats);
+                        work[n] = (x, e, stats);
                         n
                     }
                     None => {
-                        work.push((x, e, sim.s.sides[x.0 as usize].mons[s].stats));
+                        work.push((x, e, stats));
                         work.len() - 1
                     }
                 }
             };
-            let na = now(a, ea, sa);
-            let nb = now(b, eb, sb);
+            let na = now(a, ea, fa, sa);
+            let nb = now(b, eb, fb, sb);
             for k in [i, j] {
                 let v = ((work[na].2[k] as u32 + work[nb].2[k] as u32) / 2) as u16;
                 work[na].2[k] = v;
@@ -535,11 +538,12 @@ pub fn build(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, dec: &Decisio
         }
         for (x, e, stats) in work {
             let r = &rec.sides[x.0 as usize].mons[x.1 as usize];
-            if let (true, Some(s)) = (r.t.entries == e && r.position.is_some() && !r.fainted, slot_of(picks, x.0 as usize, x.1 as usize)) {
+            if let (true, Some(s)) = (r.t.stat_sets == e && r.position.is_some() && !r.fainted, slot_of(picks, x.0 as usize, x.1 as usize)) {
                 sim.s.sides[x.0 as usize].mons[s].stats = stats;
             }
         }
         trick_orders(rec, picks, &mut sim.s, &mut fills);
+        symbiosis_orders(rec, teams, picks, &mut sim.s);
         volatiles(rec, teams, picks, ov, dec.kind, sim.s, &mut fills);
         if dec.kind == Kind::MidReplace {
             sure_flinch(rec, picks, sim.s);
@@ -848,6 +852,34 @@ fn ability_of(teams: [&[MonSpec]; 2], a: AbNow) -> AbilityId {
     }
 }
 
+/// A Mega Stone that the Pokémon in a slot can use: it cannot be taken from it or given to it.
+fn stone_of(st: &State, i: ItemId, x: usize, s: usize) -> bool {
+    let d = i.data();
+    if d.mega_stone.is_empty() {
+        return false;
+    }
+    let bs = st.sides[x].mons[s].base_species;
+    if i == items::MEOWSTICITE || i == items::FLOETTITE {
+        return d.mega_stone.iter().any(|&(from, to)| from == bs || to == bs);
+    }
+    let base = bs.data().base_species;
+    d.mega_stone.iter().any(|&(from, _)| from.data().base_species == base)
+}
+
+/// Symbiosis on an ally that used an item with no HP left: the holder's item, when it can be taken, goes back
+/// with no order (unless a later order replaced it).
+fn symbiosis_orders(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, st: &mut State) {
+    for b in &rec.t.symbiosis_back {
+        let (h, stamp) = (b.holder, b.stamp);
+        let Some(s) = slot_of(picks, h.0 as usize, h.1 as usize) else { continue };
+        let i = st.sides[h.0 as usize].mons[s].item;
+        let later = rec.sides[h.0 as usize].mons[h.1 as usize].t.item_order != stamp;
+        if ability_of(teams, b.ab) == abilities::SYMBIOSIS && i != ItemId::NONE && !stone_of(st, i, h.0 as usize, s) && !later {
+            st.sides[h.0 as usize].mons[s].item_order = 0;
+        }
+    }
+}
+
 /// A Trick that failed when it took the items: each taken item is put back with no order. The user's item is
 /// taken unless a stone holds it; the target is the one the failure allows (a stone held, a stone it would
 /// get, or no item on either side).
@@ -859,18 +891,7 @@ fn trick_orders(rec: &DBattle, picks: &Picks, st: &mut State, fills: &mut Vec<Fi
         Item(ItemId),
     }
     let slot = |x: (u8, u8)| slot_of(picks, x.0 as usize, x.1 as usize);
-    let stone = |st: &State, i: ItemId, x: usize, s: usize| {
-        let d = i.data();
-        if d.mega_stone.is_empty() {
-            return false;
-        }
-        let bs = st.sides[x].mons[s].base_species;
-        if i == items::MEOWSTICITE || i == items::FLOETTITE {
-            return d.mega_stone.iter().any(|&(from, to)| from == bs || to == bs);
-        }
-        let base = bs.data().base_species;
-        d.mega_stone.iter().any(|&(from, _)| from.data().base_species == base)
-    };
+    let stone = stone_of;
     let take = |st: &State, x: usize, s: usize| {
         let i = st.sides[x].mons[s].item;
         if i == ItemId::NONE {
@@ -1067,6 +1088,13 @@ fn pay_back(moves: &mut [MoveSlot; 4], c: &crate::follow::track::Charge, used: b
     }
 }
 
+/// The stats other than HP of `m` in form `form`.
+fn form_stats(m: &Mon, form: SpeciesId) -> [u16; 5] {
+    let d = form.data();
+    let stats = [Stat::Atk, Stat::Def, Stat::Spa, Stat::Spd, Stat::Spe];
+    stats.map(|st| stat_from_points(d.base_stats[st as usize], m.evs[st as usize], st, m.nature))
+}
+
 /// Transform's copy: the target's form, types, stats in that form, moves with at most 5 PP (less the uses
 /// made since), the own move slots kept as they were.
 fn transform(m: &mut Mon, x: Xform, ov: &Overrides, t: &crate::follow::track::MonTrack, teams: [&[MonSpec]; 2], (side, r, slot): (usize, usize, u8), fills: &mut Vec<Fill>) {
@@ -1103,7 +1131,8 @@ fn ability_state(m: &mut Mon, mr: &crate::follow::MonRecord, on: bool, teams: [&
     if t.pend.map_or(false, |a| matches!(ability_of(teams, a), abilities::BERSERK | abilities::ANGERSHELL)) {
         f |= abf::PENDING;
     }
-    if t.entries > 0 && !t.ab_changed && m.base_ability == abilities::TRACE {
+    // Trace starts looking on entering, and again when a line or a Mega Evolution made it the ability
+    if t.entries > 0 && ((!t.ab_changed && m.base_ability == abilities::TRACE) || (t.ab_changed && t.ab_now.or(t.ab_gone).map_or(false, |a| ability_of(teams, a) == abilities::TRACE))) {
         f |= abf::SEEK;
     }
     m.ab_flags = f;

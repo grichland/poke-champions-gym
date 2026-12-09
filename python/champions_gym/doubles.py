@@ -62,9 +62,9 @@ doubles_unpair = _cg.doubles_unpair
 #: `observe_open` reports them at the call (``mix_seed`` of the four, in that order).
 doubles_cell_seed = _cg.doubles_cell_seed
 
-#: The doubles team pool shipped with the package (Showdown set format), all legal in Reg M-D: 452 teams, all open
-#: team sheets from Showdown's M-D doubles games, with stat points chosen by tools/pools/showdown_sheets.py. The
-#: default pool.
+#: The doubles team pool shipped with the package (Showdown set format), all legal in Reg M-D: 2,500 teams of 256
+#: species, all open team sheets from Showdown's M-D doubles games, with stat points chosen by
+#: tools/pools/showdown_sheets.py. The default pool.
 DOUBLES_TEAMS: str = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "teams_doubles.json")
 
 

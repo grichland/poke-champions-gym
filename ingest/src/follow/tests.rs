@@ -401,6 +401,100 @@ fn revival_blessing_is_a_replace_whose_choice_is_the_revived() {
 }
 
 #[test]
+fn a_revived_member_switched_back_into_its_empty_position_is_no_choice() {
+    // p1: Pawmot and Kingambit lead, Garchomp and Dondozo behind
+    let picks: Picks = [[3, 1, 0, 4], [0, 1, 2, 3]];
+    let ko = |who: &'static str| -> [String; 3] {
+        [format!("|move|p2a: Incineroar|Flare Blitz|p1b: {}", who), format!("|-damage|p1b: {}|0 fnt", who), format!("|faint|p1b: {}", who)]
+    };
+    let mut body: Vec<String> = vec!["|".into()];
+    body.extend(ko("Kingambit"));
+    body.extend(["|", "|upkeep", "|", "|switch|p1b: Garchomp|Garchomp, L50|100/100", "|turn|2", "|"].map(String::from));
+    body.extend(ko("Garchomp"));
+    body.extend(["|", "|upkeep", "|", "|switch|p1b: Dondozo|Dondozo, L50|100/100", "|turn|3", "|"].map(String::from));
+    body.extend(ko("Dondozo"));
+    // no one is left to send: Dondozo stays fallen at p1b
+    body.extend(["|", "|upkeep", "|turn|4", "|"].map(String::from));
+    body.extend(
+        [
+            "|move|p1a: Pawmot|Revival Blessing|p1a: Pawmot",
+            "|",
+            "|-heal|p1: Dondozo|50/100|[from] move: Revival Blessing",
+            "|switch|p1b: Dondozo|Dondozo, L50|50/100",
+            "|move|p2b: Sinistcha|Spore|p1a: Pawmot",
+            "|-status|p1a: Pawmot|slp",
+            "|",
+            "|upkeep",
+            "|turn|5",
+        ]
+        .map(String::from),
+    );
+    let body: Vec<&str> = body.iter().map(String::as_str).collect();
+    let (f, s) = follow(picks, &body);
+    let k = s.iter().position(|x| x.decision.as_ref().map_or(false, |d| d.kind == Kind::MidReplace)).expect("the revival's replace");
+    let d = dec(&s, k);
+    assert_eq!((d.turn, d.asked), (4, [true, false]));
+    assert_eq!(label(&s, k, 0, 0), Label::new(Choice::Switch(4), Why::Revived));
+    // the switch back is the revival's, not a choice made at p1b
+    assert_eq!(label(&s, k, 0, 1), PASS);
+    assert_eq!(f.battle.sides[0].at[1], Some(4));
+    assert!(!f.battle.mon(0, 4).fainted);
+}
+
+#[test]
+fn a_healing_wish_heal_line_cures_the_status() {
+    let (f, _) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2a: Incineroar|Toxic|p1b: Kingambit",
+            "|-status|p1b: Kingambit|tox",
+            "|",
+            "|upkeep",
+            "|turn|2",
+            "|",
+            "|switch|p1b: Dondozo|Dondozo, L50|100/100",
+            "|move|p1a: Garchomp|Healing Wish|p1a: Garchomp",
+            "|faint|p1a: Garchomp",
+            "|",
+            "|upkeep",
+            "|",
+            "|switch|p1a: Kingambit|Kingambit, L50|100/100 tox",
+            "|-heal|p1a: Kingambit|100/100|[from] move: Healing Wish",
+            "|turn|3",
+        ],
+    );
+    assert_eq!(f.battle.mon(0, 1).status, Status::None);
+}
+
+#[test]
+fn parting_shot_that_drops_no_stat_sends_no_one_out() {
+    let game = |drop: &[&'static str]| {
+        let mut body = vec!["|", "|move|p1a: Garchomp|Parting Shot|p2a: Incineroar"];
+        body.extend_from_slice(drop);
+        body.extend_from_slice(&[
+            "|move|p2a: Incineroar|Flare Blitz|p1b: Kingambit",
+            "|-damage|p1b: Kingambit|0 fnt",
+            "|faint|p1b: Kingambit",
+            "|",
+            "|upkeep",
+            "|",
+            "|switch|p1b: Dondozo|Dondozo, L50|100/100",
+            "|turn|2",
+        ]);
+        let (_, s) = follow(PICKS, &body);
+        let k = s.iter().position(|x| x.decision.as_ref().map_or(false, |d| d.kind == Kind::EndReplace)).expect("the replace");
+        s[k].record.as_ref().expect("its record").t.leaving.clone()
+    };
+    // Clear Body keeps both drops off; both stats at their limit drop nothing either
+    assert!(game(&["|-fail|p2a: Incineroar|unboost|[from] ability: Clear Body|[of] p2a: Incineroar"]).is_empty());
+    assert!(game(&["|-unboost|p2a: Incineroar|atk|0", "|-unboost|p2a: Incineroar|spa|0"]).is_empty());
+    // Mirror Armor sends the drops back: the user still leaves
+    let back = game(&["|-ability|p2a: Incineroar|Mirror Armor", "|-unboost|p1a: Garchomp|atk|1", "|-unboost|p1a: Garchomp|spa|1"]);
+    assert_eq!(back, vec![((0, 0), mv("Parting Shot"))]);
+}
+
+#[test]
 fn a_pivot_replace_after_a_revival_flags_only_the_pivot_user() {
     let picks: Picks = [[3, 1, 0, 4], [0, 1, 2, 3]];
     let (_, s) = follow(

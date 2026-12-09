@@ -5,8 +5,11 @@
 //! The online record must equal the offline record as it stood at its decision, before the offline look-ahead,
 //! field by field (their side's party order apart, below). What the look-ahead adds is sorted into classes by
 //! the field it fills (how a sleep ended, a drawn length, a hidden target location a later line settled, a lock
-//! that ended with no line), each counted where the decision's record reads it, with its range checked; both
-//! records are built with the true sheets and every differing path must be covered by its class's fill.
+//! that ended with no line, a flinch a later line shows, a Pressure point a later use gives back), each counted
+//! where the decision's record reads it, with its value and range checked; both records are built with the true
+//! sheets and every differing path must be covered by its class's fill. Entries the decision does not read are
+//! look-ahead storage: a build without them must be equal. At turn requests the reader is told our locks as the
+//! request shows them (`Follower::offer_locks`).
 
 use super::follower::Example;
 use super::TapeIn;
@@ -17,6 +20,7 @@ use crate::line::{parse, Line};
 use crate::picks;
 use cg_engine::sim::data::{conds, Status, NO_OVERRIDES};
 use cg_engine::sim::state::Winner;
+use rig::json::Json;
 use std::collections::BTreeMap;
 
 /// The look-ahead classes of the online reading, and what they fill.
@@ -24,15 +28,24 @@ pub const SLEEP_TURNS: &str = "sleep_turns";
 pub const DRAWN_TURNS: &str = "drawn_turns";
 pub const TLOC: &str = "tloc";
 pub const LOCK: &str = "lock";
-/// Look-ahead fields of the offline reader with no class of the online reading (still counted as differences).
-pub const FLINCH_LATER: &str = "flinch shown later in the turn";
-pub const PP_LATER: &str = "Pressure charges settled by later uses";
 pub const CLASSES: [&str; 4] = [SLEEP_TURNS, DRAWN_TURNS, TLOC, LOCK];
-/// The same fields holding entries the decision does not read (a flinch of a later turn, a later use's charge
-/// with no doubt at the decision): the record still differs.
-pub const FLINCH_OTHER: &str = "flinch shown later, entries of another turn";
-pub const PP_OTHER: &str = "Pressure charges settled by later uses, entries with no doubt at the decision";
-pub const UNCLASSED: [&str; 4] = [FLINCH_LATER, PP_LATER, FLINCH_OTHER, PP_OTHER];
+/// Their party order while a member of theirs is unseen at the decision.
+pub const ORDER_UNSEEN: &str = "their_order_unseen";
+/// A flinch a later line of the same turn shows.
+pub const FLINCH_LATER: &str = "flinch_later";
+/// Pressure points on a hidden target that later uses of the move give back.
+pub const PP_LATER: &str = "pressure_later";
+pub const MORE_CLASSES: [&str; 3] = [ORDER_UNSEEN, FLINCH_LATER, PP_LATER];
+/// Look-ahead storage: entries the decision does not read (a flinch of another turn, a later use's charge with no
+/// doubt at the decision, a wake of a later sleep, a location settled for a later move, the drawn length or
+/// lock end of a volatile the record does not hold), masked in the record comparison; a built State path from
+/// them must be 0.
+pub const FLINCH_OTHER: &str = "flinch entries of another turn";
+pub const PP_OTHER: &str = "Pressure charges of later uses with no doubt at the decision";
+pub const WAKE_OTHER: &str = "wakes of another sleep";
+pub const TLOC_OTHER: &str = "settled locations of another move";
+pub const DRAWN_OTHER: &str = "drawn lengths and lock ends of volatiles the record does not hold";
+pub const STORAGE: [&str; 5] = [FLINCH_OTHER, PP_OTHER, WAKE_OTHER, TLOC_OTHER, DRAWN_OTHER];
 
 /// Counts by name (merged by adding).
 #[derive(Clone, Debug, Default)]
@@ -73,6 +86,8 @@ pub const ROW_BOTH: &str = "both seats replacing at once, ours requested";
 pub const ROW_REVIVAL: &str = "a Revival Blessing replace requested";
 pub const ROW_MID: &str = "a mid-turn replace requested";
 pub const ROWS: [&str; 6] = [REQ_BEFORE_BLANK, REQ_AFTER_BLANK, ROW_THEIRS_THEN_TURN, ROW_BOTH, ROW_REVIVAL, ROW_MID];
+/// Engine games whose teams hold Revival Blessing (with none, its replace cannot occur on a team file).
+pub const REVIVAL_TEAMS: &str = "games whose teams hold Revival Blessing";
 pub const UNPLACED: &str = "unplaced lines";
 pub const REFUSED: &str = "refused online";
 pub const OFFLINE_STOPPED: &str = "offline read stopped";
@@ -88,27 +103,80 @@ pub const NOT_APPLICABLE: &str = "class differences where the class is not appli
 pub const CLASS_VALUES: &str = "class values of the online build worked out again from the record";
 pub const CLASS_VALUE_WRONG: &str = "class values of the online build that are not the fill rule on the record's own bounds";
 pub const OUT_OF_RANGE: &str = "offline class values outside the range the fill can be wrong in";
+pub const OVER_DRAWN: &str = "offline drawn lengths above the longest the condition draws";
 pub const BUILD_ERRORS: &str = "build errors";
 pub const STATE_OUTSIDE: &str = "built State paths differing outside the classes";
 pub const RESULT_GIVEN: &str = "reads whose result line was given to the end of the reading, not fed";
 pub const OWN_SCALE: &str = "lines showing our HP on another scale than first shown";
 pub const THEIR_NOT_PERCENT: &str = "lines showing their HP out of a maximum other than 100";
-pub const ORDER_UNSEEN: &str = "their party order while a member of theirs is unseen";
-pub const ORDER_SEEN: &str = "their party order differing with all four seen, at the positions on the field, or among the members seen";
 pub const NOT_READ: &str = "records whose look-ahead differences are not read at the decision";
 pub const LOOKAHEAD: &str = "records with a look-ahead difference";
+// the checks of the classes of the online reading
+pub const ORDER_ALL_SEEN: &str = "their_order_unseen used where all four of theirs are seen";
+pub const ORDER_RELATIVE: &str = "their_order_unseen with the members seen in another relative order";
+pub const ORDER_FIELD: &str = "their_order_unseen with the positions on the field differing";
+pub const FLINCH_VALUES: &str = "flinch_later online values checked";
+pub const FLINCH_VALUE_WRONG: &str = "flinch_later online values that are not 'not flinched'";
+pub const FLINCH_RANGE: &str = "flinch_later offline values checked";
+pub const FLINCH_UNEXPLAINED: &str = "flinch_later offline values not explained by a later flinch line of the same turn for that Pokémon";
+pub const FLINCH_PATH_OUT: &str = "flinch_later built State paths outside the exemption for a flinch on a Pokémon that leaves at a replace in the middle of a turn";
+pub const PP_VALUES: &str = "pressure_later online values checked";
+pub const PP_VALUE_WRONG: &str = "pressure_later online values that are not the fill without later lines (every doubtful point charged)";
+pub const PP_RANGE: &str = "pressure_later offline values checked";
+pub const PP_OUT_RANGE: &str = "pressure_later offline PP used above the online value or below it less the slot's doubtful points";
+pub const PP_PATH_OUT: &str = "pressure_later built State paths outside the Pressure fill's bound";
+// our locks as the request shows them
+pub const OFFERS: &str = "turn requests with our locks offered";
+pub const OFFER_ENDED: &str = "locks the record believed that an offer ended";
+pub const OFFER_NOT_BELIEVED: &str = "offers of a lock the record did not believe (lock_not_believed)";
+pub const OFFER_UNCONFIRMED: &str = "locks an offer ended that the offline look-ahead does not end there";
+pub const LOCK_OURS: &str = "lock ours offered";
+pub const LOCK_AGREE: &str = "lock entries of ours where the request and both records agree whether it is on, counted as a drawn length";
+pub const OFFER_OTHER: &str = "free offers where the record believed a recharge, a charging move or Uproar";
 
-/// The class (or unclassed name) of a State path's exemption key, as the state section names it.
+/// The longest length the engine draws for a drawn condition (confusion two to five turns, a rampage two or
+/// three uses, partial trapping five or six turns as counted).
+fn drawn_most(c: cg_engine::sim::data::Cond) -> Option<i8> {
+    match c {
+        c if c == conds::CONFUSION => Some(5),
+        c if c == conds::LOCKEDMOVE => Some(3),
+        c if c == conds::PARTIALLYTRAPPED => Some(6),
+        _ => None,
+    }
+}
+
+/// What a request shows of each side's two positions' locks (positions as the game shows them; `None`: no moves
+/// shown there), at one decision.
+pub type Offers = [[Option<bool>; 2]; 2];
+
+/// The locks a Showdown request shows: a position whose moves are one entry with no PP and no disabled flag (a
+/// locked move, a recharge, a charging move's second turn; not Struggle) is locked.
+pub fn request_offers(req: &Json) -> Offers {
+    let mut o = [[None; 2]; 2];
+    for (side, sid) in ["p1", "p2"].iter().enumerate() {
+        let Some(active) = req.get(sid).and_then(|r| r.get("active")).and_then(Json::as_arr) else { continue };
+        for (pos, a) in active.iter().enumerate().take(2) {
+            let Some(ms) = a.get("moves").and_then(Json::as_arr).filter(|m| !m.is_empty()) else { continue };
+            let e = &ms[0];
+            let locked = ms.len() == 1 && e.get("pp").is_none() && e.get("disabled").is_none() && e.get("id").and_then(Json::as_str) != Some("struggle");
+            o[side][pos] = Some(locked);
+        }
+    }
+    o
+}
+
+/// The class (or storage name) of a State path's exemption key, as the state section names it.
 fn class_of(key: &str) -> Option<&'static str> {
     use crate::build::*;
     let tl = [TLOC_NOT_SHOWN, TLOC_DRAWN, TLOC_KEPT, COMMANDING_DRAW, TWO_TURN_HIDDEN, RANDOM_LOCK, RECHARGE_LOCK];
+    let gone_flags = [super::state::gone_flag_name("mon.trapped"), super::state::gone_flag_name("mon.moves.disabled")];
     if key == fill_text(SLEEP_LEAST) {
         Some(SLEEP_TURNS)
     } else if key == fill_text(DRAWN_LEAST) {
         Some(DRAWN_TURNS)
     } else if tl.iter().any(|r| key == fill_text(r)) {
         Some(TLOC)
-    } else if key == fill_text(LOCK_GONE) || key == fill_text(LOCK_STOPPED) {
+    } else if key == fill_text(LOCK_GONE) || key == fill_text(LOCK_STOPPED) || gone_flags.iter().any(|g| g == key) {
         Some(LOCK)
     } else if key == fill_text(PRESSURE_UNSEEN) {
         Some(PP_LATER)
@@ -117,6 +185,12 @@ fn class_of(key: &str) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// The class a State path's exemption key counts in at a decision: a flinch or Pressure path only where the
+/// decision's record reads that class.
+fn class_read(key: &str, read: &BTreeMap<&'static str, usize>) -> Option<&'static str> {
+    class_of(key).filter(|cl| ![FLINCH_LATER, PP_LATER].contains(cl) || read.contains_key(cl))
 }
 
 /// The first field two records differ in (a path in words, no values).
@@ -156,30 +230,42 @@ fn first_field(a: &DBattle, b: &DBattle) -> String {
     "battle fields".into()
 }
 
-/// Their party order of the online record set to the offline one (in the record and in every record it holds:
-/// turn-start records and speed snapshots); `Some(all seen)` when it differed.
-fn mask_order(on: &mut DBattle, off: &DBattle, th: usize) -> Option<bool> {
-    let mut differed = None;
-    mask_into(on, off, th, &mut differed);
-    differed
+/// How their party order of an online record differed from the offline one, here or in a record it holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct OrderDiff {
+    differed: bool,
+    /// all four of theirs were seen
+    all_seen: bool,
+    /// the members seen stand in another relative order
+    relative: bool,
+    /// the Pokémon on the field do not stand first in the same places
+    field: bool,
 }
 
-fn mask_into(x: &mut DBattle, y: &DBattle, th: usize, differed: &mut Option<bool>) {
+/// Their party order of the online record set to the offline one (in the record and in every record it holds:
+/// turn-start records and speed snapshots), and how it differed.
+fn mask_order(on: &mut DBattle, off: &DBattle, th: usize) -> OrderDiff {
+    let mut d = OrderDiff::default();
+    mask_into(on, off, th, &mut d);
+    d
+}
+
+fn mask_into(x: &mut DBattle, y: &DBattle, th: usize, d: &mut OrderDiff) {
     use std::sync::Arc;
     if x.sides[th].t.order != y.sides[th].t.order {
         let (a, b) = (&x.sides[th].t.order, &y.sides[th].t.order);
-        let all = !a.contains(&UNSEEN);
-        // the Pokémon on the field stand first in both, and the members seen stand in the same order
-        let field = a.get(..2) == b.get(..2);
         let seen: Vec<u8> = a.iter().copied().filter(|&r| r != UNSEEN).collect();
         let kept: Vec<u8> = b.iter().copied().filter(|r| seen.contains(r)).collect();
-        *differed = Some(differed.unwrap_or(false) || all || !field || seen != kept);
+        d.differed = true;
+        d.all_seen |= !a.contains(&UNSEEN);
+        d.field |= a.get(..2) != b.get(..2);
+        d.relative |= seen != kept;
         x.sides[th].t.order = y.sides[th].t.order.clone();
     }
     let mut nested = |a: &mut Option<Arc<DBattle>>, b: &Option<Arc<DBattle>>| {
         if let (Some(a), Some(b)) = (a.as_mut(), b.as_ref()) {
             if **a != **b {
-                mask_into(Arc::make_mut(a), b, th, differed);
+                mask_into(Arc::make_mut(a), b, th, d);
             }
         }
     };
@@ -191,54 +277,179 @@ fn mask_into(x: &mut DBattle, y: &DBattle, th: usize, differed: &mut Option<bool
     }
     for (a, b) in x.starts.iter_mut().zip(&y.starts) {
         if a.0 == b.0 && *a.1 != *b.1 {
-            mask_into(Arc::make_mut(&mut a.1), &b.1, th, differed);
+            mask_into(Arc::make_mut(&mut a.1), &b.1, th, d);
         }
     }
 }
 
-/// The look-ahead differences of one decision's record (offline, before and after the look-ahead), by class:
-/// (read at the decision, not applicable, out of range); and whether any field differed at all.
-fn lookahead(raw: &DBattle, set: &DBattle) -> (BTreeMap<&'static str, usize>, usize, usize, bool) {
-    let mut read: BTreeMap<&'static str, usize> = BTreeMap::new();
-    let (mut na, mut oor) = (0, 0);
-    let any = raw != set;
+/// The drawn numbers an offer of ours set in the online record (entries the offline record at the decision does
+/// not hold, at a rampage lock of our side): (number, its value) for each.
+fn offer_entries(on: &DBattle, raw: &DBattle, own: usize) -> Vec<(u32, i8)> {
+    let ours = |ep: u32| on.sides[own].mons.iter().any(|m| m.volatiles.iter().any(|v| v.ep == ep && v.c == conds::LOCKEDMOVE));
+    on.t.drawn.iter().filter(|d| !raw.t.drawn.contains(d) && ours(d.0)).map(|d| (d.0, d.1)).collect()
+}
+
+/// The online record with the offer's drawn numbers put back as the offline record at the decision has them.
+fn without_offers(on: &DBattle, raw: &DBattle, offered: &[(u32, i8)]) -> DBattle {
+    let mut x = on.clone();
+    x.t.drawn = on
+        .t
+        .drawn
+        .iter()
+        .filter_map(|d| match offered.iter().any(|o| o.0 == d.0) {
+            true => raw.t.drawn.iter().find(|y| y.0 == d.0).copied(),
+            false => Some(*d),
+        })
+        .collect();
+    x
+}
+
+/// A Pokémon's Pressure points on a hidden target that a later use of the same move may give back: a use whose
+/// target the log did not show, that may have been the ally.
+fn pp_doubt(t: &track::MonTrack, u: &track::MonTrack) -> bool {
+    let ally = track::AbNow::Is(cg_engine::sim::data::AbilityId::NONE);
+    t.charges.iter().any(|c| c.restore.is_none() && c.unseen.contains(&ally) && u.charges_later.iter().any(|l| l.mv == c.mv))
+}
+
+/// The look-ahead differences of one decision's record against the offline record after the look-ahead.
+#[derive(Default)]
+struct Look {
+    /// by class: the entries read at the decision
+    read: BTreeMap<&'static str, usize>,
+    /// differences where the class is not applicable, and offline values outside the range
+    na: usize,
+    oor: usize,
+    /// offline drawn lengths above the longest the condition draws
+    over: usize,
+    any: bool,
+    /// lock entries of our side at a position whose lock an offer told
+    lock_ours: usize,
+    /// what each of them is: the lock as the request, the online and the offline record hold it
+    lock_kinds: Vec<String>,
+    /// lock entries of ours where the request and both records agree whether it is on: a drawn length
+    lock_agree: usize,
+    /// the flinches of the decision's turn a later line shows (Pokémon, turn)
+    flinches: Vec<((u8, u8), u32)>,
+}
+
+/// The look-ahead differences of one decision's record (`raw`: the online record, which is the offline one before
+/// the look-ahead with our offered locks; `set`: the offline one after it). `offer`: our locks as offered, by
+/// position of the record.
+fn lookahead(raw: &DBattle, set: &DBattle, own: usize, offer: [Option<bool>; 2]) -> Look {
+    let mut l = Look { any: raw != set, ..Default::default() };
     let new = |v: &[(u32, i8, bool)], ep: u32| !v.iter().any(|d| d.0 == ep);
-    // volatiles in the record, by their number
-    let vols: Vec<&crate::follow::VolRecord> = raw.sides.iter().flat_map(|s| s.mons.iter().flat_map(|m| m.volatiles.iter())).collect();
+    // volatiles in the record, by their number, with the Pokémon
+    let vols: Vec<(usize, u8, &crate::follow::VolRecord)> = raw
+        .sides
+        .iter()
+        .enumerate()
+        .flat_map(|(s, sd)| sd.mons.iter().enumerate().flat_map(move |(r, m)| m.volatiles.iter().map(move |v| (s, r as u8, v))))
+        .collect();
+    // our Pokémon stands where the request told its lock
+    let offered = |s: usize, r: u8| s == own && (0..2).any(|p| raw.sides[s].at[p] == Some(r) && offer[p].is_some());
+    let told = |s: usize, r: u8| (0..2).find(|&p| raw.sides[s].at[p] == Some(r)).and_then(|p| offer[p]);
+    // a lock of ours where the request told it: the request, the online and the offline belief, and why the
+    // offline record left it open
+    let kind = |s: usize, r: u8, v: &crate::follow::VolRecord| {
+        let on = |b: bool| if b { "on" } else { "ended" };
+        let online = raw.t.drawn.iter().find(|d| d.0 == v.ep).map_or_else(|| track::least_of(v).unwrap_or(0), |d| d.1);
+        let offline = set.t.drawn.iter().find(|d| d.0 == v.ep).map_or(online, |d| d.1);
+        let open = match set.t.lock_open.iter().find(|x| x.0 == v.ep).map(|x| x.1) {
+            Some(track::LOCK_NEXT_STOPPED) => ", its user's next action stopped",
+            Some(track::LOCK_GONE_FIRST) => ", its user gone first",
+            _ => "",
+        };
+        let (q, x, y) = (told(s, r) == Some(true), v.n < online, v.n < offline);
+        (q == x && x == y, format!("request {} online {} offline {}{}", on(q), on(x), on(y), open))
+    };
     for d in &set.t.drawn {
         if !new(&raw.t.drawn, d.0) {
             continue;
         }
-        match vols.iter().find(|v| v.ep == d.0 && crate::build::DRAWN.contains(&v.c)) {
+        let held = vols.iter().find(|x| x.2.ep == d.0 && crate::build::DRAWN.contains(&x.2.c)).copied();
+        if let Some((_, _, v)) = held {
+            if drawn_most(v.c).map_or(false, |most| d.1 > most) {
+                l.over += 1;
+            }
+        }
+        match held {
             // a lock's length: whether it is still on, which a later line settles (it may have ended with no
-            // line); never below the uses seen
-            Some(v) if v.c == conds::LOCKEDMOVE => {
-                *read.entry(LOCK).or_default() += 1;
-                if d.1 < v.n {
-                    oor += 1;
+            // line); never below the uses seen. Where the request told it on and both records hold it on, only
+            // its length is left: a drawn length.
+            Some((s, r, v)) if v.c == conds::LOCKEDMOVE => {
+                let (agree, what) = kind(s, r, v);
+                if offered(s, r) && agree {
+                    *l.read.entry(DRAWN_TURNS).or_default() += 1;
+                    l.lock_agree += 1;
+                    // on: never below the smallest the lines so far leave; ended: at the uses seen
+                    let least = track::least_of(v);
+                    let on = least.map_or(false, |n| v.n < n);
+                    if (on && least.map_or(true, |n| d.1 < n)) || (!on && d.1 < v.n) {
+                        l.oor += 1;
+                    }
+                } else {
+                    *l.read.entry(LOCK).or_default() += 1;
+                    if offered(s, r) {
+                        l.lock_ours += 1;
+                        l.lock_kinds.push(what);
+                    }
+                    if d.1 < v.n {
+                        l.oor += 1;
+                    }
                 }
             }
             // the drawn number is never below the smallest the lines so far had not ruled out
-            Some(v) => {
-                *read.entry(DRAWN_TURNS).or_default() += 1;
+            Some((_, _, v)) => {
+                *l.read.entry(DRAWN_TURNS).or_default() += 1;
                 if track::least_of(v).map_or(true, |least| d.1 < least) {
-                    oor += 1;
+                    l.oor += 1;
                 }
             }
-            None => {}
+            // a charging move's location the line that fired it settled: a hidden location (a real one)
+            None if charging(raw, d.0) => {
+                *l.read.entry(TLOC).or_default() += 1;
+                if d.1 == 0 || d.1.abs() > 2 {
+                    l.oor += 1;
+                }
+            }
+            // a volatile the record does not hold at the decision: storage
+            None => *l.read.entry(DRAWN_OTHER).or_default() += 1,
         }
     }
     for x in &set.t.lock_open {
         if raw.t.lock_open.iter().any(|y| y.0 == x.0) {
             continue;
         }
-        if vols.iter().any(|v| v.ep == x.0 && v.c == conds::LOCKEDMOVE) {
-            *read.entry(LOCK).or_default() += 1;
+        let held = vols.iter().find(|v| v.2.ep == x.0 && v.2.c == conds::LOCKEDMOVE);
+        if held.is_none() {
+            *l.read.entry(DRAWN_OTHER).or_default() += 1;
+        }
+        if let Some(&(s, r, v)) = held {
+            // a lock an offer ended
+            if offered(s, r) && raw.t.drawn.iter().any(|d| d.0 == x.0 && !d.2) {
+                continue;
+            }
+            let (agree, what) = kind(s, r, v);
+            if offered(s, r) && agree {
+                *l.read.entry(DRAWN_TURNS).or_default() += 1;
+                l.lock_agree += 1;
+                continue;
+            }
+            *l.read.entry(LOCK).or_default() += 1;
+            if offered(s, r) {
+                l.lock_ours += 1;
+                l.lock_kinds.push(what);
+            }
         }
     }
     for x in &set.t.flinched {
         if !raw.t.flinched.contains(x) {
-            *read.entry(if x.1 == raw.turn { FLINCH_LATER } else { FLINCH_OTHER }).or_default() += 1;
+            if x.1 == raw.turn {
+                *l.read.entry(FLINCH_LATER).or_default() += 1;
+                l.flinches.push(*x);
+            } else {
+                *l.read.entry(FLINCH_OTHER).or_default() += 1;
+            }
         }
     }
     for s in 0..2 {
@@ -246,50 +457,152 @@ fn lookahead(raw: &DBattle, set: &DBattle) -> (BTreeMap<&'static str, usize>, us
             let (t, u) = (&m.t, &n.t);
             let asleep = m.status == Status::Slp || (m.status == Status::None && t.faint_time == Status::Slp);
             for w in &u.wakes {
-                if t.wakes.iter().any(|x| x.0 == w.0) || w.0 != t.sleep_ep {
+                if t.wakes.iter().any(|x| x.0 == w.0) {
+                    continue;
+                }
+                if w.0 != t.sleep_ep {
+                    *l.read.entry(WAKE_OTHER).or_default() += 1;
                     continue;
                 }
                 if !asleep {
-                    na += 1;
+                    l.na += 1;
                 } else {
-                    *read.entry(SLEEP_TURNS).or_default() += 1;
+                    *l.read.entry(SLEEP_TURNS).or_default() += 1;
                 }
             }
             for x in &u.tloc_settled {
-                if t.tloc_settled.iter().any(|y| y.0 == x.0) || x.0 != t.tloc_ep {
+                if t.tloc_settled.iter().any(|y| y.0 == x.0) {
+                    continue;
+                }
+                if x.0 != t.tloc_ep {
+                    *l.read.entry(TLOC_OTHER).or_default() += 1;
                     continue;
                 }
                 if t.tloc_unknown.is_none() && t.tloc_watch.abs.is_empty() {
-                    na += 1;
+                    l.na += 1;
                 } else {
-                    *read.entry(TLOC).or_default() += 1;
+                    *l.read.entry(TLOC).or_default() += 1;
                     // a location: a foe's (+1, +2) or the own side's (-1, -2)
                     if x.1 == 0 || x.1.abs() > 2 {
-                        oor += 1;
+                        l.oor += 1;
                     }
                 }
             }
-            // a use with a hidden target that may have been the ally, whose Pressure point a later use of the same
-            // move can give back
-            let ally = track::AbNow::Is(cg_engine::sim::data::AbilityId::NONE);
-            let doubt = t.charges.iter().any(|c| c.restore.is_none() && c.unseen.contains(&ally) && u.charges_later.iter().any(|l| l.mv == c.mv));
             if t.charges_later != u.charges_later {
-                *read.entry(if doubt { PP_LATER } else { PP_OTHER }).or_default() += 1;
+                *l.read.entry(if pp_doubt(t, u) { PP_LATER } else { PP_OTHER }).or_default() += 1;
             }
         }
     }
     // the turn-start records it holds are settled the same way
     for (x, y) in raw.starts.iter().zip(&set.starts) {
         if x.0 == y.0 && *x.1 != *y.1 {
-            let (r, n, o, _) = lookahead(&x.1, &y.1);
-            for (k, v) in r {
-                *read.entry(k).or_default() += v;
+            let k = lookahead(&x.1, &y.1, own, [None; 2]);
+            for (key, v) in k.read {
+                *l.read.entry(key).or_default() += v;
             }
-            na += n;
-            oor += o;
+            l.na += k.na;
+            l.oor += k.oor;
+            l.over += k.over;
         }
     }
-    (read, na, oor, any)
+    l
+}
+
+/// A charging move's two-turn state numbered `ep` that the record holds (on a Pokémon, or fired this turn).
+fn charging(raw: &DBattle, ep: u32) -> bool {
+    raw.sides.iter().flat_map(|sd| &sd.mons).any(|m| m.volatiles.iter().chain(m.t.fired.as_ref().map(|f| &f.2)).any(|v| v.ep == ep && v.c == conds::TWOTURNMOVE))
+}
+
+/// The offline record after the look-ahead with one kind of its storage (a `STORAGE` name) taken out, as the
+/// record at the decision has it.
+fn strip_storage(set: &DBattle, raw: &DBattle, kind: &str) -> DBattle {
+    let mut x = set.clone();
+    if kind == FLINCH_OTHER {
+        x.t.flinched.retain(|f| raw.t.flinched.contains(f) || f.1 == raw.turn);
+    }
+    if kind == DRAWN_OTHER {
+        let held = |ep: u32, lock: bool| raw.sides.iter().flat_map(|sd| &sd.mons).flat_map(|m| &m.volatiles).any(|v| v.ep == ep && if lock { v.c == conds::LOCKEDMOVE } else { crate::build::DRAWN.contains(&v.c) });
+        x.t.drawn.retain(|d| raw.t.drawn.iter().any(|y| y.0 == d.0) || held(d.0, false) || charging(raw, d.0));
+        x.t.lock_open.retain(|d| raw.t.lock_open.iter().any(|y| y.0 == d.0) || held(d.0, true));
+    }
+    for s in 0..2 {
+        for (m, n) in x.sides[s].mons.iter_mut().zip(&raw.sides[s].mons) {
+            if kind == PP_OTHER && m.t.charges_later != n.t.charges_later && !pp_doubt(&n.t, &m.t) {
+                m.t.charges_later = n.t.charges_later.clone();
+            }
+            if kind == WAKE_OTHER {
+                m.t.wakes.retain(|w| n.t.wakes.iter().any(|y| y.0 == w.0) || w.0 == n.t.sleep_ep);
+            }
+            if kind == TLOC_OTHER {
+                m.t.tloc_settled.retain(|w| n.t.tloc_settled.iter().any(|y| y.0 == w.0) || w.0 == n.t.tloc_ep);
+            }
+        }
+    }
+    for (a, b) in x.starts.iter_mut().zip(&raw.starts) {
+        if a.0 == b.0 && *a.1 != *b.1 {
+            a.1 = std::sync::Arc::new(strip_storage(&a.1, &b.1, kind));
+        }
+    }
+    x
+}
+
+/// A flinch line of the Pokémon `m` (side, roster index) read at or after line `from` and before the next turn
+/// line; `at` gives each record position's Pokémon of the side and `mirror` the side's reading.
+fn flinch_shown(lines: &[Line], from: usize, m: (u8, u8), at: [Option<u8>; 2], mirror: bool) -> bool {
+    lines.get(from..).unwrap_or(&[]).iter().take_while(|l| !matches!(l, Line::Turn(_))).any(|l| match l {
+        Line::Cant { who, reason, .. } if reason == "flinch" && who.side == m.0 => who.pos.map_or(false, |p| at.get((p ^ mirror as u8) as usize).copied().flatten() == Some(m.1)),
+        _ => false,
+    })
+}
+
+/// The PP a move slot of a Pokémon has from its charges in the record alone, every point a hidden target may
+/// have cost charged: the use and the foes with Pressure it was aimed at, a point more where every foe standing
+/// with the target not shown has Pressure; a Leppa Berry gives back; a Choice lock's failed use takes none.
+fn pp_charged(t: &track::MonTrack, mv: cg_engine::sim::data::MoveId, max: u8, teams: [&[cg_engine::sim::MonSpec]; 2], own: (usize, usize)) -> u8 {
+    use cg_engine::sim::data::{abilities, items, AbilityId, ItemId};
+    let ab = |a: &track::AbNow| match *a {
+        track::AbNow::Is(x) => x,
+        track::AbNow::Sheet((s, q)) => teams[s as usize][q as usize].ability,
+    };
+    let pressure = |a: &&track::AbNow| ab(a) == abilities::PRESSURE;
+    let mut pp = max as i32;
+    for c in t.charges.iter().filter(|c| !c.transformed && c.mv == mv) {
+        let item = match c.lock_fail {
+            Some(crate::follow::ItemState::Held(i)) => i,
+            Some(crate::follow::ItemState::Unknown) => teams[own.0][own.1].item,
+            _ => ItemId::NONE,
+        };
+        if matches!(item, items::CHOICEBAND | items::CHOICESPECS | items::CHOICESCARF) {
+            continue;
+        }
+        if let Some(a) = &c.restore {
+            pp = (pp + if ab(a) == abilities::RIPEN { 20 } else { 10 }).min(max as i32);
+            continue;
+        }
+        let foes: Vec<&track::AbNow> = c.unseen.iter().filter(|a| **a != track::AbNow::Is(AbilityId::NONE)).collect();
+        let hidden = (!foes.is_empty() && foes.iter().all(pressure)) as i32;
+        pp = (pp - (c.base as i32 + c.against.iter().filter(pressure).count() as i32 + hidden)).max(0);
+    }
+    pp as u8
+}
+
+/// The points a hidden target may have cost a move slot that the ally as target would not have: uses whose
+/// target was not shown, that could have been the ally, with every foe standing holding Pressure.
+fn pp_doubtful(t: &track::MonTrack, mv: cg_engine::sim::data::MoveId, teams: [&[cg_engine::sim::MonSpec]; 2]) -> i64 {
+    use cg_engine::sim::data::{abilities, AbilityId};
+    let none = track::AbNow::Is(AbilityId::NONE);
+    let ab = |a: &track::AbNow| match *a {
+        track::AbNow::Is(x) => x,
+        track::AbNow::Sheet((s, q)) => teams[s as usize][q as usize].ability,
+    };
+    t.charges
+        .iter()
+        .filter(|c| !c.transformed && c.mv == mv && c.restore.is_none() && c.unseen.contains(&none))
+        .filter(|c| {
+            let foes: Vec<&track::AbNow> = c.unseen.iter().filter(|a| **a != none).collect();
+            !foes.is_empty() && foes.iter().all(|a| ab(a) == abilities::PRESSURE)
+        })
+        .count() as i64
 }
 
 /// The class values of a build of the online record, worked out again here from the record's own bounds:
@@ -350,15 +663,24 @@ fn class_values(rec: &DBattle, b: &crate::build::Built, picks: &[[u8; BROUGHT]; 
     (n, bad)
 }
 
-/// The online reading of one followed tape, as each seat.
+/// The online reading of one followed tape, as each seat, with our locks offered at each turn request as the
+/// tape's Showdown request shows them.
 pub fn check(t: &TapeIn, c: &mut OnlineCounts, ex: Example) {
     let lines: Vec<Line> = t.logs.iter().flatten().filter_map(|x| parse(x).ok()).collect();
-    check_game(t.label, &lines, t.picks, [&t.teams[0], &t.teams[1]], &[0, 1], c, ex);
+    let offers: Vec<Option<Offers>> = t.recs.iter().map(|r| r.get("showdown").map(request_offers)).collect();
+    check_game_offers(t.label, &lines, t.picks, [&t.teams[0], &t.teams[1]], &[0, 1], &offers, c, ex);
 }
 
 /// The online reading of one game's lines as each seat of `seats`, against the offline reading with the picks
-/// as played (`played`: each side's four, the left lead first) and the true sheets.
+/// as played (`played`: each side's four, the left lead first) and the true sheets; no locks offered.
 pub fn check_game(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2], teams: [&[cg_engine::sim::MonSpec]; 2], seats: &[usize], c: &mut OnlineCounts, ex: Example) {
+    check_game_offers(label, lines, played, teams, seats, &[], c, ex)
+}
+
+/// `check_game`, with `offers[k]` what the request at the game's decision `k` shows of the locks (positions as
+/// the game shows them): each seat's turn request is told its own side's.
+#[allow(clippy::too_many_arguments)]
+pub fn check_game_offers(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2], teams: [&[cg_engine::sim::MonSpec]; 2], seats: &[usize], offers: &[Option<Offers>], c: &mut OnlineCounts, ex: Example) {
     let pk = match picks::with_true(lines, &played) {
         Ok(p) => p,
         Err(_) => {
@@ -398,7 +720,7 @@ pub fn check_game(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2], teams
         c.add(UNITS, 1);
         let points = request_points(&raw, seat);
         // each request's place: a replace alternately before and after its blank line
-        let mut at: Vec<(usize, Kind, usize)> = Vec::new();
+        let mut at: Vec<(usize, Kind, usize, usize)> = Vec::new();
         let mut nrep = 0;
         for p in &points {
             let mut place = p.at_line;
@@ -426,7 +748,7 @@ pub fn check_game(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2], teams
                 },
                 1,
             );
-            at.push((place, p.kind, p.at_line));
+            at.push((place, p.kind, p.at_line, p.decision));
         }
         for w in off.windows(2) {
             let (a, b) = (w[0].0, w[1].0);
@@ -436,13 +758,22 @@ pub fn check_game(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2], teams
         }
         let mut on = Follower::online(OnlineSide { side: seat as u8, brought: played[seat] });
         on.keep_records();
+        let own_mirror = on.own_mirror().unwrap_or(false) as usize;
+        // our locks as offered at each decision, by position of the record
+        let mut told: BTreeMap<usize, [Option<bool>; 2]> = BTreeMap::new();
         let mut next = 0;
         let mut stopped = false;
         let mut open_due = |on: &mut Follower, fed: usize, c: &mut OnlineCounts, ex: Example| {
-            while let Some(&(place, kind, line)) = at.get(next).filter(|x| x.0 == fed) {
+            while let Some(&(place, kind, line, dec)) = at.get(next).filter(|x| x.0 == fed) {
                 next += 1;
                 match on.open(kind) {
-                    Ok(o) if o.kind == kind && o.at_line == line => {}
+                    Ok(o) if o.kind == kind && o.at_line == line => {
+                        if let (Kind::Turn, Some(Some(o))) = (kind, offers.get(dec)) {
+                            on.offer_locks(o[seat]);
+                            c.add(OFFERS, 1);
+                            told.insert(dec, [o[seat][own_mirror], o[seat][1 - own_mirror]]);
+                        }
+                    }
                     Ok(o) => {
                         c.add(KIND_DIFFERS, 1);
                         ex("online request opened as another kind".into(), format!("{} seat {} line {}: {:?} opened {:?} at {}", label, seat, place, kind, o.kind, o.at_line));
@@ -483,6 +814,9 @@ pub fn check_game(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2], teams
         }
         c.add(OWN_SCALE, on.own_hp_scale_changes());
         c.add(THEIR_NOT_PERCENT, on.their_hp_not_percent());
+        c.add(OFFER_ENDED, on.locks_ended_by_offer());
+        c.add(OFFER_NOT_BELIEVED, on.lock_not_believed());
+        c.add(OFFER_OTHER, on.other_lock_not_offered());
         if on.their_mirror() != Some(pk[th].mirror) {
             c.add(MIRROR_DIFFERS, 1);
             ex("online their mirror".into(), format!("{} seat {}: {:?} offline {}", label, seat, on.their_mirror(), pk[th].mirror));
@@ -500,39 +834,86 @@ pub fn check_game(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2], teams
                 c.add(DECISION_DIFFERS, 1);
                 ex("online decision differs".into(), label.clone());
             }
-            match mask_order(&mut rec, oraw, th) {
-                Some(true) => {
-                    c.add(ORDER_SEEN, 1);
-                    ex("online their order, all seen or on the field".into(), label.clone());
+            let unmasked = rec.clone();
+            let od = mask_order(&mut rec, oraw, th);
+            if od.differed {
+                c.add(format!("record {}", ORDER_UNSEEN), 1);
+                c.add(ORDER_ALL_SEEN, od.all_seen as usize);
+                c.add(ORDER_RELATIVE, od.relative as usize);
+                c.add(ORDER_FIELD, od.field as usize);
+                if od.all_seen || od.relative || od.field {
+                    ex("online their order, all seen, in another relative order or on the field".into(), format!("{}: {:?}", label, od));
                 }
-                Some(false) => c.add(ORDER_UNSEEN, 1),
-                None => {}
             }
-            if rec != *oraw {
+            // our locks an offer ended: each must be the offline look-ahead's own end; masked in the comparison
+            let offered = offer_entries(&rec, oraw, seat);
+            for &(ep, n) in &offered {
+                if oset.t.drawn.iter().find(|d| d.0 == ep).map(|d| d.1) != Some(n) {
+                    c.add(OFFER_UNCONFIRMED, 1);
+                    ex("online offer not confirmed".into(), format!("{}: ended at {} offline {:?}", label, n, oset.t.drawn.iter().find(|d| d.0 == ep)));
+                }
+            }
+            let cmp = if offered.is_empty() { rec.clone() } else { without_offers(&rec, oraw, &offered) };
+            if cmp != *oraw {
                 c.add(RECORD_OUTSIDE, 1);
-                let (x, y) = (format!("{:?}", rec), format!("{:?}", oraw));
+                let (x, y) = (format!("{:?}", cmp), format!("{:?}", oraw));
                 let i = x.bytes().zip(y.bytes()).position(|(p, q)| p != q).unwrap_or(0);
                 let cut = |s: &str| s.get(i.saturating_sub(120)..(i + 60).min(s.len())).unwrap_or("").to_string();
                 ex("online record differs".into(), format!("{}: {}
   online  {}
-  offline {}", label, first_field(&rec, oraw), cut(&x), cut(&y)));
+  offline {}", label, first_field(&cmp, oraw), cut(&x), cut(&y)));
                 continue;
             }
-            let (read, na, oor, any) = lookahead(oraw, oset);
-            if !any {
+            let offer = told.get(&k).copied().unwrap_or([None; 2]);
+            let look = lookahead(&rec, oset, seat, offer);
+            let read = &look.read;
+            // their order in a build: the online record as read against the same record with the offline order
+            let order_paths = |a: &DBattle, b: &DBattle| match (build(a, teams, &order, odec, &NO_OVERRIDES), build(b, teams, &order, odec, &NO_OVERRIDES)) {
+                (Ok(x), Ok(y)) => Some(crate::diff::all_diffs(&x.state, &y.state).len()),
+                _ => None,
+            };
+            if od.differed {
+                match order_paths(&unmasked, &rec) {
+                    Some(n) => c.add(format!("state {}", ORDER_UNSEEN), n),
+                    None => {
+                        c.add(BUILD_ERRORS, 1);
+                        ex("online build error".into(), format!("{}: with their order as read", label));
+                    }
+                }
+            }
+            if !look.any {
                 continue;
             }
             c.add(LOOKAHEAD, 1);
-            if read.keys().all(|k| *k == FLINCH_OTHER || *k == PP_OTHER) {
+            if read.keys().all(|k| STORAGE.contains(k)) {
                 c.add(NOT_READ, 1);
             }
-            for (k, n) in &read {
+            for (k, n) in read {
                 c.add(format!("record {}", k), (*n > 0) as usize);
             }
-            c.add(NOT_APPLICABLE, na);
-            c.add(OUT_OF_RANGE, oor);
-            if na + oor > 0 {
-                ex("online class check".into(), format!("{}: not applicable {} out of range {} read {:?} drawn online {:?} offline {:?}", label, na, oor, read, oraw.t.drawn, oset.t.drawn));
+            c.add(format!("record {}", LOCK_OURS), (look.lock_ours > 0) as usize);
+            c.add(LOCK_AGREE, look.lock_agree);
+            for k in &look.lock_kinds {
+                c.add(format!("{} entry: {}", LOCK_OURS, k), 1);
+            }
+            c.add(NOT_APPLICABLE, look.na);
+            c.add(OUT_OF_RANGE, look.oor);
+            c.add(OVER_DRAWN, look.over);
+            if look.na + look.oor + look.over > 0 {
+                ex("online class check".into(), format!("{}: not applicable {} out of range {} above the longest {} read {:?} drawn online {:?} offline {:?}", label, look.na, look.oor, look.over, read, rec.t.drawn, oset.t.drawn));
+            }
+            if look.lock_ours > 0 {
+                ex("online lock of ours where an offer was given".into(), format!("{}: offer {:?} drawn online {:?} offline {:?} lock_open {:?}", label, offer, rec.t.drawn, oset.t.drawn, oset.t.lock_open));
+            }
+            // a flinch of this turn: online it is not known; offline a later flinch line of the turn shows it
+            for &(m, turn) in &look.flinches {
+                c.add(FLINCH_VALUES, 1);
+                c.add(FLINCH_VALUE_WRONG, rec.t.flinched.contains(&(m, turn)) as usize);
+                c.add(FLINCH_RANGE, 1);
+                if !flinch_shown(lines, odec.at_line, m, oraw.sides[m.0 as usize].at, pk[m.0 as usize].mirror) {
+                    c.add(FLINCH_UNEXPLAINED, 1);
+                    ex("online flinch not explained".into(), format!("{}: p{} roster {}", label, m.0 + 1, m.1));
+                }
             }
             // both records built with the true sheets: every differing path is its class's fill
             let (a, b) = match (build(&rec, teams, &order, odec, &NO_OVERRIDES), build(oset, teams, &order, odec, &NO_OVERRIDES)) {
@@ -543,11 +924,57 @@ pub fn check_game(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2], teams
                     continue;
                 }
             };
+            // the storage taken out of the offline record changes no path of its build
+            for name in STORAGE {
+                if !read.contains_key(name) {
+                    continue;
+                }
+                match build(&strip_storage(oset, &rec, name), teams, &order, odec, &NO_OVERRIDES) {
+                    Ok(s) => {
+                        let d = crate::diff::all_diffs(&s.state, &b.state);
+                        c.add(format!("state {}", name), d.len());
+                        if !d.is_empty() {
+                            let first: Vec<String> = d.iter().take(3).map(|x| format!("{} at {}: without {} with {}", x.field, x.at, x.a, x.b)).collect();
+                            ex("online storage path".into(), format!("{}: {} paths {}: {:?}", label, name, d.len(), first));
+                        }
+                    }
+                    Err(e) => {
+                        c.add(BUILD_ERRORS, 1);
+                        ex("online build error".into(), format!("{}: without {}: {}", label, name, e));
+                    }
+                }
+            }
             let (n, wrong) = class_values(&rec, &a, &order, teams);
             c.add(CLASS_VALUES, n);
             c.add(CLASS_VALUE_WRONG, wrong);
             if wrong > 0 {
                 ex("online class value".into(), format!("{}: {} of {} values not the rule's", label, wrong, n));
+            }
+            // the PP of each slot the Pressure fill set online: the fill without later lines, and the offline PP
+            // inside what the slot's doubtful points allow
+            let mut done: Vec<(u8, u8, u8)> = Vec::new();
+            for fl in a.fills.iter().filter(|x| x.rule == crate::build::PRESSURE_UNSEEN) {
+                let Some(i) = fl.mv else { continue };
+                if done.contains(&(fl.side, fl.at, i)) {
+                    continue;
+                }
+                done.push((fl.side, fl.at, i));
+                let (side, slot, i) = (fl.side as usize, fl.at as usize, i as usize);
+                let Some(r) = order[side].get(slot).map(|&r| r as usize).filter(|&r| r < rec.sides[side].mons.len()) else { continue };
+                let t = &rec.sides[side].mons[r].t;
+                let ms = a.state.sides[side].mons[slot].moves[i];
+                let want = pp_charged(t, ms.id, ms.max_pp, teams, (side, r));
+                c.add(PP_VALUES, 1);
+                if want != ms.pp {
+                    c.add(PP_VALUE_WRONG, 1);
+                    ex("online pressure value".into(), format!("{}: p{} slot {} move {}: built {} rule {}", label, side + 1, slot, i, ms.pp, want));
+                }
+                let (pa, pb) = (ms.pp as i64, b.state.sides[side].mons[slot].moves[i].pp as i64);
+                c.add(PP_RANGE, 1);
+                if pb < pa || pb > pa + pp_doubtful(t, ms.id, teams) {
+                    c.add(PP_OUT_RANGE, 1);
+                    ex("online pressure range".into(), format!("{}: p{} slot {} move {}: online {} offline {} doubtful {}", label, side + 1, slot, i, pa, pb, pp_doubtful(t, ms.id, teams)));
+                }
             }
             let all = crate::diff::all_diffs(&a.state, &b.state);
             if all.is_empty() {
@@ -561,7 +988,7 @@ pub fn check_game(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2], teams
             let mut out2 = BTreeMap::new();
             let rest = super::state::classify(rest, &locks, &mut exempt, &mut proposed, &mut out2, mid, &a.state, &b.state);
             for (key, n) in exempt {
-                match class_of(&key) {
+                match class_read(&key, read) {
                     Some(cl) => c.add(format!("state {}", cl), n),
                     None => {
                         c.add(STATE_OUTSIDE, n);
@@ -569,6 +996,7 @@ pub fn check_game(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2], teams
                     }
                 }
             }
+            let ours = format!("p{} ", seat + 1);
             // a lock on in one build only (a later line showed it ended, or still on): the lock alone in the
             // position's list, its count, and the flags it sets
             let lock = format!("{:?}", vec![conds::LOCKEDMOVE]);
@@ -581,11 +1009,14 @@ pub fn check_game(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2], teams
             let rest: Vec<crate::diff::Diff> = if read.contains_key(LOCK) {
                 let (l, r): (Vec<_>, Vec<_>) = rest.into_iter().partition(|d| of_lock(d));
                 c.add(format!("state {}", LOCK), l.len());
+                if offer.iter().any(|o| o.is_some()) {
+                    c.add(format!("state {}", LOCK_OURS), l.iter().filter(|d| d.at.starts_with(&ours)).count());
+                }
                 r
             } else {
                 rest
             };
-            // a drawn length or a flinch to come: the condition on in one build only, and the trap flag it sets
+            // a drawn length to come: the condition on in one build only, and the trap flag it sets
             let only = |d: &crate::diff::Diff, cs: &[cg_engine::sim::data::Cond]| {
                 d.field == "pos.volatiles" && cs.iter().any(|&x| {
                     let one = format!("{:?}", vec![x]);
@@ -593,12 +1024,29 @@ pub fn check_game(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2], teams
                 })
             };
             let mut rest = rest;
-            for (cl, cs, flag) in [(DRAWN_TURNS, vec![conds::PARTIALLYTRAPPED, conds::CONFUSION], true), (FLINCH_LATER, vec![conds::FLINCH], false)] {
-                if read.contains_key(cl) {
-                    let (l, r): (Vec<_>, Vec<_>) = rest.into_iter().partition(|d| only(d, &cs) || (flag && d.field == "mon.trapped"));
-                    c.add(format!("state {}", cl), l.len());
-                    rest = r;
+            if read.contains_key(DRAWN_TURNS) {
+                let (l, r): (Vec<_>, Vec<_>) = rest.into_iter().partition(|d| only(d, &[conds::PARTIALLYTRAPPED, conds::CONFUSION]) || d.field == "mon.trapped");
+                c.add(format!("state {}", DRAWN_TURNS), l.len());
+                rest = r;
+            }
+            // a flinch to come at a position that does not leave: outside the exemption, a failure of the class
+            if read.contains_key(FLINCH_LATER) {
+                let (l, r): (Vec<_>, Vec<_>) = rest.into_iter().partition(|d| only(d, &[conds::FLINCH]));
+                c.add(FLINCH_PATH_OUT, l.len());
+                for d in l.iter().take(3) {
+                    ex("online flinch path outside".into(), format!("{}: {} at {}: online {} offline {}", label, d.field, d.at, d.a, d.b));
                 }
+                rest = r;
+            }
+            // a PP of a slot the Pressure fill set, outside the fill's bound
+            if outside.contains_key(super::state::OUT_PP_BOUND) {
+                let filled = |d: &crate::diff::Diff| d.field == "mon.moves.pp" && a.fills.iter().any(|f| f.rule == crate::build::PRESSURE_UNSEEN && f.mv.map_or(false, |i| d.at == format!("p{} slot {} move {}", f.side + 1, f.at, i)));
+                let (l, r): (Vec<_>, Vec<_>) = rest.into_iter().partition(|d| filled(d));
+                c.add(PP_PATH_OUT, l.len());
+                for d in l.iter().take(3) {
+                    ex("online pressure path outside".into(), format!("{}: {} at {}: online {} offline {}", label, d.field, d.at, d.a, d.b));
+                }
+                rest = r;
             }
             // a hidden location a later line settled, under a lock on in one build only: the online value is the
             // location fill (its fill stands at that Pokémon)
@@ -644,7 +1092,7 @@ pub fn report_as(c: &OnlineCounts, unit: &str) -> (Vec<String>, usize) {
     }
     v.push(format!("ONLINE {} {}", CLASS_VALUES, g(CLASS_VALUES)));
     v.push(format!("ONLINE {} {}", RESULT_GIVEN, g(RESULT_GIVEN)));
-    let zero = [UNPLACED, REFUSED, OFFLINE_STOPPED, NO_PICKS, MISMATCH, KIND_DIFFERS, COUNT_DIFFERS, DECISION_DIFFERS, RECORD_OUTSIDE, MIRROR_DIFFERS, RESULT_DIFFERS, NOT_APPLICABLE, CLASS_VALUE_WRONG, OUT_OF_RANGE, BUILD_ERRORS, STATE_OUTSIDE, ORDER_SEEN, OWN_SCALE];
+    let zero = [UNPLACED, REFUSED, OFFLINE_STOPPED, NO_PICKS, MISMATCH, KIND_DIFFERS, COUNT_DIFFERS, DECISION_DIFFERS, RECORD_OUTSIDE, MIRROR_DIFFERS, RESULT_DIFFERS, NOT_APPLICABLE, CLASS_VALUE_WRONG, OUT_OF_RANGE, OVER_DRAWN, BUILD_ERRORS, STATE_OUTSIDE, OWN_SCALE];
     let mut bad = 0;
     for k in zero {
         v.push(format!("ONLINE {} {} (must be 0)", k, g(k)));
@@ -659,24 +1107,168 @@ pub fn report_as(c: &OnlineCounts, unit: &str) -> (Vec<String>, usize) {
     }
     v.push(format!("ONLINE records with a look-ahead difference {}; of them not read at their decision {}", g(LOOKAHEAD), g(NOT_READ)));
     v.push("ONLINE classes of the online reading: records that differ, built State paths that differ".into());
-    for k in CLASSES {
-        v.push(format!("  class {:14} records {:6} paths {:6}", k, g(&format!("record {}", k)), g(&format!("state {}", k))));
+    for k in CLASSES.iter().chain(MORE_CLASSES.iter()) {
+        v.push(format!("  class {:18} records {:6} paths {:6}", k, g(&format!("record {}", k)), g(&format!("state {}", k))));
     }
-    v.push("ONLINE differences with no class of the online reading (look-ahead fields, their members bound late; still counted):".into());
-    for k in UNCLASSED {
+    v.push("ONLINE checks of the classes (each must be 0):".into());
+    let checks: [(&str, Option<&str>); 8] = [
+        (ORDER_ALL_SEEN, None),
+        (ORDER_RELATIVE, None),
+        (ORDER_FIELD, None),
+        (FLINCH_VALUE_WRONG, Some(FLINCH_VALUES)),
+        (FLINCH_UNEXPLAINED, Some(FLINCH_RANGE)),
+        (FLINCH_PATH_OUT, None),
+        (PP_VALUE_WRONG, Some(PP_VALUES)),
+        (PP_OUT_RANGE, Some(PP_RANGE)),
+    ];
+    for (k, of) in checks.iter().chain([(PP_PATH_OUT, None)].iter()) {
+        match of {
+            Some(n) => v.push(format!("  {} {} of {} (must be 0)", k, g(k), g(n))),
+            None => v.push(format!("  {} {} (must be 0)", k, g(k))),
+        }
+        bad += g(k);
+    }
+    v.push("ONLINE look-ahead storage, masked in the record comparison: records holding it, built State paths from it".into());
+    for k in STORAGE {
         let (r, p) = (g(&format!("record {}", k)), g(&format!("state {}", k)));
-        v.push(format!("  {} records {} paths {} (must be 0)", k, r, p));
-        bad += r + p;
+        v.push(format!("  {} records {} paths {} (paths must be 0)", k, r, p));
+        bad += p;
     }
-    // compared after it is set to the offline order (the members not seen are not known online)
-    v.push(format!("  {} records {} (must be 0)", ORDER_UNSEEN, g(ORDER_UNSEEN)));
-    bad += g(ORDER_UNSEEN);
+    let (lr, lp) = (g(&format!("record {}", LOCK_OURS)), g(&format!("state {}", LOCK_OURS)));
+    v.push(format!("ONLINE our locks offered as the request shows them: {} {}; {} {}; {} {}", OFFERS, g(OFFERS), OFFER_ENDED, g(OFFER_ENDED), OFFER_NOT_BELIEVED, g(OFFER_NOT_BELIEVED)));
+    v.push(format!("  {} {} (must be 0)", OFFER_UNCONFIRMED, g(OFFER_UNCONFIRMED)));
+    v.push(format!("  {} {} (must be 0)", OFFER_OTHER, g(OFFER_OTHER)));
+    v.push(format!("  {} {}", LOCK_AGREE, g(LOCK_AGREE)));
+    v.push(format!("  class lock on our side where an offer was given: records {} paths {} (must be 0)", lr, lp));
+    let prefix = format!("{} entry: ", LOCK_OURS);
+    for (k, n) in c.n.iter().filter_map(|(k, n)| Some((k.strip_prefix(&prefix)?, n))) {
+        v.push(format!("    of the lock entries: {} {}", k, n));
+    }
+    bad += g(OFFER_UNCONFIRMED) + g(OFFER_OTHER) + lr + lp;
     v.push("ONLINE cases that must occur (each at least 1):".into());
     for k in ROWS {
         let n = g(k);
+        // on engine games a Revival Blessing replace can occur only where a team holds the move
+        if unit != "tape" && k == ROW_REVIVAL && g(REVIVAL_TEAMS) == 0 {
+            v.push(format!("  {} {} (no team of the file holds the move: a case of the tapes only)", k, n));
+            continue;
+        }
         v.push(format!("  {} {}{}", k, n, if n == 0 { " (below 1)" } else { "" }));
         bad += (n == 0) as usize;
     }
     v.push(format!("ONLINE failures {} (must be 0)", bad));
     (v, bad)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_request_shows_a_lock_as_one_entry_with_no_pp_and_struggle_as_none() {
+        let req = Json::parse(
+            r#"{"p1":{"active":[{"moves":[{"move":"Outrage","id":"outrage"}],"trapped":true},{"moves":[{"move":"Protect","id":"protect","pp":10,"maxpp":10,"target":"self","disabled":false}]}]},
+                "p2":{"active":[{"moves":[{"move":"Struggle","id":"struggle","target":"randomNormal","disabled":false}]},{"moves":[]}]}}"#,
+        )
+        .unwrap();
+        assert_eq!(request_offers(&req), [[Some(true), Some(false)], [Some(false), None]]);
+        assert_eq!(request_offers(&Json::parse("{}").unwrap()), [[None; 2]; 2]);
+    }
+
+    #[test]
+    fn a_flinch_is_explained_only_by_its_own_flinch_line_before_the_next_turn() {
+        let lines: Vec<Line> = ["|", "|cant|p2a: Sinistcha|flinch", "|cant|p2b: Incineroar|par", "|upkeep", "|turn|3", "|cant|p2b: Incineroar|flinch"].iter().map(|x| parse(x).unwrap()).collect();
+        // Sinistcha (roster 1) at a, Incineroar (roster 0) at b
+        let at = [Some(1), Some(0)];
+        assert!(flinch_shown(&lines, 0, (1, 1), at, false));
+        assert!(!flinch_shown(&lines, 0, (1, 0), at, false));
+        assert!(!flinch_shown(&lines, 2, (1, 1), at, false));
+        // the side read mirrored: the line's a is the record's b
+        assert!(flinch_shown(&lines, 0, (1, 0), at, true));
+    }
+
+    /// A record with our roster member 0 at position a holding `v`; the offline one after the look-ahead with
+    /// `drawn` added.
+    fn with_vol(v: crate::follow::VolRecord, drawn: &[(u32, i8, bool)]) -> (DBattle, DBattle) {
+        let mut raw = DBattle::default();
+        for s in 0..2 {
+            raw.sides[s].mons = vec![Default::default(), Default::default()];
+            raw.sides[s].at = [Some(0), Some(1)];
+        }
+        raw.sides[0].mons[0].volatiles.push(v);
+        let mut set = raw.clone();
+        set.t.drawn.extend_from_slice(drawn);
+        (raw, set)
+    }
+
+    fn rampage(n: i8, ep: u32) -> crate::follow::VolRecord {
+        crate::follow::VolRecord { c: conds::LOCKEDMOVE, n, lo: 2, ep, ..Default::default() }
+    }
+
+    #[test]
+    fn a_lock_of_ours_the_request_and_both_records_hold_on_is_a_drawn_length() {
+        // one use seen; both records hold it on for a third use; the request shows it on
+        let (raw, set) = with_vol(rampage(1, 7), &[(7, 3, false)]);
+        let l = lookahead(&raw, &set, 0, [Some(true), None]);
+        assert_eq!((l.read.get(DRAWN_TURNS), l.read.get(LOCK)), (Some(&1), None));
+        assert_eq!((l.lock_agree, l.lock_ours, l.oor, l.over), (1, 0, 0, 0));
+        // the request shows it ended: still a lock record of ours, not a drawn length
+        let l = lookahead(&raw, &set, 0, [Some(false), None]);
+        assert_eq!((l.read.get(DRAWN_TURNS), l.read.get(LOCK)), (None, Some(&1)));
+        assert_eq!((l.lock_agree, l.lock_ours), (0, 1));
+        assert_eq!(l.lock_kinds, vec!["request ended online on offline on".to_string()]);
+        // no offer at that position: a lock record, not ours
+        let l = lookahead(&raw, &set, 0, [None, Some(true)]);
+        assert_eq!((l.read.get(LOCK), l.lock_agree, l.lock_ours), (Some(&1), 0, 0));
+    }
+
+    #[test]
+    fn an_offline_drawn_length_above_the_longest_draw_is_counted() {
+        let (raw, set) = with_vol(rampage(1, 7), &[(7, 4, false)]);
+        assert_eq!(lookahead(&raw, &set, 0, [Some(true), None]).over, 1);
+        assert_eq!(lookahead(&raw, &set, 0, [None; 2]).over, 1);
+        let conf = |d: i8| {
+            let (raw, set) = with_vol(crate::follow::VolRecord { c: conds::CONFUSION, n: 1, lo: 2, ep: 8, ..Default::default() }, &[(8, d, false)]);
+            let l = lookahead(&raw, &set, 0, [None; 2]);
+            (l.read.get(DRAWN_TURNS).copied(), l.over)
+        };
+        assert_eq!(conf(5), (Some(1), 0));
+        assert_eq!(conf(6), (Some(1), 1));
+    }
+
+    #[test]
+    fn storage_of_later_volatiles_wakes_and_locations_is_named_and_taken_out() {
+        // a drawn length of a volatile the record does not hold
+        let (raw, mut set) = with_vol(rampage(1, 7), &[(99, 2, true)]);
+        set.t.lock_open.push((99, track::LOCK_GONE_FIRST));
+        let l = lookahead(&raw, &set, 0, [None; 2]);
+        assert_eq!((l.read.get(DRAWN_OTHER), l.read.len()), (Some(&2), 1));
+        assert_eq!(strip_storage(&set, &raw, DRAWN_OTHER), raw);
+        // a charging move's location settled by the line that fired it is read: a hidden location
+        let two = crate::follow::VolRecord { c: conds::TWOTURNMOVE, ep: 9, ..Default::default() };
+        let (raw, set) = with_vol(two, &[(9, 1, false)]);
+        let l = lookahead(&raw, &set, 0, [None; 2]);
+        assert_eq!((l.read.get(TLOC), l.read.get(DRAWN_OTHER), l.oor), (Some(&1), None, 0));
+        assert_eq!(strip_storage(&set, &raw, DRAWN_OTHER), set);
+        // a wake of a later sleep and a location settled for a later move
+        let (raw, mut set) = with_vol(rampage(1, 7), &[]);
+        set.sides[1].mons[0].t.wakes.push((5, vec![]));
+        set.sides[1].mons[0].t.tloc_settled.push((6, 1));
+        let l = lookahead(&raw, &set, 0, [None; 2]);
+        assert_eq!((l.read.get(WAKE_OTHER), l.read.get(TLOC_OTHER), l.read.len()), (Some(&1), Some(&1), 2));
+        assert_eq!(strip_storage(&strip_storage(&set, &raw, WAKE_OTHER), &raw, TLOC_OTHER), raw);
+        assert_ne!(strip_storage(&set, &raw, WAKE_OTHER), raw);
+    }
+
+    #[test]
+    fn a_flinch_or_pressure_path_counts_in_its_class_only_where_the_record_reads_it() {
+        let flinch = super::super::state::EXEMPT_FLINCH_LEAVING;
+        let pressure = crate::build::fill_text(crate::build::PRESSURE_UNSEEN);
+        let none = BTreeMap::new();
+        assert_eq!((class_read(flinch, &none), class_read(pressure, &none)), (None, None));
+        let read: BTreeMap<&'static str, usize> = [(FLINCH_LATER, 1), (PP_LATER, 1)].into_iter().collect();
+        assert_eq!((class_read(flinch, &read), class_read(pressure, &read)), (Some(FLINCH_LATER), Some(PP_LATER)));
+        // the other classes as before
+        assert_eq!(class_read(crate::build::fill_text(crate::build::SLEEP_LEAST), &none), Some(SLEEP_TURNS));
+    }
 }

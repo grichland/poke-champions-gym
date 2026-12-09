@@ -4,7 +4,7 @@
 //! member cannot change: the options by position and the faint counts.
 
 use super::follower::{Example, TapeIn};
-use super::state::{classify, options, StateCounts};
+use super::state::{classify, options_pp, pp_settled, StateCounts};
 use crate::follow::Kind;
 use crate::build::build;
 use crate::diff::all_diffs;
@@ -108,16 +108,24 @@ fn told(o: &[DSideOptions; 2], traps: bool, imprison: bool) -> [DSideOptions; 2]
 
 /// The options parts differing with the hidden entries compared per side, and the parts that differ only by
 /// where those entries are told: (parts, hidden-trap entries, Imprison's hidden moves).
+#[cfg(test)]
 fn options_per_side(built: &[DSideOptions; 2], truth: &[DSideOptions; 2], c: &mut StateCounts, fills: &[crate::build::Fill]) -> (Vec<String>, usize, usize) {
-    let count = |a: &[DSideOptions; 2], b: &[DSideOptions; 2]| {
-        let mut s = StateCounts::default();
-        options(a, b, &mut s, fills);
-        s.opt_by_field.values().sum::<usize>()
+    options_per_side_pp(built, truth, c, fills, None)
+}
+
+/// `options_per_side`, with `settled` the built options with the filled PP put at the compared State's
+/// (`pp_settled`): a part that differs only by that PP is the fill's exemption.
+fn options_per_side_pp(built: &[DSideOptions; 2], truth: &[DSideOptions; 2], c: &mut StateCounts, fills: &[crate::build::Fill], settled: Option<&[DSideOptions; 2]>) -> (Vec<String>, usize, usize) {
+    let told_s = |t: bool, i: bool| settled.map(|s| told(s, t, i));
+    let count = |a: &[DSideOptions; 2], b: &[DSideOptions; 2], s: Option<[DSideOptions; 2]>| {
+        let mut n = StateCounts::default();
+        options_pp(a, b, &mut n, fills, s.as_ref());
+        n.opt_by_field.values().sum::<usize>()
     };
-    let raw = count(built, truth);
-    let traps = count(&told(built, true, false), &told(truth, true, false));
+    let raw = count(built, truth, settled.copied());
+    let traps = count(&told(built, true, false), &told(truth, true, false), told_s(true, false));
     let before = c.opt_by_field.values().sum::<usize>();
-    let parts = options(&told(built, true, true), &told(truth, true, true), c, fills);
+    let parts = options_pp(&told(built, true, true), &told(truth, true, true), c, fills, told_s(true, true).as_ref());
     let after = c.opt_by_field.values().sum::<usize>() - before;
     (parts, raw.saturating_sub(traps), traps.saturating_sub(after))
 }
@@ -311,12 +319,13 @@ pub fn check(t: &TapeIn, plain: &[Step], c: &mut MirrorCounts, ex: Example) {
             ex(format!("mirror state {}{}", d.field, if extra > 0 { " (not in the plain read)" } else { "" }), format!("{} {}: built {} truth {}", label, d.at, d.a, d.b));
         }
         let mut scratch = StateCounts::default();
-        let (parts, conv, imprison) = options_per_side(&built.doubles_options(), &rl.options(&truth.doubles_options()), &mut scratch, &fills);
+        let settled = pp_settled(&built, &rt, &fills).map(|s| s.doubles_options());
+        let (parts, conv, imprison) = options_per_side_pp(&built.doubles_options(), &rl.options(&truth.doubles_options()), &mut scratch, &fills, settled.as_ref());
         c.trap_convention += conv;
         c.imprison_convention += imprison;
         if !parts.is_empty() {
             let mut plain_scratch = StateCounts::default();
-            let plain_differs = plain_b.as_ref().map_or(true, |p| !options_per_side(&p.state.doubles_options(), &truth.doubles_options(), &mut plain_scratch, &p.fills).0.is_empty());
+            let plain_differs = plain_b.as_ref().map_or(true, |p| !options_per_side_pp(&p.state.doubles_options(), &truth.doubles_options(), &mut plain_scratch, &p.fills, pp_settled(&p.state, truth, &p.fills).map(|s| s.doubles_options()).as_ref()).0.is_empty());
             if plain_differs {
                 c.opt_plain_too += scratch.opt_by_field.values().sum::<usize>();
             }
@@ -387,7 +396,8 @@ pub(crate) fn completed(t: &TapeIn, lines: &[Line], c: &mut MirrorCounts, ex: Ex
         c.completed_decisions += 1;
         let rt = rl.state(truth);
         let mut scratch = StateCounts::default();
-        let (parts, conv, imprison) = options_per_side(&b.state.doubles_options(), &rl.options(&truth.doubles_options()), &mut scratch, &b.fills);
+        let settled = pp_settled(&b.state, &rt, &b.fills).map(|s| s.doubles_options());
+        let (parts, conv, imprison) = options_per_side_pp(&b.state.doubles_options(), &rl.options(&truth.doubles_options()), &mut scratch, &b.fills, settled.as_ref());
         c.completed_trap_convention += conv;
         c.completed_imprison_convention += imprison;
         for (k, v) in scratch.opt_exempt.iter() {

@@ -414,6 +414,25 @@ fn guard_split_averages_in_order_and_ends_for_the_one_that_leaves() {
 }
 
 #[test]
+fn guard_split_ends_for_a_pokemon_whose_form_changes() {
+    let game = |split: bool| {
+        let mut body = vec!["|"];
+        if split {
+            body.extend_from_slice(&["|move|p1a: Garchomp|Guard Split|p2a: Incineroar", "|-activate|p1a: Garchomp|move: Guard Split|[of] p2a: Incineroar"]);
+        }
+        body.extend_from_slice(&["|", "|upkeep", "|turn|2", "|", "|-formechange|p1a: Garchomp|Garchomp-Mega|", "|", "|upkeep", "|turn|3"]);
+        follow(&body)
+    };
+    let own = built(&game(false), 1).state;
+    let i = own.sides[1].mons[0].stats;
+    let avg = |k: usize| (own.sides[0].mons[0].stats[k] + i[k]) / 2;
+    let st = built(&game(true), 3).state;
+    // the new form's own stats, as with no split; Incineroar keeps the averages
+    assert_eq!(st.sides[0].mons[0].stats, built(&game(false), 3).state.sides[0].mons[0].stats);
+    assert_eq!((st.sides[1].mons[0].stats[1], st.sides[1].mons[0].stats[3]), (avg(1), avg(3)));
+}
+
+#[test]
 fn the_toxic_counter_ticks_with_each_residual_damage() {
     let s = follow(&[
         "|",
@@ -618,6 +637,33 @@ fn pressure_on_a_hidden_target_is_taken_only_when_every_foe_standing_has_it() {
     let (now, max) = pp(&b.state, 0, 0, "U-turn");
     assert_eq!(max - now, 2);
     assert!(b.fills.iter().any(|f| f.rule == PRESSURE_UNSEEN));
+}
+
+#[test]
+fn a_pressure_holder_under_gastro_acid_takes_no_point() {
+    let s = follow(&[
+        "|",
+        "|move|p1b: Kingambit|Gastro Acid|p2a: Incineroar",
+        "|-start|p2a: Incineroar|Gastro Acid",
+        "|",
+        "|upkeep",
+        "|turn|2",
+        "|",
+        "|move|p1a: Garchomp|U-turn|p2a: Incineroar",
+        "|-damage|p2a: Incineroar|80/100",
+        "|move|p1b: Kingambit|U-turn||[still]",
+        "|-fail|p1b: Kingambit",
+        "|",
+        "|upkeep",
+        "|turn|3",
+    ]);
+    let b = built_with(&s, 3, |t| t[0][1].moves[1] = mv("Gastro Acid"));
+    // the use only: Incineroar's Pressure is suppressed, at the shown target and the hidden one alike
+    let (now, max) = pp(&b.state, 0, 0, "U-turn");
+    assert_eq!(max - now, 1);
+    let (now, max) = pp(&b.state, 0, 1, "U-turn");
+    assert_eq!(max - now, 1);
+    assert!(b.fills.iter().all(|f| f.rule != PRESSURE_UNSEEN));
 }
 
 #[test]
@@ -1879,4 +1925,183 @@ fn a_drawn_location_hidden_by_a_commanding_pokemon_is_its_own_case_for_a_stalwar
     let left = classify(crate::diff::all_diffs(&b.state, &truth), &plain, &mut ex, &mut pr, &mut out, None, &b.state, &truth);
     assert_eq!(left.len(), 1);
     assert_eq!(pr.values().sum::<usize>(), 1);
+}
+
+#[test]
+fn curse_takes_its_target_location_by_the_types_at_the_turns_start() {
+    let soak = ["|move|p1a: Garchomp|Soak|p2b: Sinistcha", "|-start|p2b: Sinistcha|typechange|Water"];
+    let curse = ["|move|p2b: Sinistcha|Curse|p2b: Sinistcha", "|-unboost|p2b: Sinistcha|spe|1", "|-boost|p2b: Sinistcha|atk|1", "|-boost|p2b: Sinistcha|def|1"];
+    let end = |n: &'static str| ["|", "|upkeep", n];
+    let sheets_of = |t: &mut [Vec<MonSpec>; 2]| {
+        t[0][0].moves[0] = mv("Soak");
+        t[1][1].moves[0] = mv("Curse");
+    };
+    // made a Water type in the turn before: not a Ghost when the turn's actions were resolved, so its own location
+    let mut body = vec!["|"];
+    body.extend_from_slice(&soak);
+    body.extend_from_slice(&end("|turn|2"));
+    body.push("|");
+    body.extend_from_slice(&curse);
+    body.extend_from_slice(&end("|turn|3"));
+    let s = follow(&body);
+    assert_eq!(built_with(&s, turn_step(&s, 3), sheets_of).state.sides[1].mons[1].last_move_tloc, -2);
+    // made a Water type in the same turn before its Curse: a Ghost when the actions were resolved, so a foe's
+    let mut body = vec!["|"];
+    body.extend_from_slice(&soak);
+    body.extend_from_slice(&curse);
+    body.extend_from_slice(&end("|turn|2"));
+    let s = follow(&body);
+    assert!(built_with(&s, turn_step(&s, 2), sheets_of).state.sides[1].mons[1].last_move_tloc > 0);
+}
+
+#[test]
+fn symbiosis_puts_its_item_back_with_no_order_when_the_ally_used_one_at_no_hp() {
+    let s = follow(&[
+        "|",
+        "|move|p1a: Garchomp|Explosion|p2a: Incineroar",
+        "|-immune|p2b: Sinistcha",
+        "|-enditem|p1a: Garchomp|Normal Gem|[from] gem|[move] Explosion",
+        "|-damage|p2a: Incineroar|40/100",
+        "|-damage|p1b: Kingambit|70/100",
+        "|faint|p1a: Garchomp",
+        "|",
+        "|upkeep",
+        "|",
+        "|switch|p1a: Dondozo|Dondozo, L50|100/100",
+        "|turn|2",
+    ]);
+    let k = turn_step(&s, 2);
+    let with = |ab: &'static str| {
+        built_with(&s, k, move |t| {
+            t[0][0].moves[0] = mv("Explosion");
+            t[0][0].item = it("Normal Gem");
+            t[0][1].item = it("Leftovers");
+            t[0][1].ability = self::ab(ab);
+        })
+        .state
+    };
+    // Symbiosis took the Leftovers and could not give them: they are back with no order
+    let st = with("Symbiosis");
+    assert_eq!((st.sides[0].mons[1].item, st.sides[0].mons[1].item_order), (it("Leftovers"), 0));
+    assert_ne!(with("Inner Focus").sides[0].mons[1].item_order, 0);
+}
+
+#[test]
+fn symbiosis_answers_a_popped_air_balloon_on_a_fainted_ally() {
+    let s = follow(&[
+        "|",
+        "|move|p2a: Incineroar|Knock Off|p1b: Kingambit",
+        "|-damage|p1b: Kingambit|0 fnt",
+        "|-enditem|p1b: Kingambit|Air Balloon",
+        "|faint|p1b: Kingambit",
+        "|",
+        "|upkeep",
+        "|",
+        "|switch|p1b: Dondozo|Dondozo, L50|100/100",
+        "|turn|2",
+    ]);
+    let k = turn_step(&s, 2);
+    let with = |ab: &'static str| {
+        built_with(&s, k, move |t| {
+            t[0][1].item = it("Air Balloon");
+            t[0][0].item = it("Leftovers");
+            t[0][0].ability = self::ab(ab);
+        })
+        .state
+    };
+    assert_eq!(with("Symbiosis").sides[0].mons[0].item_order, 0);
+    assert_ne!(with("Inner Focus").sides[0].mons[0].item_order, 0);
+}
+
+#[test]
+fn trace_given_by_a_line_starts_looking() {
+    let s = follow(&[
+        "|",
+        "|move|p1a: Garchomp|Skill Swap|p2a: Incineroar",
+        "|-activate|p1a: Garchomp|Skill Swap|Trace|Inner Focus|[of] p2a: Incineroar",
+        "|",
+        "|upkeep",
+        "|turn|2",
+    ]);
+    let st = built_with(&s, turn_step(&s, 2), |t| t[1][0].ability = ab("Trace")).state;
+    let g = &st.sides[0].mons[0];
+    assert_eq!((g.ability, g.ab_flags & abf::SEEK), (ab("Trace"), abf::SEEK));
+    // Incineroar's Trace was swapped away: nothing looks there
+    assert_eq!(st.sides[1].mons[0].ab_flags & abf::SEEK, 0);
+}
+
+#[test]
+fn symbiosis_keeps_a_mega_stone_its_holder_can_use() {
+    let s = follow(&[
+        "|",
+        "|move|p2a: Incineroar|Knock Off|p1b: Kingambit",
+        "|-damage|p1b: Kingambit|0 fnt",
+        "|-enditem|p1b: Kingambit|Air Balloon",
+        "|faint|p1b: Kingambit",
+        "|",
+        "|upkeep",
+        "|",
+        "|switch|p1b: Dondozo|Dondozo, L50|100/100",
+        "|turn|2",
+    ]);
+    let k = turn_step(&s, 2);
+    let with = |item: &'static str| {
+        built_with(&s, k, move |t| {
+            t[0][1].item = it("Air Balloon");
+            t[0][0].item = it(item);
+            t[0][0].ability = ab("Symbiosis");
+        })
+        .state
+    };
+    // Garchomp's own Mega Stone cannot be taken: nothing is put back
+    assert_ne!(with("Garchompite").sides[0].mons[0].item_order, 0);
+    assert_eq!(with("Leftovers").sides[0].mons[0].item_order, 0);
+}
+
+#[test]
+fn a_fainted_mega_with_trace_keeps_looking() {
+    let p1 = ["Alakazam", "Kingambit", "Gholdengo", "Pawmot", "Dondozo", "Tatsugiri"];
+    let mut t: Vec<String> = Vec::new();
+    for (i, roster) in [p1, P2].iter().enumerate() {
+        for sp in roster {
+            t.push(format!("|poke|p{}|{}, L50|", i + 1, sp));
+        }
+    }
+    t.push("|start".into());
+    for side in 0..2 {
+        for pos in 0..2 {
+            let sp = [p1, P2][side][PICKS[side][pos] as usize];
+            t.push(format!("|switch|p{}{}: {}|{}, L50|100/100", side + 1, ["a", "b"][pos], sp, sp));
+        }
+    }
+    t.push("|turn|1".into());
+    let body = [
+        "|",
+        "|detailschange|p1a: Alakazam|Alakazam-Mega, L50",
+        "|-mega|p1a: Alakazam|Alakazam|Alakazite",
+        "|move|p2a: Incineroar|Knock Off|p1a: Alakazam",
+        "|-damage|p1a: Alakazam|0 fnt",
+        "|faint|p1a: Alakazam",
+        "|",
+        "|upkeep",
+        "|",
+        "|switch|p1a: Dondozo|Dondozo, L50|100/100",
+        "|turn|2",
+    ];
+    let mut f = Follower::new(PICKS);
+    for x in t.iter().map(String::as_str).chain(body.iter().copied()) {
+        f.feed(&parse(x).unwrap()).unwrap();
+    }
+    f.finish().unwrap();
+    let s = f.take_steps();
+    let mut sh = sheets();
+    sh[0][0] = spec("Alakazam", "Inner Focus", "Alakazite", ["Psychic", "Protect", "Substitute", "Earthquake"]);
+    // the foes' abilities cannot be traced: Trace keeps looking
+    sh[1][0].ability = ab("Trace");
+    sh[1][1].ability = ab("Trace");
+    let k = turn_step(&s, 2);
+    let st = build(s[k].record.as_ref().unwrap(), [&sh[0], &sh[1]], &PICKS, s[k].decision.as_ref().unwrap(), &NO_OVERRIDES).unwrap().state;
+    let m = &st.sides[0].mons[0];
+    assert!(m.fainted);
+    assert_eq!((m.ability, m.ab_flags & abf::SEEK), (ab("Trace"), abf::SEEK));
 }

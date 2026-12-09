@@ -369,7 +369,7 @@ fn finish(mut c: GameCounts, found: Vec<(String, String)>, number: usize, max_ex
 /// by line through the online reader as each seat and compared with the offline reading (`online::check_game`).
 /// Returns the counts and the examples (kind, text).
 pub fn run_online(g: &GameIn, mixed: bool) -> (super::online::OnlineCounts, Vec<(String, String)>) {
-    use super::online::{check_game, OnlineCounts};
+    use super::online::{check_game_offers, OnlineCounts, Offers, REVIVAL_TEAMS};
     let mut c = OnlineCounts::default();
     let mut found: Vec<(String, String)> = Vec::new();
     let label = format!("{} game {}", g.set, g.number);
@@ -386,14 +386,20 @@ pub fn run_online(g: &GameIn, mixed: bool) -> (super::online::OnlineCounts, Vec<
         refused(&mut c, LEFT_ENGINE);
         return (c, found);
     };
+    if g.teams.iter().flatten().any(|m| m.moves.contains(&cg_engine::sim::data::moves::REVIVALBLESSING)) {
+        *c.n.entry(REVIVAL_TEAMS.to_string()).or_default() += 1;
+    }
     let modes: Vec<HpMode> = if mixed { vec![HpMode::Mixed(0), HpMode::Mixed(1)] } else { vec![HpMode::Public] };
     let mut ws: Vec<Writer> = modes.iter().map(|&m| Writer::new(teams, g.picks, m)).collect();
     let mut texts: Vec<Vec<String>> = ws.iter_mut().map(|w| w.start(&st, &rows).iter().map(|l| l.to_string()).collect()).collect();
     let mut steps = 0;
-    while let Some((_, asked)) = engine_decision(&st) {
+    // what the engine's request shows of each side's locks at each turn decision
+    let mut offers: Vec<Option<Offers>> = Vec::new();
+    while let Some((kind, asked)) = engine_decision(&st) {
         if steps >= STEP_CAP {
             break;
         }
+        offers.push((kind == crate::follow::Kind::Turn).then(|| engine_offers(&st)));
         let Some(chosen) = random_choices(&st, asked, &mut rng) else {
             refused(&mut c, LEFT_ENGINE);
             return (c, found);
@@ -425,11 +431,27 @@ pub fn run_online(g: &GameIn, mixed: bool) -> (super::online::OnlineCounts, Vec<
         }
         let seats: &[usize] = if mixed { &[k][..] } else { &[0, 1] };
         let mut ex = |a: String, b: String| found.push((a, b));
-        check_game(&label, &lines, g.picks, teams, seats, &mut c, &mut ex);
+        check_game_offers(&label, &lines, g.picks, teams, seats, &offers, &mut c, &mut ex);
     }
     // a game read once per seat is still one game
     if let Some(n) = c.n.get_mut(super::online::TAPES) {
         *n = (*n).min(1);
     }
     (c, found)
+}
+
+/// The locks the engine's request shows at a turn decision: a move position whose Pokémon has a locked move (a
+/// rampage, a recharge, a charging move, Uproar) is locked; positions as the game shows them.
+pub fn engine_offers(st: &State) -> super::online::Offers {
+    let o = st.doubles_options();
+    let mut out = [[None; 2]; 2];
+    for side in 0..2 {
+        for pos in 0..MAX_ACTIVE.min(2) {
+            let Some(slot) = st.sides[side].slot_at(pos) else { continue };
+            if o[side].pos[pos].kind == PosKind::Move {
+                out[side][pos] = Some(st.locked_move((side, slot)).is_some());
+            }
+        }
+    }
+    out
 }
