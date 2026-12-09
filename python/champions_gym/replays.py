@@ -273,6 +273,12 @@ class DoublesReplays:
         """Per game the word of its cut's cause, or None."""
         return self._r.cut_causes()
 
+    def cut_places(self) -> list:
+        """Per game where its cut happened, once it has: ``(step, turn, kind, cause)`` with ``step`` the first
+        step dropped, ``kind`` the kind word of the line the reader could not place or the builder's error
+        class (None for other causes) and ``cause`` the cause word; None for a game not cut."""
+        return self._r.cut_places()
+
     def team_ids(self) -> Any:
         """int32 [G, 2]: the numbers of side 1's and side 2's teams in the set's team list."""
         return _wrap(self._r.team_ids(), "i", (self.games, 2))

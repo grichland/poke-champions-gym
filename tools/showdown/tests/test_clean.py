@@ -241,12 +241,114 @@ def test_privacy_checks_catch_leaks():
     assert clean.Scanner.hits("|-message|zzplayerone forfeited.", ["ZZPLAYERONE"], []) == 1
     assert clean.Scanner.hits("a ZZ-PLAYER-ONE b", ["ZZPLAYERONE"], []) == 1
     assert clean.Scanner.hits("x 7777777001 y", [], ["fmt-7777777001"]) == 1
+    # an id's number counts only as a whole number
+    assert clean.Scanner.hits("17777777001 77777770012 7777777001,7777777001", [], ["fmt-7777777001"]) == 2
+    assert clean.Scanner.hits("fmt-7777777001", [], ["fmt-7777777001", "fmt-7777777002"]) == 2
     built, _ = sheets_.team(mu.packed(TEAMS[0]), {})
     assert clean.check_team_values(built, sheets_) == 0
     assert clean.check_team_values([dict(built[0], species="ZZNICKONE")] + built[1:], sheets_) == 1
     assert clean.check_team_values([dict(built[0], name="ZZNICKONE")] + built[1:], sheets_) == 1
     scanner = clean.Scanner(sheets_.vocabulary_ids())
     assert scanner.names(["ZZPLAYERONE", "abc", "Protect", team[0]["species"]]) == ["ZZPLAYERONE"]
+
+
+KEYWORD_NICK = "Recoil"  # a battle keyword, not a species, move, item or ability name
+
+
+def test_masked_text_keeps_everything_but_fixed_words():
+    sheets_ = sh.Sheets([], RULESET)
+    allowed = clean.allowed_words(sheets_)
+    sp = TEAMS[0][0]["species"]
+    assert clean.masked_line("|-damage|p1a: %s|40/100|[from] Recoil" % sp, allowed) == "|_|p1a: _|40/100|[_] _"
+    assert clean.masked_line("|-damage|p1a: %s|40/100y brn|[from] item: Life Orb|[of] p2b: %s" % (sp, sp),
+                             allowed) == "|_|p1a: _|40/100y brn|[_] _|[_] p2b: _"
+    assert clean.masked_line("|win|p2", allowed) == "|_|p2"
+    assert clean.masked_line("|-message|p1 forfeited the series.", allowed) == "|_|p1 _"
+    # anything that is not wholly a fixed word stays as written
+    assert "ZZNICKONE" in clean.masked_line("|-activate|p1a: %s|move: Protect|ZZNICKONE" % sp, allowed)
+    assert "ZZNICKONE" in clean.masked_line("|move|p1a: ZZNICKONE|Protect|", allowed)
+    assert "ZZNICKONE" in clean.masked_line("|-start|p1a: %s|typechange|Fire/ZZNICKONE" % sp, allowed)
+    assert "ZZNICKONE" in clean.masked_line("|win|ZZNICKONE", allowed)
+    assert clean.masked_line("|rule|Recoil Clause: ZZ", allowed) == "|rule|Recoil Clause: ZZ"
+    # server text stays as written, so a name there is a hit
+    tier = clean.masked_line("|tier|[Gen 9] ZZNICKONE Doubles", allowed)
+    assert tier == "|tier|[Gen 9] ZZNICKONE Doubles" and clean.Scanner.hits(tier, ["ZZNICKONE"], []) == 1
+    # a name between known words stays: the part holding it is not wholly a known word
+    for field in ("Fire, ZZNICKONE, Water", "Fire/ZZNICKONE/Water", "[from] Recoil, ZZNICKONE, Recoil"):
+        masked = clean.masked_line("|-start|p1a: %s|typechange|%s" % (sp, field), allowed)
+        assert clean.Scanner.hits(masked, ["ZZNICKONE"], []) == 1, field
+    assert clean.masked_line("|-start|p1a: %s|typechange|Fire, ZZNICKONE, Water" % sp, allowed) == \
+        "|_|p1a: _|_|_, ZZNICKONE, _"
+    built, _ = sheets_.team(mu.packed(TEAMS[0]), {})
+    table = clean.table_values(sheets_)
+    text = clean.masked_team(built, table)
+    assert not any(s["species"] in text or s["ability"] in text for s in built)
+    assert clean.masked_team([dict(built[0], item="ZZNICKONE")] + built[1:], table).count("ZZNICKONE") == 1
+    assert "ZZNICKONE" in clean.masked_team([dict(built[0], name="ZZNICKONE")] + built[1:], table)
+
+
+def test_nickname_that_is_a_battle_keyword(tmp_path):
+    sheets_ = sh.Sheets([], RULESET)
+    assert clean.to_id(KEYWORD_NICK) in clean.KEYWORDS
+    assert clean.to_id(KEYWORD_NICK) not in sheets_.vocabulary_ids()
+    raw = tmp_path / "raw"
+    sp = TEAMS[0][0]["species"]
+    recoil = ["|-damage|p1a: %s|30/100|[from] Recoil" % KEYWORD_NICK]
+    mu.write_replays(raw, [ok_game(0, 1, 1, nick=KEYWORD_NICK, extra_turn=recoil)])
+    out = tmp_path / "set"
+    assert run_clean([raw], out) == 0
+    games, _, _ = read_set(out)
+    assert "|-damage|p1a: %s|30/100|[from] Recoil" % sp in games[0]["lines"]
+    assert not any(("p1a: %s" % KEYWORD_NICK) in x for x in games[0]["lines"])
+    # the same name in text that is not a fixed word of the game is still a hit: nothing is written
+    raw2, out2 = tmp_path / "raw2", tmp_path / "set2"
+    mu.write_replays(raw2, [ok_game(0, 1, 1, nick=KEYWORD_NICK, extra_turn=recoil + ["|rule|Recoil Clause: x"])])
+    assert run_clean([raw2], out2) == 1
+    assert not out2.exists()
+
+
+def keyword_player_game(extra_turn, tier=None):
+    """A game whose first player is named KEYWORD_NICK."""
+    lines = [x.replace(mu.P1, KEYWORD_NICK) for x in mu.game_lines(TEAMS[0], TEAMS[1], extra_turn=extra_turn)]
+    if tier is not None:
+        lines = [("|tier|" + tier) if x.startswith("|tier|") else x for x in lines]
+    return dict(mu.replay(lines, 1), players=[KEYWORD_NICK, mu.P2])
+
+
+def test_player_name_that_is_a_battle_keyword(tmp_path):
+    raw = tmp_path / "raw"
+    sp = TEAMS[0][1]["species"]
+    recoil = ["|-damage|p1b: %s|30/100|[from] Recoil" % sp]
+    mu.write_replays(raw, [keyword_player_game(recoil)])
+    out = tmp_path / "set"
+    assert run_clean([raw], out) == 0
+    games, _, _ = read_set(out)
+    lines = games[0]["lines"]
+    assert "|-damage|p1b: %s|30/100|[from] Recoil" % sp in lines and "|win|p1" in lines
+    assert games[0]["winner"] == 0
+    assert not any(KEYWORD_NICK in x and "[from] Recoil" not in x for x in lines)
+    # the same name in server text is still a hit: nothing is written
+    raw2, out2 = tmp_path / "raw2", tmp_path / "set2"
+    mu.write_replays(raw2, [keyword_player_game(recoil, tier="[Gen 9] %s Doubles" % KEYWORD_NICK)])
+    assert run_clean([raw2], out2) == 1
+    assert not out2.exists()
+
+
+def test_nickname_that_is_one_word_of_a_move_or_ability_name(tmp_path):
+    sheets_ = sh.Sheets([], RULESET)
+    vocab = sheets_.vocabulary_ids() | {clean.to_id(x) for x in sheets_.names.species}
+    words = [(i, w) for i in (0, 1) for s in TEAMS[i] for name in s["moves"] + [s["ability"]] if " " in name
+             for w in name.split(" ") if len(clean.to_id(w)) >= 4 and clean.to_id(w) not in vocab]
+    assert words
+    i, word = words[0]
+    raw = tmp_path / "raw"
+    # the nickname is on one side; the word is in a move or ability name of a team of the game
+    mu.write_replays(raw, [ok_game(0, 1, 1, nick=word)])
+    out = tmp_path / "set"
+    assert run_clean([raw], out) == 0
+    games, teams, _ = read_set(out)
+    assert any(word in json.dumps(teams[t]) for t in games[0]["teams"])
+    assert not any(("p1a: %s|" % word) in x for x in games[0]["lines"])
 
 
 def test_nickname_tied_by_species_not_name(tmp_path):

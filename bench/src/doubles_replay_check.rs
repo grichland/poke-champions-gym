@@ -8,7 +8,8 @@
 //!
 //! Compared: the asked decisions (seat, kind, decision, turn, pending, has_decision), every array of the
 //! open observation element by element (the builder's exempt columns skipped for the Pokémon a fill names;
-//! in public mode the HP columns inside a tolerance), the open check on both batches, the labels against the
+//! in public mode the shares of a Pokémon's current HP inside the bound its shown percent allows, the HP and
+//! the HP-dependent move powers inside a fixed tolerance), the open check on both batches, the labels against the
 //! pair played, and a second read of the same set. With `--lead-order random` a side whose leads stood
 //! against roster order is read mirrored, and the engine's observation is relabelled before the comparison;
 //! games with a member that never came out are skipped there. Games with an Illusion user (the reader refuses
@@ -22,6 +23,8 @@ use env::ruleset::{GameType, Ruleset, DEFAULT_DOUBLES};
 use env::teams::{mix, read_file, TeamPool};
 use ingest::build::{Fill, EXEMPT_TABLE};
 use ingest::follow::is_illusion_user;
+use ingest::hp;
+use ingest::line::Hp;
 use ingest::write::HpMode;
 use obs::doubles::layout::{self as ol, Col};
 use obs::doubles::open::{check, DOpen, OpenEntries, ACTION, ACTION_COLS, ARRAYS, FIELD_COLS, LAST, LAST_COLS, N_ACT, POS, POS_COLS, ROW, ROW_COLS, SLOT_COLS};
@@ -113,6 +116,8 @@ struct EngDec {
 struct EngGame {
     number: usize,
     record: Record,
+    /// the engine's picks: team slot k of side s is roster member `picks[s][k]`
+    picks: [[u8; 4]; 2],
     /// a side whose leads stood against roster order
     mirror: [bool; 2],
     decisions: Vec<EngDec>,
@@ -185,7 +190,7 @@ fn play(o: &Opts, pool: &TeamPool, cfg: &DConfig, i: usize) -> Result<EngGame, S
         held_out: false,
         true_picks: o.true_picks.then_some(picks),
     };
-    Ok(EngGame { number: i, record, mirror: [picks[0][0] > picks[0][1], picks[1][0] > picks[1][1]], decisions })
+    Ok(EngGame { number: i, record, picks, mirror: [picks[0][0] > picks[0][1], picks[1][0] > picks[1][1]], decisions })
 }
 
 /// Games `a..b` played on the worker pool, in game order.
@@ -409,19 +414,86 @@ fn elem(o: &DOpen, k: usize, i: usize) -> Elem {
     }
 }
 
-/// Columns compared inside a tolerance in public mode, and the tolerance.
+/// Columns compared inside a fixed tolerance in public mode, and the tolerance.
 fn tolerance(name: &str, mv: i32) -> Option<(&'static str, f32, f32)> {
     match name {
         "rows.hp" => Some(("rows.hp", 0.01, 0.0)),
-        "positions.best_hit" => Some(("positions.best_hit", 0.02, 0.03)),
-        "actions.damage" => Some(("actions.damage", 0.02, 0.03)),
-        "actions.damage_max" => Some(("actions.damage_max", 0.02, 0.03)),
-        "actions.switch_hit" => Some(("actions.switch_hit", 0.02, 0.03)),
-        "actions.switch_taken" => Some(("actions.switch_taken", 0.02, 0.03)),
         "rows.moves.power" if hp_power_move(mv).is_some() => Some(("rows.moves.power", 0.02, 0.03)),
         "actions.power" if hp_power_move(mv).is_some() => Some(("actions.power", 0.02, 0.03)),
         _ => None,
     }
+}
+
+/// The fixed tolerance, printed beside the HP bound's count.
+fn old_fixed(a: f32, b: f32) -> bool {
+    (a - b).abs() <= 0.02 + 0.03 * a.max(b)
+}
+
+/// The columns that are a share of one Pokémon's current HP, and their upper clip.
+fn share_clip(name: &str) -> Option<f32> {
+    let (t, n) = match name {
+        "positions.best_hit" => (POS_COLS, "best_hit"),
+        "actions.damage" => (ACTION_COLS, "damage"),
+        "actions.damage_max" => (ACTION_COLS, "damage_max"),
+        "actions.switch_hit" => (ACTION_COLS, "switch_hit"),
+        "actions.switch_taken" => (ACTION_COLS, "switch_taken"),
+        _ => return None,
+    };
+    t.iter().find(|c| c.name == n).map(|c| c.hi)
+}
+
+/// The row (0..6 the observing seat's, 6..12 the other's) of the Pokémon whose current HP element `i` of
+/// array `k` divides by, read from observation `d` as `obs/src/doubles/mod.rs` fills it: `best_hit` of
+/// position p over the opposing left, right (`Ctx::positions`); `damage`, `damage_max` over the foe left,
+/// foe right and the ally of the action's position; `switch_hit` over the foe left, right; `switch_taken`
+/// over the incoming Pokémon (`Ctx::actions`). Each column names one Pokémon.
+fn share_row(d: &DOpen, k: usize, i: usize) -> Option<usize> {
+    let row_at = |p: usize| usize::try_from(d.pos_rows[p]).ok();
+    match k {
+        3 => {
+            let (p, c) = (i / POS, i % POS);
+            let j = (c - col(POS_COLS, "best_hit").0) % 2;
+            row_at(if p < 2 { 2 + j } else { j })
+        }
+        8 => {
+            let (p, a, c) = (i / (N_ACT * ACTION), (i / ACTION) % N_ACT, i % ACTION);
+            let g = group(ACTION_COLS, c);
+            let j = c - col(ACTION_COLS, g).0;
+            match g {
+                "damage" | "damage_max" => row_at(if j < 2 { 2 + j } else { 1 - p }),
+                "switch_hit" => row_at(2 + j),
+                "switch_taken" => {
+                    let s = a.checked_sub(40)?;
+                    let (bs, _) = col(ROW_COLS, "brought_slot");
+                    (0..6).find(|&r| d.rows[r][bs + s] == 1.0)
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// The HP values of the engine's Pokémon at `row` (relative to seat `w`) that print the percent it shows,
+/// by the reader's own rule (`ingest::hp`); None when it has fainted.
+fn shown_span(state: &cg_engine::sim::state::State, picks: &[[u8; 4]; 2], w: usize, row: usize) -> Option<(u16, u16)> {
+    let side = if row < 6 { w } else { 1 - w };
+    let slot = picks[side].iter().position(|&x| x as usize == row % 6)?;
+    let m = &state.sides[side].mons[slot];
+    match hp::public(m.hp, m.maxhp) {
+        Hp::Value { hp: v, color, .. } => hp::values(v, color, m.maxhp),
+        Hp::Fainted => None,
+    }
+}
+
+/// Two values of a share of one Pokémon's current HP agree when the HP values that show its percent,
+/// `lo..=hi`, explain the gap: the larger at most the smaller times `hi / lo` plus 0.005, or one of them at
+/// the column's clip and the other times `hi / lo` reaching it.
+fn inside_hp_bound(a: f32, b: f32, lo: u16, hi: u16, clip: f32) -> bool {
+    let r = hi as f64 / lo.max(1) as f64;
+    let (a, b, clip) = (a as f64, b as f64, clip as f64);
+    let (mn, mx) = (a.min(b), a.max(b));
+    mx <= mn * r + 0.005 || ((a == clip || b == clip) && mn * r >= clip)
 }
 
 /// The fill rules whose exempt columns hold the element, for the Pokémon it is about.
@@ -466,6 +538,13 @@ struct Counts {
     mismatches: BTreeMap<String, u64>,
     tolerated: BTreeMap<String, u64>,
     tolerated_moves: BTreeMap<String, u64>,
+    /// share columns inside the HP bound, and of those the ones the fixed tolerance also passes
+    hp_bound: BTreeMap<String, (u64, u64)>,
+    /// share columns outside the HP bound (mismatches), and those with no bound (no Pokémon, or fainted)
+    hp_outside: BTreeMap<String, u64>,
+    hp_no_span: BTreeMap<String, u64>,
+    /// the action share columns outside the HP bound, by the action's move
+    hp_outside_moves: BTreeMap<String, u64>,
     exempt: BTreeMap<String, u64>,
     open_check: u64,
     engine_check: u64,
@@ -484,7 +563,12 @@ struct Counts {
     relabel_faults: u64,
     relabel_pair_faults: u64,
     mismatch_state_differs: u64,
-    state_fields: std::collections::BTreeSet<&'static str>,
+    /// per field of the read State that differs (not HP), the observations with a mismatch where it does
+    state_fields: BTreeMap<&'static str, u64>,
+    /// mismatches by column of one observation, and summed by the class of the read State
+    call: BTreeMap<String, u64>,
+    by_class: BTreeMap<(&'static str, String), u64>,
+    mirrored_unsplit: u64,
     sides_mirrored: usize,
     examples: Vec<String>,
 }
@@ -497,9 +581,16 @@ impl Counts {
     }
 }
 
+/// The engine's side of a decision: its State and picks (the HP bound of the share columns).
+struct EngAt<'a> {
+    state: &'a cg_engine::sim::state::State,
+    picks: &'a [[u8; 4]; 2],
+}
+
 /// Compares one replay observation with the engine's (relabelled); the mismatches are counted.
 #[allow(clippy::too_many_arguments)]
-fn compare(c: &mut Counts, o: &Opts, eng: &DOpen, mine: &DOpen, seat: usize, fills: &[Fill], state: &cg_engine::sim::state::State, order: &[[u8; 4]; 2], what: &str) {
+fn compare(c: &mut Counts, o: &Opts, eng: &DOpen, mine: &DOpen, seat: usize, fills: &[Fill], state: &cg_engine::sim::state::State, order: &[[u8; 4]; 2], at: &EngAt, what: &str) {
+    c.call.clear();
     let (a, b) = (eng.view(), mine.view());
     let floats: [(usize, &[f32], &[f32]); 6] = [(0, a.rows, b.rows), (2, a.field, b.field), (3, a.positions, b.positions), (5, a.last, b.last), (7, a.context, b.context), (8, a.actions, b.actions)];
     for (k, x, y) in floats {
@@ -508,8 +599,20 @@ fn compare(c: &mut Counts, o: &Opts, eng: &DOpen, mine: &DOpen, seat: usize, fil
                 continue;
             }
             let e = elem(mine, k, i);
+            // a share column outside its HP bound: Some(the bound), or Some(None) when it has none
+            let mut outside: Option<Option<(u16, u16)>> = None;
             if o.hp == Cfg::Public {
-                if let Some((g, abs, rel)) = tolerance(&e.name, e.mv) {
+                if let Some(clip) = share_clip(&e.name) {
+                    match share_row(eng, k, i).and_then(|r| shown_span(at.state, at.picks, seat, r)) {
+                        Some((lo, hi)) if inside_hp_bound(*u, *v, lo, hi, clip) => {
+                            let x = c.hp_bound.entry(e.name.clone()).or_default();
+                            x.0 += 1;
+                            x.1 += old_fixed(*u, *v) as u64;
+                            continue;
+                        }
+                        span => outside = Some(span),
+                    }
+                } else if let Some((g, abs, rel)) = tolerance(&e.name, e.mv) {
                     if (u - v).abs() <= abs + rel * u.max(*v) {
                         *c.tolerated.entry(g.to_string()).or_default() += 1;
                         if let Some(n) = hp_power_move(e.mv).filter(|_| g.ends_with("power")) {
@@ -528,9 +631,25 @@ fn compare(c: &mut Counts, o: &Opts, eng: &DOpen, mine: &DOpen, seat: usize, fil
                 None => e.name.clone(),
             };
             *c.mismatches.entry(name.clone()).or_default() += 1;
+            *c.call.entry(name.clone()).or_default() += 1;
+            let bound = match outside {
+                Some(Some((lo, hi))) => {
+                    *c.hp_outside.entry(e.name.clone()).or_default() += 1;
+                    let mv = if k == 8 && e.mv > 0 { cg_engine::sim::data::MoveId(e.mv as u16).id() } else { "none" };
+                    if k == 8 {
+                        *c.hp_outside_moves.entry(mv.to_string()).or_default() += 1;
+                    }
+                    format!(" (outside the HP bound, HP {} to {}, move {})", lo, hi, mv)
+                }
+                Some(None) => {
+                    *c.hp_no_span.entry(e.name.clone()).or_default() += 1;
+                    " (no HP bound)".to_string()
+                }
+                None => String::new(),
+            };
             if c.mismatches[&name] <= 3 {
                 let fl: Vec<String> = fills.iter().map(|f| format!("{} p{} {} {:?}", f.rule, f.side + 1, f.at, f.mv)).collect();
-                c.example(o.examples, format!("{}: {} element {} {:?} {:?}: engine {} replay {}; fills [{}]", what, name, i, e.row, e.pos, u, v, fl.join(", ")));
+                c.example(o.examples, format!("{}: {} element {} {:?} {:?}: engine {} replay {}{}; fills [{}]", what, name, i, e.row, e.pos, u, v, bound, fl.join(", ")));
             }
         }
     }
@@ -540,6 +659,7 @@ fn compare(c: &mut Counts, o: &Opts, eng: &DOpen, mine: &DOpen, seat: usize, fil
             if u != v {
                 let e = elem(mine, k, i);
                 *c.mismatches.entry(e.name.clone()).or_default() += 1;
+                *c.call.entry(e.name.clone()).or_default() += 1;
                 c.example(o.examples, format!("{}: {} element {}: engine {} replay {}", what, e.name, i, u, v));
             }
         }
@@ -547,6 +667,7 @@ fn compare(c: &mut Counts, o: &Opts, eng: &DOpen, mine: &DOpen, seat: usize, fil
     for (i, (u, v)) in a.pair_mask.iter().zip(b.pair_mask).enumerate() {
         if u != v {
             *c.mismatches.entry("pair_mask".into()).or_default() += 1;
+            *c.call.entry("pair_mask".into()).or_default() += 1;
             c.example(o.examples, format!("{}: pair_mask element {}: engine {} replay {}", what, i, u, v));
         }
     }
@@ -643,28 +764,38 @@ fn check_batch(c: &mut Counts, o: &Opts, pool: &Arc<TeamPool>, games: &[EngGame]
                     c.relabel_faults += 1;
                 }
                 let before: u64 = c.mismatches.values().sum();
-                compare(c, o, &eng, &mine, w, &v.fills, &v.state, &order, &format!("{} seat {}", what, w));
+                let at = EngAt { state: &d.state, picks: &e.picks };
+                compare(c, o, &eng, &mine, w, &v.fills, &v.state, &order, &at, &format!("{} seat {}", what, w));
                 let after: u64 = c.mismatches.values().sum();
                 if after > before {
                     c.mismatch_games.insert(e.number);
                     // split by whether the read State already differs from the engine's (sides as played)
                     if !e.mirror.iter().any(|x| *x) {
                         let diffs = ingest::diff::all_diffs(&v.state, &d.state);
-                        if diffs.is_empty() {
+                        let class = if diffs.is_empty() {
                             c.mismatch_state_same += after - before;
+                            "same"
                         } else if diffs.iter().all(|x| HP_FIELDS.contains(&x.field)) {
                             c.mismatch_hp_only += after - before;
+                            "hp only"
                         } else {
                             c.mismatch_state_differs += after - before;
-                            for x in &diffs {
-                                c.state_fields.insert(x.field);
+                            let fs: std::collections::BTreeSet<&'static str> = diffs.iter().map(|x| x.field).filter(|f| !HP_FIELDS.contains(f)).collect();
+                            for f in fs {
+                                *c.state_fields.entry(f).or_default() += 1;
                             }
+                            "otherwise"
+                        };
+                        for (k, n) in std::mem::take(&mut c.call) {
+                            *c.by_class.entry((class, k)).or_default() += n;
                         }
                         if o.examples > 0 && c.state_examples < o.examples {
                             c.state_examples += 1;
                             let ds: Vec<String> = diffs.iter().take(12).map(|x| format!("{} {} built {} engine {}", x.field, x.at, x.a, x.b)).collect();
                             c.example(usize::MAX, format!("{} turn {}: read State against the engine's: [{}]", what, ee.turn, ds.join("; ")));
                         }
+                    } else {
+                        c.mirrored_unsplit += after - before;
                     }
                 }
             }
@@ -862,16 +993,24 @@ fn report(o: &Opts, c: &Counts, stopped: bool, secs: f64) {
     println!("decisions: engine {}, replay {}; missing {}, extra {} (must be 0)", c.engine_decisions, c.replay_decisions, c.missing, c.extra);
     println!("entries different by field (must be 0): {}", show(&c.different));
     println!("array mismatches by column (must be 0): {}", show(&c.mismatches));
-    let fields: Vec<&str> = c.state_fields.iter().copied().collect();
     println!(
-        "array mismatches in {} games; with sides as played: {} where the read State equals the engine's (must be 0), {} where it differs in HP only, {} where it differs otherwise (fields: {})",
+        "array mismatches in {} games; with sides as played: {} where the read State equals the engine's (must be 0), {} where it differs in HP only, {} where it differs otherwise (observations by field other than HP: {})",
         c.mismatch_games.len(),
         c.mismatch_state_same,
         c.mismatch_hp_only,
         c.mismatch_state_differs,
-        if fields.is_empty() { "none".to_string() } else { fields.join(", ") }
+        show(&c.state_fields)
     );
-    println!("compared inside the public tolerance: {}; by move: {}", show(&c.tolerated), show(&c.tolerated_moves));
+    for class in ["same", "hp only", "otherwise"] {
+        let m: BTreeMap<&String, u64> = c.by_class.iter().filter(|((k, _), _)| *k == class).map(|((_, n), v)| (n, *v)).collect();
+        println!("  mismatches by column where the read State differs {}: {}", if class == "same" { "in nothing" } else { class }, show(&m));
+    }
+    println!("  mismatches in games with a mirrored side (not split) {}", c.mirrored_unsplit);
+    let bound: BTreeMap<&String, String> = c.hp_bound.iter().map(|(k, (n, old))| (k, format!("{} (old fixed tolerance also {})", n, old))).collect();
+    println!("compared inside the HP bound: {}", show(&bound));
+    println!("share columns outside the HP bound (mismatches): {}; with no HP bound (mismatches): {}", show(&c.hp_outside), show(&c.hp_no_span));
+    println!("  action share columns outside the HP bound by move: {}", show(&c.hp_outside_moves));
+    println!("compared inside the fixed public tolerance: {}; by move: {}", show(&c.tolerated), show(&c.tolerated_moves));
     println!("exempt elements skipped by rule and column: {}", show(&c.exempt));
     println!("open check failures: replay {}, engine {} (must be 0)", c.open_check, c.engine_check);
     println!("labels: pair played outside the allowed pairs {}, label pair different from the pair played {} (must be 0)", c.pair_outside, c.pair_differs);
@@ -917,5 +1056,146 @@ fn report(o: &Opts, c: &Counts, stopped: bool, secs: f64) {
     println!("{}", last);
     if must != 0 {
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_healthy_target_bounds_near_one() {
+        // 80% of 250 HP: 200 to 202 show it
+        let (lo, hi) = hp::values(80, None, 250).unwrap();
+        assert_eq!((lo, hi), (200, 202));
+        assert!(inside_hp_bound(0.500, 0.509, lo, hi, 2.0));
+        assert!(inside_hp_bound(0.509, 0.500, lo, hi, 2.0));
+        // the fixed tolerance passes this one; the bound does not
+        assert!(old_fixed(0.50, 0.53));
+        assert!(!inside_hp_bound(0.50, 0.53, lo, hi, 2.0));
+        // full HP is exact: only the 0.005 is left
+        let (lo, hi) = hp::values(100, None, 250).unwrap();
+        assert_eq!(lo, hi);
+        assert!(inside_hp_bound(0.500, 0.5049, lo, hi, 2.0));
+        assert!(!inside_hp_bound(0.500, 0.506, lo, hi, 2.0));
+    }
+
+    #[test]
+    fn a_target_at_one_to_three_hp() {
+        let (lo, hi) = hp::values(1, None, 200).unwrap();
+        assert_eq!((lo, hi), (1, 3));
+        assert!(inside_hp_bound(0.4, 1.2, lo, hi, 2.0));
+        assert!(!inside_hp_bound(0.4, 1.3, lo, hi, 2.0));
+    }
+
+    #[test]
+    fn a_value_at_the_clip() {
+        let (lo, hi) = (1, 3);
+        assert!(inside_hp_bound(2.0, 0.7, lo, hi, 2.0));
+        assert!(inside_hp_bound(0.7, 2.0, lo, hi, 2.0));
+        assert!(!inside_hp_bound(2.0, 0.6, lo, hi, 2.0));
+    }
+
+    #[test]
+    fn a_value_outside() {
+        let (lo, hi) = hp::values(50, Some('g'), 300).unwrap();
+        assert_eq!((lo, hi), (151, 152));
+        assert!(!inside_hp_bound(0.30, 0.32, lo, hi, 2.0));
+        assert!(!inside_hp_bound(0.0, 0.01, lo, hi, 2.0));
+    }
+
+    #[test]
+    fn each_share_column_names_its_pokemon() {
+        let mut d = DOpen::default();
+        d.pos_rows = [0, 1, 7, 9];
+        let (bs, _) = col(ROW_COLS, "brought_slot");
+        d.rows[4][bs + 2] = 1.0;
+        let best = col(POS_COLS, "best_hit").0;
+        // position 0 on the opposing right (expected, then most); position 2 on the opposing left
+        assert_eq!(share_row(&d, 3, best + 1), Some(9));
+        assert_eq!(share_row(&d, 3, best + 3), Some(9));
+        assert_eq!(share_row(&d, 3, 2 * POS + best), Some(0));
+        let at = |p: usize, a: usize, name: &str, j: usize| p * N_ACT * ACTION + a * ACTION + col(ACTION_COLS, name).0 + j;
+        assert_eq!(share_row(&d, 8, at(1, 0, "damage", 0)), Some(7));
+        assert_eq!(share_row(&d, 8, at(1, 0, "damage_max", 2)), Some(0));
+        assert_eq!(share_row(&d, 8, at(0, 0, "damage", 2)), Some(1));
+        assert_eq!(share_row(&d, 8, at(0, 42, "switch_hit", 1)), Some(9));
+        assert_eq!(share_row(&d, 8, at(0, 42, "switch_taken", 0)), Some(4));
+        assert_eq!(share_row(&d, 8, at(0, 41, "switch_taken", 0)), None);
+        d.pos_rows[3] = -1;
+        assert_eq!(share_row(&d, 8, at(0, 42, "switch_hit", 1)), None);
+    }
+
+    #[test]
+    fn the_span_is_of_the_engines_pokemon() {
+        let mut s = cg_engine::sim::state::State::default();
+        // roster member 1 of side 2 brought in team slot 2
+        let picks = [[0, 1, 2, 3], [4, 3, 1, 0]];
+        s.sides[1].mons[2].hp = 5;
+        s.sides[1].mons[2].maxhp = 200;
+        assert_eq!(shown_span(&s, &picks, 0, 7), Some((4, 5)));
+        assert_eq!(shown_span(&s, &picks, 1, 1), Some((4, 5)));
+        assert_eq!(shown_span(&s, &picks, 0, 8), None);
+        s.sides[1].mons[2].hp = 0;
+        assert_eq!(shown_span(&s, &picks, 0, 7), None);
+    }
+
+    fn opts(hp: Cfg) -> Opts {
+        Opts { games: 0, seed: 1, threads: 1, teams: String::new(), ruleset: None, hp, true_picks: true, random_leads: false, max_steps: 0, max_seconds: 0.0, write_set: None, examples: 0 }
+    }
+
+    #[test]
+    fn compare_bounds_the_shares_in_public_mode_only() {
+        // the foe left is roster member 2 (team slot 0), the foe right roster member 0 (team slot 1)
+        let picks = [[0, 1, 2, 3], [2, 0, 1, 3]];
+        let mut s = cg_engine::sim::state::State::default();
+        let mut set = |side: usize, slot: usize, hp: u16, maxhp: u16| {
+            s.sides[side].mons[slot].hp = hp;
+            s.sides[side].mons[slot].maxhp = maxhp;
+        };
+        // seen from seat 0: the foe left at full HP (exact), the foe right at 80% (200 to 202)
+        set(1, 0, 250, 250);
+        set(1, 1, 200, 250);
+        // seen from seat 1 the same rows are side 0's: roster member 2 at 1% (1 to 3), member 0 at 80%
+        set(0, 2, 1, 200);
+        set(0, 0, 200, 250);
+        let mut eng = DOpen::default();
+        eng.pos_rows = [0, 1, 8, 6];
+        let d = col(ACTION_COLS, "damage").0;
+        eng.actions[0][0][d] = 0.5;
+        eng.actions[0][0][d + 1] = 0.5;
+        let mut mine = eng.clone();
+        // 10% more on the foe left, a value inside the shown percent on the foe right
+        mine.actions[0][0][d] = 0.55;
+        mine.actions[0][0][d + 1] = 0.504;
+        let run = |hp: Cfg, seat: usize, fills: &[Fill]| {
+            let mut c = Counts::default();
+            let at = EngAt { state: &s, picks: &picks };
+            compare(&mut c, &opts(hp), &eng, &mine, seat, fills, &s, &picks, &at, "test");
+            c
+        };
+
+        let c = run(Cfg::Public, 0, &[]);
+        assert_eq!(c.mismatches.get("actions.damage"), Some(&1));
+        assert_eq!(c.hp_outside.get("actions.damage"), Some(&1));
+        assert_eq!(c.hp_bound.get("actions.damage"), Some(&(1, 1)));
+        assert!(c.hp_no_span.is_empty());
+
+        // exact mode applies no bound
+        let c = run(Cfg::Exact, 0, &[]);
+        assert_eq!(c.mismatches.get("actions.damage"), Some(&2));
+        assert!(c.hp_bound.is_empty() && c.hp_outside.is_empty());
+
+        // the other seat reads the other side's Pokémon: 1 to 3 HP explains the 10%
+        let c = run(Cfg::Public, 1, &[]);
+        assert!(c.mismatches.is_empty());
+        assert_eq!(c.hp_bound.get("actions.damage"), Some(&(2, 1)));
+
+        // the bound comes first: inside it is counted there, outside it the fill's exemption applies
+        let fill = Fill { rule: ingest::build::TLOC_NOT_SHOWN, side: 0, at: 0, mv: None, bound: (0, 0), cap: 0 };
+        let c = run(Cfg::Public, 0, &[fill]);
+        assert!(c.mismatches.is_empty() && c.hp_outside.is_empty());
+        assert_eq!(c.hp_bound.get("actions.damage"), Some(&(1, 1)));
+        assert_eq!(c.exempt.get("tloc_not_shown actions.damage"), Some(&1));
     }
 }

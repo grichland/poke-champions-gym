@@ -165,11 +165,13 @@ def usage_spread(spreads, sid, nature, uses, a):
     top, w = same[0]
     second = same[1][1] if len(same) > 1 else 0.0
     vals = [int(x) for x in top.split(":")[1].split("/")]
-    info = {"spread": top, "share": round(w / total, 3), "same_nature_weight": round(total, 1)}
+    # no weight at all: no share, so no clear share
+    share = w / total if total > 0 else 0.0
+    info = {"spread": top, "share": round(share, 3), "same_nature_weight": round(total, 1)}
     if any(v > 32 for v in vals) or sum(vals) > 66:
         return None, "top spread not legal " + top
-    if total < a.min_weight or w / total < a.min_share or (second and w < a.lead * second):
-        return None, "no clear share (%s %.2f)" % (top, w / total)
+    if total <= 0 or total < a.min_weight or share < a.min_share or (second and w < a.lead * second):
+        return None, "no clear share (%s %.2f)" % (top, share)
     if any(v and not uses[s] for s, v in zip(STATS, vals) if s in ("atk", "spa")):
         return None, "top spread invests an attacking stat no move uses " + top
     return dict(zip(STATS, vals)), info

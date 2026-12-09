@@ -153,3 +153,21 @@ def test_turns_too_few_and_a_verdict(fake, tmp_path, capsys):
     assert check(s, a, extra=["--turns", 4, "--min-tested", 1]) == 0
     out = capsys.readouterr().out
     assert "verdict:" in out and "no verdict" not in out
+
+
+def test_cuts_lists_the_cut_games_only(fake, tmp_path, capsys):
+    from test_rows import FakeReplays
+
+    class WithPlaces(FakeReplays):
+        def cut_places(self):
+            return [(2 + e, 4 + e, None, "label left") if "|cut" in self.recs[e]["lines"] else None for e in self.eps]
+
+    games = default_games()
+    games[3] = made_up_game([0, 1, 0], teams=(4, 5), winner=1, cut=True)
+    s, a, _ = made(tmp_path, games)
+    capsys.readouterr()
+    fake.DoublesReplays = WithPlaces
+    assert check(s, a, extra=["--cuts"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out == ["cut games 2", "cut: index 1, step 3, kind none, turn 5, cause label left",
+                   "cut: index 3, step 5, kind none, turn 7, cause label left"]

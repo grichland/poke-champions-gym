@@ -94,7 +94,9 @@ The set folder holds:
   `rating` (two numbers, -1 empty), `winner` (0, 1, -1 none), `end` (0 played out, 1 forfeit, 2 inactivity,
   3 the log stops), `held_out`. Games are in the order of the SHA-256 of their lines and teams; the index of a
   game is its episode. Identical records are kept once and counted.
-- `teams.json`: the team list, one team per line.
+- `teams.json`: the team list, one team per line. A team's gender is the one its game's sheet or preview showed,
+  which may change from game to game, so the games of one series often name different teams that differ in gender only;
+  the held-out rule joins them (see below).
 - `manifest.json`: versions, stat-point options, usage file names and SHA-256, the ruleset, the held-out rule and
   counts. It names no replay, player or time of play.
 
@@ -113,6 +115,12 @@ out when the held-out games stay at or under one tenth of all games, else it is 
   `win` and the three messages hold `p1` or `p2`; every value of the team list comes from the engine's tables;
 - a scan: no kept line, manifest value or team list value holds a player name or nickname of that game (4
   letters or more, not a species, move, item or ability name) as a whole word, nor the replay id or its number.
+  In a game's lines and teams the names are looked for outside the parts that are wholly a fixed word of the game
+  (a line's kind, a known tag, a roster species in an ident, an engine name or battle word, the `win` and message
+  forms, a team's keys and table values), so a player name or nickname that is also such a word (a battle
+  keyword, type, status, stat or nature word, one word of a move's name) is not searched there; it is a hit
+  anywhere else, also in the server text of `tier` and `rule` lines, which is not masked. The ids are looked for
+  in the text as written.
 
 ## tables.py
 
