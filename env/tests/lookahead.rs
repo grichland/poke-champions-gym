@@ -868,9 +868,11 @@ fn bring_rates_weight_the_threes() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// What the opponent has revealed, for comparing two Battles of one battle.
+/// What the opponent has revealed, for comparing two Battles of one battle. Their preview too: both seats'
+/// Battles of a game share its key (one tag), and two opponents leading the same species from the same preview
+/// index with nothing else revealed would otherwise compare equal across seats (met on 0.9.0.dev17's pool).
 fn reveals(b: &Battle) -> String {
-    let t: Vec<_> = b.sides[1].team.iter().map(|m| (m.seen, m.was_lead, m.moves, m.item, m.ability, m.base_ability, m.form, m.species)).collect();
+    let t: Vec<_> = b.sides[1].team.iter().map(|m| (m.seen, m.was_lead, m.moves, m.item, m.ability, m.base_ability, m.form, m.species, m.preview)).collect();
     // the evidence facts too (`battle::facts`: a turn without a Leftovers row, a hit without Life Orb's): new
     // evidence that may exclude a build, as a reveal does
     format!("{:?} {} {:?}", t, env::from_battle::items_may_move(b), b.facts.mons)
@@ -898,9 +900,7 @@ fn worlds_stay_through_a_battle() {
             assert!(bs[..i].iter().all(|(x, _)| x.key != b.key), "a new battle, a new key");
         }
         for (c, _) in bs[i + 1..].iter().take_while(|(c, _)| c.key == b.key) {
-            // both seats' Battles share the battle's key: only the same seat's are compared (a mirror lead
-            // shows the same reveals to both)
-            if c.sets != b.sets || reveals(c) != reveals(b) {
+            if reveals(c) != reveals(b) {
                 continue;
             }
             let v = opponent_worlds(c, 2, &table, 5, None, key);
@@ -1015,8 +1015,9 @@ fn a_restart_gives_the_same_worlds() {
 #[test]
 fn the_opponent_may_switch_to_an_unseen_member() {
     use cg_engine::sim::Choice;
-    // seed 138: its games meet entered members on the bench, so a switch to a shown member is possible
-    let bs = battles(20, 138);
+    // seed 157 (137 to 0.9.0.dev16): on 0.9.0.dev17's shipped pool seed 137's games never leave a shown member
+    // of theirs alive on the bench at these decisions, so no switch to one can be searched; 157's leave 10
+    let bs = battles(20, 157);
     let (mut unseen, mut single) = (0, 0);
     for (i, (b, k)) in bs.iter().enumerate() {
         if *k != ReqKind::Turn || entered(b).len() >= 3 || legal(b, *k).count() < 2 {
@@ -1131,7 +1132,9 @@ fn unseen_0_keeps_the_opponent_to_those_entered() {
     use cg_engine::sim::Choice;
     assert!(!Config::parse("lookahead").unwrap().unseen && Config::parse("lookahead@unseen=1").unwrap().unseen);
     assert!(env::builtin::unknown_name("lookahead@unseen=2").contains("unseen=2: need a whole number 0..1"));
-    let bs = battles(20, 138);
+    // seed 157 (137 to 0.9.0.dev16): on 0.9.0.dev17's shipped pool seed 137's games never leave a shown member
+    // of theirs alive on the bench at these decisions, so no switch to one can be searched; 157's leave 10
+    let bs = battles(20, 157);
     let (mut shown_switches, mut searched) = (0, 0);
     for (i, (b, k)) in bs.iter().enumerate() {
         if *k != ReqKind::Turn || entered(b).len() >= 3 || legal(b, *k).count() < 2 {

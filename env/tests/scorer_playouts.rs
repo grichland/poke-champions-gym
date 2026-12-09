@@ -207,14 +207,20 @@ fn without_playouts_the_preview_is_unchanged() {
 
 /// 0.9.0.dev15's defaults off: `rewardmix` 0 and `seenweight` 1 (0.1 and 5 since).
 ///
-/// Every digest and `replace_fixed` count here is pinned on the shipped pool (869 plain teams, 490
-/// pcsa-ladder teams with build alternatives and brings, 26 op.gg teams at weight 3); with `DEV15_OFF` none of
-/// the earlier values comes back on it. On 0.9.0.dev13's pool
+/// Every digest and `replace_fixed` count here re-pinned for 0.9.0.dev15's shipped pool (874 teams, 352
+/// pcsa-ladder teams with build alternatives and brings, 26 op.gg teams at weight 3: other previews drawn,
+/// another build table); with `DEV15_OFF` none of the earlier values comes back on it. On 0.9.0.dev13's pool
 /// (as through 0.9.0.dev14): `DIGEST_DEV14_RULES` 0x71d2_a1ea_9904_925f, `DIGEST_DEV14`
 /// 0x1dc0_1e09_5bf2_c630, `DIGEST_DEV13` 0xb173_4b0d_2c23_a2d5, `DIGEST_DEV11` 0xde4b_bb18_f612_5962,
 /// `DIGEST_WORLDS_OFF` 0xd3a2_f90c_9e4b_9e18; `FIXED_REPLACES_RULES` [0, 0, 3], `FIXED_REPLACES` [0, 0, 5],
 /// `FIXED_REPLACES_DEV13` [0, 0, 7]. On the new pool none of the three previews meets a replacement the
 /// engine refuses (every count 0).
+///
+/// Every digest here re-pinned for 0.9.0.dev17's pool (1,385 teams: 869 plain, 490 pcsa-ladder, 26 op.gg;
+/// other previews drawn, another build table). On 0.9.0.dev15's pool (1,252 teams): `DIGEST_DEV15`
+/// 0xa846_277d_6c04_3c4a, `DIGEST_DEV14_RULES` 0xe951_ee44_6437_53e9, `DIGEST_DEV14` 0x11cd_9278_58a9_0c3a,
+/// `DIGEST_DEV13` 0xeafa_3b1e_1eab_3306, `DIGEST_DEV11` 0x254a_7a7e_d8f6_59e3, `DIGEST_WORLDS_OFF`
+/// 0x4428_4f80_e4ff_aff7.
 const DEV15_OFF: &str = ",rewardmix=0,seenweight=1";
 
 /// The owner's team preview rules on their worlds (0.9.0.dev14, 7 Dec 2026) off: `theirlead` and
@@ -330,7 +336,8 @@ const DIGEST_DEV14_RULES: u64 = 0x6a7f_85cb_4ee5_b771;
 ///
 /// Every digest in this file re-pinned 7 Dec 2026 to what d96ed56 gives (commit 2af6f4b's code): the
 /// values pinned with 0.9.0.dev15 were not what its committed code gives (the same decision counts, other
-/// search values, every option set alike; old values in the commit that re-pinned them).
+/// search values, every option set alike; old values in the commit that re-pinned them). Re-pinned for
+/// 0.9.0.dev17's pool (1,385 teams), as every digest here (old values above `DEV15_OFF`).
 const DIGEST_DEV15: u64 = 0xf37f_4b75_044d_8e45;
 
 /// With the material scorer (uniform odds, no `ours`: our side the built-in one-turn worst case) and

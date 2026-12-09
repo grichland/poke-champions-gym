@@ -137,12 +137,14 @@ fn a_pool_keeps_the_most_recent_teams() {
     assert_eq!((tb.info.n, tb.info.dated, tb.info.first.as_deref(), tb.info.last.as_deref()), (3, 3, Some("2026-12-04"), Some("2026-12-05")));
 }
 
-/// The shipped pool: its 869 undated teams (plain lists, as before), then 490 dated pcsa-ladder teams in
-/// pcsa's O format (members with build alternatives, `brings`; dated 4 to 9 Dec 2026, not in date order), then
-/// 26 dated op.gg teams (`weight` 3) of 2 to 7 Dec, latest first: 516 dated, 43 of 9 Dec, 57 of 8 Dec, 101 of
-/// 7 Dec, 148 of 6 Dec, 110 of 5 Dec, 55 of 4 Dec, one each of 3 and 2 Dec. Without a filter its plain table
-/// (`default_builds`: a team's likeliest builds, no weights or sightings) is that of its teams; `recent=516`
-/// and `since=2026-12-02` keep exactly the dated teams; undated teams come last, in file order.
+/// The shipped pool (0.9.0.dev17): its 869 undated teams (plain lists, as before), then 490 dated pcsa-ladder
+/// teams in pcsa's O format (members with build alternatives, `brings`; dated 4 to 9
+/// Dec 2026, not in date order), then 26 dated op.gg teams (`weight` 3) of 2 to 7 Dec, latest first: 516
+/// dated, 43 of 9 Dec, 57 of 8 Dec, 101 of 7 Dec, 148 of 6 Dec, 110 of 5 Dec, 55 of 4 Dec, one each of 3 and
+/// 2 Dec. Without a filter its plain table (`default_builds`: a team's likeliest builds, no weights or
+/// sightings) is that of its teams; `recent=516` and `since=2026-12-02` keep exactly the dated teams; undated
+/// teams come last, in file order. (0.9.0.dev15's: 874, 352 ladder teams of 4-7 Dec and the 26 op.gg teams,
+/// 378 dated; 0.9.0.dev13's: 874 and 153 plain ladder teams of 4-5 Dec.)
 #[test]
 fn the_shipped_pool_mixes_undated_and_dated_teams() {
     let p = TeamPool::from_json(&shipped_text()).unwrap();
@@ -153,9 +155,7 @@ fn the_shipped_pool_mixes_undated_and_dated_teams() {
     assert_eq!(days(869..901), one("04"));
     assert_eq!(days(901..902), one("09"));
     assert_eq!(days(932..1027), one("05"));
-    assert_eq!(days(1027..1079), one("06"));
-    assert_eq!(days(1027..1175), ["06", "07"].iter().map(|d| format!("2026-12-{}", d)).collect());
-    assert_eq!([1079, 1086, 1092].iter().map(|&i| p.dates[i].clone().unwrap()).collect::<Vec<_>>(), vec!["2026-12-07"; 3]);
+    assert_eq!(days(1093..1175), one("06"));
     assert_eq!(days(1175..1260), one("07"));
     assert_eq!(days(1260..1317), one("08"));
     assert_eq!(days(1317..1359), one("09"));
@@ -180,12 +180,11 @@ fn the_shipped_pool_mixes_undated_and_dated_teams() {
         assert_eq!(format!("{:?}", r.by), format!("{:?}", BuildTable::of(&p.teams[869..]).by), "{}", f.describe());
         assert_eq!((r.info.n, r.info.dated), (516, 516));
     }
-    // the latest first: the 43 of 9 Dec, the 57 of 8 Dec and the 101 of 7 Dec, in file order
-    let r = env::sets::default_builds_filtered(&DateFilter::new(Some(201), None).unwrap());
-    let kept: Vec<_> = [901, 1079, 1086, 1092].iter().map(|&i| p.teams[i]).chain(p.teams[1175..1372].iter().copied()).collect();
-    assert_eq!(kept.len(), 201);
+    // the latest first: the 43 of 9 Dec and the 57 of 8 Dec, in file order, then 7 Dec's and the rest
+    let r = env::sets::default_builds_filtered(&DateFilter::new(Some(100), None).unwrap());
+    let kept: Vec<_> = [901].iter().map(|&i| p.teams[i]).chain(p.teams[1260..1359].iter().copied()).collect();
     assert_eq!(format!("{:?}", r.by), format!("{:?}", BuildTable::of(&kept).by));
-    assert_eq!((r.info.n, r.info.dated, r.info.first.as_deref()), (201, 201, Some("2026-12-07")));
+    assert_eq!((r.info.n, r.info.dated, r.info.first.as_deref()), (100, 100, Some("2026-12-08")));
     let r = env::sets::default_builds_filtered(&DateFilter::new(Some(518), None).unwrap());
     let kept: Vec<_> = p.teams[..2].iter().chain(&p.teams[869..]).copied().collect();
     assert_eq!(format!("{:?}", r.by), format!("{:?}", BuildTable::of(&kept).by));

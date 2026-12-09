@@ -216,7 +216,7 @@ fn a_teams_weight_counts_its_sets() {
     assert_eq!(p.sets.iter().map(|s| s.is_plain()).collect::<Vec<_>>(), vec![true, false, true]);
 }
 
-/// The shipped pool's table at the default `seenweight` (5): a ladder team met in one battle
+/// The shipped pool's table at the default `seenweight` (5, 0.9.0.dev15): a ladder team met in one battle
 /// counts each member it brought at (1 + 5) x each build's share, each member it did not at its share
 /// alone (counts the weights times `SCALE`, each build rounded); over the whole pool its 1381 brought
 /// members are the table's `seen`.

@@ -177,9 +177,9 @@ const DEV14_OFF: &str = "theirmega=1,previewmega=0,theirlead=none,rewardmix=0,se
 /// 0.9.0.dev15's defaults off (`rewardmix` 0.1 and `seenweight` 5 back to 0 and 1): 0.9.0.dev14's digests
 /// (`GOLDEN_14`, `GOLDEN_CACHED_14`).
 ///
-/// Every digest here is pinned on the shipped pool (869 plain teams, 490 pcsa-ladder teams with build
-/// alternatives and brings, 26 op.gg teams at weight 3); with `DEV15_OFF` none of 0.9.0.dev14's values comes
-/// back on it. On it the one-world case digests the same
+/// Every digest here re-pinned for 0.9.0.dev15's shipped pool (874 teams, 352 pcsa-ladder teams with build
+/// alternatives and brings, 26 op.gg teams at weight 3: other games, another build table); with
+/// `DEV15_OFF` none of 0.9.0.dev14's values comes back on it. On it the one-world case digests the same
 /// with `DEV13_OFF` as without. On 0.9.0.dev13's pool (as through 0.9.0.dev14): `GOLDEN`
 /// (0x74de4a48bbde4d78, 205), (0x096bad0620ee9b8e, 99), (0x915c317480403dad, 107); `GOLDEN_CACHED`
 /// (0x455a2632050eae33, 205), (0x21d90d4c8e8c36c3, 99), (0x1b82a0a7bdb72d3f, 107); `WORLDS_OFF_GOLDEN`
@@ -188,6 +188,20 @@ const DEV14_OFF: &str = "theirmega=1,previewmega=0,theirlead=none,rewardmix=0,se
 /// (0x87482c21c4a0e29d, 205), (0xd0534c794b60d815, 99), (0x4f815b7cc741da1a, 107); `GOLDEN_14`
 /// (0x3c4f63ba884dd9e2, 205), (0x9a7422b9c03a28f3, 99), (0x3d94f3218b49a8fb, 107); `GOLDEN_CACHED_14`
 /// (0x2e1f00f79c917a93, 205), (0x3013d95d845d8620, 99), (0x4f815b7cc741da1a, 107).
+///
+/// Every digest here re-pinned for 0.9.0.dev17's pool (1,385 teams: 869 plain, 490 pcsa-ladder teams, 26
+/// op.gg teams; other games: 191, 114 and 104 decisions; another build table; every value the same on one
+/// thread and on three or four); the one-world case digests the same with `DEV13_OFF`, `DEV14_OFF` and
+/// `DEV15_OFF`. On 0.9.0.dev15's pool (1,252 teams): `GOLDEN` (0x040e501b8eb40bc1, 205), (0xaa55245df9feeeb9,
+/// 104), (0xbf16e81273f32cd2, 101); `GOLDEN_CACHED` (0x4934242d56be9568, 205), (0xaf0958d2771b2b7f, 104),
+/// (0x3db6fffa83186629, 101); `WORLDS_OFF_GOLDEN` (0xba469181e429bf49, 205), (0x0359ae2ef3e32e0f, 104),
+/// (0xc777ff8abc5b2385, 101); `GOLDEN_13` (0xaef42edbe86744ad, 205), (0x175d4e067fe5f73b, 104),
+/// (0xbf16e81273f32cd2, 101); `GOLDEN_CACHED_13` (0xd2772f426af5e690, 205), (0x8e873ceac5666b80, 104),
+/// (0x3db6fffa83186629, 101); `GOLDEN_14` (0x6d326002a02aed13, 205), (0xa44da66e48b2337d, 104),
+/// (0xbf16e81273f32cd2, 101); `GOLDEN_CACHED_14` (0x893241c27a705183, 205), (0xa546d423180427a4, 104),
+/// (0x3db6fffa83186629, 101); `GOLDEN_15` (0x9d1535ffbf22a585, 205), (0x835b4c6beffb2d47, 104),
+/// (0x7363aa9ea7f62971, 101); `GOLDEN_CACHED_15` (0xd4c430cc3a30286d, 205), (0x3459eff266def715, 104),
+/// (0xf4dc90a36a9dfd02, 101).
 const DEV15_OFF: &str = "rewardmix=0,seenweight=1";
 /// The one-world case moves too: its fill reads the one-sided speed facts and puts freed points into HP
 /// (on 0.9.0.dev13's pool; on 0.9.0.dev15's it does not move).

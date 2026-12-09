@@ -13,13 +13,14 @@ fn shipped_text() -> String {
 fn shipped_pool_is_all_accepted() {
     let p = TeamPool::from_json_strict(&shipped_text()).unwrap();
     // 869 undated teams, then 490 dated pcsa-ladder teams of 4-9 Dec 2026 with build alternatives and brings
-    // and 26 dated op.gg teams at weight 3
+    // and 26 dated op.gg teams at weight 3 (0.9.0.dev17; 874 and 352 ladder teams of 4-7 Dec in 0.9.0.dev15;
+    // 153 plain ladder teams of 4-5 Dec in 0.9.0.dev13, 144 in 0.9.0.dev11)
     assert_eq!((p.teams.len(), p.file_count, p.errors.len()), (1385, 1385, 0));
     assert_eq!(p.file_index, (0..1385).collect::<Vec<_>>());
 }
 
 /// The shipped pool's 869 plain teams (one plain list per line) as a pool of their own: no weight, no
-/// alternatives, no brings (the shipped pool is weighted: its op.gg teams at 3).
+/// alternatives, no brings (the shipped pool is weighted since 0.9.0.dev15: its op.gg teams at 3).
 fn plain_pool() -> TeamPool {
     let text = shipped_text();
     let teams: Vec<&str> = text.lines().filter(|l| l.starts_with("[{")).map(|l| l.trim_end_matches(',')).collect();

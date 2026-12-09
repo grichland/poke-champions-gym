@@ -65,7 +65,7 @@ def test_check_teams_reports_dates():
         assert n == 2 and d["first"] == "2026-12-04" and d["filtered"] == 4
         n, _, d = cg.check_teams(path, since="2026-12-03", dates=True)
         assert n == 3 and d["undated"] == 0
-        # the shipped pool: 869 undated teams, then 490 dated pcsa-ladder teams of 4-9 Dec 2026 and
+        # the shipped pool (0.9.0.dev17): 869 undated teams, then 490 dated pcsa-ladder teams of 4-9 Dec 2026 and
         # 26 dated op.gg teams of 2-7 Dec
         n, _, d = cg.check_teams(cg.TEAMS, dates=True)
         assert n == 1385 and d == {"dated": 516, "undated": 869, "first": "2026-12-02", "last": "2026-12-09", "filtered": 0}

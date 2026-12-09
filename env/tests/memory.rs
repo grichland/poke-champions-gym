@@ -107,10 +107,7 @@ fn battles(games: u64, seed: u64) -> Vec<(Battle, ReqKind)> {
 }
 
 fn mk(name: &str) -> LookaheadPlayer {
-    let c = Config::parse(name).unwrap();
-    // the shipped pool's table is built once per process, before any decision is measured
-    env::sets::default_builds_seen(&c.filter, c.seenweight);
-    LookaheadPlayer::with_scorer(c, Box::new(Material::default())).unwrap()
+    LookaheadPlayer::with_scorer(Config::parse(name).unwrap(), Box::new(Material::default())).unwrap()
 }
 
 #[test]
@@ -206,6 +203,7 @@ fn the_estimate_holds() {
 #[test]
 fn the_bound_holds() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    // four games (three to 0.9.0.dev16: on 0.9.0.dev17's shipped pool they give the first bound 7 decisions)
     let bs = battles(4, 11);
     for (name, cap) in [
         ("lookahead@depth=4,worlds=8,budget_ms=0,threads=2,keeptheirs=14,mass=1,keepswitches=1,memory_mb=48", 48.0),
@@ -312,16 +310,19 @@ fn the_lightest_worlds_are_left_out() {
     assert!(bn.memory_over && an.runs.len() == 1 && an.scores.iter().any(|s| s.is_some()), "{:?}", bn);
 }
 
-/// A memory cut is decided by the level's own size: the same decisions, cuts, scores and steps on one thread
-/// and on three, for bounds that cut levels while they are built. The worlds left out before the first
-/// level is built are not: they count the arrays of the worlds built at once (`at_once`, one per thread),
-/// so a decision whose worlds left out differ between one thread and three is not compared (one on the
-/// shipped pool of 0.9.0.dev15, bound 12, decision 8: 261 root positions on one thread, 222 on three).
+/// A memory cut is decided by the level's size and by how many worlds are built at once (`at_once`:
+/// min(threads, worlds) over the worlds, in the first call's fit and in every level's): the same decisions,
+/// cuts, scores and steps on one thread and on three, for bounds that cut levels while they are built, unless
+/// the estimate falls between the two. So a decision whose worlds left out differ between one thread and three
+/// is not compared (one on the shipped pool of 0.9.0.dev15, bound 12, decision 8: 261 root positions on one
+/// thread, 222 on three), nor one whose cut differs (one on the shipped pool of 0.9.0.dev17, bound 12,
+/// decision 10, six worlds: 11.74 MiB fits level 2 on one thread, `dropped_level_3`; `dropped_level_2` on
+/// three).
 #[test]
 fn memory_cuts_do_not_depend_on_threads() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let bs = battles(2, 17);
-    let (mut cuts, mut left_out_differ) = (0, 0);
+    let (mut cuts, mut left_out_differ, mut cut_differ) = (0, 0, 0);
     for cap in [12, 24, 48] {
         let name = |t: usize| format!("lookahead@depth=3,worlds=6,budget_ms=0,keeptheirs=14,mass=1,keepswitches=1,memory_mb={},threads={}", cap, t);
         let (mut p1, mut p3) = (mk(&name(1)), mk(&name(3)));
@@ -333,12 +334,17 @@ fn memory_cuts_do_not_depend_on_threads() {
                 left_out_differ += 1;
                 continue;
             }
+            if sa.budget.cut != sc.budget.cut {
+                println!("bound {} decision {}: cut {:?} on one thread, {:?} on three", cap, k, sa.budget.cut, sc.budget.cut);
+                cut_differ += 1;
+                continue;
+            }
             let bits = |v: &[Option<f64>]| v.iter().map(|s| s.map(f64::to_bits)).collect::<Vec<_>>();
             assert_eq!(bits(&a.scores), bits(&c.scores), "bound {} decision {}", cap, k);
             assert_eq!((&sa.budget.cut, &sa.budget.cut_reason, sa.reached, &sa.level_positions, a.steps), (&sc.budget.cut, &sc.budget.cut_reason, sc.reached, &sc.level_positions, c.steps), "bound {} decision {}", cap, k);
             cuts += (sa.budget.cut_reason.as_deref() == Some("memory")) as usize;
         }
     }
-    println!("memory cuts: {}, decisions with other worlds left out: {}", cuts, left_out_differ);
-    assert!(cuts >= 5 && left_out_differ <= 1, "{} {}", cuts, left_out_differ);
+    println!("memory cuts: {}, decisions with other worlds left out: {}, with another cut: {}", cuts, left_out_differ, cut_differ);
+    assert!(cuts >= 5 && left_out_differ <= 1 && cut_differ <= 1, "{} {} {}", cuts, left_out_differ, cut_differ);
 }

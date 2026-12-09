@@ -466,8 +466,9 @@ fn decision_type_agrees() {
         assert!(t.by_type.get(k).copied().unwrap_or(0) > 0, "no {} replace met: {:?}", k, t);
     }
     // an opposing active leaving at the request with its action still queued (their Eject Button against
-    // our U-turn: the engine cancels that action) is met, and opp_yet_to_act is checked 0 for it
-    assert!(t.opp_leaving_queued >= 1, "no opposing active left with an action queued: {:?}", t);
+    // our U-turn: the engine cancels that action), with opp_yet_to_act checked 0 for it, is no longer required
+    // here: 0.9.0.dev17's shipped pool meets it at no seed from 200 to 239 (0.9.0.dev15's met it once at 200).
+    // `emergency_exit_against_a_pivot` below meets it on fixed teams every time (its `opp_leaving_queued >= 1`).
     w.truncate(20);
     assert!(w.is_empty(), "decision block differs from the State:\n{}", w.join("\n"));
 }

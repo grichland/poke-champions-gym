@@ -57,8 +57,9 @@ fn charizard_y(moves: &[&str]) -> Battle {
     b
 }
 
-/// The build table of the shipped pool's undated teams alone (869), without pcsa's dated ladder teams: the
-/// live cases below are pinned to it. Those ladder teams hold the builds the live cases
+/// The build table of the shipped pool before pcsa's dated ladder teams of 4-5 Dec 2026 joined it (its
+/// undated teams: 874 then, 869 since 0.9.0.dev17 dropped five incoherent ones): the live cases below are
+/// pinned to it. Those ladder teams hold the builds the live cases
 /// lacked (Rhyperior; Torkoal with Scorching Sands; Mega Charizard Y with Air Slash, Ancient Power and a Fire
 /// attack), so the shipped table now has a build for each (`the_ladder_teams_hold_the_live_cases`).
 fn table_before_ladder() -> BuildTable {

@@ -307,8 +307,7 @@ const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2,depth=2,worlds
 /// shipped pool the depth-2 case digests the same with the world options off. Re-pinned for 0.9.0.dev13's
 /// shipped pool (874 teams with 42 sets repaired and 153 dated ladder teams of pcsa 61dc7f7), on which both
 /// cases digest the same with the world options off; 0.9.0.dev11's pool still gives 0x5e2322d8bd511e13 over
-/// 13 and 0x5b0473c737162d3f over 16. On the current shipped pool only the depth-3 case digests the same with
-/// the world options off.
+/// 13 and 0x5b0473c737162d3f over 16.
 const DIGESTS: &[(u64, usize)] = &[(0xed9d0f1beb3cf671, 33), (0x38fb9a4ae047f816, 16)];
 
 /// `innerblend`, `rootmargin` (contract 0.7.2) and `rewardmix` (0.9.0.dev15) at their defaults give the defaults' `DIGESTS_15` bit for bit (`DIGESTS_14` with `DEV15_OFF`, `DIGESTS_13` with `DEV14_OFF`, `DIGESTS` with `DEV13_OFF`): `innerblend`
@@ -367,9 +366,9 @@ const DEV14_OFF: &str = ",theirmega=1,previewmega=0,theirlead=none,rewardmix=0,s
 /// 0.9.0.dev15's defaults off (`rewardmix` 0.1 and `seenweight` 5 back to 0 and 1): the `*_14` digests,
 /// 0.9.0.dev14's search, come back.
 ///
-/// Every digest here is pinned on the shipped pool (869 plain teams, 490 pcsa-ladder teams with build
-/// alternatives and brings, 26 op.gg teams at weight 3); with `DEV15_OFF` none of 0.9.0.dev14's values comes
-/// back on it. On 0.9.0.dev13's pool (as through 0.9.0.dev14):
+/// Every digest here re-pinned for 0.9.0.dev15's shipped pool (874 teams, 352 pcsa-ladder teams with build
+/// alternatives and brings, 26 op.gg teams at weight 3: other games, another build table); with
+/// `DEV15_OFF` none of 0.9.0.dev14's values comes back on it. On 0.9.0.dev13's pool (as through 0.9.0.dev14):
 /// `DIGESTS` (0xc98612880b3d6da9, 12), (0x97c42849b40d7aa0, 11); `DIGESTS_KEEPSWITCHES` (0xc98612880b3d6da9,
 /// 12), (0xdbc330bed5905eb8, 11); `DIGESTS_CACHED` (0xc6784cb6363d67be, 12), (0xbdff4e8576b2dae2, 11);
 /// `UNSEEN_DIGESTS` (0xc6ac240d62bb2d71, 18), (0x54566fea64be0f84, 17); `WORLDS_OFF_DIGESTS` as `DIGESTS`;
@@ -379,6 +378,22 @@ const DEV14_OFF: &str = ",theirmega=1,previewmega=0,theirlead=none,rewardmix=0,s
 /// `DIGESTS_14` (0xc0b7f871acb6bca3, 12), (0xeb426333111a4d94, 11); `DIGESTS_KEEPSWITCHES_14`
 /// (0xc0b7f871acb6bca3, 12), (0x4fdb7baf4e07e129, 11); `DIGESTS_CACHED_14` (0xb0415af2f6dfae9a, 12),
 /// (0x32eb699be24be5c4, 11); `UNSEEN_DIGESTS_14` (0x039756ee4675f63f, 18), (0x5ff83a3561eb9095, 17).
+///
+/// Every digest here re-pinned for 0.9.0.dev17's pool (1,385 teams: 869 plain, 490 pcsa-ladder teams, 26
+/// op.gg teams; other games, another build table; every value the same on one thread and on three or four).
+/// On it the depth-2 case no longer digests the same with the world options off (`WORLDS_OFF_DIGESTS`). On
+/// 0.9.0.dev15's pool (1,252 teams): `DIGESTS` (0x78e7b9f04a9bf473, 14), (0x2a1deabc1bae2577, 25);
+/// `WORLDS_OFF_DIGESTS` (0x78e7b9f04a9bf473, 14), (0x2a1deabc1bae2577, 25); `DIGESTS_KEEPSWITCHES`
+/// (0x78e7b9f04a9bf473, 14), (0x0e6cb19661d7b40f, 25); `DIGESTS_CACHED` (0x5636b9bae0484ed6, 14),
+/// (0x982878761f4afaf7, 25); `UNSEEN_DIGESTS` (0x6a65f79c5988a586, 14), (0x0e59e4617ac8af9d, 12);
+/// `DIGESTS_13` (0x05b59bacb7cf1729, 14), (0xb3a02f3fd418f992, 21); `DIGESTS_KEEPSWITCHES_13`
+/// (0x05b59bacb7cf1729, 14), (0x061b433bffd16bcd, 21); `DIGESTS_CACHED_13` (0x9a6244f277f38387, 14),
+/// (0x12ae5d8163a53f83, 21); `UNSEEN_DIGESTS_13` (0x24f1bab21e8ee9a3, 13), (0x09d0ec8562fee0e5, 12);
+/// `DIGESTS_14` (0xb2497450cf48a00e, 14), (0x67f5cd2628c312a4, 21); `DIGESTS_KEEPSWITCHES_14`
+/// (0xb2497450cf48a00e, 14), (0x3ae9b4578dec13f3, 21); `DIGESTS_CACHED_14` (0x60462278ae7bd96a, 14),
+/// (0xc53b7c54855b0cf7, 21); `UNSEEN_DIGESTS_14` (0x46e43dbe3808abc3, 14), (0x2b54ba588c8a8366, 12);
+/// `DIGESTS_15` (0x6845c261cb11d9ac, 14), (0x2112050ecf963e46, 22); `UNSEEN_DIGESTS_15` (0x3951ee1ae4874fb8,
+/// 15), (0xba98ed30554a9a42, 12).
 const DEV15_OFF: &str = ",rewardmix=0,seenweight=1";
 
 /// With what 0.9.0.dev11 and dev13 added to the worlds turned off and `keepswitches=0`, the deeper search
