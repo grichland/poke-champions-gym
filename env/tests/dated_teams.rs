@@ -137,55 +137,58 @@ fn a_pool_keeps_the_most_recent_teams() {
     assert_eq!((tb.info.n, tb.info.dated, tb.info.first.as_deref(), tb.info.last.as_deref()), (3, 3, Some("2026-12-04"), Some("2026-12-05")));
 }
 
-/// The shipped pool (0.9.0.dev15): its 874 undated teams (plain lists, as before), then 352 dated pcsa-ladder
-/// teams in pcsa's O format (members with build alternatives, `brings`; dated 4 to 7
-/// Dec 2026, not in date order), then 26 dated op.gg teams (`weight` 3) of 2 to 7 Dec, latest first: 378
-/// dated, 60 of 7 Dec, 151 of 6 Dec, 110 of 5 Dec, 55 of 4 Dec, one each of 3 and 2 Dec. Without a filter
-/// its plain table (`default_builds`: a team's likeliest builds, no weights or sightings) is that of its teams;
-/// `recent=378` and `since=2026-12-02` keep exactly the dated teams; undated teams come last, in file order.
-/// (0.9.0.dev13's: 874 and 153 plain ladder teams of 4-5 Dec.)
+/// The shipped pool (0.9.0.dev17): its 869 undated teams (plain lists, as before), then 490 dated pcsa-ladder
+/// teams in pcsa's O format (members with build alternatives, `brings`; dated 4 to 9
+/// Dec 2026, not in date order), then 26 dated op.gg teams (`weight` 3) of 2 to 7 Dec, latest first: 516
+/// dated, 43 of 9 Dec, 57 of 8 Dec, 101 of 7 Dec, 148 of 6 Dec, 110 of 5 Dec, 55 of 4 Dec, one each of 3 and
+/// 2 Dec. Without a filter its plain table (`default_builds`: a team's likeliest builds, no weights or
+/// sightings) is that of its teams; `recent=516` and `since=2026-12-02` keep exactly the dated teams; undated
+/// teams come last, in file order. (0.9.0.dev15's: 874, 352 ladder teams of 4-7 Dec and the 26 op.gg teams,
+/// 378 dated; 0.9.0.dev13's: 874 and 153 plain ladder teams of 4-5 Dec.)
 #[test]
 fn the_shipped_pool_mixes_undated_and_dated_teams() {
     let p = TeamPool::from_json(&shipped_text()).unwrap();
-    assert_eq!((p.teams.len(), p.file_count), (1252, 1252));
-    assert!(p.dates[..874].iter().all(|d| d.is_none()) && p.dates[874..].iter().all(|d| d.is_some()));
+    assert_eq!((p.teams.len(), p.file_count), (1385, 1385));
+    assert!(p.dates[..869].iter().all(|d| d.is_none()) && p.dates[869..].iter().all(|d| d.is_some()));
     let days = |r: std::ops::Range<usize>| p.dates[r].iter().map(|d| d.clone().unwrap()).collect::<std::collections::BTreeSet<String>>();
     let one = |d: &str| [format!("2026-12-{}", d)].into();
-    assert_eq!(days(874..906), one("04"));
-    assert_eq!(days(906..907), one("07"));
-    assert_eq!(days(937..1032), one("05"));
-    assert_eq!(days(1032..1180), one("06"));
-    assert_eq!(days(1180..1226), one("07"));
-    assert_eq!(days(874..1226), ["04", "05", "06", "07"].iter().map(|d| format!("2026-12-{}", d)).collect());
-    assert_eq!(days(1226..1239), one("07"));
-    assert_eq!(days(1226..1252), ["02", "03", "04", "05", "06", "07"].iter().map(|d| format!("2026-12-{}", d)).collect());
-    assert!(p.sources[..874].iter().all(|s| s.is_none()));
-    assert!(p.sources[874..1226].iter().all(|s| s.as_deref() == Some("pcsa-ladder")) && p.sources[1226..].iter().all(|s| s.as_deref() == Some("opgg")));
+    assert_eq!(days(869..901), one("04"));
+    assert_eq!(days(901..902), one("09"));
+    assert_eq!(days(932..1027), one("05"));
+    assert_eq!(days(1093..1175), one("06"));
+    assert_eq!(days(1175..1260), one("07"));
+    assert_eq!(days(1260..1317), one("08"));
+    assert_eq!(days(1317..1359), one("09"));
+    assert_eq!(days(869..1359), ["04", "05", "06", "07", "08", "09"].iter().map(|d| format!("2026-12-{}", d)).collect());
+    assert_eq!(days(1359..1372), one("07"));
+    assert_eq!(days(1359..1385), ["02", "03", "04", "05", "06", "07"].iter().map(|d| format!("2026-12-{}", d)).collect());
+    assert!(p.sources[..869].iter().all(|s| s.is_none()));
+    assert!(p.sources[869..1359].iter().all(|s| s.as_deref() == Some("pcsa-ladder")) && p.sources[1359..].iter().all(|s| s.as_deref() == Some("opgg")));
     let w: Vec<Option<f64>> = p.sets.iter().map(|s| s.weight).collect();
-    assert!(w[..1226].iter().all(|x| x.is_none()) && w[1226..].iter().all(|x| *x == Some(3.0)));
-    // the ladder teams: alternatives and brings (351 with at least one battle, 359 battles in all); the rest plain
-    assert!(p.sets[..874].iter().all(|s| s.is_plain()) && p.sets[874..1226].iter().all(|s| s.ladder && !s.is_plain()));
-    assert_eq!((p.sets[874..1226].iter().filter(|s| s.battles > 0).count(), p.sets.iter().map(|s| s.battles).sum::<u32>()), (351, 359));
-    assert!(p.sets[1226..].iter().all(|s| !s.ladder && s.battles == 0 && s.members.iter().all(|m| m.is_empty())));
-    assert_eq!(team_lines().len(), 874, "the undated teams, one plain list per line");
+    assert!(w[..1359].iter().all(|x| x.is_none()) && w[1359..].iter().all(|x| *x == Some(3.0)));
+    // the ladder teams: alternatives and brings (487 with at least one battle, 500 battles in all); the rest plain
+    assert!(p.sets[..869].iter().all(|s| s.is_plain()) && p.sets[869..1359].iter().all(|s| s.ladder && !s.is_plain()));
+    assert_eq!((p.sets[869..1359].iter().filter(|s| s.battles > 0).count(), p.sets.iter().map(|s| s.battles).sum::<u32>()), (487, 500));
+    assert!(p.sets[1359..].iter().all(|s| !s.ladder && s.battles == 0 && s.members.iter().all(|m| m.is_empty())));
+    assert_eq!(team_lines().len(), 869, "the undated teams, one plain list per line");
     let t = env::sets::default_builds();
     assert_eq!(format!("{:?}", t.by), format!("{:?}", BuildTable::of(&p.teams).by));
-    assert_eq!((t.info.from, t.info.n, t.info.dated), ("shipped", 1252, 378));
-    assert_eq!((t.info.first.as_deref(), t.info.last.as_deref()), (Some("2026-12-02"), Some("2026-12-07")));
-    for f in [DateFilter::new(Some(378), None).unwrap(), DateFilter::new(None, Some("2026-12-02")).unwrap(), DateFilter::new(Some(500), Some("2026-12-01")).unwrap()] {
+    assert_eq!((t.info.from, t.info.n, t.info.dated), ("shipped", 1385, 516));
+    assert_eq!((t.info.first.as_deref(), t.info.last.as_deref()), (Some("2026-12-02"), Some("2026-12-09")));
+    for f in [DateFilter::new(Some(516), None).unwrap(), DateFilter::new(None, Some("2026-12-02")).unwrap(), DateFilter::new(Some(600), Some("2026-12-01")).unwrap()] {
         let r = env::sets::default_builds_filtered(&f);
-        assert_eq!(format!("{:?}", r.by), format!("{:?}", BuildTable::of(&p.teams[874..]).by), "{}", f.describe());
-        assert_eq!((r.info.n, r.info.dated), (378, 378));
+        assert_eq!(format!("{:?}", r.by), format!("{:?}", BuildTable::of(&p.teams[869..]).by), "{}", f.describe());
+        assert_eq!((r.info.n, r.info.dated), (516, 516));
     }
-    // the latest first: the 60 of 7 Dec and the 151 of 6 Dec, in file order, then 5 Dec's and the rest
-    let r = env::sets::default_builds_filtered(&DateFilter::new(Some(211), None).unwrap());
-    let kept: Vec<_> = [906, 936].iter().map(|&i| p.teams[i]).chain(p.teams[1032..1241].iter().copied()).collect();
+    // the latest first: the 43 of 9 Dec and the 57 of 8 Dec, in file order, then 7 Dec's and the rest
+    let r = env::sets::default_builds_filtered(&DateFilter::new(Some(100), None).unwrap());
+    let kept: Vec<_> = [901].iter().map(|&i| p.teams[i]).chain(p.teams[1260..1359].iter().copied()).collect();
     assert_eq!(format!("{:?}", r.by), format!("{:?}", BuildTable::of(&kept).by));
-    assert_eq!((r.info.n, r.info.dated, r.info.first.as_deref()), (211, 211, Some("2026-12-06")));
-    let r = env::sets::default_builds_filtered(&DateFilter::new(Some(380), None).unwrap());
-    let kept: Vec<_> = p.teams[..2].iter().chain(&p.teams[874..]).copied().collect();
+    assert_eq!((r.info.n, r.info.dated, r.info.first.as_deref()), (100, 100, Some("2026-12-08")));
+    let r = env::sets::default_builds_filtered(&DateFilter::new(Some(518), None).unwrap());
+    let kept: Vec<_> = p.teams[..2].iter().chain(&p.teams[869..]).copied().collect();
     assert_eq!(format!("{:?}", r.by), format!("{:?}", BuildTable::of(&kept).by));
-    assert_eq!((r.info.n, r.info.dated), (380, 378));
+    assert_eq!((r.info.n, r.info.dated), (518, 516));
 }
 
 fn garchomp(item: &str, extra: &str) -> String {

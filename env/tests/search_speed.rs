@@ -143,13 +143,17 @@ fn run(name: &str, bs: &[(Battle, ReqKind, bool)], take: usize) -> (Vec<String>,
 
 /// The worlds built side by side give the very search of one thread: every batch (positions and arrays),
 /// score, matrix, count and step, at depth 2, 3 and 4 with no budget, for 2, 3 and 4 threads (as named,
-/// with the cache, and with `keepswitches`).
+/// with the cache, and with `keepswitches`). No memory bound either (`memory_mb=0`): the bound's fit counts
+/// the worlds built at once, min(threads, worlds), so a level near it is cut on some thread counts and not on
+/// others, by design (env/tests/memory.rs). On 0.9.0.dev17's shipped pool the default bound (4096 MiB) cut
+/// depth 4's second decision with `keepswitches=1` on three threads (an estimated 3792 MiB) and not on one
+/// (3499 MiB); without the bound every thread count gives the same digest.
 #[test]
 fn threads_give_the_same_search() {
     let bs = battles(6, 61);
     for (depth, take) in [(2u8, 10usize), (3, 8), (4, 4)] {
         for extra in ["", ",cache=1", ",keepswitches=1"] {
-            let name = |t: usize| format!("lookahead@depth={},worlds=4,unseen=1,blend=0.5,budget_ms=0,previewscorer=0,threads={}{}", depth, t, extra);
+            let name = |t: usize| format!("lookahead@depth={},worlds=4,unseen=1,blend=0.5,budget_ms=0,previewscorer=0,memory_mb=0,threads={}{}", depth, t, extra);
             let one = run(&name(1), &bs, take);
             assert_eq!(one.0.len(), take);
             for t in [2usize, 3, 4] {

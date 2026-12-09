@@ -308,7 +308,7 @@ const DIGEST_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2,depth=2,worlds
 /// shipped pool (874 teams with 42 sets repaired and 153 dated ladder teams of pcsa 61dc7f7), on which both
 /// cases digest the same with the world options off; 0.9.0.dev11's pool still gives 0x5e2322d8bd511e13 over
 /// 13 and 0x5b0473c737162d3f over 16.
-const DIGESTS: &[(u64, usize)] = &[(0x78e7b9f04a9bf473, 14), (0x2a1deabc1bae2577, 25)];
+const DIGESTS: &[(u64, usize)] = &[(0xed9d0f1beb3cf671, 33), (0x38fb9a4ae047f816, 16)];
 
 /// `innerblend`, `rootmargin` (contract 0.7.2) and `rewardmix` (0.9.0.dev15) at their defaults give the defaults' `DIGESTS_15` bit for bit (`DIGESTS_14` with `DEV15_OFF`, `DIGESTS_13` with `DEV14_OFF`, `DIGESTS` with `DEV13_OFF`): `innerblend`
 /// equal to `blend`, `rootmargin=0` with any `rootmax`. `innerblend` changes no batch, only the values backed
@@ -348,7 +348,7 @@ fn the_new_options_at_their_defaults_are_unchanged() {
 /// `DIGEST_CASES` on the shipped pool with `berry=0,sash=0,clause=0,keepswitches=0`: the digests before the
 /// world quality and contract 0.7 (commit f1c2fa1; on 0.9.0.dev11's pool 0x5e2322d8bd511e13 over 13 and
 /// 0xd2b86932bbea1af2 over 16).
-const WORLDS_OFF_DIGESTS: &[(u64, usize)] = &[(0x78e7b9f04a9bf473, 14), (0x2a1deabc1bae2577, 25)];
+const WORLDS_OFF_DIGESTS: &[(u64, usize)] = &[(0x934cfd35495619f8, 33), (0x38fb9a4ae047f816, 16)];
 
 /// The evidence of 0.9.0.dev13 (one-sided turn-order facts, the Scarf fallback and freed points into HP,
 /// the damage facts) turned off, and 0.9.0.dev14's `theirmega` (`DEV14_OFF`): every digest of before comes
@@ -378,6 +378,22 @@ const DEV14_OFF: &str = ",theirmega=1,previewmega=0,theirlead=none,rewardmix=0,s
 /// `DIGESTS_14` (0xc0b7f871acb6bca3, 12), (0xeb426333111a4d94, 11); `DIGESTS_KEEPSWITCHES_14`
 /// (0xc0b7f871acb6bca3, 12), (0x4fdb7baf4e07e129, 11); `DIGESTS_CACHED_14` (0xb0415af2f6dfae9a, 12),
 /// (0x32eb699be24be5c4, 11); `UNSEEN_DIGESTS_14` (0x039756ee4675f63f, 18), (0x5ff83a3561eb9095, 17).
+///
+/// Every digest here re-pinned for 0.9.0.dev17's pool (1,385 teams: 869 plain, 490 pcsa-ladder teams, 26
+/// op.gg teams; other games, another build table; every value the same on one thread and on three or four).
+/// On it the depth-2 case no longer digests the same with the world options off (`WORLDS_OFF_DIGESTS`). On
+/// 0.9.0.dev15's pool (1,252 teams): `DIGESTS` (0x78e7b9f04a9bf473, 14), (0x2a1deabc1bae2577, 25);
+/// `WORLDS_OFF_DIGESTS` (0x78e7b9f04a9bf473, 14), (0x2a1deabc1bae2577, 25); `DIGESTS_KEEPSWITCHES`
+/// (0x78e7b9f04a9bf473, 14), (0x0e6cb19661d7b40f, 25); `DIGESTS_CACHED` (0x5636b9bae0484ed6, 14),
+/// (0x982878761f4afaf7, 25); `UNSEEN_DIGESTS` (0x6a65f79c5988a586, 14), (0x0e59e4617ac8af9d, 12);
+/// `DIGESTS_13` (0x05b59bacb7cf1729, 14), (0xb3a02f3fd418f992, 21); `DIGESTS_KEEPSWITCHES_13`
+/// (0x05b59bacb7cf1729, 14), (0x061b433bffd16bcd, 21); `DIGESTS_CACHED_13` (0x9a6244f277f38387, 14),
+/// (0x12ae5d8163a53f83, 21); `UNSEEN_DIGESTS_13` (0x24f1bab21e8ee9a3, 13), (0x09d0ec8562fee0e5, 12);
+/// `DIGESTS_14` (0xb2497450cf48a00e, 14), (0x67f5cd2628c312a4, 21); `DIGESTS_KEEPSWITCHES_14`
+/// (0xb2497450cf48a00e, 14), (0x3ae9b4578dec13f3, 21); `DIGESTS_CACHED_14` (0x60462278ae7bd96a, 14),
+/// (0xc53b7c54855b0cf7, 21); `UNSEEN_DIGESTS_14` (0x46e43dbe3808abc3, 14), (0x2b54ba588c8a8366, 12);
+/// `DIGESTS_15` (0x6845c261cb11d9ac, 14), (0x2112050ecf963e46, 22); `UNSEEN_DIGESTS_15` (0x3951ee1ae4874fb8,
+/// 15), (0xba98ed30554a9a42, 12).
 const DEV15_OFF: &str = ",rewardmix=0,seenweight=1";
 
 /// With what 0.9.0.dev11 and dev13 added to the worlds turned off and `keepswitches=0`, the deeper search
@@ -405,7 +421,7 @@ fn no_budget_with_the_world_options_off_is_as_before() {
 /// root, `switches_added` 0); `keepswitches=1` is pinned by `UNSEEN_CASE` below too. On the shipped pool the
 /// depth-3 case meets switches to keep: its digest differs from the one with `keepswitches=0`. Re-pinned for
 /// 0.9.0.dev13's shipped pool; on 0.9.0.dev11's pool 0x5e2322d8bd511e13 over 13 and 0xbcd9165d05136236 over 16.
-const DIGESTS_KEEPSWITCHES: &[(u64, usize)] = &[(0x78e7b9f04a9bf473, 14), (0x0e6cb19661d7b40f, 25)];
+const DIGESTS_KEEPSWITCHES: &[(u64, usize)] = &[(0xed9d0f1beb3cf671, 33), (0x7a074423524d12a6, 16)];
 
 /// `DIGESTS`, `DIGESTS_KEEPSWITCHES` and `DIGESTS_CACHED` with the evidence of 0.9.0.dev13 on (the default),
 /// on 0.9.0.dev13's shipped pool. The damage facts change some draws, so other games. On 0.9.0.dev12's pool
@@ -413,19 +429,19 @@ const DIGESTS_KEEPSWITCHES: &[(u64, usize)] = &[(0x78e7b9f04a9bf473, 14), (0x0e6
 /// `DIGESTS_13` (0x44adc38ec21d5096, 12), (0xe7ec09a32dcbf9ce, 16); with `keepswitches=1` (0x44adc38ec21d5096,
 /// 12), (0xfbd086a75d9cfde5, 16); with `cache=1,keepswitches=1` (0x01f9d4dd30601543, 12), (0xb66e25b2bf57de1f,
 /// 16); `UNSEEN_DIGESTS_13` (0x53b51584d5ac40f6, 19), (0xb59c95e1865efc99, 19).
-const DIGESTS_13: &[(u64, usize)] = &[(0x05b59bacb7cf1729, 14), (0xb3a02f3fd418f992, 21)];
-const DIGESTS_KEEPSWITCHES_13: &[(u64, usize)] = &[(0x05b59bacb7cf1729, 14), (0x061b433bffd16bcd, 21)];
-const DIGESTS_CACHED_13: &[(u64, usize)] = &[(0x9a6244f277f38387, 14), (0x12ae5d8163a53f83, 21)];
+const DIGESTS_13: &[(u64, usize)] = &[(0x580776a1bb378e69, 33), (0xc3e7e9261e5b5cd6, 16)];
+const DIGESTS_KEEPSWITCHES_13: &[(u64, usize)] = &[(0x580776a1bb378e69, 33), (0x312baad1e87bfa2a, 16)];
+const DIGESTS_CACHED_13: &[(u64, usize)] = &[(0xceb515e7a1f609c4, 33), (0xbff080e57fe289d4, 16)];
 /// `UNSEEN_DIGESTS` with the evidence of 0.9.0.dev13 on.
-const UNSEEN_DIGESTS_13: [(u64, usize); 2] = [(0x24f1bab21e8ee9a3, 13), (0x09d0ec8562fee0e5, 12)];
+const UNSEEN_DIGESTS_13: [(u64, usize); 2] = [(0x269cb78b1ef3b08e, 15), (0x106feceb55c38b4b, 15)];
 
 /// `DIGESTS_13`, `DIGESTS_KEEPSWITCHES_13`, `DIGESTS_CACHED_13` and `UNSEEN_DIGESTS_13` with 0.9.0.dev14's
 /// default `theirmega` 0.3 (the worlds whose three does not hold exactly one Mega Stone holder weigh less:
 /// other scores, other games); with `theirmega=1` (`DEV14_OFF`) the `*_13` values come back.
-const DIGESTS_14: &[(u64, usize)] = &[(0xb2497450cf48a00e, 14), (0x67f5cd2628c312a4, 21)];
-const DIGESTS_KEEPSWITCHES_14: &[(u64, usize)] = &[(0xb2497450cf48a00e, 14), (0x3ae9b4578dec13f3, 21)];
-const DIGESTS_CACHED_14: &[(u64, usize)] = &[(0x60462278ae7bd96a, 14), (0xc53b7c54855b0cf7, 21)];
-const UNSEEN_DIGESTS_14: [(u64, usize); 2] = [(0x46e43dbe3808abc3, 14), (0x2b54ba588c8a8366, 12)];
+const DIGESTS_14: &[(u64, usize)] = &[(0x47907010f9bd3503, 24), (0xdf50697702a7d863, 16)];
+const DIGESTS_KEEPSWITCHES_14: &[(u64, usize)] = &[(0x47907010f9bd3503, 24), (0x7b71b9dc42092b54, 16)];
+const DIGESTS_CACHED_14: &[(u64, usize)] = &[(0xf3448f475edfa509, 24), (0x771119548e3bcebc, 16)];
+const UNSEEN_DIGESTS_14: [(u64, usize); 2] = [(0xe4a31d43ac3e7145, 15), (0x060f21c7f356247f, 15)];
 
 /// `DIGESTS_14` and `UNSEEN_DIGESTS_14` with 0.9.0.dev15's default `rewardmix` 0.1 (each line end's value 10%
 /// its line's built-in reward: other scores, other games); with `rewardmix=0` (`DEV15_OFF`) the `*_14` values.
@@ -433,8 +449,8 @@ const UNSEEN_DIGESTS_14: [(u64, usize); 2] = [(0x46e43dbe3808abc3, 14), (0x2b54b
 /// Every digest in this file re-pinned 7 Dec 2026 to what d96ed56 gives (commit 2af6f4b's code): the
 /// values pinned with 0.9.0.dev15 were not what its committed code gives (the same decision counts, other
 /// search values, every option set alike; old values in the commit that re-pinned them).
-const DIGESTS_15: &[(u64, usize)] = &[(0x6845c261cb11d9ac, 14), (0x2112050ecf963e46, 22)];
-const UNSEEN_DIGESTS_15: [(u64, usize); 2] = [(0x3951ee1ae4874fb8, 15), (0xba98ed30554a9a42, 12)];
+const DIGESTS_15: &[(u64, usize)] = &[(0x035dc9c95c19b8cf, 17), (0xa21fe936b543336c, 16)];
+const UNSEEN_DIGESTS_15: [(u64, usize); 2] = [(0x3947c30c6a74ddd2, 14), (0x0de86f8cea55f0fb, 15)];
 
 /// pcsa's shape under the default options: `unseen=1` (their switches to any member of a world's three),
 /// depth 3, three worlds, no budget, so that `keepswitches=1` keeps switches the odds did not.
@@ -446,7 +462,7 @@ const UNSEEN_CASE: (&str, u64, u64) = ("lookahead@threads=2,depth=3,worlds=3,uns
 /// the world options on). On the shipped pool with `berry=0,sash=0,clause=0,keepswitches=0`:
 /// 0x37965d166eb4cdf8 over 19. Re-pinned for 0.9.0.dev13's shipped pool; on 0.9.0.dev11's:
 /// 0x59fa411f7dc77852 and 0x5f30b1a2b8523c96, over 19 decisions each.
-const UNSEEN_DIGESTS: [(u64, usize); 2] = [(0x6a65f79c5988a586, 14), (0x0e59e4617ac8af9d, 12)];
+const UNSEEN_DIGESTS: [(u64, usize); 2] = [(0x5ea66cd6ff1e51ce, 16), (0xa94d6e9ab462a6eb, 15)];
 
 /// `keepswitches=1` pinned: `UNSEEN_CASE`'s digest with it differs from its digest with `keepswitches=0`, and
 /// both are pinned, on one thread and on four; as named (the default, `keepswitches=0` since 0.9.0.dev12) it
@@ -487,7 +503,7 @@ fn every_switch_kept_is_pinned() {
 /// 874 teams with `berry=0,sash=0,clause=0` (contract 0.7 alone): 0x607758b96512cfa2 over 12 decisions and
 /// 0x11b7625208e81195 over 15; on 0.9.0.dev11's shipped pool 0x93ef9cc353d43d4e over 13 and
 /// 0xe1701fe3b31e67c9 over 16.
-const DIGESTS_CACHED: &[(u64, usize)] = &[(0x5636b9bae0484ed6, 14), (0x982878761f4afaf7, 25)];
+const DIGESTS_CACHED: &[(u64, usize)] = &[(0x691dc07bba5ef6b4, 33), (0x18ed365f49859c95, 16)];
 
 /// With no budget the deeper search is the one before the budget's prediction, bit for bit, on one thread
 /// or several, with `keepswitches=0` and as named (the default since 0.9.0.dev12, with `memory_mb`'s default

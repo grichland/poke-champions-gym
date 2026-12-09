@@ -57,14 +57,15 @@ fn charizard_y(moves: &[&str]) -> Battle {
     b
 }
 
-/// The build table of the shipped pool before pcsa's dated ladder teams of 4-5 Dec 2026 joined it (its 874
-/// undated teams): the live cases below are pinned to it. Those ladder teams hold the builds the live cases
+/// The build table of the shipped pool before pcsa's dated ladder teams of 4-5 Dec 2026 joined it (its
+/// undated teams: 874 then, 869 since 0.9.0.dev17 dropped five incoherent ones): the live cases below are
+/// pinned to it. Those ladder teams hold the builds the live cases
 /// lacked (Rhyperior; Torkoal with Scorching Sands; Mega Charizard Y with Air Slash, Ancient Power and a Fire
 /// attack), so the shipped table now has a build for each (`the_ladder_teams_hold_the_live_cases`).
 fn table_before_ladder() -> BuildTable {
     let p = common::pool();
     let undated: Vec<[cg_engine::sim::MonSpec; 6]> = p.teams.iter().zip(&p.dates).filter(|(_, d)| d.is_none()).map(|(t, _)| *t).collect();
-    assert_eq!(undated.len(), 874);
+    assert_eq!(undated.len(), 869);
     BuildTable::of(&undated)
 }
 

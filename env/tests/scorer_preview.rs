@@ -200,7 +200,9 @@ fn one_call_with_every_option_against_every_world() {
             assert_eq!(three[0].get("mon"), w.get("lead"));
             assert!(w.get("id").unwrap().as_str().unwrap().contains("-l"));
             for m in &three {
-                assert_eq!(arr(m, "moves").len(), 4, "{}", m.to_string());
+                // four moves, but Ditto's one (Transform is all it learns; met on 0.9.0.dev17's shipped pool)
+                let four = if m.get("mon").and_then(|x| x.as_str()) == Some("ditto") { 1 } else { 4 };
+                assert_eq!(arr(m, "moves").len(), four, "{}", m.to_string());
                 for k in ["item", "ability", "nature", "points", "build"] {
                     assert!(!matches!(m.get(k), None | Some(Json::Null)), "{} {}", k, m.to_string());
                 }
@@ -461,8 +463,10 @@ fn without_a_scorer_the_preview_is_unchanged() {
 /// shipped pool of 0.9.0.dev13 (153 dated ladder teams of pcsa 61dc7f7, 42 sets of the 874 repaired), whose
 /// predecessor (0.9.0.dev11's pool) still gives 0x9f5c_3194_c36a_de03. Re-pinned for the shipped pool of
 /// 0.9.0.dev15 (352 pcsa-ladder teams with build alternatives and brings, 26 op.gg teams at weight 3: other
-/// previews drawn); 0.9.0.dev13's pool gave 0xa8fd_8730_a02f_a526.
-const PREVIEW_DIGEST_DEV11: u64 = 0x250e_ac72_fc09_9882;
+/// previews drawn); 0.9.0.dev13's pool gave 0xa8fd_8730_a02f_a526. Re-pinned for 0.9.0.dev17's pool (1,385
+/// teams: 869 plain, 490 pcsa-ladder teams, 26 op.gg teams; other previews drawn); 0.9.0.dev15's pool gave
+/// 0x250e_ac72_fc09_9882.
+const PREVIEW_DIGEST_DEV11: u64 = 0x028d_d081_dd03_b049;
 
 /// With `previewms=0` a preview is a pure function of the Battle and the options: two players give equal
 /// batches, picks and notes (but the times).
