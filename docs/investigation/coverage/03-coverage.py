@@ -2,7 +2,7 @@
 
 usage:  python 03-coverage.py <workdir>
 workdir holds: sd.json (03-dump_showdown.js), engine_src.tar, seen_builds.json, top_builds.json, form-sets.json,
-gold_team.txt, ladders/ladder-*.json.  Writes 03-coverage-*.csv / .json into workdir/out.
+team_g.txt, ladders/ladder-*.json.  Writes 03-coverage-*.csv / .json into workdir/out.
 """
 import csv, json, re, sys, tarfile, collections, glob, os, math
 from pathlib import Path
@@ -315,7 +315,7 @@ forms = load(W / "form-sets.json")
 ladders = {os.path.basename(p): load(p) for p in sorted(glob.glob(str(W / "ladders" / "ladder-*.json")))}
 main_ladder_name = "ladder-20261116.json"
 main = ladders[main_ladder_name]
-gold_txt = (W / "gold_team.txt").read_text(encoding="utf-8")
+gold_txt = (W / "team_g.txt").read_text(encoding="utf-8")
 
 unmapped = collections.Counter()
 
