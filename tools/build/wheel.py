@@ -18,7 +18,7 @@ import tempfile
 import zipfile
 
 NAME = "champions_gym"
-VERSION = "0.9.0.dev16"
+VERSION = "0.9.0.dev17"
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PKG = os.path.join(REPO, "python", NAME)
 

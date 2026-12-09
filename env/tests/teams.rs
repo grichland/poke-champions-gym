@@ -12,20 +12,20 @@ fn shipped_text() -> String {
 #[test]
 fn shipped_pool_is_all_accepted() {
     let p = TeamPool::from_json_strict(&shipped_text()).unwrap();
-    // 874 undated teams, then 352 dated pcsa-ladder teams of 4-7 Dec 2026 with build alternatives and brings
-    // and 26 dated op.gg teams at weight 3 (0.9.0.dev15; 153 plain ladder teams of 4-5 Dec in 0.9.0.dev13, 144
-    // in 0.9.0.dev11)
-    assert_eq!((p.teams.len(), p.file_count, p.errors.len()), (1252, 1252, 0));
-    assert_eq!(p.file_index, (0..1252).collect::<Vec<_>>());
+    // 869 undated teams, then 490 dated pcsa-ladder teams of 4-9 Dec 2026 with build alternatives and brings
+    // and 26 dated op.gg teams at weight 3 (0.9.0.dev17; 874 and 352 ladder teams of 4-7 Dec in 0.9.0.dev15;
+    // 153 plain ladder teams of 4-5 Dec in 0.9.0.dev13, 144 in 0.9.0.dev11)
+    assert_eq!((p.teams.len(), p.file_count, p.errors.len()), (1385, 1385, 0));
+    assert_eq!(p.file_index, (0..1385).collect::<Vec<_>>());
 }
 
-/// The shipped pool's 874 plain teams (one plain list per line) as a pool of their own: no weight, no
+/// The shipped pool's 869 plain teams (one plain list per line) as a pool of their own: no weight, no
 /// alternatives, no brings (the shipped pool is weighted since 0.9.0.dev15: its op.gg teams at 3).
 fn plain_pool() -> TeamPool {
     let text = shipped_text();
     let teams: Vec<&str> = text.lines().filter(|l| l.starts_with("[{")).map(|l| l.trim_end_matches(',')).collect();
     let p = TeamPool::from_json(&format!("[{}]", teams.join(","))).unwrap();
-    assert!(p.teams.len() == 874 && !p.weighted() && p.sets.iter().all(|s| s.is_plain()));
+    assert!(p.teams.len() == 869 && !p.weighted() && p.sets.iter().all(|s| s.is_plain()));
     p
 }
 
@@ -34,7 +34,7 @@ fn dropped_teams_keep_index_and_reason() {
     // the file has one team per line (the undated ones plain lists)
     let text = shipped_text();
     let teams: Vec<&str> = text.lines().filter(|l| l.starts_with("[{")).map(|l| l.trim_end_matches(',')).collect();
-    assert_eq!(teams.len(), 874);
+    assert_eq!(teams.len(), 869);
     let t = |i: usize| teams[i].to_string();
     let mut five = t(1);
     // drop the last set: "[a,b,c,d,e,f]" -> "[a,b,c,d,e]"
@@ -72,7 +72,7 @@ fn unweighted_draw_stream_is_unchanged() {
     for seed in 0..20_000u64 {
         let (mut r1, mut r2) = (Seeded::new(seed), Seeded::new(seed));
         let (ids, teams) = p.draw_for(&mut r1, TeamMode::AsGiven, (seed % 2) as usize);
-        assert_eq!(ids, old_draw(874, &mut r2));
+        assert_eq!(ids, old_draw(869, &mut r2));
         assert_eq!(teams, [p.teams[ids[0]], p.teams[ids[1]]]);
         // the source is left where the old draw left it
         assert_eq!(r1.next_u64(), r2.next_u64());
@@ -147,7 +147,7 @@ fn weights_are_validated() {
         v
     };
     let e = |p: &mut TeamPool, a: &[f64], b: &[f64], same: bool| p.set_weights(a, b, same).unwrap_err();
-    assert!(e(&mut p, &[1.0; 3], &[1.0; 3], true).contains("3 weights for 874 teams"));
+    assert!(e(&mut p, &[1.0; 3], &[1.0; 3], true).contains("3 weights for 869 teams"));
     let mut neg = vec![1.0; n];
     neg[9] = -0.5;
     assert!(e(&mut p, &neg, &neg, true).contains("team 9 is negative"));

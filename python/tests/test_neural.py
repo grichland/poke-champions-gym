@@ -361,7 +361,10 @@ def refusable_turn(ms):
 
 
 def test_refusal_reuses_the_scores():
-    ms = selfplay(64)
+    # seed 66 (64 to 0.9.0.dev16): on 0.9.0.dev17's shipped pool seed 64's next request after the refused one
+    # finds the same Battle (notes `repeated`, answered from the cache) and does not ask the policy; 66's next
+    # request is a changed Battle, as this test needs
+    ms = selfplay(66)
     head, req = refusable_turn(ms)
     c = E.CountingPolicy(E.HashPolicy())
     p = player(c)

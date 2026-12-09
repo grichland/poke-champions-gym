@@ -57,8 +57,9 @@ fn slot(b: &Battle, sp: &str) -> u8 {
     (0..6u8).find(|&i| b.sides[1].team[i as usize].species.or(b.sides[1].team[i as usize].preview) == Some(id)).unwrap()
 }
 
-/// 24 worlds over the table of the shipped pool as the live runs knew it (its 874 undated teams, before pcsa's
-/// dated ladder teams of 4-5 Dec joined it in 0.9.0.dev11: `table_before_ladder`). The live runs differed:
+/// 24 worlds over the table of the shipped pool as the live runs knew it (its undated teams, before pcsa's
+/// dated ladder teams of 4-5 Dec joined it in 0.9.0.dev11: `table_before_ladder`; 874 then, 869 since
+/// 0.9.0.dev17 dropped five incoherent ones). The live runs differed:
 /// those of 4 Dec searched 5 worlds, some over CG's shipped pool of then (20261204-151740 and -180742, the
 /// Meganium, Regidrago and Scolipede cases) and some over pcsa's builds file (20261204-142900 gave
 /// `builds=`); run 20261205-014827 searched 24 over pcsa's builds file. That pool reproduces each case here,
@@ -84,12 +85,13 @@ fn usable_stone(m: &Member, b: &Battle) -> bool {
 
 use env::worlds::{known_items, Checks, Exclusion, Member, World};
 
-/// The shipped pool's 874 undated teams (the shipped pool to 0.9.0.dev10, which the live runs of 4 Dec
-/// searched), as a plain teams.json.
-fn pool_874_text() -> String {
+/// The shipped pool's undated teams (the shipped pool to 0.9.0.dev10, which the live runs of 4 Dec
+/// searched), as a plain teams.json: 874 to 0.9.0.dev16, 869 since 0.9.0.dev17 dropped five incoherent plain
+/// teams (the cases below still arise on them).
+fn pool_plain_text() -> String {
     let text = include_str!("../../python/champions_gym/data/teams.json");
     let teams: Vec<&str> = text.lines().map(|l| l.trim_end_matches(&['\r', ','][..])).filter(|l| l.starts_with("[{")).collect();
-    assert_eq!(teams.len(), 874);
+    assert_eq!(teams.len(), 869);
     format!("[
 {}
 ]
@@ -97,16 +99,16 @@ fn pool_874_text() -> String {
 "))
 }
 
-/// A builds file of `pool_874_text`, written once per process.
-fn pool_874_path() -> String {
+/// A builds file of `pool_plain_text`, written once per process.
+fn pool_plain_path() -> String {
     static P: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    P.get_or_init(|| builds_file(&pool_874_text())).clone()
+    P.get_or_init(|| builds_file(&pool_plain_text())).clone()
 }
 
-/// The build table of the 874 undated teams (`builds=` a plain teams.json is read as the shipped pool is).
+/// The build table of the 869 undated teams (`builds=` a plain teams.json is read as the shipped pool is).
 fn table_before_ladder() -> std::sync::Arc<env::sets::BuildTable> {
     static T: std::sync::OnceLock<std::sync::Arc<env::sets::BuildTable>> = std::sync::OnceLock::new();
-    T.get_or_init(|| env::sets::builds_file(&pool_874_path()).unwrap()).clone()
+    T.get_or_init(|| env::sets::builds_file(&pool_plain_path()).unwrap()).clone()
 }
 
 /// A table whose every Meganium and Greninja holds its Mega Stone (the moves agree with what they showed).
@@ -307,7 +309,7 @@ fn primarina_ate_no_sitrus_at_29_percent() {
         assert_ne!(b.facts.mons[p as usize] & battle::facts_items::F_SITRUS, 0, "turn {}", b.turn);
         let held = |c: Checks| worlds(&b, c).iter().flat_map(|w| w.members.iter()).filter(|m| m.slot == p && m.guess.item == Some(sitrus)).count();
         assert_eq!(held(Checks::default()), 0);
-        assert!(held(Checks { berry: false, ..Checks::default() }) > 0, "the 874 teams' Primarina holds Sitrus Berry");
+        assert!(held(Checks { berry: false, ..Checks::default() }) > 0, "the undated teams' Primarina holds Sitrus Berry");
         assert!(worlds(&b, Checks::default()).iter().flat_map(|w| w.members.iter()).any(|m| m.slot == p && m.kinds & env::worlds::kind_bit(Exclusion::SitrusBerry) != 0));
         checked += 1;
     }
@@ -372,8 +374,8 @@ fn notes_name_replaced_items_and_counts_follow() {
     // Scolipede's Focus Sash replaced (Item Clause against Grafaiai's spent one)
     let file = "live_grafaiai_scolipede.jsonl";
     let seq = *turn_seqs(file).last().unwrap();
-    // over the 874 teams' table, as the live run (see `worlds`)
-    let pool = format!(",builds={}", pool_874_path());
+    // over the undated teams' table, as the live run (see `worlds`)
+    let pool = format!(",builds={}", pool_plain_path());
     let (n, f) = decide(file, seq, &pool);
     let ms = note_members(&n);
     let rep: Vec<&Json> = ms.iter().filter_map(|m| m.get("replaced")).collect();

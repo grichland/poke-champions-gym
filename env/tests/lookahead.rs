@@ -105,15 +105,15 @@ fn builds_files() {
     // the default has five worlds: a builds file alone is enough
     assert!(by_name(&format!("lookahead@builds={}", path)).is_some());
     // a teams.json: each distinct set counted by how often it appears, a member's build alternatives at their
-    // shares, a team's sets `weight` times (the shipped pool: 874 plain teams, 352 ladder teams with
-    // alternatives, 26 op.gg teams at 3: 1304 teams' worth), its brings not at all; with shares the counts
+    // shares, a team's sets `weight` times (the shipped pool: 869 plain teams, 490 ladder teams with
+    // alternatives, 26 op.gg teams at 3: 1437 teams' worth), its brings not at all; with shares the counts
     // are the weights times `SCALE`, each rounded
     let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../python/champions_gym/data/teams.json")).unwrap();
     let t = env::sets::BuildTable::from_json(&file).unwrap();
     let pool = TeamPool::from_json(&file).unwrap();
     let sets: u64 = t.by.iter().flatten().map(|c| c.count as u64).sum();
     let weighed: f64 = pool.sets.iter().map(|s| s.weight.unwrap_or(1.0)).sum();
-    assert_eq!((weighed, t.info.scaled, t.info.seen, t.info.from), (1304.0, true, 0, "builds"));
+    assert_eq!((weighed, t.info.scaled, t.info.seen, t.info.from), (1437.0, true, 0, "builds"));
     let rows = t.by.iter().flatten().count() as f64;
     assert!((sets as f64 - weighed * 6.0 * env::sets::SCALE).abs() <= rows / 2.0, "{} sets for {} teams' worth", sets, weighed);
     assert!(t.by.iter().flatten().count() < pool.teams.len() * 6, "repeated sets are counted, not listed twice");
@@ -868,9 +868,11 @@ fn bring_rates_weight_the_threes() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// What the opponent has revealed, for comparing two Battles of one battle.
+/// What the opponent has revealed, for comparing two Battles of one battle. Their preview too: both seats'
+/// Battles of a game share its key (one tag), and two opponents leading the same species from the same preview
+/// index with nothing else revealed would otherwise compare equal across seats (met on 0.9.0.dev17's pool).
 fn reveals(b: &Battle) -> String {
-    let t: Vec<_> = b.sides[1].team.iter().map(|m| (m.seen, m.was_lead, m.moves, m.item, m.ability, m.base_ability, m.form, m.species)).collect();
+    let t: Vec<_> = b.sides[1].team.iter().map(|m| (m.seen, m.was_lead, m.moves, m.item, m.ability, m.base_ability, m.form, m.species, m.preview)).collect();
     // the evidence facts too (`battle::facts`: a turn without a Leftovers row, a hit without Life Orb's): new
     // evidence that may exclude a build, as a reveal does
     format!("{:?} {} {:?}", t, env::from_battle::items_may_move(b), b.facts.mons)
@@ -1013,7 +1015,9 @@ fn a_restart_gives_the_same_worlds() {
 #[test]
 fn the_opponent_may_switch_to_an_unseen_member() {
     use cg_engine::sim::Choice;
-    let bs = battles(20, 137);
+    // seed 157 (137 to 0.9.0.dev16): on 0.9.0.dev17's shipped pool seed 137's games never leave a shown member
+    // of theirs alive on the bench at these decisions, so no switch to one can be searched; 157's leave 10
+    let bs = battles(20, 157);
     let (mut unseen, mut single) = (0, 0);
     for (i, (b, k)) in bs.iter().enumerate() {
         if *k != ReqKind::Turn || entered(b).len() >= 3 || legal(b, *k).count() < 2 {
@@ -1081,28 +1085,28 @@ fn search_notes_are_valid_json() {
         // the table it drew from, and per opposing Pokemon its item shares across the worlds and in the table
         let t = j.get("table").unwrap();
         assert_eq!(t.get("from").and_then(|x| x.as_str()), Some("shipped"));
-        // the shipped pool: 874 undated teams, 352 dated pcsa-ladder teams of 4-7 Dec 2026 and 26 dated op.gg
-        // teams of 2-7 Dec; its ladder teams' 359 battles brought 987 members, each seen at `seenweight` 5
+        // the shipped pool: 869 undated teams, 490 dated pcsa-ladder teams of 4-9 Dec 2026 and 26 dated op.gg
+        // teams of 2-7 Dec; its ladder teams' 500 battles brought 1381 members, each seen at `seenweight` 5
         let num = |t: &battle::json::Json, k: &str| t.get(k).and_then(|x| x.as_f64());
         let text = |t: &battle::json::Json, k: &str| t.get(k).and_then(|x| x.as_str()).map(str::to_string);
-        assert_eq!((num(t, "teams"), num(t, "dated")), (Some(1252.0), Some(378.0)));
-        assert_eq!((num(t, "seenweight"), num(t, "seen")), (Some(5.0), Some(987.0)));
-        assert_eq!((text(t, "first").as_deref(), text(t, "last").as_deref()), (Some("2026-12-02"), Some("2026-12-07")));
+        assert_eq!((num(t, "teams"), num(t, "dated")), (Some(1385.0), Some(516.0)));
+        assert_eq!((num(t, "seenweight"), num(t, "seen")), (Some(5.0), Some(1381.0)));
+        assert_eq!((text(t, "first").as_deref(), text(t, "last").as_deref()), (Some("2026-12-02"), Some("2026-12-09")));
         assert!(t.get("filter").is_none());
         if searched == 0 {
-            // recent=378: the table of the dated teams alone (every ladder team, so every sighting);
+            // recent=516: the table of the dated teams alone (every ladder team, so every sighting);
             // seenweight=0: no sighting counted
-            let mut r = by_name("lookahead@recent=378").unwrap();
+            let mut r = by_name("lookahead@recent=516").unwrap();
             r.choose_move(b, *k, &mut Rng::new(i as u64));
             let rn = battle::json::Json::parse(&r.search_notes().unwrap().to_string()).unwrap();
             let rt = rn.get("table").unwrap();
-            assert_eq!((num(rt, "teams"), num(rt, "dated"), num(rt, "seen")), (Some(378.0), Some(378.0), Some(987.0)));
-            assert_eq!((text(rt, "first").as_deref(), text(rt, "last").as_deref(), text(rt, "filter").as_deref()), (Some("2026-12-02"), Some("2026-12-07"), Some("recent=378")));
+            assert_eq!((num(rt, "teams"), num(rt, "dated"), num(rt, "seen")), (Some(516.0), Some(516.0), Some(1381.0)));
+            assert_eq!((text(rt, "first").as_deref(), text(rt, "last").as_deref(), text(rt, "filter").as_deref()), (Some("2026-12-02"), Some("2026-12-09"), Some("recent=516")));
             let mut r = by_name("lookahead@seenweight=0").unwrap();
             r.choose_move(b, *k, &mut Rng::new(i as u64));
             let rn = battle::json::Json::parse(&r.search_notes().unwrap().to_string()).unwrap();
             let rt = rn.get("table").unwrap();
-            assert_eq!((num(rt, "teams"), num(rt, "seenweight"), num(rt, "seen")), (Some(1252.0), Some(0.0), Some(0.0)));
+            assert_eq!((num(rt, "teams"), num(rt, "seenweight"), num(rt, "seen")), (Some(1385.0), Some(0.0), Some(0.0)));
         }
         let shares = j.get("item_shares").and_then(|x| x.as_arr()).unwrap();
         assert!(!shares.is_empty());
@@ -1128,7 +1132,9 @@ fn unseen_0_keeps_the_opponent_to_those_entered() {
     use cg_engine::sim::Choice;
     assert!(!Config::parse("lookahead").unwrap().unseen && Config::parse("lookahead@unseen=1").unwrap().unseen);
     assert!(env::builtin::unknown_name("lookahead@unseen=2").contains("unseen=2: need a whole number 0..1"));
-    let bs = battles(20, 137);
+    // seed 157 (137 to 0.9.0.dev16): on 0.9.0.dev17's shipped pool seed 137's games never leave a shown member
+    // of theirs alive on the bench at these decisions, so no switch to one can be searched; 157's leave 10
+    let bs = battles(20, 157);
     let (mut shown_switches, mut searched) = (0, 0);
     for (i, (b, k)) in bs.iter().enumerate() {
         if *k != ReqKind::Turn || entered(b).len() >= 3 || legal(b, *k).count() < 2 {

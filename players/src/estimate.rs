@@ -384,6 +384,11 @@ pub fn estimate_mode(field: &FieldView, atk: &Fighter, mv: MoveId, def: &Fighter
         _ => 4096,
     };
     m = chain(m, up);
+    // Fairy Aura / Dark Aura on either active (Mega Floette), reversed by Aura Break, as the engine does
+    let aura = |id: &str| a_ab == id || def.ab() == id;
+    if (ty == Type::Fairy && aura("fairyaura")) || (ty == Type::Dark && aura("darkaura")) {
+        m = chain(m, if aura("aurabreak") { 3072 } else { 5448 });
+    }
     if ate {
         m = chain(m, 4915);
     }
