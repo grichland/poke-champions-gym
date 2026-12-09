@@ -108,6 +108,10 @@ pub const LOCK_STOPPED: &str = "lock_stopped";
 /// ended; the lock volatile and the options parts a lock sets, until it leaves or the game ends.
 pub const LOCK_GONE: &str = "lock_gone";
 
+/// A status move with no target shown that failed on its user where a Pokémon it could reach stood behind a
+/// Substitute: read as the Substitute's block (a success), its result of last turn.
+pub const STATUS_BLOCK_UNSEEN: &str = "status_block_unseen";
+
 /// Every rule of the builder's table of what a public log cannot show: its id (the `Fill.rule` it gives) and
 /// its text.
 pub const FILL_RULES: &[(&str, &str)] = &[
@@ -128,6 +132,7 @@ pub const FILL_RULES: &[(&str, &str)] = &[
     (ENGINE_CACHE, "speed-order numbers and caches: as the engine sets them from the built State"),
     (LOCK_STOPPED, "a rampage use by an already confused Pokémon whose next action is a hit in confusion or a cant"),
     (LOCK_GONE, "a rampage use by an already confused Pokémon that fainted, was forced out or saw the game end before its next action"),
+    (STATUS_BLOCK_UNSEEN, "a status move with no target shown that failed on its user, read as blocked by a Substitute"),
 ];
 
 /// The text of a rule id of `FILL_RULES` or `GATE_CASES` (the id itself when it is neither).
@@ -148,6 +153,9 @@ pub struct Exempt {
 
 /// The locked own position's row of `actions`: where the engine keeps a locked move's target.
 const LOCKED_ROW: &[&str] = &["actions.damage", "actions.damage_max", "actions.effectiveness", "actions.aim"];
+
+/// The mask, the locked row's target, and the accuracy, category and type of the move a lock keeps.
+const LOCK_ACTIONS: &[&str] = &["mask", "actions.aim", "actions.accuracy", "actions.category", "actions.type"];
 
 /// The builder's exempt table with the observation columns each exempt field reaches.
 pub const EXEMPT_TABLE: &[Exempt] = &[
@@ -217,11 +225,17 @@ pub const EXEMPT_TABLE: &[Exempt] = &[
     Exempt {
         rule: LOCK_GONE,
         fields: &["pos.volatiles", "options"],
-        columns: &["mask", "actions.aim"],
-        how: "the lock's presence decides the pair mask (the five options parts a lock sets: moves, targets, mega, switches, trapped) and the locked row of actions",
+        columns: LOCK_ACTIONS,
+        how: "the lock's presence decides the pair mask (the five options parts a lock sets: moves, targets, mega, switches, trapped), the locked row of actions, and the accuracy, category and type columns the locked move sets",
     },
     Exempt { rule: MID_QUEUE, fields: &["queue"], columns: &[], how: "not read: the decision's kind comes from whether the turn is unfinished, which the Residual action alone decides" },
     Exempt { rule: ENGINE_CACHE, fields: &["mon.speed"], columns: &[], how: "not read: the views compute speed from stats, boosts and conditions" },
+    Exempt {
+        rule: STATUS_BLOCK_UNSEEN,
+        fields: &["mon.move_last_turn_result"],
+        columns: &[],
+        how: "not read by the views; the engine reads it for Stomping Tantrum's and Temper Flare's power and the Metronome item's count",
+    },
     Exempt {
         rule: RANDOM_LOCK,
         fields: &["mon.last_move_tloc"],
@@ -406,9 +420,9 @@ pub fn build(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, dec: &Decisio
     st.turn = rec.turn as u16;
     st.mid_turn = dec.kind != Kind::Turn;
     st.queue.clear();
-    // a replace in the middle of a turn: the Residual action is still queued (the moves to come are not rebuilt)
+    // a replace in the middle of a turn: the move actions still queued, then the Residual action
     if dec.kind == Kind::MidReplace {
-        st.queue.push(Action { kind: ActionKind::Residual, order: order::RESIDUAL, side: NO_SIDE, speed: 1, ..Default::default() });
+        mid_queue(rec, teams, picks, dec, ov, &mut st, &mut fills);
     }
     st.nfaints = 0;
     // the active Pokémon: none once a move has begun, but a foreseen attack's hit leaves its user and target
@@ -505,8 +519,9 @@ pub fn build(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, dec: &Decisio
                 ability_state(m, mr, on, teams);
             }
         }
-        // Guard Split and Power Split: the two stats averaged in order (each Pokémon's own stats again after it
-        // left or changed form), kept while each stays on the field in the same form
+        // Guard Split and Power Split: the two stats averaged in order, Speed Swap: the speeds swapped (each
+        // Pokémon's own stats again after it left or changed form), kept while each stays on the field in the
+        // same form
         let mut work: Vec<((u8, u8), u32, [u16; 5])> = Vec::new();
         for &(mv, (a, ea, fa), (b, eb, fb)) in &rec.t.splits {
             let (i, j) = if mv == moves::GUARDSPLIT { (1, 3) } else { (0, 2) };
@@ -530,6 +545,12 @@ pub fn build(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, dec: &Decisio
             };
             let na = now(a, ea, fa, sa);
             let nb = now(b, eb, fb, sb);
+            if mv == moves::SPEEDSWAP {
+                let (x, y) = (work[na].2[4], work[nb].2[4]);
+                work[na].2[4] = y;
+                work[nb].2[4] = x;
+                continue;
+            }
             for k in [i, j] {
                 let v = ((work[na].2[k] as u32 + work[nb].2[k] as u32) / 2) as u16;
                 work[na].2[k] = v;
@@ -770,9 +791,11 @@ fn volatiles(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, ov: &Override
                     }
                     x.data = bits as i8;
                 }
-                // Substitute: full when made; its later HP is not followed
+                // Substitute: full when made, from its maker's HP (one handed on by Baton Pass or Shed Tail keeps
+                // the maker as its source); its later HP is not followed
                 if v.c == conds::SUBSTITUTE {
-                    x.hp = 2 * (teams_maxhp(teams, side, r as usize, ov) / 4) as i16;
+                    let maker = v.source.filter(|s| s.0 as usize == side).map_or(r as usize, |s| s.1 as usize);
+                    x.hp = 2 * (teams_maxhp(teams, side, maker, ov) / 4) as i16;
                     if mr.t.sub_hit {
                         fills.push(Fill::new(SUB_HIT, side as u8, pos as u8));
                     }
@@ -822,6 +845,134 @@ fn teams_maxhp(teams: [&[MonSpec]; 2], side: usize, r: usize, ov: &Overrides) ->
 }
 
 /// The brought slot of a roster member.
+/// The queue at a replace in the middle of a turn: the move actions the rest of the turn shows still queued, as
+/// the engine resolved them at the start of the move action before the replace, in its order, then the
+/// Residual action. With no reading of the rest of the turn (a log cut there), the Residual action alone.
+/// An action whose move no line shows (its Pokémon fainted, was stopped or left first) keeps no move.
+fn mid_queue(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, dec: &Decision, ov: &Overrides, st: &mut State, fills: &mut Vec<Fill>) {
+    use crate::follow::{Aim, Choice};
+    let residual = Action { kind: ActionKind::Residual, order: order::RESIDUAL, side: NO_SIDE, speed: 1, ..Default::default() };
+    let q = rec.t.mid_id.and_then(|id| rec.t.mid_queues.iter().find(|q| q.0 == id));
+    let then = q.and_then(|_| rec.t.speed_rec.as_ref()).and_then(|x| build(x, teams, picks, dec, ov).ok());
+    let (Some((_, acts)), Some(then)) = (q, then) else {
+        st.queue.push(residual);
+        fills.push(Fill::new(MID_QUEUE, 0, 0));
+        return;
+    };
+    let mut then = then.state;
+    let mut o = Seeded::new(0);
+    let mut out: Vec<Action> = Vec::new();
+    // the action that asked for the replace: a Pokémon that fainted before it acted had its action run (with no
+    // line) before this one when it sorts first (its move not shown: priority taken as 0)
+    let actor = rec.t.actor.and_then(|(s, r)| {
+        let slot = slot_of(picks, s as usize, r as usize)?;
+        let mv = rec.sides[s as usize].mons[r as usize].last_move?;
+        let m = &then.sides[s as usize].mons[slot];
+        let (pr, _) = move_priority(&then, m, mv, false, 0);
+        Some((pr, Sim::new(&mut then, &mut o).action_speed(s as usize, slot)))
+    });
+    for a in acts {
+        let side = a.m.0 as usize;
+        let Some(slot) = slot_of(picks, side, a.m.1 as usize) else { continue };
+        let p = (side, slot);
+        let Some(pos) = then.pos_of(p) else { continue };
+        let m = &then.sides[side].mons[slot];
+        let index_of = |mv: MoveId| if mv == moves::STRUGGLE { cg_engine::sim::battle::STRUGGLE } else { m.moves().iter().position(|x| x.id == mv).map_or(cg_engine::sim::battle::NOSLOT, |i| i as u8) };
+        let lock = then.locked_move(p);
+        let (index, mv, aim, mega) = match (lock, a.choice) {
+            (Some(l), _) if l.is_none() => (cg_engine::sim::battle::RECHARGE, MoveId::NONE, 0, false),
+            (Some(l), _) => {
+                let two = then.sides[side].pos[pos].volatiles.iter().take(then.sides[side].pos[pos].nvolatiles as usize).find(|v| v.id == conds::TWOTURNMOVE).map_or(0, |v| v.data);
+                (index_of(l), l, if two != 0 { two } else { m.last_move_tloc }, false)
+            }
+            (None, Choice::Move { mv, aim, mega }) => (index_of(mv), mv, if let Aim::At(x) = aim { x } else { 0 }, mega),
+            // no line shows the move
+            _ => (cg_engine::sim::battle::NOSLOT, MoveId::NONE, 0, false),
+        };
+        let ghost = m.has_type(Type::Ghost);
+        let curse_self = mv == moves::CURSE && !ghost;
+        let am = if index == cg_engine::sim::battle::STRUGGLE { moves::STRUGGLE } else { mv };
+        let d = am.data();
+        let status = d.category == Category::Status && index != cg_engine::sim::battle::RECHARGE;
+        // resolveAction's location for a move with none chosen: the first foe standing where the engine would
+        // draw again at use, the user for its own side's moves
+        let mut tloc = aim;
+        if tloc == 0 && index != cg_engine::sim::battle::RECHARGE && !mv.is_none() {
+            let t = if curse_self { Target::Self_ } else { d.target };
+            // the first foe standing in the log's order of positions
+            let fs = 1 - side;
+            let first = (0..2).map(|lp| rec.log_pos(fs, lp)).filter_map(|q| then.at(fs, q)).find(|&f| {
+                let pf = &then.sides[f.0].pos[then.pos_of(f).unwrap_or(0)];
+                then.sides[f.0].mons[f.1].hp > 0 && !pf.volatiles[..pf.nvolatiles as usize].iter().any(|v| v.id == conds::COMMANDING)
+            });
+            let pick = match t {
+                Target::Self_ | Target::All | Target::AllySide | Target::AllyTeam | Target::AdjacentAllyOrSelf => Some(p),
+                Target::AdjacentAlly => then.adjacent_allies(p).iter().find(|&x| x != p),
+                Target::Allies => Some(p),
+                _ => first.or_else(|| then.at(fs, rec.log_pos(fs, 0))),
+            };
+            tloc = pick.and_then(|x| then.loc_of(p, x)).unwrap_or(0);
+        }
+        // originalTarget: the Pokémon at that location when the choices were made
+        let orig = if tloc == 0 {
+            NO_MON
+        } else {
+            let (s2, pos2) = if tloc < 0 { (side, (-tloc - 1) as usize) } else { (1 - side, (tloc - 1) as usize) };
+            a.at.get(s2).and_then(|x| x.get(pos2)).copied().flatten().and_then(|r| slot_of(picks, s2, r as usize)).map_or(NO_MON, |s| (s2 * 4 + s) as u8)
+        };
+        // fractional priority: Quick Claw or Quick Draw shown, else Stall, else Mycelium Might on a status move
+        let ab = m.ability;
+        let frac: i8 = if a.quick {
+            1
+        } else if ab == abilities::STALL || (ab == abilities::MYCELIUMMIGHT && status) {
+            -1
+        } else {
+            0
+        };
+        let (pr, prankster) = move_priority(&then, m, am, index == cg_engine::sim::battle::RECHARGE, frac);
+        let speed = Sim::new(&mut then, &mut o).action_speed(side, slot);
+        // one that fainted before the action began ran its action first (popped) when it sorted ahead (a tie's
+        // draw is not shown: taken as behind); one standing then that did not act sorted behind and stays queued
+        let fell = rec.sides[side].mons[a.m.1 as usize].fainted && !a.acted && mv.is_none();
+        let fell_before = fell && rec.t.speed_rec.as_ref().map_or(false, |x| x.sides[side].mons.get(a.m.1 as usize).map_or(false, |m| m.fainted));
+        if let (true, Some(x)) = (fell_before, actor) {
+            if (pr, speed) > x {
+                continue;
+            }
+        }
+        let mega = mega && index != cg_engine::sim::battle::STRUGGLE && index != cg_engine::sim::battle::RECHARGE;
+        out.push(Action { kind: ActionKind::Move, order: order::MOVE, priority: pr, speed, side: side as u8, slot: slot as u8, move_index: index, mv, mega, frac, prankster, tloc, orig_target: orig, curse_self, ..Default::default() });
+    }
+    // the engine's order: priority, then speed; ties as the rest of the turn ran them
+    out.sort_by(|x, y| (y.priority, y.speed).cmp(&(x.priority, x.speed)));
+    for x in out {
+        st.queue.push(x);
+    }
+    st.queue.push(residual);
+}
+
+/// A move action's priority in tenths as the engine resolves it (the abilities that change it, Grassy Glide), and
+/// whether Prankster raised it.
+fn move_priority(st: &State, m: &Mon, mv: MoveId, recharge: bool, frac: i8) -> (i16, bool) {
+    let d = mv.data();
+    let status = d.category == Category::Status && !recharge;
+    let mut pr = d.priority as i16;
+    if mv == moves::GRASSYGLIDE && st.field.terrain.id == conds::GRASSYTERRAIN {
+        pr += 1;
+    }
+    let ab = m.ability;
+    let mut prankster = false;
+    if ab == abilities::PRANKSTER && status {
+        pr += 1;
+        prankster = true;
+    } else if ab == abilities::GALEWINGS && d.ty == Type::Flying && m.hp == m.maxhp {
+        pr += 1;
+    } else if ab == abilities::TRIAGE && d.flags & flag::HEAL != 0 {
+        pr += 3;
+    }
+    (pr * 10 + frac as i16, prankster)
+}
+
 fn slot_of(picks: &Picks, side: usize, r: usize) -> Option<usize> {
     picks[side].iter().position(|&x| x as usize == r)
 }
@@ -1329,6 +1480,9 @@ fn build_mon(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, side: usize, 
     }
     m.move_this_turn_result = t.this_result;
     m.move_last_turn_result = t.last_result;
+    if t.last_sub_read && t.last_result == MoveResult::True {
+        fills.push(Fill::new(STATUS_BLOCK_UNSEEN, side as u8, slot));
+    }
     m.times_attacked = t.times_attacked;
     // damage amounts in engine HP, each by the maximum HP of the Pokémon it was taken from
     let mut range = |field: &'static str, index: u8, r: Option<(u16, u16)>| {

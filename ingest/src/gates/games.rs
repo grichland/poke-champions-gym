@@ -67,6 +67,8 @@ pub struct GameCounts {
     pub reveals: crate::reveal::check::RevealCounts,
     /// the guessed side's check against the true sheets
     pub guess: crate::guess::check::GuessCounts,
+    /// the log cut at each decision and read again
+    pub cut: super::cut::CutCounts,
     /// examples by key, each with its game number (the lowest numbers are kept)
     pub examples: BTreeMap<String, Vec<(usize, String)>>,
 }
@@ -102,6 +104,7 @@ impl GameCounts {
         self.mirror.merge(o.mirror);
         self.reveals.merge(o.reveals, max_ex);
         self.guess.merge(o.guess, max_ex);
+        self.cut.merge(o.cut);
         for (k, v) in o.examples {
             let e = self.examples.entry(k.clone()).or_default();
             e.extend(v);
@@ -279,6 +282,7 @@ pub fn run_game(g: &GameIn, max_ex: usize) -> GameCounts {
     // the lines as played, read with the mirror flag, give the same steps
     super::mirrored::check_flagged(&lines, &read, &fsteps, &label, &mut c.mirror, &mut ex);
     state::check(&tin, &fsteps, &mut c.state, &mut ex);
+    super::cut::check(&tin, Some((&lines, [read[0].mirror, read[1].mirror])), &fsteps, &mut c.cut, &mut ex);
     // the second count, in the engine's own frame: the read with members never seen completed
     let own = TapeIn { label: &label, logs: &logs, teams: g.teams, picks: g.picks, mirror: [false; 2], start: &start, start_rows: &start_rows, steps: &eng, capped, public: true, play: false, recs: &[] };
     super::mirrored::completed(&own, &lines, &mut c.mirror, &mut ex);

@@ -19,7 +19,7 @@ use crate::follow::{track, DBattle, Decision, Follower, Kind, Step, Stop, Why, B
 use crate::line::{parse, Line};
 use crate::picks;
 use cg_engine::sim::data::{conds, Status, NO_OVERRIDES};
-use cg_engine::sim::state::Winner;
+use cg_engine::sim::state::{Action, Queue, Winner};
 use rig::json::Json;
 use std::collections::BTreeMap;
 
@@ -36,6 +36,13 @@ pub const FLINCH_LATER: &str = "flinch_later";
 /// Pressure points on a hidden target that later uses of the move give back.
 pub const PP_LATER: &str = "pressure_later";
 pub const MORE_CLASSES: [&str; 3] = [ORDER_UNSEEN, FLINCH_LATER, PP_LATER];
+/// The move actions still queued at a replace in the middle of a turn: online the same Pokémon are queued with
+/// the choices the lines so far show; offline the rest of the turn shows them. Exempt only inside the value
+/// bound (`mid_queue_bound`), counted by field.
+pub const MID_QUEUE_LATER: &str = "mid_queue_later";
+/// Queue paths at a replace in the middle of a turn outside the value bound (other Pokémon queued, or a shown
+/// choice's entry or order that differs).
+pub const MID_QUEUE_OTHER: &str = "queue paths at a replace in the middle of a turn whose online queue holds other Pokémon or another shown entry";
 /// Look-ahead storage: entries the decision does not read (a flinch of another turn, a later use's charge with no
 /// doubt at the decision, a wake of a later sleep, a location settled for a later move, the drawn length or
 /// lock end of a volatile the record does not hold), masked in the record comparison; a built State path from
@@ -119,7 +126,7 @@ pub const FLINCH_VALUES: &str = "flinch_later online values checked";
 pub const FLINCH_VALUE_WRONG: &str = "flinch_later online values that are not 'not flinched'";
 pub const FLINCH_RANGE: &str = "flinch_later offline values checked";
 pub const FLINCH_UNEXPLAINED: &str = "flinch_later offline values not explained by a later flinch line of the same turn for that Pokémon";
-pub const FLINCH_PATH_OUT: &str = "flinch_later built State paths outside the exemption for a flinch on a Pokémon that leaves at a replace in the middle of a turn";
+pub const FLINCH_PATH_OUT: &str = "flinch_later built State paths outside the exemptions for a flinch at a replace in the middle of a turn (on a Pokémon that leaves; flinch_later_midturn)";
 pub const PP_VALUES: &str = "pressure_later online values checked";
 pub const PP_VALUE_WRONG: &str = "pressure_later online values that are not the fill without later lines (every doubtful point charged)";
 pub const PP_RANGE: &str = "pressure_later offline values checked";
@@ -133,6 +140,13 @@ pub const OFFER_UNCONFIRMED: &str = "locks an offer ended that the offline look-
 pub const LOCK_OURS: &str = "lock ours offered";
 pub const LOCK_AGREE: &str = "lock entries of ours where the request and both records agree whether it is on, counted as a drawn length";
 pub const OFFER_OTHER: &str = "free offers where the record believed a recharge, a charging move or Uproar";
+pub const OFFER_KEPT: &str = "locks the record's fill ended at their smallest length that an offer kept on";
+/// A lock of ours the request shows on that the offline record ended under one of its own named fills: counted
+/// under that fill's name.
+pub const KEPT_FILL: &str = "lock kept on by the request, ended offline by the fill";
+/// A flinch to come at a mid-turn replace on a Pokémon that stays on the field, the later flinch line of the same
+/// turn shown: the flinch volatile only.
+pub const FLINCH_MIDTURN: &str = "flinch_later_midturn";
 
 /// The longest length the engine draws for a drawn condition (confusion two to five turns, a rampage two or
 /// three uses, partial trapping five or six turns as counted).
@@ -182,9 +196,92 @@ fn class_of(key: &str) -> Option<&'static str> {
         Some(PP_LATER)
     } else if key == super::state::EXEMPT_FLINCH_LEAVING {
         Some(FLINCH_LATER)
+    } else if key == super::state::EXEMPT_MID_QUEUE {
+        Some(MID_QUEUE_LATER)
     } else {
         None
     }
+}
+
+/// A record's own queue at a replace in the middle of a turn.
+fn own_queue(r: &DBattle) -> Option<&Vec<track::MidAct>> {
+    r.t.mid_id.and_then(|id| r.t.mid_queues.iter().find(|q| q.0 == id)).map(|q| &q.1)
+}
+
+/// The online record's queue at a replace in the middle of a turn is the offline one less what later lines
+/// show: the same Pokémon queued, each online choice the offline one or not yet known.
+pub(super) fn mid_queue_later(on: &DBattle, off: &DBattle) -> bool {
+    let (Some(a), Some(b)) = (own_queue(on), own_queue(off)) else { return false };
+    let (mut ma, mut mb): (Vec<(u8, u8)>, Vec<(u8, u8)>) = (a.iter().map(|x| x.m).collect(), b.iter().map(|x| x.m).collect());
+    ma.sort();
+    mb.sort();
+    let unknown = |c: &crate::follow::Choice| matches!(c, crate::follow::Choice::AnyMove { .. } | crate::follow::Choice::Any);
+    ma == mb && a.iter().all(|x| b.iter().find(|y| y.m == x.m).map_or(false, |y| x.choice == y.choice || unknown(&x.choice)))
+}
+
+/// The fields of two queue entries that differ, by their State path names.
+fn action_fields(a: &Action, b: &Action) -> Vec<&'static str> {
+    let f = [
+        ("queue.kind", a.kind != b.kind),
+        ("queue.order", a.order != b.order),
+        ("queue.priority", a.priority != b.priority),
+        ("queue.speed", a.speed != b.speed),
+        ("queue.sub_order", a.sub_order != b.sub_order),
+        ("queue.side", a.side != b.side),
+        ("queue.slot", a.slot != b.slot),
+        ("queue.target", a.target != b.target),
+        ("queue.move_index", a.move_index != b.move_index),
+        ("queue.mv", a.mv != b.mv),
+        ("queue.mega", a.mega != b.mega),
+        ("queue.source_effect", a.source_effect != b.source_effect),
+        ("queue.frac", a.frac != b.frac),
+        ("queue.prankster", a.prankster != b.prankster),
+        ("queue.tloc", a.tloc != b.tloc),
+        ("queue.orig_target", a.orig_target != b.orig_target),
+        ("queue.curse_self", a.curse_self != b.curse_self),
+    ];
+    f.iter().filter(|x| x.1).map(|x| x.0).collect()
+}
+
+/// The value bound on the queue at a replace in the middle of a turn: `mid_queue_later` holds, the built queues
+/// hold the same entries, each entry of a shown choice (and each entry with no Pokémon) equals the offline one,
+/// and the shown entries keep their order. Gives the fields that differ in entries of a choice not yet shown, one
+/// per field and entry; `None`: outside the bound, the queue paths fail.
+pub(super) fn mid_queue_bound(on: &DBattle, off: &DBattle, qa: &Queue, qb: &Queue, picks: &[[u8; BROUGHT]; 2]) -> Option<Vec<&'static str>> {
+    if !mid_queue_later(on, off) {
+        return None;
+    }
+    let acts = own_queue(on)?;
+    let unknown = |c: &crate::follow::Choice| matches!(c, crate::follow::Choice::AnyMove { .. } | crate::follow::Choice::Any);
+    let hidden = |x: &Action| {
+        x.has_pokemon() && acts.iter().any(|m| m.m.0 == x.side && picks[x.side as usize].iter().position(|&r| r == m.m.1) == Some(x.slot as usize) && unknown(&m.choice))
+    };
+    // an entry's key: a hidden choice's entries by Pokémon only, the others with their kind; then which of them
+    let key = |q: &[Action], i: usize| {
+        let same = |x: &Action, y: &Action| x.side == y.side && x.slot == y.slot && (hidden(x) || x.kind == y.kind);
+        let k = q[..i].iter().filter(|x| same(x, &q[i])).count();
+        (hidden(&q[i]), (!hidden(&q[i])).then_some(q[i].kind), q[i].side, q[i].slot, k)
+    };
+    let (la, lb) = (qa.as_slice(), qb.as_slice());
+    if la.len() != lb.len() {
+        return None;
+    }
+    let ka: Vec<_> = (0..la.len()).map(|i| key(la, i)).collect();
+    let kb: Vec<_> = (0..lb.len()).map(|i| key(lb, i)).collect();
+    let mut fields = Vec::new();
+    let mut shown = Vec::new();
+    for (i, x) in la.iter().enumerate() {
+        let y = &lb[kb.iter().position(|k| *k == ka[i])?];
+        if ka[i].0 {
+            fields.extend(action_fields(x, y));
+        } else if x != y {
+            return None;
+        } else {
+            shown.push(ka[i]);
+        }
+    }
+    let shown_off: Vec<_> = kb.iter().filter(|k| shown.contains(k)).copied().collect();
+    (shown == shown_off).then_some(fields)
 }
 
 /// The class a State path's exemption key counts in at a decision: a flinch or Pressure path only where the
@@ -283,14 +380,14 @@ fn mask_into(x: &mut DBattle, y: &DBattle, th: usize, d: &mut OrderDiff) {
 }
 
 /// The drawn numbers an offer of ours set in the online record (entries the offline record at the decision does
-/// not hold, at a rampage lock of our side): (number, its value) for each.
-fn offer_entries(on: &DBattle, raw: &DBattle, own: usize) -> Vec<(u32, i8)> {
+/// not hold, at a rampage lock of our side): (number, its value, whether the offer kept the lock on) for each.
+fn offer_entries(on: &DBattle, raw: &DBattle, own: usize) -> Vec<(u32, i8, bool)> {
     let ours = |ep: u32| on.sides[own].mons.iter().any(|m| m.volatiles.iter().any(|v| v.ep == ep && v.c == conds::LOCKEDMOVE));
-    on.t.drawn.iter().filter(|d| !raw.t.drawn.contains(d) && ours(d.0)).map(|d| (d.0, d.1)).collect()
+    on.t.drawn.iter().filter(|d| !raw.t.drawn.contains(d) && ours(d.0)).copied().collect()
 }
 
 /// The online record with the offer's drawn numbers put back as the offline record at the decision has them.
-fn without_offers(on: &DBattle, raw: &DBattle, offered: &[(u32, i8)]) -> DBattle {
+fn without_offers(on: &DBattle, raw: &DBattle, offered: &[(u32, i8, bool)]) -> DBattle {
     let mut x = on.clone();
     x.t.drawn = on
         .t
@@ -328,6 +425,8 @@ struct Look {
     lock_kinds: Vec<String>,
     /// lock entries of ours where the request and both records agree whether it is on: a drawn length
     lock_agree: usize,
+    /// locks of ours the request kept on that the offline record ended under its own fill: the fill's rule
+    kept_fill: Vec<&'static str>,
     /// the flinches of the decision's turn a later line shows (Pokémon, turn)
     flinches: Vec<((u8, u8), u32)>,
 }
@@ -336,6 +435,12 @@ struct Look {
 /// the look-ahead with our offered locks; `set`: the offline one after it). `offer`: our locks as offered, by
 /// position of the record.
 fn lookahead(raw: &DBattle, set: &DBattle, own: usize, offer: [Option<bool>; 2]) -> Look {
+    lookahead_kept(raw, set, own, offer, &[])
+}
+
+/// `lookahead`, with `kept` the numbers of our locks an offer kept on past the fill (their drawn number in `raw`
+/// is the offer's: the uses seen plus one).
+fn lookahead_kept(raw: &DBattle, set: &DBattle, own: usize, offer: [Option<bool>; 2], kept: &[u32]) -> Look {
     let mut l = Look { any: raw != set, ..Default::default() };
     let new = |v: &[(u32, i8, bool)], ep: u32| !v.iter().any(|d| d.0 == ep);
     // volatiles in the record, by their number, with the Pokémon
@@ -416,8 +521,43 @@ fn lookahead(raw: &DBattle, set: &DBattle, own: usize, offer: [Option<bool>; 2])
             None => *l.read.entry(DRAWN_OTHER).or_default() += 1,
         }
     }
+    // a lock of ours the request kept on: the offline length (on), or its end under the offline record's fill
+    for &ep in kept {
+        let Some(&(s, r, v)) = vols.iter().find(|x| x.2.ep == ep && x.2.c == conds::LOCKEDMOVE) else { continue };
+        if !offered(s, r) || told(s, r) != Some(true) {
+            continue;
+        }
+        let Some(&e) = raw.t.drawn.iter().find(|d| d.0 == ep) else { continue };
+        let d = set.t.drawn.iter().find(|d| d.0 == ep).copied();
+        if d == Some(e) {
+            continue;
+        }
+        let off = d.map_or_else(|| track::least_of(v).unwrap_or(0), |d| d.1);
+        if v.n < off {
+            // on in both: a drawn length, never below the offer's
+            *l.read.entry(DRAWN_TURNS).or_default() += 1;
+            l.lock_agree += 1;
+            if off < e.1 {
+                l.oor += 1;
+            }
+            continue;
+        }
+        let rule = match set.t.lock_open.iter().find(|x| x.0 == ep).map(|x| x.1) {
+            Some(track::LOCK_NEXT_STOPPED) => Some(crate::build::LOCK_STOPPED),
+            Some(track::LOCK_GONE_FIRST) => Some(crate::build::LOCK_GONE),
+            _ => None,
+        };
+        match rule {
+            Some(rule) => l.kept_fill.push(rule),
+            None => {
+                *l.read.entry(LOCK).or_default() += 1;
+                l.lock_ours += 1;
+                l.lock_kinds.push("request on online on offline ended".into());
+            }
+        }
+    }
     for x in &set.t.lock_open {
-        if raw.t.lock_open.iter().any(|y| y.0 == x.0) {
+        if raw.t.lock_open.iter().any(|y| y.0 == x.0) || kept.contains(&x.0) {
             continue;
         }
         let held = vols.iter().find(|v| v.2.ep == x.0 && v.2.c == conds::LOCKEDMOVE);
@@ -555,6 +695,30 @@ fn flinch_shown(lines: &[Line], from: usize, m: (u8, u8), at: [Option<u8>; 2], m
     })
 }
 
+/// A flinch path of the built State in `flinch_later_midturn`: at a replace in the middle of a turn, on the Pokémon
+/// standing at that position in the offline record, with a flinch of this turn that a later flinch line of the
+/// turn shows.
+fn flinch_midturn(d: &crate::diff::Diff, kind: Kind, oraw: &DBattle, flinches: &[((u8, u8), u32)], lines: &[Line], at_line: usize, mirror: [bool; 2]) -> bool {
+    if kind != Kind::MidReplace {
+        return false;
+    }
+    let mut w = d.at.split(' ');
+    let (Some(sd), Some("pos"), Some(p)) = (w.next(), w.next(), w.next()) else { return false };
+    let side = match sd {
+        "p1" => 0usize,
+        "p2" => 1,
+        _ => return false,
+    };
+    let pos = match p {
+        "a" => 0usize,
+        "b" => 1,
+        _ => return false,
+    };
+    let Some(r) = oraw.sides[side].at[pos] else { return false };
+    let m = (side as u8, r);
+    flinches.iter().any(|f| f.0 == m && f.1 == oraw.turn) && flinch_shown(lines, at_line, m, oraw.sides[side].at, mirror[side])
+}
+
 /// The PP a move slot of a Pokémon has from its charges in the record alone, every point a hidden target may
 /// have cost charged: the use and the foes with Pressure it was aimed at, a point more where every foe standing
 /// with the target not shown has Pressure; a Leppa Berry gives back; a Choice lock's failed use takes none.
@@ -607,9 +771,9 @@ fn pp_doubtful(t: &track::MonTrack, mv: cg_engine::sim::data::MoveId, teams: [&[
 
 /// The class values of a build of the online record, worked out again here from the record's own bounds:
 /// sleep turns from the attempts so far (two or more turns, Early Bird counting twice), a drawn length from its
-/// lower bound and the uses so far, a hidden target location as the record's fill and a real location. Returns
-/// (values checked, values that are not the rule's).
-fn class_values(rec: &DBattle, b: &crate::build::Built, picks: &[[u8; BROUGHT]; 2], teams: [&[cg_engine::sim::MonSpec]; 2]) -> (usize, usize) {
+/// lower bound and the uses so far (a lock an offer kept on: the uses seen plus one, `kept`), a hidden target
+/// location as the record's fill and a real location. Returns (values checked, values that are not the rule's).
+fn class_values(rec: &DBattle, b: &crate::build::Built, picks: &[[u8; BROUGHT]; 2], teams: [&[cg_engine::sim::MonSpec]; 2], kept: &[u32]) -> (usize, usize) {
     use crate::build::{DRAWN, DRAWN_LEAST, SLEEP_LEAST, TLOC_DRAWN, TLOC_KEPT, TLOC_NOT_SHOWN};
     use cg_engine::sim::data::abilities;
     let (mut n, mut bad) = (0, 0);
@@ -634,6 +798,8 @@ fn class_values(rec: &DBattle, b: &crate::build::Built, picks: &[[u8; BROUGHT]; 
             // the smallest number the lines so far leave: the lower bound, past the uses or turns already seen
             let least = if c == conds::CONFUSION {
                 v.lo.max(v.n + 1)
+            } else if c == conds::LOCKEDMOVE && kept.contains(&v.ep) {
+                v.n + 1
             } else if c == conds::LOCKEDMOVE {
                 v.lo.max(v.n + !v.quiet as i8).min(3)
             } else {
@@ -817,6 +983,7 @@ pub fn check_game_offers(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2]
         c.add(OFFER_ENDED, on.locks_ended_by_offer());
         c.add(OFFER_NOT_BELIEVED, on.lock_not_believed());
         c.add(OFFER_OTHER, on.other_lock_not_offered());
+        c.add(OFFER_KEPT, on.locks_kept_by_offer());
         if on.their_mirror() != Some(pk[th].mirror) {
             c.add(MIRROR_DIFFERS, 1);
             ex("online their mirror".into(), format!("{} seat {}: {:?} offline {}", label, seat, on.their_mirror(), pk[th].mirror));
@@ -847,7 +1014,9 @@ pub fn check_game_offers(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2]
             }
             // our locks an offer ended: each must be the offline look-ahead's own end; masked in the comparison
             let offered = offer_entries(&rec, oraw, seat);
-            for &(ep, n) in &offered {
+            // our locks an offer kept on past the fill: checked against the offline look-ahead below
+            let kept: Vec<u32> = offered.iter().filter(|o| o.2).map(|o| o.0).collect();
+            for &(ep, n, _) in offered.iter().filter(|o| !o.2) {
                 if oset.t.drawn.iter().find(|d| d.0 == ep).map(|d| d.1) != Some(n) {
                     c.add(OFFER_UNCONFIRMED, 1);
                     ex("online offer not confirmed".into(), format!("{}: ended at {} offline {:?}", label, n, oset.t.drawn.iter().find(|d| d.0 == ep)));
@@ -862,10 +1031,9 @@ pub fn check_game_offers(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2]
                 ex("online record differs".into(), format!("{}: {}
   online  {}
   offline {}", label, first_field(&cmp, oraw), cut(&x), cut(&y)));
-                continue;
             }
             let offer = told.get(&k).copied().unwrap_or([None; 2]);
-            let look = lookahead(&rec, oset, seat, offer);
+            let look = lookahead_kept(&rec, oset, seat, offer, &kept);
             let read = &look.read;
             // their order in a build: the online record as read against the same record with the offline order
             let order_paths = |a: &DBattle, b: &DBattle| match (build(a, teams, &order, odec, &NO_OVERRIDES), build(b, teams, &order, odec, &NO_OVERRIDES)) {
@@ -891,7 +1059,11 @@ pub fn check_game_offers(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2]
             for (k, n) in read {
                 c.add(format!("record {}", k), (*n > 0) as usize);
             }
+            c.add(format!("record {}", MID_QUEUE_LATER), (own_queue(oset).is_some() && own_queue(oset) != own_queue(&rec)) as usize);
             c.add(format!("record {}", LOCK_OURS), (look.lock_ours > 0) as usize);
+            for rule in &look.kept_fill {
+                c.add(format!("record {} {}", KEPT_FILL, crate::build::fill_text(rule)), 1);
+            }
             c.add(LOCK_AGREE, look.lock_agree);
             for k in &look.lock_kinds {
                 c.add(format!("{} entry: {}", LOCK_OURS, k), 1);
@@ -944,7 +1116,7 @@ pub fn check_game_offers(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2]
                     }
                 }
             }
-            let (n, wrong) = class_values(&rec, &a, &order, teams);
+            let (n, wrong) = class_values(&rec, &a, &order, teams, &kept);
             c.add(CLASS_VALUES, n);
             c.add(CLASS_VALUE_WRONG, wrong);
             if wrong > 0 {
@@ -980,12 +1152,44 @@ pub fn check_game_offers(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2]
             if all.is_empty() {
                 continue;
             }
+            // the queue at a replace in the middle of a turn: inside the value bound only the entries of a choice
+            // not yet shown differ (counted by field); outside it the queue paths fail
+            let bound = if odec.kind == Kind::MidReplace { mid_queue_bound(&rec, oset, &a.state.queue, &b.state.queue, &order) } else { None };
+            let all = if let Some(fields) = bound {
+                let (q, r): (Vec<_>, Vec<_>) = all.into_iter().partition(|d| d.field.starts_with("queue."));
+                c.add(format!("state {}", MID_QUEUE_LATER), q.len());
+                for f in fields {
+                    c.add(format!("{} field {}", MID_QUEUE_LATER, f), 1);
+                }
+                r
+            } else {
+                if odec.kind == Kind::MidReplace {
+                    c.add(MID_QUEUE_OTHER, all.iter().filter(|d| d.field.starts_with("queue.")).count());
+                }
+                all
+            };
+            let (n_all, first): (usize, Vec<String>) = (all.len(), all.iter().take(4).map(|d| format!("{} at {}", d.field, d.at)).collect());
             let (mut exempt, mut proposed, mut outside) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
             let mid = (odec.kind == Kind::MidReplace).then_some(&b.state);
             let rest = super::state::classify(all, &a.fills, &mut exempt, &mut proposed, &mut outside, mid, &a.state, &b.state);
-            // a lock taken as ended is the offline build's fill
-            let locks: Vec<crate::build::Fill> = b.fills.iter().filter(|f| f.rule == crate::build::LOCK_GONE || f.rule == crate::build::LOCK_STOPPED).cloned().collect();
+            // a lock taken as ended is the offline build's fill; where the request kept that lock of ours on, its
+            // paths count under the fill's name
+            let kept_at = |f: &crate::build::Fill| {
+                f.side as usize == seat
+                    && oset.sides[seat].at.get(f.at as usize).copied().flatten().map_or(false, |r| oset.sides[seat].mons[r as usize].volatiles.iter().any(|v| v.c == conds::LOCKEDMOVE && kept.contains(&v.ep)))
+            };
+            let is_lock = |f: &&crate::build::Fill| f.rule == crate::build::LOCK_GONE || f.rule == crate::build::LOCK_STOPPED;
+            let (by_kept, locks): (Vec<crate::build::Fill>, Vec<crate::build::Fill>) = b.fills.iter().filter(is_lock).cloned().partition(|f| kept_at(f));
             let mut out2 = BTreeMap::new();
+            let mut exempt_kept = BTreeMap::new();
+            let rest = super::state::classify(rest, &by_kept, &mut exempt_kept, &mut proposed, &mut out2, mid, &a.state, &b.state);
+            if !look.kept_fill.is_empty() {
+                let fl: Vec<(&str, u8, u8)> = b.fills.iter().filter(|f| is_lock(f)).map(|f| (f.rule, f.side, f.at)).collect();
+                ex("online lock kept on by the request, ended offline by the fill".into(), format!("{}: {:?} paths {}: {:?}; offline lock fills {:?} under the name {:?}", label, look.kept_fill, n_all, first, fl, exempt_kept));
+            }
+            for (key, n) in exempt_kept {
+                c.add(format!("state {} {}", KEPT_FILL, key), n);
+            }
             let rest = super::state::classify(rest, &locks, &mut exempt, &mut proposed, &mut out2, mid, &a.state, &b.state);
             for (key, n) in exempt {
                 match class_read(&key, read) {
@@ -1029,9 +1233,13 @@ pub fn check_game_offers(label: &str, lines: &[Line], played: [[u8; BROUGHT]; 2]
                 c.add(format!("state {}", DRAWN_TURNS), l.len());
                 rest = r;
             }
-            // a flinch to come at a position that does not leave: outside the exemption, a failure of the class
+            // a flinch to come at a position that does not leave: at a mid-turn replace, its own named exemption
+            // where a later flinch line of the turn shows it on the Pokémon standing there; else a failure
             if read.contains_key(FLINCH_LATER) {
                 let (l, r): (Vec<_>, Vec<_>) = rest.into_iter().partition(|d| only(d, &[conds::FLINCH]));
+                let mirror = [pk[0].mirror, pk[1].mirror];
+                let (mid_ok, l): (Vec<_>, Vec<_>) = l.into_iter().partition(|d| flinch_midturn(d, odec.kind, oraw, &look.flinches, lines, odec.at_line, mirror));
+                c.add(format!("state {}", FLINCH_MIDTURN), mid_ok.len());
                 c.add(FLINCH_PATH_OUT, l.len());
                 for d in l.iter().take(3) {
                     ex("online flinch path outside".into(), format!("{}: {} at {}: online {} offline {}", label, d.field, d.at, d.a, d.b));
@@ -1110,6 +1318,14 @@ pub fn report_as(c: &OnlineCounts, unit: &str) -> (Vec<String>, usize) {
     for k in CLASSES.iter().chain(MORE_CLASSES.iter()) {
         v.push(format!("  class {:18} records {:6} paths {:6}", k, g(&format!("record {}", k)), g(&format!("state {}", k))));
     }
+    // inside the value bound: the fields of entries of a choice not yet shown
+    let mq = g(&format!("state {}", MID_QUEUE_LATER));
+    v.push(format!("  class {} (value bound) records {} paths {}", MID_QUEUE_LATER, g(&format!("record {}", MID_QUEUE_LATER)), mq));
+    let prefix = format!("{} field ", MID_QUEUE_LATER);
+    for (k, n) in c.n.iter().filter_map(|(k, n)| Some((k.strip_prefix(&prefix)?, n))) {
+        v.push(format!("    entries of a choice not yet shown, field {} {}", k, n));
+    }
+    v.push(format!("  outside the bound (in the failures): {} {}", MID_QUEUE_OTHER, g(MID_QUEUE_OTHER)));
     v.push("ONLINE checks of the classes (each must be 0):".into());
     let checks: [(&str, Option<&str>); 8] = [
         (ORDER_ALL_SEEN, None),
@@ -1127,6 +1343,9 @@ pub fn report_as(c: &OnlineCounts, unit: &str) -> (Vec<String>, usize) {
             None => v.push(format!("  {} {} (must be 0)", k, g(k))),
         }
         bad += g(k);
+        if *k == FLINCH_PATH_OUT {
+            v.push(format!("  {} (exempt by name: the flinch volatile of a Pokémon that stays on the field at a replace in the middle of a turn, its later flinch line of the turn shown): paths {}", FLINCH_MIDTURN, g(&format!("state {}", FLINCH_MIDTURN))));
+        }
     }
     v.push("ONLINE look-ahead storage, masked in the record comparison: records holding it, built State paths from it".into());
     for k in STORAGE {
@@ -1139,6 +1358,16 @@ pub fn report_as(c: &OnlineCounts, unit: &str) -> (Vec<String>, usize) {
     v.push(format!("  {} {} (must be 0)", OFFER_UNCONFIRMED, g(OFFER_UNCONFIRMED)));
     v.push(format!("  {} {} (must be 0)", OFFER_OTHER, g(OFFER_OTHER)));
     v.push(format!("  {} {}", LOCK_AGREE, g(LOCK_AGREE)));
+    v.push(format!("  {} {}", OFFER_KEPT, g(OFFER_KEPT)));
+    // the entries and the paths, under the name of the offline fill they fall in
+    for rule in [crate::build::LOCK_STOPPED, crate::build::LOCK_GONE] {
+        let t = crate::build::fill_text(rule);
+        v.push(format!("  lock entries of ours the request shows on that the offline record ended under its own fill: {} records {}", t, g(&format!("record {} {}", KEPT_FILL, t))));
+    }
+    let prefix = format!("state {} ", KEPT_FILL);
+    for (k, n) in c.n.iter().filter_map(|(k, n)| Some((k.strip_prefix(&prefix)?, n))) {
+        v.push(format!("    their built State paths: {} paths {}", k, n));
+    }
     v.push(format!("  class lock on our side where an offer was given: records {} paths {} (must be 0)", lr, lp));
     let prefix = format!("{} entry: ", LOCK_OURS);
     for (k, n) in c.n.iter().filter_map(|(k, n)| Some((k.strip_prefix(&prefix)?, n))) {
@@ -1185,6 +1414,131 @@ mod tests {
         assert!(!flinch_shown(&lines, 2, (1, 1), at, false));
         // the side read mirrored: the line's a is the record's b
         assert!(flinch_shown(&lines, 0, (1, 0), at, true));
+    }
+
+    #[test]
+    fn a_flinch_path_at_a_mid_turn_replace_is_exempt_only_with_its_later_flinch_line() {
+        let with = ["|", "|cant|p2a: Sinistcha|flinch", "|upkeep", "|turn|3"];
+        let without = ["|", "|cant|p2a: Sinistcha|par", "|upkeep", "|turn|3"];
+        let lines = |x: &[&str]| -> Vec<Line> { x.iter().map(|l| parse(l).unwrap()).collect() };
+        let mut oraw = DBattle::default();
+        for s in 0..2 {
+            oraw.sides[s].mons = vec![Default::default(), Default::default()];
+        }
+        // Sinistcha (roster 1) at a, Incineroar (roster 0) at b
+        oraw.sides[1].at = [Some(1), Some(0)];
+        oraw.turn = 2;
+        let d = crate::diff::Diff { field: "pos.volatiles", at: "p2 pos a".into(), a: "[]".into(), b: format!("{:?}", [conds::FLINCH]) };
+        let this_turn = [((1u8, 1u8), 2u32)];
+        assert!(flinch_midturn(&d, Kind::MidReplace, &oraw, &this_turn, &lines(&with), 0, [false; 2]));
+        // no later flinch line, a decision of another kind, a flinch of another turn or Pokémon
+        assert!(!flinch_midturn(&d, Kind::MidReplace, &oraw, &this_turn, &lines(&without), 0, [false; 2]));
+        assert!(!flinch_midturn(&d, Kind::Turn, &oraw, &this_turn, &lines(&with), 0, [false; 2]));
+        assert!(!flinch_midturn(&d, Kind::MidReplace, &oraw, &[((1, 1), 1)], &lines(&with), 0, [false; 2]));
+        assert!(!flinch_midturn(&d, Kind::MidReplace, &oraw, &[((1, 0), 2)], &lines(&with), 0, [false; 2]));
+        // the flinch line before the decision's line, or only in the next turn: absent, the path fails
+        assert!(!flinch_midturn(&d, Kind::MidReplace, &oraw, &this_turn, &lines(&with), 2, [false; 2]));
+        let next_turn = ["|", "|upkeep", "|turn|3", "|cant|p2a: Sinistcha|flinch"];
+        assert!(!flinch_midturn(&d, Kind::MidReplace, &oraw, &this_turn, &lines(&next_turn), 0, [false; 2]));
+        // the flinch line names the other position
+        let other = ["|", "|cant|p2b: Incineroar|flinch", "|upkeep", "|turn|3"];
+        assert!(!flinch_midturn(&d, Kind::MidReplace, &oraw, &this_turn, &lines(&other), 0, [false; 2]));
+    }
+
+    /// A record at a replace in the middle of a turn whose own queue holds `acts` (Pokémon, choice).
+    fn queued(acts: &[((u8, u8), crate::follow::Choice)]) -> DBattle {
+        let mut r = DBattle::default();
+        r.t.mid_id = Some(3);
+        let q = acts.iter().map(|&(m, choice)| track::MidAct { m, pos: m.1, choice, acted: false, quick: false, at: [[Some(0), Some(1)]; 2] }).collect();
+        r.t.mid_queues.push((3, q));
+        r
+    }
+
+    #[test]
+    fn the_online_queue_is_the_offline_one_less_what_later_lines_show_and_nothing_else() {
+        use crate::follow::{Aim, Choice};
+        let mv = |n: &str| Choice::Move { mv: crate::follow::move_named(n).unwrap(), aim: Aim::At(1), mega: false };
+        let unknown = Choice::AnyMove { mega: Some(false) };
+        let off = queued(&[((1, 1), mv("Knock Off")), ((0, 1), mv("Protect"))]);
+        // the same Pokémon, in another order, each choice unknown or the offline one
+        assert!(mid_queue_later(&queued(&[((0, 1), mv("Protect")), ((1, 1), unknown)]), &off));
+        assert!(mid_queue_later(&queued(&[((1, 1), unknown), ((0, 1), unknown)]), &off));
+        // another Pokémon queued, one missing or one more
+        assert!(!mid_queue_later(&queued(&[((1, 0), unknown), ((0, 1), unknown)]), &off));
+        assert!(!mid_queue_later(&queued(&[((1, 1), unknown)]), &off));
+        assert!(!mid_queue_later(&queued(&[((1, 1), unknown), ((0, 1), unknown), ((1, 0), unknown)]), &off));
+        // a known choice that is not the offline one
+        assert!(!mid_queue_later(&queued(&[((1, 1), unknown), ((0, 1), mv("Earthquake"))]), &off));
+        // no queue of its own on either side
+        assert!(!mid_queue_later(&DBattle::default(), &off));
+    }
+
+    /// Picks with each roster member at its own slot, and a queue of move entries (side, slot, move, speed).
+    fn bound_case(q: &[(u8, u8, &str, i32)]) -> ([[u8; BROUGHT]; 2], Queue) {
+        let mut picks = [[0u8; BROUGHT]; 2];
+        for s in 0..2 {
+            for i in 0..BROUGHT {
+                picks[s][i] = i as u8;
+            }
+        }
+        let mut out = Queue::default();
+        for &(side, slot, mv, speed) in q {
+            out.push(Action { kind: cg_engine::sim::state::ActionKind::Move, side, slot, mv: crate::follow::move_named(mv).unwrap(), speed, ..Default::default() });
+        }
+        (picks, out)
+    }
+
+    #[test]
+    fn the_queue_bound_exempts_only_the_fields_of_a_choice_not_yet_shown() {
+        use crate::follow::{Aim, Choice};
+        let mv = |n: &str| Choice::Move { mv: crate::follow::move_named(n).unwrap(), aim: Aim::At(1), mega: false };
+        let unknown = Choice::AnyMove { mega: Some(false) };
+        let off = queued(&[((1, 1), mv("Knock Off")), ((0, 1), mv("Protect"))]);
+        let on = queued(&[((1, 1), unknown), ((0, 1), mv("Protect"))]);
+        let (picks, qb) = bound_case(&[(0, 1, "Protect", 90), (1, 1, "Knock Off", 50)]);
+        // the hidden choice's move and speed differ, and it now sorts first: its fields only
+        let (_, qa) = bound_case(&[(1, 1, "Iron Head", 120), (0, 1, "Protect", 90)]);
+        assert_eq!(mid_queue_bound(&on, &off, &qa, &qb, &picks), Some(vec!["queue.speed", "queue.mv"]));
+    }
+
+    #[test]
+    fn the_queue_bound_fails_where_the_queued_pokemon_differ() {
+        use crate::follow::{Aim, Choice};
+        let mv = |n: &str| Choice::Move { mv: crate::follow::move_named(n).unwrap(), aim: Aim::At(1), mega: false };
+        let unknown = Choice::AnyMove { mega: Some(false) };
+        let off = queued(&[((1, 1), mv("Knock Off")), ((0, 1), mv("Protect"))]);
+        let on = queued(&[((1, 1), unknown), ((0, 1), mv("Protect"))]);
+        let (picks, qb) = bound_case(&[(0, 1, "Protect", 90), (1, 1, "Knock Off", 50)]);
+        // the built queue holds another Pokémon than the offline one
+        let (_, qa) = bound_case(&[(0, 1, "Protect", 90), (1, 0, "Knock Off", 50)]);
+        assert_eq!(mid_queue_bound(&on, &off, &qa, &qb, &picks), None);
+        // the records queue other Pokémon
+        let on2 = queued(&[((1, 0), unknown), ((0, 1), mv("Protect"))]);
+        assert_eq!(mid_queue_bound(&on2, &off, &qb, &qb, &picks), None);
+    }
+
+    #[test]
+    fn the_queue_bound_fails_where_a_shown_choice_differs() {
+        use crate::follow::{Aim, Choice};
+        let mv = |n: &str| Choice::Move { mv: crate::follow::move_named(n).unwrap(), aim: Aim::At(1), mega: false };
+        let unknown = Choice::AnyMove { mega: Some(false) };
+        let off = queued(&[((1, 1), mv("Knock Off")), ((0, 1), mv("Protect"))]);
+        let on = queued(&[((1, 1), unknown), ((0, 1), mv("Protect"))]);
+        let (picks, qb) = bound_case(&[(0, 1, "Protect", 90), (1, 1, "Knock Off", 50)]);
+        // the shown choice's entry has another speed
+        let (_, qa) = bound_case(&[(0, 1, "Protect", 80), (1, 1, "Knock Off", 50)]);
+        assert_eq!(mid_queue_bound(&on, &off, &qa, &qb, &picks), None);
+        // the shown choice's entry has another priority
+        let (_, mut qa) = bound_case(&[(0, 1, "Protect", 90), (1, 1, "Knock Off", 50)]);
+        qa.list[0].priority = 40;
+        assert_eq!(mid_queue_bound(&on, &off, &qa, &qb, &picks), None);
+        // two shown choices in another order
+        let both = queued(&[((1, 1), mv("Knock Off")), ((0, 1), mv("Protect"))]);
+        let (_, qa) = bound_case(&[(1, 1, "Knock Off", 50), (0, 1, "Protect", 90)]);
+        assert_eq!(mid_queue_bound(&both, &off, &qa, &qb, &picks), None);
+        // the record's shown choice differs
+        let on3 = queued(&[((1, 1), unknown), ((0, 1), mv("Earthquake"))]);
+        assert_eq!(mid_queue_bound(&on3, &off, &qb, &qb, &picks), None);
     }
 
     /// A record with our roster member 0 at position a holding `v`; the offline one after the look-ahead with

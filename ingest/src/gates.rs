@@ -14,6 +14,7 @@ use rig::json::Json;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+pub mod cut;
 pub mod follower;
 pub mod games;
 pub mod labels;

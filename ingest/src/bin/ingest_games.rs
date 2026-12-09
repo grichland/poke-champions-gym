@@ -288,6 +288,11 @@ fn main() {
     let bad = bad + c.mirror.flag_differ;
     let bad = bad + reveals_failed;
     let bad = bad + guess_failed;
+    for l in c.cut.report() {
+        println!("{}", l);
+    }
+    println!("CUT failures {} (must be 0; one per field and decision; State paths behind them {})", c.cut.mismatches(), c.cut.mismatch_paths());
+    let bad = bad + c.cut.mismatches();
     if stopped_seconds.load(Ordering::Relaxed) {
         let n = done.load(Ordering::Relaxed);
         println!("STOPPED after {} units: not a pass (the next part starts at --first-game {})", n, from + n);

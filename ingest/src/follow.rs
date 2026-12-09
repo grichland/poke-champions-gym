@@ -419,6 +419,15 @@ pub struct Follower {
     held_at: usize,
     /// the online reading (`Follower::online`)
     online: Option<Box<online::Online>>,
+    /// the Pokémon whose move actions began this turn, in order
+    turn_acts: Vec<(u8, u8)>,
+    /// each replace in the middle of this turn: its number, the Pokémon asked at the turn start that had not
+    /// acted then (side, roster index, position), and how many actions had begun
+    mid_open: Vec<(u32, Vec<(u8, u8, u8)>, usize)>,
+    /// the Pokémon at each position at the turn start
+    turn_at: [[Option<u8>; POSITIONS]; 2],
+    /// Quick Claw or Quick Draw shown at this turn's start
+    turn_quick: Vec<(u8, u8)>,
 }
 
 /// The base species name a line's ident shows for a species (`Slowking` for `Slowking-Galar`).
@@ -547,6 +556,10 @@ impl Follower {
             fed: 0,
             held_at: 0,
             online: None,
+            turn_acts: Vec::new(),
+            mid_open: Vec::new(),
+            turn_at: [[None; POSITIONS]; 2],
+            turn_quick: Vec::new(),
         }
     }
 
@@ -632,7 +645,7 @@ impl Follower {
             self.settle_all();
             // a game that ended with no side out of Pokémon (a forfeit) keeps a replace it still owed
             if !self.wiped_out() {
-                self.owed_replace();
+                self.owed_replace(false);
             }
             return Ok(());
         }
@@ -645,10 +658,33 @@ impl Follower {
             self.settle_all();
             return Ok(());
         }
+        // a log cut where a replace in the middle of a turn is asked: the move before it is over
+        if !self.upkeep && self.mid_owed().iter().any(|x| *x) {
+            self.t_end_move();
+        }
         self.close_step();
         self.settle_all();
-        self.owed_replace();
+        self.owed_replace(true);
         Ok(())
+    }
+
+    /// The sides a replace in the middle of a turn is owed to: a Pokémon leaving that still stands, and one
+    /// left to send.
+    fn mid_owed(&self) -> [bool; 2] {
+        let mut a = [false; 2];
+        for &((s, r), mv) in &self.battle.t.leaving {
+            let sd = &self.battle.sides[s as usize];
+            // Revival Blessing asks for a fainted member, not one on the bench
+            let more = if mv == moves::REVIVALBLESSING {
+                self.picks[s as usize].iter().any(|&x| sd.mons.get(x as usize).map_or(false, |m| m.fainted))
+            } else {
+                self.bench(s as usize) > 0
+            };
+            if !sd.mons[r as usize].fainted && more {
+                a[s as usize] = true;
+            }
+        }
+        a
     }
 
     /// A side whose brought members have all fainted.
@@ -661,20 +697,17 @@ impl Follower {
         })
     }
 
-    /// A replace still owed when the log ends: kept with every action allowed.
-    fn owed_replace(&mut self) {
+    /// A replace still owed when the log ends: kept with every action allowed. `cut`: the log stops where the
+    /// replace is asked, and one leaving after the residual (Emergency Exit) is owed one too.
+    fn owed_replace(&mut self, cut: bool) {
         let kind = if self.upkeep { Kind::EndReplace } else { Kind::MidReplace };
         let asked = match kind {
-            Kind::EndReplace => self.end_replace_sides(),
-            _ => {
-                let mut a = [false; 2];
-                for &((s, r), _) in &self.battle.t.leaving {
-                    if !self.battle.sides[s as usize].mons[r as usize].fainted && self.bench(s as usize) > 0 {
-                        a[s as usize] = true;
-                    }
-                }
-                a
+            Kind::EndReplace if cut => {
+                let (e, m) = (self.end_replace_sides(), self.mid_owed());
+                [e[0] || m[0], e[1] || m[1]]
             }
+            Kind::EndReplace => self.end_replace_sides(),
+            _ => self.mid_owed(),
         };
         if asked.iter().any(|x| *x) {
             self.held_at = self.fed;
@@ -839,6 +872,38 @@ impl Follower {
         let at_line = if kind == Kind::Turn { self.fed } else { self.held_at };
         self.decisions.push(Decision { kind, turn: self.battle.turn, asked, labels: [[PASS; POSITIONS]; 2], played: true, at_line });
         let mut rec = self.battle.clone();
+        // a replace in the middle of a turn: the move actions still to run are known once the turn is read (a log
+        // cut there settles the turn before the replace is asked)
+        if kind == Kind::MidReplace {
+            let id = self.decisions.len() as u32;
+            rec.t.mid_id = Some(id);
+            let mut pending = Vec::new();
+            for side in 0..2 {
+                // in the log's order of positions
+                for lp in 0..POSITIONS {
+                    let pos = self.battle.log_pos(side, lp);
+                    let Some(r) = self.ask.mon[side][pos] else { continue };
+                    let switched = matches!(self.ask.label[side][pos], Some(Label { choice: Choice::Switch(_), .. }));
+                    if !switched && !self.battle.sides[side].mons[r as usize].t.acted {
+                        pending.push((side as u8, r, pos as u8));
+                    }
+                }
+            }
+            // as known at the decision: none of them acted yet, their choices as asked
+            let acts: Vec<track::MidAct> = pending
+                .iter()
+                .map(|&(side, r, pos)| track::MidAct {
+                    m: (side, r),
+                    pos,
+                    choice: self.ask.label[side as usize][pos as usize].map_or(Choice::AnyMove { mega: Some(self.ask.mega[side as usize][pos as usize]) }, |l| l.choice),
+                    acted: false,
+                    quick: self.turn_quick.contains(&(side, r)),
+                    at: self.turn_at,
+                })
+                .collect();
+            rec.t.mid_queues.push((id, acts));
+            self.mid_open.push((id, pending, self.turn_acts.len()));
+        }
         // the choices made at a decision set every speed again
         self.t_speed_set();
         if kind == Kind::Turn {
@@ -897,6 +962,10 @@ impl Follower {
         self.upkeep = false;
         self.residual = false;
         self.redirectors.clear();
+        self.turn_acts.clear();
+        self.mid_open.clear();
+        self.turn_quick.clear();
+        self.turn_at = [self.battle.sides[0].at, self.battle.sides[1].at];
         self.battle.t.leaving.clear();
         self.battle.t.fainted_pivots.clear();
         self.cur = None;
@@ -1040,7 +1109,32 @@ impl Follower {
                 self.decisions[d].labels[side][pos] = lab;
             }
         }
+        self.mid_queues(d);
         self.settle(d);
+    }
+
+    /// The move actions still queued at each replace in the middle of the turn `d`, once its lines are read: the
+    /// Pokémon that had not acted then, in the order they acted after it (those that never did last), each with
+    /// what the log shows of its choice.
+    fn mid_queues(&mut self, d: usize) {
+        let open = std::mem::take(&mut self.mid_open);
+        for (id, pending, n) in open {
+            let later = &self.turn_acts[n.min(self.turn_acts.len())..];
+            let mut order: Vec<(usize, (u8, u8, u8))> = pending.iter().map(|&p| (later.iter().position(|&m| m == (p.0, p.1)).unwrap_or(usize::MAX), p)).collect();
+            order.sort_by_key(|x| x.0);
+            let acts: Vec<track::MidAct> = order
+                .into_iter()
+                .map(|(i, (side, r, pos))| track::MidAct {
+                    m: (side, r),
+                    pos,
+                    choice: self.decisions[d].labels[side as usize][pos as usize].choice,
+                    acted: i != usize::MAX,
+                    quick: self.turn_quick.contains(&(side, r)),
+                    at: self.turn_at,
+                })
+                .collect();
+            self.battle.t.mid_queues.push((id, acts));
+        }
     }
 
     fn settle(&mut self, d: usize) {

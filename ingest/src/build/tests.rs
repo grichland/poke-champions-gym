@@ -34,8 +34,12 @@ fn sheets() -> [Vec<MonSpec>; 2] {
 }
 
 fn follow(body: &[&str]) -> Vec<Step> {
+    follow_rosters([P1, P2], body)
+}
+
+fn follow_rosters(rosters: [[&str; 6]; 2], body: &[&str]) -> Vec<Step> {
     let mut t: Vec<String> = Vec::new();
-    for (i, roster) in [P1, P2].iter().enumerate() {
+    for (i, roster) in rosters.iter().enumerate() {
         for sp in roster {
             t.push(format!("|poke|p{}|{}, L50|", i + 1, sp));
         }
@@ -43,7 +47,7 @@ fn follow(body: &[&str]) -> Vec<Step> {
     t.push("|start".into());
     for side in 0..2 {
         for pos in 0..2 {
-            let sp = [P1, P2][side][PICKS[side][pos] as usize];
+            let sp = rosters[side][PICKS[side][pos] as usize];
             t.push(format!("|switch|p{}{}: {}|{}, L50|100/100", side + 1, ["a", "b"][pos], sp, sp));
         }
     }
@@ -202,11 +206,14 @@ fn the_three_decision_kinds_set_mid_turn_and_the_queue_as_the_engine_does() {
     ]);
     let kinds: Vec<Kind> = s.iter().filter_map(|x| x.decision.as_ref()).map(|d| d.kind).collect();
     assert_eq!(kinds, [Kind::Turn, Kind::MidReplace, Kind::EndReplace, Kind::Turn]);
-    let residual = |st: &State| st.queue.as_slice().iter().any(|a| a.kind == ActionKind::Residual);
     let turn = built(&s, 1).state;
     assert!(!turn.mid_turn && turn.queue.len == 0);
     let mid = built(&s, 2).state;
-    assert!(mid.mid_turn && mid.queue.len == 1 && residual(&mid));
+    // the Pokémon that had not acted stay queued before the Residual action, the move shown later with them
+    let q = mid.queue.as_slice();
+    assert!(mid.mid_turn && q.last().map_or(false, |a| a.kind == ActionKind::Residual));
+    assert!(q.iter().any(|a| (a.side, a.slot, a.mv) == (1, 1, move_named("Dark Pulse").unwrap())));
+    assert!(q.iter().any(|a| (a.side, a.slot, a.kind) == (1, 0, ActionKind::Move)));
     let end = built(&s, 3).state;
     assert!(end.mid_turn && end.queue.len == 0);
     assert_eq!(end.request, Request::Switch);
@@ -411,6 +418,69 @@ fn guard_split_averages_in_order_and_ends_for_the_one_that_leaves() {
     let st = built(&s, 4).state;
     assert_eq!((st.sides[0].mons[0].stats[1], st.sides[0].mons[0].stats[3]), (avg(1), avg(3)));
     assert_eq!(st.sides[1].mons[0].stats, i);
+}
+
+#[test]
+fn speed_swap_swaps_the_two_speeds_and_ends_for_the_one_that_leaves() {
+    let swap = ["|move|p1a: Garchomp|Speed Swap|p2a: Incineroar", "|-activate|p1a: Garchomp|move: Speed Swap|[of] p2a: Incineroar"];
+    let s = follow(&[
+        "|",
+        swap[0],
+        swap[1],
+        "|",
+        "|upkeep",
+        "|turn|2",
+        "|",
+        swap[0],
+        swap[1],
+        "|",
+        "|upkeep",
+        "|turn|3",
+        "|",
+        "|switch|p2a: Dragonite|Dragonite, L50|100/100",
+        "|",
+        "|upkeep",
+        "|turn|4",
+    ]);
+    let own = built(&s, 1).state;
+    let (g, i) = (own.sides[0].mons[0].stats, own.sides[1].mons[0].stats);
+    assert_ne!(g[4], i[4]);
+    let st = built(&s, 2).state;
+    assert_eq!((st.sides[0].mons[0].stats[4], st.sides[1].mons[0].stats[4]), (i[4], g[4]));
+    assert_eq!(st.sides[0].mons[0].stats[..4], g[..4]);
+    // a second swap gives each its own speed back; Incineroar left with its own stats
+    let st = built(&s, 3).state;
+    assert_eq!(st.sides[0].mons[0].stats[4], g[4]);
+    let st = built(&s, 4).state;
+    assert_eq!(st.sides[1].mons[0].stats, i);
+}
+
+#[test]
+fn an_item_swap_stopped_by_armor_tail_leaves_both_items_and_their_orders() {
+    let game = |used: bool| {
+        let mut body = vec!["|"];
+        if used {
+            body.extend_from_slice(&["|move|p1a: Garchomp|Switcheroo||[still]", "|cant|p2a: Incineroar|ability: Armor Tail|Switcheroo|[of] p1a: Garchomp"]);
+        }
+        body.extend_from_slice(&["|", "|upkeep", "|turn|2"]);
+        follow(&body)
+    };
+    // the user's own item swappable, then one no swap can take (a swap that went on would have failed: the
+    // hidden-target fill would apply)
+    for own in ["Choice Scarf", "Garchompite"] {
+        let items = |t: &mut [Vec<MonSpec>; 2]| {
+            t[0][0].item = it(own);
+            t[1][0].item = it("Sitrus Berry");
+        };
+        let used = built_with(&game(true), 2, items);
+        assert!(used.fills.iter().all(|f| f.rule != TRICK_UNSEEN), "{}", own);
+        let (st, plain) = (used.state, built_with(&game(false), 2, items).state);
+        assert!(!st.sides[0].mons[0].item.is_none());
+        for (side, slot) in [(0, 0), (1, 0)] {
+            let (a, b) = (&st.sides[side].mons[slot], &plain.sides[side].mons[slot]);
+            assert_eq!((a.item, a.item_order), (b.item, b.item_order), "{}", own);
+        }
+    }
 }
 
 #[test]
@@ -726,6 +796,25 @@ fn a_move_at_one_foe_that_went_at_both_pays_pressure_for_each_foe_standing() {
 }
 
 #[test]
+fn expanding_force_in_psychic_terrain_pays_pressure_on_both_foes_with_no_spread_tag() {
+    let game = |terrain: bool| {
+        let mut body = vec!["|"];
+        if terrain {
+            body.push("|-fieldstart|move: Psychic Terrain");
+        }
+        body.extend_from_slice(&["|move|p1a: Garchomp|Expanding Force|p2b: Sinistcha", "|-damage|p2b: Sinistcha|80/100", "|", "|upkeep", "|turn|2"]);
+        follow(&body)
+    };
+    let force = |t: &mut [Vec<MonSpec>; 2]| t[0][0].moves[3] = mv("Expanding Force");
+    let st = built_with(&game(true), 2, force).state;
+    let (now, max) = pp(&st, 0, 0, "Expanding Force");
+    assert_eq!(max - now, 2);
+    let st = built_with(&game(false), 2, force).state;
+    let (now, max) = pp(&st, 0, 0, "Expanding Force");
+    assert_eq!(max - now, 1);
+}
+
+#[test]
 fn a_mega_draws_one_ability_order_and_a_guard_draws_one() {
     let s = follow(&[
         "|",
@@ -914,6 +1003,27 @@ fn baton_pass_hands_the_boosts_on() {
     let st = built(&s, s.len() - 1).state;
     assert_eq!(st.sides[0].mons[2].boosts[0], 2);
     assert_eq!(st.sides[0].mons[0].boosts[0], 0);
+}
+
+#[test]
+fn a_substitute_handed_on_by_shed_tail_has_its_makers_hp() {
+    let s = follow(&[
+        "|",
+        "|move|p1a: Garchomp|Shed Tail|p1a: Garchomp",
+        "|-start|p1a: Garchomp|Substitute|[from] move: Shed Tail",
+        "|-damage|p1a: Garchomp|50/100",
+        "|",
+        "|switch|p1a: Dondozo|Dondozo, L50|100/100|[from] Shed Tail",
+        "|",
+        "|upkeep",
+        "|turn|2",
+    ]);
+    let st = built(&s, s.len() - 1).state;
+    let (g, d) = (st.sides[0].mons[0].maxhp, st.sides[0].mons[2].maxhp);
+    assert_ne!(g / 4, d / 4);
+    let p = &st.sides[0].pos[0];
+    let sub = p.volatiles[..p.nvolatiles as usize].iter().find(|v| v.id == conds::SUBSTITUTE).expect("the Substitute handed on");
+    assert_eq!(sub.hp, 2 * (g / 4) as i16);
 }
 
 #[test]
@@ -1697,7 +1807,7 @@ fn a_pokemon_off_the_field_keeps_the_flags_of_its_last_turn_start() {
 
 #[test]
 fn every_fill_rule_the_builder_gives_is_listed_once_with_a_text() {
-    let given = [TLOC_NOT_SHOWN, TLOC_DRAWN, TLOC_KEPT, STALE_FLAGS, PRESSURE_UNSEEN, SUB_DEALT, TRICK_UNSEEN, SUB_HIT, TWO_TURN_HIDDEN, DRAWN_LEAST, SLEEP_LEAST, DAMAGE_PERCENT];
+    let given = [TLOC_NOT_SHOWN, TLOC_DRAWN, TLOC_KEPT, STALE_FLAGS, PRESSURE_UNSEEN, SUB_DEALT, TRICK_UNSEEN, SUB_HIT, TWO_TURN_HIDDEN, DRAWN_LEAST, SLEEP_LEAST, DAMAGE_PERCENT, STATUS_BLOCK_UNSEEN, MID_QUEUE];
     for r in given {
         assert!(FILL_RULES.iter().any(|x| x.0 == r), "{}", r);
         assert_ne!(fill_text(r), r);
@@ -1740,7 +1850,9 @@ fn fill_id(name: &str) -> &'static str {
         "TWO_TURN_HIDDEN" => TWO_TURN_HIDDEN,
         "DRAWN_LEAST" => DRAWN_LEAST,
         "SLEEP_LEAST" => SLEEP_LEAST,
+        "STATUS_BLOCK_UNSEEN" => STATUS_BLOCK_UNSEEN,
         "DAMAGE_PERCENT" => DAMAGE_PERCENT,
+        "MID_QUEUE" => MID_QUEUE,
         _ => "",
     }
 }
@@ -2104,4 +2216,114 @@ fn a_fainted_mega_with_trace_keeps_looking() {
     let m = &st.sides[0].mons[0];
     assert!(m.fainted);
     assert_eq!((m.ability, m.ab_flags & abf::SEEK), (ab("Trace"), abf::SEEK));
+}
+
+#[test]
+fn a_status_move_with_no_target_shown_failing_on_its_user_beside_a_substitute_is_a_named_fill() {
+    let s = follow(&[
+        "|",
+        "|move|p1a: Garchomp|Substitute|p1a: Garchomp",
+        "|-start|p1a: Garchomp|Substitute",
+        "|-damage|p1a: Garchomp|75/100",
+        "|",
+        "|upkeep",
+        "|turn|2",
+        "|",
+        "|move|p2b: Sinistcha|Spore||[still]",
+        "|-fail|p2b: Sinistcha",
+        "|",
+        "|upkeep",
+        "|turn|3",
+    ]);
+    let b = built(&s, 3);
+    assert_eq!(b.state.sides[1].mons[1].move_last_turn_result, MoveResult::True);
+    assert!(b.fills.iter().any(|f| f.rule == STATUS_BLOCK_UNSEEN && f.side == 1 && f.at == 1));
+    assert!(built(&s, 2).fills.iter().all(|f| f.rule != STATUS_BLOCK_UNSEEN));
+}
+
+#[test]
+fn the_queue_at_a_mid_turn_replace_holds_the_later_movers_and_a_cut_there_ends_the_move() {
+    let body = [
+        "|",
+        "|move|p1a: Garchomp|U-turn|p2a: Incineroar",
+        "|-damage|p2a: Incineroar|80/100",
+        "|",
+        "|switch|p1a: Dondozo|Dondozo, L50|100/100|[from] U-turn",
+        "|move|p2b: Sinistcha|Matcha Gotcha|p1b: Kingambit|[spread] p1a,p1b",
+        "|-damage|p1a: Dondozo|90/100",
+        "|-damage|p1b: Kingambit|90/100",
+        "|move|p2a: Incineroar|Knock Off|p1b: Kingambit",
+        "|-damage|p1b: Kingambit|70/100",
+        "|move|p1b: Kingambit|Kowtow Cleave|p2b: Sinistcha",
+        "|-damage|p2b: Sinistcha|60/100",
+        "|",
+        "|upkeep",
+        "|turn|2",
+    ];
+    let whole = follow(&body);
+    let k = whole.iter().position(|x| x.decision.as_ref().map_or(false, |d| d.kind == Kind::MidReplace)).unwrap();
+    let b = built(&whole, k);
+    assert!(b.fills.iter().all(|f| f.rule != MID_QUEUE));
+    let q = b.state.queue.as_slice();
+    let moves: Vec<(u8, u8, MoveId)> = q.iter().filter(|a| a.kind == ActionKind::Move).map(|a| (a.side, a.slot, a.mv)).collect();
+    assert_eq!(moves.len(), 3);
+    for (side, slot, mv) in [(1, 1, "Matcha Gotcha"), (1, 0, "Knock Off"), (0, 1, "Kowtow Cleave")] {
+        assert!(moves.contains(&(side, slot, move_named(mv).unwrap())), "{}", mv);
+    }
+    assert!(q.windows(2).all(|w| w[1].kind == ActionKind::Residual || (w[0].priority, w[0].speed) >= (w[1].priority, w[1].speed)));
+    // the priority in tenths as the engine resolves it: these moves have none
+    assert!(q.iter().filter(|a| a.kind == ActionKind::Move).all(|a| a.priority == a.mv.data().priority as i16 * 10));
+    assert_eq!(q.last().map(|a| a.kind), Some(ActionKind::Residual));
+    // a log cut at the replace: the move before it is over, the same Pokémon queued with their moves unknown
+    let cut = follow(&body[..4]);
+    assert_eq!(cut.iter().filter(|x| x.decision.is_some()).count(), whole.iter().take(k + 1).filter(|x| x.decision.is_some()).count());
+    let c = built(&cut, k);
+    assert!(c.fills.iter().all(|f| f.rule != MID_QUEUE));
+    let mut cq: Vec<(u8, u8)> = c.state.queue.as_slice().iter().filter(|a| a.kind == ActionKind::Move).map(|a| (a.side, a.slot)).collect();
+    let mut wq: Vec<(u8, u8)> = moves.iter().map(|x| (x.0, x.1)).collect();
+    cq.sort();
+    wq.sort();
+    assert_eq!(cq, wq);
+    let (cm, wm) = (&c.state.sides[1].mons[0], &b.state.sides[1].mons[0]);
+    assert_eq!((cm.nattacked, cm.times_attacked), (wm.nattacked, wm.times_attacked));
+    assert!(cm.nattacked > 0);
+}
+
+#[test]
+fn a_pokemon_the_replace_asking_move_knocked_out_stays_queued_even_at_the_same_speed() {
+    // the same species on both sides: the user and the one it knocks out tie in priority and speed
+    let p2 = ["Garchomp", "Sinistcha", "Dragonite", "Talonflame", "Pelipper", "Gengar"];
+    let s = follow_rosters(
+        [P1, p2],
+        &[
+            "|",
+            "|move|p1a: Garchomp|U-turn|p2a: Garchomp",
+            "|-damage|p2a: Garchomp|0 fnt",
+            "|faint|p2a: Garchomp",
+            "|",
+            "|switch|p1a: Dondozo|Dondozo, L50|100/100|[from] U-turn",
+            "|move|p2b: Sinistcha|Matcha Gotcha|p1b: Kingambit|[spread] p1a,p1b",
+            "|-damage|p1a: Dondozo|90/100",
+            "|-damage|p1b: Kingambit|90/100",
+            "|move|p1b: Kingambit|Kowtow Cleave|p2b: Sinistcha",
+            "|-damage|p2b: Sinistcha|60/100",
+            "|",
+            "|upkeep",
+            "|",
+            "|switch|p2a: Dragonite|Dragonite, L50|100/100",
+            "|turn|2",
+        ],
+    );
+    let k = s.iter().position(|x| x.decision.as_ref().map_or(false, |d| d.kind == Kind::MidReplace)).unwrap();
+    let mut t = sheets();
+    t[1][0] = t[0][0];
+    let b = build(s[k].record.as_ref().unwrap(), [&t[0], &t[1]], &PICKS, s[k].decision.as_ref().unwrap(), &NO_OVERRIDES).unwrap();
+    let q = b.state.queue.as_slice();
+    let user = q.iter().find(|a| a.kind == ActionKind::Move && (a.side, a.slot) == (0, 1)).copied();
+    // the knocked-out one: still queued, its move not shown, at the user's priority and speed
+    let ko = q.iter().find(|a| a.kind == ActionKind::Move && (a.side, a.slot) == (1, 0)).copied().expect("the knocked-out one's action");
+    assert!(ko.mv.is_none());
+    assert_eq!(b.state.sides[0].mons[0].stats[4], b.state.sides[1].mons[0].stats[4]);
+    assert!(user.is_some());
+    assert_eq!(q.iter().filter(|a| a.kind == ActionKind::Move).count(), 3);
 }
