@@ -1,8 +1,8 @@
-﻿== 2026-12-06T01:26:51  [C:\Users\grich\Code\poke-champions-gym] job limit 3800 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-worst2.sh
+﻿== 2026-12-06T01:26:51  [C:\Users\<name>\Code\poke-champions-gym] job limit 3800 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-worst2.sh
     Finished `release` profile [optimized + debuginfo] target(s) in 0.07s
-snapshot in /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12/cg12b
+snapshot in /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12/cg12b
 == primarina: battle-1, turn 2 (seq 1), 7 players in one process
-champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12b\champions_gym\__init__.py 0.9.0.dev12
+champions_gym C:\Users\<name>\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12b\champions_gym\__init__.py 0.9.0.dev12
     call 1: 1161 positions, commit before 974 MB, max during 1060 MB (+86 MB, 75.9 KB/position)
     call 2: 2556 positions, commit before 1107 MB, max during 1222 MB (+115 MB, 46.1 KB/position)
     call 3: 17724 positions, commit before 1384 MB, max during 2469 MB (+1085 MB, 62.7 KB/position)
@@ -33,7 +33,7 @@ t2 v6 depth=4,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 
 anomalies []
 python exit 0
 == dragapult: battle-6, turn 5 (seq 4), 7 players in one process
-champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12b\champions_gym\__init__.py 0.9.0.dev12
+champions_gym C:\Users\<name>\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12b\champions_gym\__init__.py 0.9.0.dev12
     call 2: 1886 positions, commit before 1049 MB, max during 1195 MB (+146 MB, 79.3 KB/position)
     call 3: 12260 positions, commit before 1175 MB, max during 2764 MB (+1589 MB, 132.7 KB/position)
 t5 v0 depth=3,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 0 (logged 0) {'0': 0.0402, '8': -0.3245, '10': -0.3546} depth 3 pos 14853 6.9s
@@ -59,7 +59,7 @@ t5 v6 depth=4,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 
     mem ws 765 MB (peak 1956), commit 1226 MB (peak 2828) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 2004.8, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 2389.29, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.2719, 'worlds_left_out': 0}
 anomalies []
 python exit 0
-champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12b\champions_gym\__init__.py 0.9.0.dev12
+champions_gym C:\Users\<name>\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12b\champions_gym\__init__.py 0.9.0.dev12
     call 3: 3528 positions, commit before 1080 MB, max during 1334 MB (+254 MB, 73.7 KB/position)
 t4 v0 worlds=12,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 8 (logged 8) {'1': 0.1104, '8': 0.3179, '10': 0.2957} depth 3 pos 4353 1.7s
     mem ws 664 MB (peak 902), commit 1072 MB (peak 1334) budget {'cut': None, 'cut_reason': None, 'first_over': False, 'memory_estimated_mb': 608.6, 'memory_mb': 4096, 'memory_over': False, 'ms': 0, 'predicted_ms': 1575.34, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.3606, 'worlds_left_out': 0}

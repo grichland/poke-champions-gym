@@ -1,20 +1,20 @@
-﻿== 2026-12-06T00:38:01  [C:\Users\grich\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-soak.sh
+﻿== 2026-12-06T00:38:01  [C:\Users\<name>\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-soak.sh
 == pcsa's network, live player at budget 2000, 2 lookahead threads, 1 torch thread
 player lookahead@depth=3,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,budget_ms=2000,previewdraws=3,previewplayouts=1,previewms=3000,maxsame=4,maxswitches=2,threads=2, scorer pcsa, 9 battles x 2 passes; start: commit 920 MB, working set 514 MB
-battle   1 a/output/runs/20261205-170015-run\battle-1\cg-messages.jsonl 14 requests (14 answered)  14.1s | commit   1082 MB (peak   1236) ws    659 MB (peak    809) | decisions 13 fallback 0 scorer_memory 0
-battle   2 a/output/runs/20261205-170015-run\battle-2\cg-messages.jsonl  7 requests (7 answered)  10.9s | commit   1138 MB (peak   1438) ws    707 MB (peak    992) | decisions 19 fallback 0 scorer_memory 0
-battle   3 a/output/runs/20261205-170015-run\battle-3\cg-messages.jsonl  7 requests (7 answered)  12.0s | commit   1243 MB (peak   1438) ws    754 MB (peak    992) | decisions 25 fallback 0 scorer_memory 0
-battle   4 a/output/runs/20261205-170015-run\battle-4\cg-messages.jsonl  8 requests (8 answered)   9.4s | commit   1379 MB (peak   1465) ws    903 MB (peak    992) | decisions 32 fallback 0 scorer_memory 0
-battle   5 a/output/runs/20261205-170015-run\battle-5\cg-messages.jsonl  8 requests (8 answered)  10.5s | commit   1288 MB (peak   1521) ws    831 MB (peak   1049) | decisions 39 fallback 0 scorer_memory 0
-battle   6 a/output/runs/20261205-170015-run\battle-6\cg-messages.jsonl 16 requests (16 answered)  19.7s | commit   1352 MB (peak   2061) ws    867 MB (peak   1303) | decisions 54 fallback 0 scorer_memory 0
-battle   7 a/output/runs/20261205-174747-run\battle-1\cg-messages.jsonl 10 requests (10 answered)  10.3s | commit   1361 MB (peak   2061) ws    856 MB (peak   1303) | decisions 63 fallback 0 scorer_memory 0
-battle   8 a/output/runs/20261205-174747-run\battle-2\cg-messages.jsonl 11 requests (11 answered)  12.5s | commit   1299 MB (peak   2061) ws    820 MB (peak   1303) | decisions 73 fallback 0 scorer_memory 0
-battle   9 a/output/runs/20261205-174747-run\battle-3\cg-messages.jsonl 18 requests (18 answered)  22.8s | commit   1626 MB (peak   2061) ws   1052 MB (peak   1303) | decisions 90 fallback 0 scorer_memory 0
-battle  10 a/output/runs/20261205-170015-run\battle-1\cg-messages.jsonl 14 requests (14 answered)  14.8s | commit   1338 MB (peak   2061) ws    858 MB (peak   1303) | decisions 103 fallback 0 scorer_memory 0
-battle  11 a/output/runs/20261205-170015-run\battle-2\cg-messages.jsonl  7 requests (7 answered)  11.4s | commit   1413 MB (peak   2061) ws    926 MB (peak   1303) | decisions 109 fallback 0 scorer_memory 0
-battle  12 a/output/runs/20261205-170015-run\battle-3\cg-messages.jsonl  7 requests (7 answered)   9.4s | commit   1453 MB (peak   2061) ws    948 MB (peak   1303) | decisions 115 fallback 0 scorer_memory 0
-battle  13 a/output/runs/20261205-170015-run\battle-4\cg-messages.jsonl  8 requests (8 answered)   9.8s | commit   1531 MB (peak   2061) ws   1007 MB (peak   1303) | decisions 122 fallback 0 scorer_memory 0
-battle  14 a/output/runs/20261205-170015-run\battle-5\cg-messages.jsonl  8 requests (8 answered)  10.5s | commit   1435 MB (peak   2061) ws    963 MB (peak   1303) | decisions 129 fallback 0 scorer_memory 0
+battle   1 a/output/runs/run-A\battle-1\cg-messages.jsonl 14 requests (14 answered)  14.1s | commit   1082 MB (peak   1236) ws    659 MB (peak    809) | decisions 13 fallback 0 scorer_memory 0
+battle   2 a/output/runs/run-A\battle-2\cg-messages.jsonl  7 requests (7 answered)  10.9s | commit   1138 MB (peak   1438) ws    707 MB (peak    992) | decisions 19 fallback 0 scorer_memory 0
+battle   3 a/output/runs/run-A\battle-3\cg-messages.jsonl  7 requests (7 answered)  12.0s | commit   1243 MB (peak   1438) ws    754 MB (peak    992) | decisions 25 fallback 0 scorer_memory 0
+battle   4 a/output/runs/run-A\battle-4\cg-messages.jsonl  8 requests (8 answered)   9.4s | commit   1379 MB (peak   1465) ws    903 MB (peak    992) | decisions 32 fallback 0 scorer_memory 0
+battle   5 a/output/runs/run-A\battle-5\cg-messages.jsonl  8 requests (8 answered)  10.5s | commit   1288 MB (peak   1521) ws    831 MB (peak   1049) | decisions 39 fallback 0 scorer_memory 0
+battle   6 a/output/runs/run-A\battle-6\cg-messages.jsonl 16 requests (16 answered)  19.7s | commit   1352 MB (peak   2061) ws    867 MB (peak   1303) | decisions 54 fallback 0 scorer_memory 0
+battle   7 a/output/runs/run-B\battle-1\cg-messages.jsonl 10 requests (10 answered)  10.3s | commit   1361 MB (peak   2061) ws    856 MB (peak   1303) | decisions 63 fallback 0 scorer_memory 0
+battle   8 a/output/runs/run-B\battle-2\cg-messages.jsonl 11 requests (11 answered)  12.5s | commit   1299 MB (peak   2061) ws    820 MB (peak   1303) | decisions 73 fallback 0 scorer_memory 0
+battle   9 a/output/runs/run-B\battle-3\cg-messages.jsonl 18 requests (18 answered)  22.8s | commit   1626 MB (peak   2061) ws   1052 MB (peak   1303) | decisions 90 fallback 0 scorer_memory 0
+battle  10 a/output/runs/run-A\battle-1\cg-messages.jsonl 14 requests (14 answered)  14.8s | commit   1338 MB (peak   2061) ws    858 MB (peak   1303) | decisions 103 fallback 0 scorer_memory 0
+battle  11 a/output/runs/run-A\battle-2\cg-messages.jsonl  7 requests (7 answered)  11.4s | commit   1413 MB (peak   2061) ws    926 MB (peak   1303) | decisions 109 fallback 0 scorer_memory 0
+battle  12 a/output/runs/run-A\battle-3\cg-messages.jsonl  7 requests (7 answered)   9.4s | commit   1453 MB (peak   2061) ws    948 MB (peak   1303) | decisions 115 fallback 0 scorer_memory 0
+battle  13 a/output/runs/run-A\battle-4\cg-messages.jsonl  8 requests (8 answered)   9.8s | commit   1531 MB (peak   2061) ws   1007 MB (peak   1303) | decisions 122 fallback 0 scorer_memory 0
+battle  14 a/output/runs/run-A\battle-5\cg-messages.jsonl  8 requests (8 answered)  10.5s | commit   1435 MB (peak   2061) ws    963 MB (peak   1303) | decisions 129 fallback 0 scorer_memory 0
 14 battles in 179 s; commit after the warm-up: 1379 -> 1435 MB, trend +15.47 MB per battle; peak commit 2061 MB, peak working set 1303 MB; unanswered 0, errors 0, anomalies 4
 FAILED
 == exit 1 (0x00000001) after 182 s; peak process commit 2061 MB, peak job commit 2150 MB

@@ -1,4 +1,4 @@
-﻿== 2026-12-05T23:40:17  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-g0.sh
+﻿== 2026-12-05T23:40:17  [C:\Users\<name>\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-g0.sh
 warning: unused import: `players`
  --> players\tests\endgame.rs:9:5
   |
@@ -8,10 +8,10 @@ warning: unused import: `players`
   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
 warning: `players` (test "endgame") generated 1 warning
-   Compiling battle v0.1.0 (C:\Users\grich\Code\poke-champions-gym\battle)
-   Compiling emit v0.1.0 (C:\Users\grich\Code\poke-champions-gym\emit)
-   Compiling cg-engine v0.1.0 (C:\Users\grich\Code\poke-champions-gym\engine)
-   Compiling bench v0.1.0 (C:\Users\grich\Code\poke-champions-gym\bench)
+   Compiling battle v0.1.0 (C:\Users\<name>\Code\poke-champions-gym\battle)
+   Compiling emit v0.1.0 (C:\Users\<name>\Code\poke-champions-gym\emit)
+   Compiling cg-engine v0.1.0 (C:\Users\<name>\Code\poke-champions-gym\engine)
+   Compiling bench v0.1.0 (C:\Users\<name>\Code\poke-champions-gym\bench)
 warning: field `st` is never read
    --> bench\src\prob_check.rs:332:5
     |
@@ -23,7 +23,7 @@ warning: field `st` is never read
     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 --
 warning: `bench` (bin "prob_check" test) generated 1 warning
-   Compiling cg-bindings v0.1.0 (C:\Users\grich\Code\poke-champions-gym\bindings)
+   Compiling cg-bindings v0.1.0 (C:\Users\<name>\Code\poke-champions-gym\bindings)
 warning: `bench` (bin "prob_check") generated 1 warning (1 duplicate)
     Finished `release` profile [optimized + debuginfo] target(s) in 6m 55s
 build done

@@ -32,7 +32,7 @@ To run the audit again (the test `audit_pcsa_runs`, ignored by default and skipp
 
 ```
 source tools/build/env.sh
-CG_PCSA_RUNS=C:/Users/grich/Code/pcsa/output/runs CG_PCSA_BUILDS=C:/Users/grich/Code/pcsa/assets/sets/lookahead_builds.json cargo test --offline --release -p env --test world_quality -- --ignored audit_pcsa_runs --nocapture
+CG_PCSA_RUNS=C:/Users/<name>/Code/pcsa/output/runs CG_PCSA_BUILDS=C:/Users/<name>/Code/pcsa/assets/sets/lookahead_builds.json cargo test --offline --release -p env --test world_quality -- --ignored audit_pcsa_runs --nocapture
 ```
 
 pcsa's folder grows while it plays: after the third commit (no member noted `replaced` when its item stays;

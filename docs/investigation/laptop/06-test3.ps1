@@ -1,4 +1,4 @@
-$scr='C:\Users\grich\Code\pcsa\poke-engine-investigation'
+$scr='C:\Users\<name>\Code\pcsa\poke-engine-investigation'
 $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 "exetest dir now:"; Get-ChildItem "$scr\exetest" | Select Name,Length | Format-Table | Out-String
 for($i=1;$i -le 4;$i++){

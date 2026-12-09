@@ -15,7 +15,7 @@ Investigation date: 16 Nov 2026. Upstream checked: github.com/pmariglia/poke-eng
 ## 1. License
 
 **Read today:**
-- Local `LICENSE` (C:\Users\user\Code\research\pcsa-rl\poke-engine-eval\poke-engine\LICENSE): MIT License, "Copyright (c) 2024 pmariglia", standard MIT text.
+- Local `LICENSE` (C:\Users\<name>\Code\research\pcsa-rl\poke-engine-eval\poke-engine\LICENSE): MIT License, "Copyright (c) 2024 pmariglia", standard MIT text.
 - Local `Cargo.toml`: `license-file = "LICENSE"` (no SPDX `license` field), version 0.0.48, authors pmariglia.
 - GitHub API https://api.github.com/repos/pmariglia/poke-engine: `license.spdx_id` = MIT. Archived: false. Default branch main. Created 2020-03-22.
 - PyPI https://pypi.org/pypi/poke-engine/json: latest 0.0.48 (uploaded 2026-07-19), `license` field is **null**. Minor: the Python package metadata does not state a license. The LICENSE file in the repo is the source of truth.

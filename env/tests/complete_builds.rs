@@ -1,5 +1,5 @@
 //! Complete opposing builds in every world (`env::complete`, the owner's decision of 4 Dec 2026): the live
-//! cases of pcsa run 20261204-153645-run (Mega Charizard Y with Heat Wave, Torkoal with Scorching Sands,
+//! cases of pcsa run run-D (Mega Charizard Y with Heat Wave, Torkoal with Scorching Sands,
 //! Rhyperior with no build in the pool), the function match (`movefix`), Ditto, legality of every build
 //! over many worlds of played games, and determinism.
 

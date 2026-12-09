@@ -1,4 +1,4 @@
-== 2026-12-06T01:33:55  [C:\Users\grich\Code\cg-innerblend]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-m3.sh
+== 2026-12-06T01:33:55  [C:\Users\<name>\Code\cg-innerblend]  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-m3.sh
 ### CG_MEASURE=12,3,200 CG_MEASURE_OPTS=,blend=0.5,unseen=1
 test measure_root_margin ... 87 decisions (12 games, 3 worlds),blend=0.5,unseen=1
 | arm | root actions searched (mean) | decisions with an action added | positions (sum) | x rootmargin=0 | ms (sum) | choice differs from rootmargin=0 | agrees with rootkeep=11 |

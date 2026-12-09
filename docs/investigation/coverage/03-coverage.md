@@ -12,8 +12,8 @@ Verified (script output):
   - **live**: `pcsa/assets/sets/seen_builds.json`, 558 distinct opposing builds, 1,919 count-weighted observations, 795 source battles.
   - **ladder**: `top_builds.json`, 157,310 ladder battles, 209 species with usage, builds weighted by 10^score.
 - A Mega form counts as its own species row (weight = share of slots holding its stone) and its Mega ability is added to the ability table, so species and ability shares can sum above 100%.
-- "Used" = anything with weight in pool, live or the gold team, plus every build of a used species in the catalog, the seen builds of the 20 ladder files and the frozen sets. Result: 298 species (227 excluding Mega forms), 366 moves, 124 items, 167 abilities. This does not reproduce the earlier 252 / 377 / 147 / 163. I could not find the script that produced those, so their definition is unknown; mine are the same order of size. Names that did not map to a Showdown species (Vivillon patterns, Florges colours, Furfrou-Dandy; about 57 observations) fall back to the base species.
-- Gold team: `runs/team-gold/team.txt` (Gholdengo, Garchomp-Mega-Z, Golisopod-Mega, Primarina, Mamoswine, Cinderace).
+- "Used" = anything with weight in pool, live or Team G, plus every build of a used species in the catalog, the seen builds of the 20 ladder files and the frozen sets. Result: 298 species (227 excluding Mega forms), 366 moves, 124 items, 167 abilities. This does not reproduce the earlier 252 / 377 / 147 / 163. I could not find the script that produced those, so their definition is unknown; mine are the same order of size. Names that did not map to a Showdown species (Vivillon patterns, Florges colours, Furfrou-Dandy; about 57 observations) fall back to the base species.
+- Team G (audit test team): Gholdengo, Garchomp-Mega-Z, Golisopod-Mega, Primarina, Mamoswine, Cinderace.
 
 ## 2. How status was decided, and how far to trust it
 
@@ -39,7 +39,7 @@ Whole legal universe: species a95/b288/c9; moves a220/b175/c120; items a144/d22;
 
 Of the 57 used (c) moves, 28 are low or medium handler-only guesses, 3 are low, the rest are data mismatches or missing fields. The 8 (c) species are Mega forms (Garchomp-Mega-Z, Golisopod-Mega, Lucario-Mega-Z, Absol-Mega-Z, Starmie-Mega, Drampa-Mega) plus Aegislash and Rotom.
 
-## 4. Gold team gaps (verified)
+## 4. Team G gaps (verified)
 - Garchomp-Mega-Z: engine ability Sand Force, Showdown Levitate. Golisopod-Mega: engine Emergency Exit, Showdown Tough Claws. Together about 7.5% of pool slots; Emergency Exit also has no code.
 - Make It Rain: engine bp 95 / acc 100, Showdown mod 120 / 95.
 - Sparkling Aria: the burn-cure status token (SPARKLINGARIA) exists in the enum only.
@@ -81,7 +81,7 @@ Ranked by pool share. This is the start of the fix list; (c) rows with `low` or 
 | 29 | moves | Temper Flare | 0.54% | 0.63% | 0.83% |  | c | medium | Showdown handlers with no engine code: basePowerCallback |
 | 30 | abilities | Cute Charm | 0.53% | 0.68% | 0.27% |  | c | medium | in enum, no code reference; Showdown handlers onDamagingHit |
 
-## 6. Top 50 of each category (pool / live / ladder share; gold = on our team)
+## 6. Top 50 of each category (pool / live / ladder share; gold = on Team G)
 
 ### Top 50 species
 

@@ -1,4 +1,4 @@
-﻿== 2026-12-06T01:26:05  [C:\Users\grich\Code\poke-champions-gym] job limit 3800 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-r3.sh
+﻿== 2026-12-06T01:26:05  [C:\Users\<name>\Code\poke-champions-gym] job limit 3800 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-r3.sh
 python-ext.sh: wrote python/champions_gym/_cg.cp312-win_amd64.pyd
 ..................                                                       [100%]
 18 passed in 24.45s

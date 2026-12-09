@@ -1,4 +1,4 @@
-﻿== 2026-12-06T00:21:25  [C:\Users\grich\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-py2.sh
+﻿== 2026-12-06T00:21:25  [C:\Users\<name>\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-py2.sh
 .                                                                        [100%]
 1 passed, 190 deselected in 444.81s (0:07:24)
 == exit 0 (0x00000000) after 446 s; peak process commit 803 MB, peak job commit 897 MB

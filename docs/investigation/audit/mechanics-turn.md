@@ -1,6 +1,6 @@
 # Audit: TURN STRUCTURE (mechanics-turn)
 
-Slice: turn structure, not a CSV. `used` is "-" for every row (no CSV). Showdown root (SD) = `C:\Users\user\Code\pokemon_champions\pcsa\.tools\vendor\pokemon-showdown`; engine root (E) = `...\research\pcsa-rl\poke-engine-eval\poke-engine\src`. Read-only audit, nothing was run. Cargo features `champions` + `bss` (bss = champions; NO gen9 or terastallization feature is on, so every `cfg(feature="gen9")` arm is dead: only `champions` or `not(gen4)` style arms count). Builds on `investigation/02-format-support.md`; items it already reported are only referenced, new facts are marked NEW.
+Slice: turn structure, not a CSV. `used` is "-" for every row (no CSV). Showdown root (SD) = `C:\Users\<name>\Code\pokemon_champions\pcsa\.tools\vendor\pokemon-showdown`; engine root (E) = `...\research\pcsa-rl\poke-engine-eval\poke-engine\src`. Read-only audit, nothing was run. Cargo features `champions` + `bss` (bss = champions; NO gen9 or terastallization feature is on, so every `cfg(feature="gen9")` arm is dead: only `champions` or `not(gen4)` style arms count). Builds on `investigation/02-format-support.md`; items it already reported are only referenced, new facts are marked NEW.
 
 Abbreviations: GI = `E/genx/generate_instructions.rs`; BA = `SD/sim/battle-actions.ts`; B = `SD/sim/battle.ts`; Q = `SD/sim/battle-queue.ts`; CS = `SD/data/mods/champions/scripts.ts`.
 

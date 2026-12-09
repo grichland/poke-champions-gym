@@ -1,7 +1,7 @@
 # Starts rig runs in parallel, each in its own window, on a copy of the current rig build.
 # usage: powershell -File 2026-11-18-sim-rowhunt-launch.ps1 TAG "pool:seed:n,pool:seed:n,..."
 param([string]$tag, [string]$spec)
-$repo = "C:\Users\user\Code\pokemon_champions\poke-engine"
+$repo = "C:\Users\<name>\Code\pokemon_champions\poke-engine"
 $snap = Join-Path $repo "target\rowhunt"
 New-Item -ItemType Directory -Force $snap | Out-Null
 $exe = Join-Path $snap "rig-$tag.exe"

@@ -11,12 +11,12 @@ Read-only investigation. Nothing was built or run. "V" = verified by reading cod
 6. Missing outright: Disable and Torment/Imprison enforcement, Eject Button and Red Card (both legal in M-C), Emergency Exit/Wimp Out, Illusion, Imposter/Transform, Stance Change. Emergency Exit is the base-form ability of the user's Golisopod.
 7. Confusion never expires, partial trapping never expires, Outrage-type locks are fixed at 3 turns, freeze has no guaranteed 3rd-turn thaw (small patches).
 8. Format rules are fine: no Tera/Dynamax/Z, 60-option bring-3 preview, SP-to-stat formula identical at level 50, sleep/para/thaw/salt-cure/crit constants match, Item Clause is validation-only.
-9. Showdown copy used: `C:\Users\user\Code\pcsa\.tools\vendor\pokemon-showdown` (HEAD c0845f33d, V via git). The path in the brief (`research\pcsa-rl\node_modules\pokemon-showdown`) does not exist.
+9. Showdown copy used: `C:\Users\<name>\Code\pcsa\.tools\vendor\pokemon-showdown` (HEAD c0845f33d, V via git). The path in the brief (`research\pcsa-rl\node_modules\pokemon-showdown`) does not exist.
 10. Champions mod overrides: 257 move entries (190 "Past", 11 re-enabled, 25 BP, 15 PP, 5 accuracy, 8 flags, ~15 behaviour), 251 item entries (167 Past, 83 re-enabled incl. 81 mega stones, 1 Eject Button logic), 16 ability entries, 3 condition entries, 7 script hooks.
 
 ## Legend
-- S = `C:\Users\user\Code\pcsa\.tools\vendor\pokemon-showdown` (Showdown). `S/mod` = `S/data/mods/champions`.
-- E = `C:\Users\user\Code\research\pcsa-rl\poke-engine-eval\poke-engine\src` (poke-engine 0.0.48, features `bss` = `champions`; no `terastallization`).
+- S = `C:\Users\<name>\Code\pcsa\.tools\vendor\pokemon-showdown` (Showdown). `S/mod` = `S/data/mods/champions`.
+- E = `C:\Users\<name>\Code\research\pcsa-rl\poke-engine-eval\poke-engine\src` (poke-engine 0.0.48, features `bss` = `champions`; no `terastallization`).
 - Format: `config/formats.ts:275-280` = `[Gen 9 Champions] BSS Reg M-C`, mod `champions`, ruleset `['Flat Rules', 'VGC Timer']`. The mod redefines Flat Rules at `S/mod/rulesets.ts:~28-33`: Obtainable, Team Preview, Species Clause, Nickname Clause, Item Clause = 1, Adjust Level = 50, Picked Team Size = Auto, Min Team Size = 6, Cancel Mod; bans Mythical and Restricted Legendary. There is NO Sleep Clause, NO Endless Battle Clause, NO OHKO/Evasion clause in this format.
 
 ## Table

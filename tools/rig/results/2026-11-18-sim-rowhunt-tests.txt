@@ -1,6 +1,6 @@
-   Compiling poke-engine v0.0.48 (C:\Users\user\Code\pokemon_champions\poke-engine\engine)
-   Compiling rig v0.1.0 (C:\Users\user\Code\pokemon_champions\poke-engine\rig)
-   Compiling bench v0.1.0 (C:\Users\user\Code\pokemon_champions\poke-engine\bench)
+   Compiling poke-engine v0.0.48 (C:\Users\<name>\Code\pokemon_champions\poke-engine\engine)
+   Compiling rig v0.1.0 (C:\Users\<name>\Code\pokemon_champions\poke-engine\rig)
+   Compiling bench v0.1.0 (C:\Users\<name>\Code\pokemon_champions\poke-engine\bench)
     Finished `release` profile [optimized + debuginfo] target(s) in 20.16s
      Running unittests src\random_play.rs (target\release\deps\random_play-6373d14ccdc6caba.exe)
 

@@ -1,4 +1,4 @@
-﻿== 2026-12-05T23:57:05  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-g4b.sh
+﻿== 2026-12-05T23:57:05  [C:\Users\<name>\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-g4b.sh
      Running tests\game.rs (target\release\build\env/20da227f3ca5210d\out\game-20da227f3ca5210d.exe)
 
 running 2 tests

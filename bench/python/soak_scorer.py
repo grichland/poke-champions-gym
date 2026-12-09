@@ -8,9 +8,9 @@ the committed memory over the battles after the first few (least squares, MB per
 (exit 1) when the memory grows by more than `--max-growth` MB per battle, the peak passes `--max-peak-mb`, or a
 request found no answer.
 
-    PY=/c/Users/grich/Code/pcsa/.venv/Scripts/python.exe   (read-only: for torch and pcsa's network)
-    PYTHONPATH="python;C:/Users/grich/Code/pcsa/src" $PY bench/python/soak_scorer.py \\
-        --runs C:/Users/grich/Code/pcsa/output/runs/20261205-170015-run --passes 2 --scorer pcsa
+    PY=/c/path/to/pcsa/.venv/Scripts/python.exe   (read-only: for torch and pcsa's network)
+    PYTHONPATH="python;C:/path/to/pcsa/src" $PY bench/python/soak_scorer.py \\
+        --runs C:/path/to/pcsa/output/runs/run-A --passes 2 --scorer pcsa
     PYTHONPATH=python cg-venv/Scripts/python.exe bench/python/soak_scorer.py --runs DIR --scorer material
 
 `--player` is the lookahead option string (default: pcsa's live player with a 2000 ms budget and short previews, so a
@@ -29,7 +29,7 @@ import time
 
 LIVE = ("lookahead@depth=3,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,budget_ms=2000,previewdraws=3,previewplayouts=1,"
         "previewms=3000,maxsame=4,maxswitches=2,threads=2")
-CHECKPOINT = "C:/Users/grich/Code/pcsa/assets/models/league-trained-00400.pt"
+CHECKPOINT = os.path.join(os.environ.get("PCSA_ROOT", ""), "assets/models/league-trained-00400.pt")
 
 
 def memory() -> dict:

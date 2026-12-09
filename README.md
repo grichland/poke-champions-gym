@@ -40,7 +40,8 @@ nothing in the engine or the package needs it.
 - Windows x64 (the only platform built and tested so far).
 - Rust stable for `x86_64-pc-windows-gnu`, installed with rustup (`~/.cargo`, `~/.rustup`).
 - [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (ucrt, x86_64) as the C toolchain and linker.
-  `tools/build/env.sh` finds it from `LLVM_MINGW`, else from `x86_64-w64-mingw32-clang` on `PATH`.
+  `tools/build/env.sh` finds it from `LLVM_MINGW`, else from `tools/build/local.env` (untracked; a line
+  `LLVM_MINGW=/c/path/to/llvm-mingw`), else from `x86_64-w64-mingw32-clang` on `PATH`.
 - Python 3.12 (x64). numpy is optional (see below).
 - Git Bash for the build scripts.
 - The crates in `Cargo.lock` (pyo3 and its dependencies) in the cargo cache. The commands below use
@@ -270,13 +271,13 @@ default), and the shipped pool updated to pcsa's latest exports with 42 broken s
     gains `damage` (counted only with `damage_hard`); rule counts `damage` and `speed_item`.
 
   Real cases (`env/tests/evidence_dev13.rs`, replayed from pcsa run 20261205-170015 over the live table's rows,
-  pcsa bebd4a0): case 1 (battle 20261205T173318) their Dragapult's Dragon Darts KO'd our Choice Scarf Garchomp
+  pcsa bebd4a0): case 1 (battle b0152) their Dragapult's Dragon Darts KO'd our Choice Scarf Garchomp
   (231) before it acted: a one-sided fact at 231; no Dragapult of that table reaches it, so every world's
   Dragapult now holds a Choice Scarf (the speed facts were dropped before: Choice Band and Focus Sash ones),
   Adamant above 80% of the weight (the first dart's 104); with pcsa's next table (0dfcc8e) the Scarf builds are
-  drawn as they are. Case 3 (20261205T170107): our Thunderbolt took Primarina from 100% to 63%; at the turn-2
+  drawn as they are. Case 3 (b0147): our Thunderbolt took Primarina from 100% to 63%; at the turn-2
   decision Assault Vest Modest holds 83% of its worlds' weight (25% before; 100% with `damage_hard=1`), more after
-  the second Thunderbolt. Case 4 (20261205T170945): Gyarados's Earthquake took 83 from our Froslass; Adamant
+  the second Thunderbolt. Case 4 (b0148): Gyarados's Earthquake took 83 from our Froslass; Adamant
   holds 100% of its weight (54% before); Lucario-Mega-Z's speed repair now spends every point (HP first).
 
   Gate (`bench/src/evidence_gate.rs`, true builds known in simulation; now with `speed_one` and `damage`:
@@ -871,7 +872,7 @@ A teams file (teams.json) is a list of teams. A team is a list of six sets, or a
 ```json
 [
  [{"species": "Garchomp", ...}, ... six sets],
- {"date": "2026-12-05", "source": "pcsa-ladder", "id": "20261205T013408-5104eb96", "team": [... six sets]}
+ {"date": "2026-12-05", "source": "pcsa-ladder", "id": "team-slug", "team": [... six sets]}
 ]
 ```
 
@@ -971,7 +972,7 @@ and plays exactly as before.
 
 ```json
 {"date": "2026-12-04", "source": "pcsa-ladder", "id": "bellibolt-gyarados-...", "weight": 3,
- "brings": [{"battle": "20261204T142945-7f9c63f4", "brought": [0, 5, 3], "lead": 0}],
+ "brings": [{"battle": "b0001", "brought": [0, 5, 3], "lead": 0}],
  "team": [
   {"species": "Ninetales-Alola",
    "builds": [{"species": "Ninetales-Alola", "item": "Light Clay", ..., "share": 0.6},
@@ -1608,9 +1609,9 @@ JSON line per game is appended to `--out` (a rerun skips finished games), and a 
 depth reached and the budget's cuts) goes to `<out>.summary.md` and `.summary.json`:
 
 ```
-PY=/c/Users/grich/Code/pcsa/.venv/Scripts/python.exe        # torch; used read-only
+PY=/c/path/to/pcsa/.venv/Scripts/python.exe        # torch; used read-only
 bash tools/build/python-ext.sh $PY                          # this repo's extension for that interpreter
-export PYTHONPATH="python;C:/Users/grich/Code/pcsa/src"
+export PYTHONPATH="python;C:/path/to/pcsa/src"
 $PY bench/python/tune_lookahead.py compare --a pcsa+depth=2 --b pcsa --anchors --pairs 200 --budgets 4000 --out bench/results/d2.jsonl
 $PY bench/python/tune_lookahead.py sweep --grid "blend=0.2,0.8;keeptheirs=2,4" --baseline pcsa --pairs 200 --budgets 4000 --out bench/results/sweep.jsonl
 $PY bench/python/tune_lookahead.py summary --out bench/results/sweep.jsonl

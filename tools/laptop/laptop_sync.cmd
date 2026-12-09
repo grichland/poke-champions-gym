@@ -1,7 +1,8 @@
 @echo off
 rem Runs on the laptop: bring the repo to the commit in the bundle copied by sync.sh.
 setlocal
-set ROOT=C:\Users\grich\Code\pcsa
+if not defined LAPTOP_ROOT (echo set LAPTOP_ROOT & exit /b 1)
+set ROOT=%LAPTOP_ROOT%
 set REPO=%ROOT%\champions-gym
 set BUNDLE=%ROOT%\champions-gym.bundle
 if not exist "%REPO%\.git" (

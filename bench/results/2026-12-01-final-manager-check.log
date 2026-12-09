@@ -4,12 +4,12 @@ decision types (turn, pivot, forced exit, revival, fainted): [69036, 1040, 109, 
 violations: {'range': 0, 'ko': 0, 'minus1_oracle': 300, 'mask_tail': 0, 'preview': 0, 'opp_rows': 0, 'kind': 0, 'prior_live': 0, 'plain_vs_oracle': 807, 'out_of_range': 0}
 cg-venv\Scripts\python.exe : Traceback (most recent call last):
 At line:1 char:328
-+ ... H='python'; cg-venv\Scripts\python.exe "C:\Users\grich\AppData\Local\ ...
++ ... H='python'; cg-venv\Scripts\python.exe "C:\Users\<name>\AppData\Local\ ...
 +                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     + CategoryInfo          : NotSpecified: (Traceback (most recent call last)::String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError
  
-  File "C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\final
+  File "C:\Users\<name>\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\final
 _check.py", line 69, in <module>
     assert all(v == 0 for k, v in bad.items() if k != "plain_vs_oracle"), bad
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

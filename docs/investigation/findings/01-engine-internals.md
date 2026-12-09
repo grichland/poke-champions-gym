@@ -1,6 +1,6 @@
 # 01 - poke-engine internals (commit f7b147f, v0.0.48)
 
-Root: `C:\Users\user\Code\research\pcsa-rl\poke-engine-eval\poke-engine` (all paths below relative to it; `src/genx/...` means `src/genx/`). Read-only study, nothing was built or run. "Verified" = read in code with file:line. "Inferred" = my reasoning, not run.
+Root: `C:\Users\<name>\Code\research\pcsa-rl\poke-engine-eval\poke-engine` (all paths below relative to it; `src/genx/...` means `src/genx/`). Read-only study, nothing was built or run. "Verified" = read in code with file:line. "Inferred" = my reasoning, not run.
 
 ## Summary
 - This checkout is already Champions-aware: features `champions` and `bss` exist (`Cargo.toml:41-42`), with BSS team preview (60 options), Mega Evolution, Champions stat points, sleep/paralysis/thaw changes, Champions move edits. Tera is compiled out unless `terastallization` (gen9-only).

@@ -4,7 +4,7 @@ Read-only reading of the Python players, written 17 Nov 2026 for the step-10 cod
 Ids: MD-n and T-n are rules (max damage, tower), PS-n are things a Battle will not have, PS-B n are
 suspected bugs or accidents, PS-Q n are open decisions for the user.
 
-Source key (all paths under `C:\Users\user\Code\pokemon_champions\`):
+Source key (all paths under `C:\Users\<name>\Code\pokemon_champions\`):
 
 | Short | File |
 |---|---|

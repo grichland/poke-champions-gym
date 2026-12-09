@@ -1,5 +1,5 @@
 {
- "ckpt": "C:/Users/user/Code/pokemon_champions/pcsa-former/runs/league-20261118-g/iter-00125.pt",
+ "ckpt": "C:/Users/<name>/Code/pokemon_champions/pcsa-former/runs/league-run-g/iter-00125.pt",
  "streams": 21,
  "total": {
   "after": 92,

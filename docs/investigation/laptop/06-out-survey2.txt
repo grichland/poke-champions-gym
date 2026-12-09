@@ -22,7 +22,7 @@ start_visible.ps1  -a----
 
 
 ===== pyvenv.cfg =====
-home = C:\Users\grich\Code\pcsa\tools\python312
+home = C:\Users\<name>\Code\pcsa\tools\python312
 implementation = CPython
 uv = 0.13.8
 version_info = 3.12.10
@@ -131,15 +131,15 @@ wrapt-2.5.2.dist-info
 yarl-1.25.1.dist-info
 
 ===== node search =====
-C:\Users\grich\Code\pcsa\pcsa\.tools\node\node.exe
+C:\Users\<name>\Code\pcsa\pcsa\.tools\node\node.exe
 
 ===== showdown search =====
-C:\Users\grich\Code\pcsa\pcsa\.tools\vendor\pokemon-showdown
+C:\Users\<name>\Code\pcsa\pcsa\.tools\vendor\pokemon-showdown
 
 ===== wsl status =====
 wsl : The Windows Subsystem for Linux is not installed. You 
 can install by running 'wsl.exe --install'.
-At C:\Users\grich\Code\pcsa\poke-engine-investigation\06-survey2.ps1:8 char:25
+At C:\Users\<name>\Code\pcsa\poke-engine-investigation\06-survey2.ps1:8 char:25
 + Sec 'wsl status'; $o = (wsl --status 2>&1 | Out-String) -replace "`0" ...
 +                         ~~~~~~~~~~~~~~~~~
     + CategoryInfo          : NotSpecified: (The Wind...stall'.:String) [], RemoteException
@@ -156,7 +156,7 @@ For more information please visit https://aka.ms/wslinstall
 ===== wsl list =====
 wsl : The Windows Subsystem for Linux is not installed. You 
 can install by running 'wsl.exe --install'.
-At C:\Users\grich\Code\pcsa\poke-engine-investigation\06-survey2.ps1:9 char:23
+At C:\Users\<name>\Code\pcsa\poke-engine-investigation\06-survey2.ps1:9 char:23
 + Sec 'wsl list'; $o = (wsl -l -v 2>&1 | Out-String) -replace "`0",'';  ...
 +                       ~~~~~~~~~~~~~~
     + CategoryInfo          : NotSpecified: (The Wind...stall'.:String) [], RemoteException
@@ -221,7 +221,7 @@ WindowsPowerShell
 .codex
 .copilot
 git : fatal: not a git repository (or any of the parent directories): .git
-At C:\Users\grich\Code\pcsa\poke-engine-investigation\06-survey2.ps1:11 char:17
+At C:\Users\<name>\Code\pcsa\poke-engine-investigation\06-survey2.ps1:11 char:17
 + Sec 'pcsa git'; git -C $root log -1 --format="%h %ad %s" 2>&1
 +                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     + CategoryInfo          : NotSpecified: (fatal: not a gi...ectories): .git:String) [], RemoteException

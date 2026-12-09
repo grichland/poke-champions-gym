@@ -13,7 +13,7 @@ game by the real rules, with a Python gym interface on top. It began from poke-e
 **First milestone:** tower vs max damage playing full games on the engine. A training plan is made after
 that, separately.
 
-Why: the bot is stuck near 1700 rating; the target is Master Ball 1 (about 1920). Training on Showdown plus
+Why: the bot's ladder strength is below the target tier. Training on Showdown plus
 poke-env runs at about 12 games a second per machine. The strongest known bot in the format trained on about
 330 million self-play games on a custom Rust engine.
 
@@ -62,7 +62,7 @@ team-preview playouts, removing Showdown and poke-env from `pcsa` and research.
 - **Findings and questions carry ids** that never change (see `gaps/INDEX.md`).
 - **Machines:** small jobs on the desktop (builds, unit tests, data dumps, single-battle checks). Larger
   jobs on the laptop: `ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes USER@LAPTOP_HOST`
-  (Windows 11, 24 cores, 32 GB, RTX 5070 8 GB; everything under `C:\Users\grich\Code\pcsa`). Over ssh, write
+  (Windows 11, 24 cores, 32 GB, RTX-class GPU; everything under `C:\Users\<name>\Code\pcsa`). Over ssh, write
   a script file, copy it and run the file; inline PowerShell breaks on quoting. No reboot or settings change
   on the laptop without asking.
 - **Limits:** under 28 GB of memory per machine; benchmarks capped at 10 minutes; any task longer than a few
@@ -79,7 +79,7 @@ team-preview playouts, removing Showdown and poke-env from `pcsa` and research.
 
 ## 5. Where things are
 
-Everything is under `C:\Users\user\Code\pokemon_champions\`.
+Everything is under `C:\Users\<name>\Code\pokemon_champions\`.
 
 | Path | What |
 |---|---|
@@ -89,7 +89,7 @@ Everything is under `C:\Users\user\Code\pokemon_champions\`.
 | `research\pcsa-rl\rl2\opponents\tower.py` | the tower player's rules today (Python, poke-env) |
 | `pcsa\src\pcsa\players\max_damage.py` | the max-damage player's rules today |
 | `research\pcsa-rl\rl2\sim_oracle.js` | in-process Showdown; starting point for the test recorder |
-| `research\pcsa-rl\runs\team-gold\team.txt` | the gold team: Gholdengo, Garchomp (Mega Z), Golisopod (Mega), Primarina, Mamoswine, Cinderace |
+| Team G (audit test team) | Gholdengo, Garchomp (Mega Z), Golisopod (Mega), Primarina, Mamoswine, Cinderace |
 | `docs\investigation\low-latency-recovered\` | the raw observation's code and column table: the specification of the gym's observation |
 
 Target layout of this repo (folders are created when first needed):
@@ -117,7 +117,7 @@ bench/                  benchmarks and recorded results
 | 3 | Data comparison by program (every number, type and flag) | done 17 Nov (`data-diff/09-data-diff.md`): engine compiled and dumped; 23 moves, 6 Megas, 22 items and 1 ability have real data errors; the first read had found all but one (X4) |
 | 4 | Check the audit four ways (below) | done 17 Nov (`docs/investigation/audit/completeness.md`): 657 used rows read twice; 3 real faults and about 14 details added (SR ids); every entry named by `pcsa`, by Showdown's handlers and by the descriptions has a row. Not done: the 10% sample of unused rows |
 | 5 | Gap register: grouped by cause, sized, ranked by usage; shown to the user before code changes | done 17 Nov (`gaps/INDEX.md`, "Work list by cause": 30 groups W1 to W30 over 291 findings); waiting for the user's review |
-| 6 | Set up the build: import at `f7b147f`, build on the desktop, toolchain to the laptop, speed baseline, take the upstream fixes, delete unused code | done 17 Nov: imported (commit 05c549a); builds on both machines; 956 engine tests pass; toolchain on the laptop under `C:\Users\grich\Code\pcsa\tools\rust`; the four upstream pull requests read, none taken as a patch (X5 to X8 in the register); baseline about 22,600 battles/s on the desktop and 26,300 on the laptop, one process (`bench/results/`); generations 1 to 8, Tera branches and the tree search deleted with tests, benchmark counts and data dump unchanged |
+| 6 | Set up the build: import at `f7b147f`, build on the desktop, toolchain to the laptop, speed baseline, take the upstream fixes, delete unused code | done 17 Nov: imported (commit 05c549a); builds on both machines; 956 engine tests pass; toolchain on the laptop under `C:\Users\<name>\Code\pcsa\tools\rust`; the four upstream pull requests read, none taken as a patch (X5 to X8 in the register); baseline about 22,600 battles/s on the desktop and 26,300 on the laptop, one process (`bench/results/`); generations 1 to 8, Tera branches and the tree search deleted with tests, benchmark counts and data dump unchanged |
 | 7 | Test rig: Showdown recorder with forced outcomes, state snapshot, comparer, data check | built 17 Nov (`tools/rig/CONTRACT.md`, `tools/showdown-oracle/`, `rig/`, `tools/rig/driver.py`, `report.py`, `triage.py`). First run, 500 battles: 48.4% of steps exact, 29.1% damage only, 19.0% other, with the PP shortcut set aside. Triage: 69 causes already in the register, 12 missed (N1 to N13). Open: five rig faults from the triage, probabilities recorded but not compared, no driver timeout |
 | 8 | Core rewrite: one outcome per turn, exact damage, turn pipeline and end-of-turn order, statuses and field | running. Stage 1 done 17 Nov (`engine/src/sim/`): generated tables, copyable State (1,660 bytes), outcome source, turn skeleton, about 70 hook points. Plain battles: 3,000 battles, 64,510 steps, all identical to Showdown with outcomes forced; damage fixture 4,800 cases exact; about 27,900 battles/s. Stage 2 done 17 Nov: statuses, volatiles, 152 moves with their own rules, the end-of-turn order; 433 of 515 legal moves inside; 5,000 + 2,000 + 2,400 battles all identical, every pool move exercised at least 130 times; State 2,064 bytes; about 31,000 battles/s plain and 13,800 on stage-2 battles. Deferred: Skill Swap (needs abilities), Imprison (needs a "choice refused" reply). Stage 3 done 17 Nov (weather, terrain, rooms, screens, hazards, Wish, Future Sight, Revival Blessing): 492 of 515 moves inside; agent's runs 11,800 battles and the manager's fresh-seed check 5,000 battles (161,584 steps) all identical, 0 tape errors; 994 tests; State 2,240 bytes; about 28,700 battles/s plain, 13,100 stage-2, 11,300 stage-3 battles. Left for step 9: 14 moves that need items, 6 that need abilities, Skill Swap, Imprison. Stage 4 done 17 Nov (abilities): 300 of 318 abilities, the ability-changing moves, Imprison, refused choices in the rig; agent's runs 12,000 battles and the manager's fresh-seed check 5,400 battles (161,115 steps) all identical, 0 tape errors; 1,007 tests; State 2,464 bytes; 6 to 12% slower than stage 3 on the same pools. Stage 5 done 18 Nov (items, Mega Evolution, item moves, remaining abilities): 515 of 515 moves, 166 of 166 items, 82 Megas, 306 of 318 abilities (the 12 left are on no legal species); manager's fresh-seed check 15,100 battles all identical, of which 10,200 on the 430 real teams as written (213,748 steps), 0 tape errors, 0 unimplemented; 1,037 tests; State 2,608 bytes; about 4,300 battles/s on real teams on a busy desktop. Battle-log record done 18 Nov (`engine/src/sim/log.rs`, 37 row kinds, optional, under 1% cost): about 56,000 fresh battles with states and rows equal to Showdown's, 208 scripted battles identical. Old engine deleted 18 Nov (D17); 299 tests remain, all of the new code; the manager's check after the deletion: 2,500 battles and 208 scripted battles identical to Showdown with rows, 20,000 milestone games with every counter zero |
 | 9 | Close the gaps in rank order | done 18 Nov as stages 4 and 5 of step 8: the new resolver was written from Showdown's source, so the register's gaps in the old engine no longer apply |
@@ -126,7 +126,7 @@ bench/                  benchmarks and recorded results
 
 **Step 4, the four checks.** Steps 5 onward wait for all four and for the user to see the result.
 
-- **4a. Second read.** A different agent re-reads every row we use and every gold-team row, plus about 10%
+- **4a. Second read.** A different agent re-reads every row we use and every Team G row, plus about 10%
   of the rest weighted to MATCH and PLAIN. A slice with more than 10% disagreement is redone.
 - **4b. Completeness against `pcsa`'s feature code.** Every volatile, status, stat stage, weather, terrain,
   room, side condition, damage special case, trapping source and battle-log message that `pcsa` knows must
@@ -240,7 +240,7 @@ state; report win rate, game length and battles a second.
 - An optional text log of each battle in Showdown-like lines, off by default, so a game can be read.
 
 **Observation features (reviewed 17 Nov).** The proposed feature list is
-`C:\Users\user\Code\pokemon_champions\pcsa-former\features_proposed.csv`: 12 rows of 300 floats (all 87 volatile conditions kept, plus the seven additions from the CG review) and
+`C:\Users\<name>\Code\pokemon_champions\pcsa-former\features_proposed.csv`: 12 rows of 300 floats (all 87 volatile conditions kept, plus the seven additions from the CG review) and
 10 ids, a field vector of 66, a last-turn vector of 17 with 4 ids, the 11-action mask, and a fixed learnset table.
 It replaces the low-latency layout named elsewhere in this file (12 x 268, 7 ids, field 55) as the working
 list. It is a proposal the user is still revising, not a frozen specification: CG's job is to be able to
@@ -304,7 +304,7 @@ single-agent wrapper. Builds to a wheel.
 | `data-diff/` | the Showdown data dump script for step 3 |
 | `low-latency-recovered/` | the raw observation's Python code, benchmark and column table |
 
-Reports written on 16 Nov name the old locations (`C:\Users\user\Code\...`, `investigation\...`).
+Reports written on 16 Nov name the old locations (`C:\Users\<name>\Code\...`, `investigation\...`).
 
 
 ## 9. Doubles

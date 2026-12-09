@@ -1,38 +1,38 @@
-== 2026-12-06T02:01:26  [C:\Users\grich\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-py1.sh
+== 2026-12-06T02:01:26  [C:\Users\<name>\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-py1.sh
     warnings.warn(
 
 python/tests/test_restore.py::test_other_seeds_differ_by_luck
-  C:\Users\grich\Code\poke-champions-gym\cg-venv\Lib\site-packages\_pytest\python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but python/tests/test_restore.py::test_other_seeds_differ_by_luck returned <class 'int'>.
+  C:\Users\<name>\Code\poke-champions-gym\cg-venv\Lib\site-packages\_pytest\python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but python/tests/test_restore.py::test_other_seeds_differ_by_luck returned <class 'int'>.
   Did you mean to use `assert` instead of `return`?
   See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
     warnings.warn(
 
 python/tests/test_restore.py::test_restored_slot_shows_the_original
-  C:\Users\grich\Code\poke-champions-gym\cg-venv\Lib\site-packages\_pytest\python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but python/tests/test_restore.py::test_restored_slot_shows_the_original returned <class 'int'>.
+  C:\Users\<name>\Code\poke-champions-gym\cg-venv\Lib\site-packages\_pytest\python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but python/tests/test_restore.py::test_restored_slot_shows_the_original returned <class 'int'>.
   Did you mean to use `assert` instead of `return`?
   See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
     warnings.warn(
 
 python/tests/test_restore.py::test_threads_and_other_slots
-  C:\Users\grich\Code\poke-champions-gym\cg-venv\Lib\site-packages\_pytest\python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but python/tests/test_restore.py::test_threads_and_other_slots returned <class 'int'>.
+  C:\Users\<name>\Code\poke-champions-gym\cg-venv\Lib\site-packages\_pytest\python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but python/tests/test_restore.py::test_threads_and_other_slots returned <class 'int'>.
   Did you mean to use `assert` instead of `return`?
   See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
     warnings.warn(
 
 python/tests/test_restore.py::test_builtin_opponents_to_the_end
-  C:\Users\grich\Code\poke-champions-gym\cg-venv\Lib\site-packages\_pytest\python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but python/tests/test_restore.py::test_builtin_opponents_to_the_end returned <class 'int'>.
+  C:\Users\<name>\Code\poke-champions-gym\cg-venv\Lib\site-packages\_pytest\python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but python/tests/test_restore.py::test_builtin_opponents_to_the_end returned <class 'int'>.
   Did you mean to use `assert` instead of `return`?
   See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
     warnings.warn(
 
 python/tests/test_restore.py::test_repeated_and_errors
-  C:\Users\grich\Code\poke-champions-gym\cg-venv\Lib\site-packages\_pytest\python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but python/tests/test_restore.py::test_repeated_and_errors returned <class 'int'>.
+  C:\Users\<name>\Code\poke-champions-gym\cg-venv\Lib\site-packages\_pytest\python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but python/tests/test_restore.py::test_repeated_and_errors returned <class 'int'>.
   Did you mean to use `assert` instead of `return`?
   See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
     warnings.warn(
 
 python/tests/test_restore.py::test_hidden_information_does_not_show
-  C:\Users\grich\Code\poke-champions-gym\cg-venv\Lib\site-packages\_pytest\python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but python/tests/test_restore.py::test_hidden_information_does_not_show returned <class 'int'>.
+  C:\Users\<name>\Code\poke-champions-gym\cg-venv\Lib\site-packages\_pytest\python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but python/tests/test_restore.py::test_hidden_information_does_not_show returned <class 'int'>.
   Did you mean to use `assert` instead of `return`?
   See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.
     warnings.warn(

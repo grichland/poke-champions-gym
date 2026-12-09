@@ -1,5 +1,5 @@
-﻿== 2026-12-05T23:09:42  [C:\Users\grich\Code\poke-champions-gym] job limit 3000 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproB.sh
-champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg11\champions_gym\__init__.py 0.9.0.dev11
-/c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproB.sh: line 12: 47126 Segmentation fault         $PY -u $D/replay.py $M $D/out-b --turns 4 --tag b- --norecord --variants "worlds=24,$C,$O,keepours=11"
+﻿== 2026-12-05T23:09:42  [C:\Users\<name>\Code\poke-champions-gym] job limit 3000 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproB.sh
+champions_gym C:\Users\<name>\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg11\champions_gym\__init__.py 0.9.0.dev11
+/c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproB.sh: line 12: 47126 Segmentation fault         $PY -u $D/replay.py $M $D/out-b --turns 4 --tag b- --norecord --variants "worlds=24,$C,$O,keepours=11"
 python exit 139
 == exit 0 (0x00000000) after 5 s; peak process commit 2877 MB, peak job commit 2967 MB

@@ -1,4 +1,4 @@
-﻿== 2026-12-06T00:28:52  [C:\Users\grich\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-win.sh
+﻿== 2026-12-06T00:28:52  [C:\Users\<name>\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-win.sh
     Finished `release` profile [optimized + debuginfo] target(s) in 0.13s
 == dev12: lookahead, shipped teams (seed 4411): --a lookahead --teams python/champions_gym/data/teams.json
 lookahead vs tower: 1000 games, A 62.7% (A seat0 61.4%, A seat1 64.0%), turns mean 7.2 max 33, truncated 0, refusals 2, anomalies 0, check a 0, check b 0.9995, rebuild 2000/2000, prior0 0, truth 0, hidden 0 (252 games, 1545 steps), refused trapped 0, steps 10506, 7 battles/s, 135 decisions/s

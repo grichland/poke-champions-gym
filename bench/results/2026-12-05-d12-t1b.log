@@ -1,4 +1,4 @@
-﻿== 2026-12-05T23:34:01  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-t1.sh
+﻿== 2026-12-05T23:34:01  [C:\Users\<name>\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-t1.sh
     Finished `release` profile [optimized + debuginfo] target(s) in 15.91s
      Running tests\sim_stage3.rs (target\release\build\cg-engine/b4fd3169e6acebef\out\sim_stage3-b4fd3169e6acebef.exe)
 

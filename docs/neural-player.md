@@ -249,7 +249,7 @@ needs a pcsa-former built for the 0.7 layout: a checkpoint trained on 0.6 cannot
 
 ## 7. Measured with a pcsa-former checkpoint (CPU)
 
-`runs/league-20261118-f/evals/iter-00092.pt`, trained under MODEL 0.5 (the replace request after the turn's
+`runs/league-run-f/evals/iter-00092.pt`, trained under MODEL 0.5 (the replace request after the turn's
 rows), so it loaded only with `allow_mismatch=True` (and the adapter's `allow_contract=True`). These numbers
 are from CG 0.6 (19 Nov 2026); under contract 0.7 that checkpoint cannot load at all (rows [12, 300] and 71
 actions against [6, 309] and 14). Results in `bench/results/2026-11-19-neural2-*`

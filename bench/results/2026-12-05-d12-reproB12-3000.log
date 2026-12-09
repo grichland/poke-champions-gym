@@ -1,12 +1,12 @@
-﻿== 2026-12-05T23:38:50  [C:\Users\grich\Code\poke-champions-gym] job limit 3000 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproB12.sh
-champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12\champions_gym\__init__.py 0.9.0.dev11
+﻿== 2026-12-05T23:38:50  [C:\Users\<name>\Code\poke-champions-gym] job limit 3000 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproB12.sh
+champions_gym C:\Users\<name>\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12\champions_gym\__init__.py 0.9.0.dev11
     call 2: 3351 positions, commit before 1128 MB, max during 1347 MB (+219 MB, 66.9 KB/position)
 t4 v0 worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 10 (logged 8) {'1': 0.0055, '8': 0.4116, '10': 0.5164} depth 2 pos 3942 1.6s
     mem ws 636 MB (peak 914), commit 1049 MB (peak 1359) budget {'cut': 'dropped_level_3', 'cut_reason': 'memory', 'first_over': False, 'memory_estimated_mb': 447.1, 'memory_mb': 1536, 'ms': 0, 'predicted_ms': 1112.98, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.37, 'worlds_left_out': 0}
 anomalies []
 python exit 0
-champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12\champions_gym\__init__.py 0.9.0.dev11
+champions_gym C:\Users\<name>\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12\champions_gym\__init__.py 0.9.0.dev11
     call 2: 3351 positions, commit before 1129 MB, max during 1336 MB (+207 MB, 63.3 KB/position)
-/c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproB.sh: line 12: 49034 Segmentation fault         $PY -u $D/replay.py $M $D/out-b --turns 4 --tag b- --norecord --variants "worlds=24,$C,$O,keepours=11"
+/c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproB.sh: line 12: 49034 Segmentation fault         $PY -u $D/replay.py $M $D/out-b --turns 4 --tag b- --norecord --variants "worlds=24,$C,$O,keepours=11"
 python exit 139
 == exit 0 (0x00000000) after 14 s; peak process commit 2842 MB, peak job commit 2938 MB

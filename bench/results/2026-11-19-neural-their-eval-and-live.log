@@ -1,6 +1,6 @@
 ÿþ== pcsa-former's own evaluator, CPU, this CG build (live order)
-EVAL {"opponent": "tower", "games": 2000, "wins": 1430, "losses": 570, "ties": 0, "win_rate": 0.715, "mean_turns": 8.4, "decisions": 72226, "iteration": 92, "run": "league-20261118-f", "phase": "snapshots", "mode": "greedy", "seconds": 6.4, "device": "cuda"}
-EVAL {"opponent": "max_damage", "games": 2000, "wins": 1460, "losses": 540, "ties": 0, "win_rate": 0.73, "mean_turns": 8.0, "decisions": 60866, "iteration": 92, "run": "league-20261118-f", "phase": "snapshots", "mode": "greedy", "seconds": 4.1, "device": "cuda"}
+EVAL {"opponent": "tower", "games": 2000, "wins": 1430, "losses": 570, "ties": 0, "win_rate": 0.715, "mean_turns": 8.4, "decisions": 72226, "iteration": 92, "run": "league-run-f", "phase": "snapshots", "mode": "greedy", "seconds": 6.4, "device": "cuda"}
+EVAL {"opponent": "max_damage", "games": 2000, "wins": 1460, "losses": 540, "ties": 0, "win_rate": 0.73, "mean_turns": 8.0, "decisions": 60866, "iteration": 92, "run": "league-run-f", "phase": "snapshots", "mode": "greedy", "seconds": 4.1, "device": "cuda"}
 == equivalence
 bash.exe : Traceback (most recent call last):
 At line:1 char:1
@@ -9,25 +9,25 @@ At line:1 char:1
     + CategoryInfo          : NotSpecified: (Traceback (most recent call last)::String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError
  
-  File "C:\Users\user\Code\pokemon_champions\cg-wt-neural\bench\python\neural_pcsa_former.py", line 156, in <module>
+  File "C:\Users\<name>\Code\pokemon_champions\cg-wt-neural\bench\python\neural_pcsa_former.py", line 156, in <module>
     main()
-  File "C:\Users\user\Code\pokemon_champions\cg-wt-neural\bench\python\neural_pcsa_former.py", line 152, in main
+  File "C:\Users\<name>\Code\pokemon_champions\cg-wt-neural\bench\python\neural_pcsa_former.py", line 152, in main
     {"load": part_load, "eval": part_eval, "equiv": part_equiv, "live": part_live}[a.part](a)
-  File "C:\Users\user\Code\pokemon_champions\cg-wt-neural\bench\python\neural_pcsa_former.py", line 91, in part_equiv
+  File "C:\Users\<name>\Code\pokemon_champions\cg-wt-neural\bench\python\neural_pcsa_former.py", line 91, in part_equiv
     log, p = manual_play(policy(a), opp, games, seed, a.batch, a.threads)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "C:\Users\user\Code\pokemon_champions\cg-wt-neural\python\tests\test_neural.py", line 374, in manual_play
+  File "C:\Users\<name>\Code\pokemon_champions\cg-wt-neural\python\tests\test_neural.py", line 374, in manual_play
     p = player(policy)
         ^^^^^^^^^^^^^^
-  File "C:\Users\user\Code\pokemon_champions\cg-wt-neural\python\tests\test_neural.py", line 32, in player
+  File "C:\Users\<name>\Code\pokemon_champions\cg-wt-neural\python\tests\test_neural.py", line 32, in player
     return N.NeuralPlayer(policy, **kw)
            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "C:\Users\user\Code\pokemon_champions\cg-wt-neural\python\champions_gym\neural.py", line 576, in __init__
+  File "C:\Users\<name>\Code\pokemon_champions\cg-wt-neural\python\champions_gym\neural.py", line 576, in __init__
     self.shell = Shell(policy, mode, temperature, seed, fallback, timeout_s, hard_timeout_s, slow_limit, max_errors, 
 log_extras, allow_mismatch)
                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ^^^^^^^^^^^^^^^^^^^^^^^^^
-  File "C:\Users\user\Code\pokemon_champions\cg-wt-neural\python\champions_gym\neural.py", line 346, in __init__
+  File "C:\Users\<name>\Code\pokemon_champions\cg-wt-neural\python\champions_gym\neural.py", line 346, in __init__
     raise ModelMismatch("policy does not match this CG build: " + "; ".join(self.mismatch))
 champions_gym.neural.ModelMismatch: policy does not match this CG build: contract: model '0.5', CG '0.6'
 == live
@@ -66,5 +66,5 @@ champions_gym.neural: running despite: contract: model '0.5', CG '0.6'
   "reasons": {}
  }
 }
-wrote C:\Users\user\Code\pokemon_champions\cg-wt-neural\bench\results\2026-11-19-neural-live.json
+wrote C:\Users\<name>\Code\pokemon_champions\cg-wt-neural\bench\results\2026-11-19-neural-live.json
 PART-DONE

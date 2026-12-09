@@ -65,5 +65,5 @@ pilot_hazard 16 orders, bad 0 anomalies 0 corrections 2
 pilot_priority 16 orders, bad 0 anomalies 0 corrections 3
 rbr True games 3002 decisions 73728 counters (7, 0, 1267) (10662, 10655, 78387)
 rbr False games 3061 decisions 74752 counters (0, 0, 1199) (10908, 0, 0)
-wheel.py: wrote C:\Users\user\Code\pokemon_champions\champions-gym\dist\champions_gym-0.2.0-cp312-cp312-win_amd64.whl (2193667 bytes, 13 files)
+wheel.py: wrote C:\Users\<name>\Code\pokemon_champions\champions-gym\dist\champions_gym-0.2.0-cp312-cp312-win_amd64.whl (2193667 bytes, 13 files)
 VERIFY_DONE

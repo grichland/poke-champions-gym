@@ -11,5 +11,5 @@ m3-repro 10000 awin 0.5168 refusals 54 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 m3-on 100000 awin 0.5051 refusals 200 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 runs with any nonzero counter: 0 total games 525200
 {"rows_steps": 6576, "rows_steps_equal": 6576, "kinds": {"enter": {"both": 3385, "showdown_only": 0, "engine_o
-wheel.py: wrote C:\Users\user\Code\pokemon_champions\champions-gym\dist\champions_gym-0.2.0-cp312-cp312-win_amd64.whl (2194284 bytes, 13 files)
+wheel.py: wrote C:\Users\<name>\Code\pokemon_champions\champions-gym\dist\champions_gym-0.2.0-cp312-cp312-win_amd64.whl (2194284 bytes, 13 files)
 VERIFY_DONE

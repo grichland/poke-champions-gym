@@ -1,4 +1,4 @@
-== 2026-12-06T01:46:24  [C:\Users\grich\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g0.sh
+== 2026-12-06T01:46:24  [C:\Users\<name>\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g0.sh
 warning: field `st` is never read
    --> bench\src\prob_check.rs:332:5
     |
@@ -11,7 +11,7 @@ warning: field `st` is never read
 --
 warning: `bench` (bin "prob_check" test) generated 1 warning
 warning: `bench` (bin "prob_check") generated 1 warning (1 duplicate)
-   Compiling players v0.1.0 (C:\Users\grich\Code\cg-innerblend\players)
+   Compiling players v0.1.0 (C:\Users\<name>\Code\cg-innerblend\players)
 warning: unused import: `players`
  --> players\tests\endgame.rs:9:5
   |
@@ -21,9 +21,9 @@ warning: unused import: `players`
   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
 warning: `players` (test "endgame") generated 1 warning
-   Compiling emit v0.1.0 (C:\Users\grich\Code\cg-innerblend\emit)
-   Compiling battle v0.1.0 (C:\Users\grich\Code\cg-innerblend\battle)
-   Compiling cg-engine v0.1.0 (C:\Users\grich\Code\cg-innerblend\engine)
+   Compiling emit v0.1.0 (C:\Users\<name>\Code\cg-innerblend\emit)
+   Compiling battle v0.1.0 (C:\Users\<name>\Code\cg-innerblend\battle)
+   Compiling cg-engine v0.1.0 (C:\Users\<name>\Code\cg-innerblend\engine)
     Finished `release` profile [optimized + debuginfo] target(s) in 2m 28s
 build done
 == exit 0 (0x00000000) after 149 s; peak process commit 459 MB, peak job commit 1134 MB

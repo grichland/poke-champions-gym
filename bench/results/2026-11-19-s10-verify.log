@@ -12,5 +12,5 @@ runs with any nonzero counter: 0 total games 157600
 cross-thread orders 16 errors 0 notes {'anomalies': 0, 'corrections': 7}
 status keys ['anomalies', 'battle', 'contract', 'corrections', 'ended', 'held', 'messages', 'open_request', 'player', 'restarts', 'version'] 0.8 0.3.0 0.3.0
 subprocess lines 7 last has status True rc 0
-wheel.py: wrote C:\Users\user\Code\pokemon_champions\champions-gym\dist\champions_gym-0.3.0-cp312-cp312-win_amd64.whl (2198991 bytes, 13 files)
+wheel.py: wrote C:\Users\<name>\Code\pokemon_champions\champions-gym\dist\champions_gym-0.3.0-cp312-cp312-win_amd64.whl (2198991 bytes, 13 files)
 VERIFY_DONE

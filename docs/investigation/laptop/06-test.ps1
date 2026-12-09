@@ -1,5 +1,5 @@
 function Sec($t){ "`n===== $t =====" }
-$root='C:\Users\grich\Code\pcsa'; $scr="$root\poke-engine-investigation"
+$root='C:\Users\<name>\Code\pcsa'; $scr="$root\poke-engine-investigation"
 $py="$root\research\pcsa-rl\.venv\Scripts\python.exe"
 Sec 'node'; & "$root\pcsa\.tools\node\node.exe" --version
 Sec 'showdown'; $sd="$root\pcsa\.tools\vendor\pokemon-showdown"; (Get-Content "$sd\package.json" -TotalCount 12) -join "`n"; if(Test-Path "$sd\.git"){ git -C $sd log -1 --format="%H %ad" 2>&1 } else {'no .git'}

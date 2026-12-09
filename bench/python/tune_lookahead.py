@@ -27,8 +27,8 @@ Results at a small budget may not transfer to the live 9000 ms: `--budgets 300,8
 at both to check on a few games.
 
 Usage (pcsa's interpreter, read-only, for torch; the champions_gym under test is this repo's python/ build):
-  PY=/c/Users/grich/Code/pcsa/.venv/Scripts/python.exe
-  PYTHONPATH="python;C:/Users/grich/Code/pcsa/src" $PY bench/python/tune_lookahead.py compare \\
+  PY=/c/path/to/pcsa/.venv/Scripts/python.exe
+  PYTHONPATH="python;C:/path/to/pcsa/src" $PY bench/python/tune_lookahead.py compare \\
       --a pcsa+depth=2 --b pcsa --b tower --pairs 20 --budgets 500 --out bench/results/x.jsonl
   ... sweep --grid "blend=0.2,0.5,0.8;depth=2,3" --baseline pcsa --anchors --pairs 50 --budgets 500 --out ...
   ... summary --out bench/results/x.jsonl
@@ -55,7 +55,7 @@ PYDIR = os.path.join(REPO, "python")
 if PYDIR not in sys.path:
     sys.path.insert(0, PYDIR)
 
-DEFAULT_PCSA = os.environ.get("PCSA_ROOT", "C:/Users/grich/Code/pcsa")
+DEFAULT_PCSA = os.environ.get("PCSA_ROOT", "")
 PCSA_CHECKPOINT = "assets/models/league-trained-00400.pt"
 PCSA_BUILDS = "assets/sets/lookahead_builds.json"
 PCSA_BRINGS = "assets/sets/lookahead_brings.json"
@@ -545,7 +545,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--scorer-args", default="", help="JSON args for a module:attr scorer")
     ap.add_argument("--checkpoint", default="", help="pcsa checkpoint (default pcsa's live one)")
     ap.add_argument("--history", type=int, default=15)
-    ap.add_argument("--pcsa", default=DEFAULT_PCSA, help="pcsa's repo root (read only)")
+    ap.add_argument("--pcsa", default=DEFAULT_PCSA, help="pcsa's repo root (read only; default $PCSA_ROOT)")
     ap.add_argument("--workers", type=int, default=2, help="processes, each with its own scorer (0: in this process)")
     ap.add_argument("--torch-threads", type=int, default=1, help="torch threads per worker")
     ap.add_argument("--normal-priority", action="store_true", help="run workers at normal priority (default below normal)")
@@ -561,6 +561,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if args.mode == "sweep" and not (args.grid or args.config):
         ap.error("sweep needs --grid or --config")
+    if not args.pcsa and (args.scorer == "pcsa" or args.pcsa_files or args.teams == "pcsa"):
+        ap.error("pcsa's root is needed: pass --pcsa or set PCSA_ROOT")
     args.b = args.b or ["pcsa"]
     print(WARNING, flush=True)
 

@@ -1,4 +1,4 @@
-﻿== 2026-12-05T23:55:08  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-g1.sh
+﻿== 2026-12-05T23:55:08  [C:\Users\<name>\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-g1.sh
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
      Running unittests src\bin\replay.rs (target\release\build\battle/7500fdf21aab9895\out\replay-7500fdf21aab9895.exe)

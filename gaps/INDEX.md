@@ -9,7 +9,7 @@ How to read it:
 - These come from agents reading both codebases side by side, checked four ways on 17 Nov
   (`../docs/investigation/audit/completeness.md`): a comparison of all data by program, a second independent
   read of every row we use, and three completeness checks. Rows we do not use were read once.
-- **(gold)** marks something on the gold team. "Same cause as X" means one fix covers both.
+- **(Team G)** marks something on Team G, the six-Pokemon test team of the audit. "Same cause as X" means one fix covers both.
 - The full row-by-row tables with file and line are in `../docs/investigation/audit/`.
 
 ## Work list by cause
@@ -43,15 +43,15 @@ The findings below, grouped by the fault that causes them, so that one fix close
 
 | Id | Cause | Findings it closes | Size | How often | When |
 |---|---|---|---|---|---|
-| W9 | **Mega form data.** Four wrong abilities, two wrong stats. | SP1, SP2, SP3, SP4, SP5, SP6 | S | Mega Garchomp Z 4.5% (gold), Mega Golisopod 3.0% (gold), Mega Lucario Z 2.3% | data |
-| W10 | **Move data.** Power, accuracy, type, tags, crit rate, a removed side effect. 23 moves. | M01-1, M06-5, M07-4, M07-8, M04-9, M10-3, M02-4, M03-5, M03-6, M03-7, M08-10, A01-10, X4 | S | Make It Rain 2.5% (gold), Freeze-Dry 1.3%, Dire Claw 0.9% | data |
+| W9 | **Mega form data.** Four wrong abilities, two wrong stats. | SP1, SP2, SP3, SP4, SP5, SP6 | S | Mega Garchomp Z 4.5% (Team G), Mega Golisopod 3.0% (Team G), Mega Lucario Z 2.3% | data |
+| W10 | **Move data.** Power, accuracy, type, tags, crit rate, a removed side effect. 23 moves. | M01-1, M06-5, M07-4, M07-8, M04-9, M10-3, M02-4, M03-5, M03-6, M03-7, M08-10, A01-10, X4 | S | Make It Rain 2.5% (Team G), Freeze-Dry 1.3%, Dire Claw 0.9% | data |
 | W11 | **No Pokédex in the engine.** Types, stats and weight of every non-Mega Pokémon come from whoever calls it; Mega Evolution does not change weight. | SP14, SP12 | M | every battle | data |
 
 ### Tier 3: shared causes, worked in step 9
 
 | Id | Cause | Findings it closes | Size | How often | When |
 |---|---|---|---|---|---|
-| W12 | **Aimed at the Pokémon, its side, or the field.** The engine does not tell these apart, so abilities and rules that should only affect moves aimed at the holder also cancel field and self moves. | A01-1, M06-4, SR-16, SR-23, SR-25, M08-1, SR-13, A06-4, A01-8 | M | Good as Gold 2.5% (gold), Prankster 1.3% | gap |
+| W12 | **Aimed at the Pokémon, its side, or the field.** The engine does not tell these apart, so abilities and rules that should only affect moves aimed at the holder also cancel field and self moves. | A01-1, M06-4, SR-16, SR-23, SR-25, M08-1, SR-13, A06-4, A01-8 | M | Good as Gold 2.5% (Team G), Prankster 1.3% | gap |
 | W13 | **Stat changes treated as attacks from the opponent.** Boosts are blocked by abilities that should only block drops; the abilities that react to drops are skipped or fire too often. | A06-5, M04-9, M08-2, SR-17, SR-24, M04-13, A02-8, A01-5, A01-11, A05-5 | M | Intimidate 5.4%, Stamina 3.3%, Clear Body 1.7%, Magic Bounce 1.4% | gap |
 | W14 | **Substitute.** What goes through a Substitute and what does not. | M07-7, SR-19, SR-20, M03-11, M08-12, M04-4, SR-10, M04-14, M08-7, A02-5, A03-6 | M | Substitute 2.4% | gap |
 | W15 | **Semi-invulnerable turns.** A Pokémon in the air or underground should still be hit by some moves, for double damage. | M08-5, SR-12 | M | Earthquake 16.0% (the attacker's side), Phantom Force 1.3% | gap |
@@ -77,13 +77,13 @@ The findings below, grouped by the fault that causes them, so that one fix close
 
 | Id | What | Count | When |
 |---|---|---|---|
-| W28 | Moves with their own fault not covered above | about 110 | gap, by usage: Sparkling Aria 3.8% (gold), Yawn 5.1%, Glaive Rush 1.5%, Curse 1.5%, Baton Pass 1.5%, Healing Wish 1.4%, Pain Split 1.4%, then the rest under 1% |
+| W28 | Moves with their own fault not covered above | about 110 | gap, by usage: Sparkling Aria 3.8% (Team G), Yawn 5.1%, Glaive Rush 1.5%, Curse 1.5%, Baton Pass 1.5%, Healing Wish 1.4%, Pain Split 1.4%, then the rest under 1% |
 | W29 | Abilities with their own fault not covered above | about 120 | gap, by usage: Cursed Body 1.6%, Unburden 1.0%, Weak Armor 0.9%, then the rest under 1% |
 | W30 | Items with their own fault not covered above | about 15 | gap, by usage: Sitrus Berry 4.8% (in W5), Shell Bell 0.1%, the terrain seeds |
 
 ### What to look at first
 
-The gold team's own errors are in W9 (both Megas), W10 (Make It Rain), W4 (Focus Sash), W24 (Emergency
+Team G's own errors are in W9 (both Megas), W10 (Make It Rain), W4 (Focus Sash), W24 (Emergency
 Exit) and W28 (Sparkling Aria). Tier 1 is the bulk of the work and the reason the core is rewritten and not
 patched: eight causes there account for 86 of the findings and touch every battle.
 
@@ -257,7 +257,7 @@ halves confusion self-damage, and Binding Band is missing.
 
 ### Items (I): all 166 audited, 27 match
 
-**I1. (gold) Focus Sash is never used up.** It should let a full-HP Pokémon survive one knockout hit at 1 HP
+**I1. (Team G) Focus Sash is never used up.** It should let a full-HP Pokémon survive one knockout hit at 1 HP
 and then be gone. In the engine every hit on a full-HP holder does 1 less damage and the sash stays. Sturdy
 has the same fault.
 
@@ -299,10 +299,10 @@ Room have no effect.
 
 ### Species and Mega forms (SP): all 392 audited
 
-**SP1. (gold) Mega Garchomp Z has the wrong ability.** The engine gives it Sand Force; it should be
+**SP1. (Team G) Mega Garchomp Z has the wrong ability.** The engine gives it Sand Force; it should be
 Levitate, so it wrongly takes Ground moves.
 
-**SP2. (gold) Mega Golisopod has the wrong ability.** The engine gives it Emergency Exit (switches out at
+**SP2. (Team G) Mega Golisopod has the wrong ability.** The engine gives it Emergency Exit (switches out at
 half HP); it should be Tough Claws (stronger contact moves).
 
 **SP3. Mega Absol Z has the wrong ability.** Magic Bounce instead of Sharpness.
@@ -337,10 +337,10 @@ the caller gives it. Our wrapper has to supply them from Showdown's data.
 
 ### Moves slice 01, the 52 most used (M01): 31 fine
 
-**M01-1. (gold) Make It Rain is too weak and too accurate.** Power 95 and accuracy 100; it should be 120
+**M01-1. (Team G) Make It Rain is too weak and too accurate.** Power 95 and accuracy 100; it should be 120
 and 95.
 
-**M01-2. (gold) Sparkling Aria does not cure burns.** It should cure the target's burn.
+**M01-2. (Team G) Sparkling Aria does not cure burns.** It should cure the target's burn.
 
 **M01-3. Moves that can never miss can miss.** Swords Dance, Stealth Rock, Protect, Substitute, Aura Sphere
 and others fail sometimes after the user's accuracy is lowered. Same cause as F5.

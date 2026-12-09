@@ -1,7 +1,7 @@
 # 08 - Observation, action space, rule masks, opponent bot and per-step bookkeeping
 
 Investigator 08. Read-only study (files and grep only, nothing run). Dates: sources read 16 Nov 2026.
-Paths: LL = `C:\Users\user\Code\research\pcsa-rl-low-latency` (worktree, branch low-latency, untracked files), RL = `C:\Users\user\Code\research\pcsa-rl`, PCSA = `C:\Users\user\Code\pcsa`.
+Paths: LL = `C:\Users\<name>\Code\research\pcsa-rl-low-latency` (worktree, branch low-latency, untracked files), RL = `C:\Users\<name>\Code\research\pcsa-rl`, PCSA = `C:\Users\<name>\Code\pcsa`.
 
 ## Summary (10 lines)
 
@@ -27,7 +27,7 @@ Paths: LL = `C:\Users\user\Code\research\pcsa-rl-low-latency` (worktree, branch 
 | Encoder | `LL\rl2\features_ll.py` (697 lines) | Complete: tables (`chart`, `form`, `move_facts`, `_type_mult`), incremental `Tracker`, `encode`, `_field`, `_damage`, `observe`, `preview_observations`. Untracked in the worktree. |
 | Unit tests | `LL\rl2\tests\test_features_ll.py` (75 lines) | Layout (`WIDTH == 268`, offsets 69/217/221/252), type chart, form bounds vs `pcsa.battle.damage.investment_bounds`, move facts, incremental==cold tracker on a toy protocol, `_type_mult`. No test of the full `encode` output values. Not known to have been run (not run here). |
 | Bench script | `LL\rl2\scripts\ll_bench.py` (modes time-base, time-belief, time-ll, parts, dmg, parity) | Complete. Capped at `--minutes` 7.5 default. |
-| Laptop launchers | `LL\configs\laptop\ll_bench_start.ps1`, `ll_bench_window.ps1` | Run the bench on the AWL laptop in a visible window (paths `C:\Users\grich\...`). |
+| Laptop launchers | `LL\configs\laptop\ll_bench_start.ps1`, `ll_bench_window.ps1` | Run the bench on the second laptop in a visible window (paths `C:\Users\<name>\...`). |
 | Results | `RL\runs\low-latency\*.json`, logs, `jobs.log` ("=== all jobs done 2026-11-16T15:08:03") | All six modes finished. |
 | Design doc | `LL\docs\low-latency.md` | DOES NOT EXIST (named in `features_ll.py:5`). `LL\docs\` holds only design-v1/v2 html and two plan md files; grep of "latency", "features_ll" across `RL` (excluding .venv, runs), `RL\notes` (3 files) and `LL\docs` found nothing else. |
 
@@ -307,7 +307,7 @@ rows, ids, field, last, last_ids, mask (the MASKED one), action (int 0-10), logp
 
 - Format `gen9championsbssregmc` (`PCSA\config\agent.yaml:110`), level 50, bring 3 of 6, `PICKED = 3` (`pcsa\battle\state.py:19`).
 - Job: `Job(team_a, team_b, opponent, seed, index, preview_random, ...)` (`RL\rl\rollout.py:72-82`). `index` even: A challenges and sits p1; odd: B challenges, A sits p2 (`rollout.py:217`, `lanes.py:267`). Seeds: `run.seed x 1_000_000_007 + jobs_made` (`rl\train.py:199`); arenas reseeded with `job.seed*2 + salt`, numpy generators with `[job.seed, salt]`.
-- Teams: `team_a` = fixed `our_team` (the gold team export), `team_b` drawn from the ladder pool (`team_shares [0,0,0,0,0,1.0]`, `ladder: rl2/data/ladder-20261116.json`, 488 live rosters, `ladder_rho 0.0` = no perturbation; `LL\configs\v2-league-1116.yaml:51-54`) with PFSP by loss rate per roster (`pfsp` block, `rl2.pfsp`) and class PFSP over {self, snapshot, exploiter, scripted} (`rl2.class_pfsp`). `make_jobs` (`rl\train.py:182-204`) keeps adding jobs until expected decisions reach `steps_per_update` (16,384; self-play counts both seats).
+- Teams: `team_a` = fixed `our_team` (Team G export), `team_b` drawn from the ladder pool (`team_shares [0,0,0,0,0,1.0]`, `ladder: rl2/data/ladder-20261116.json`, 488 live rosters, `ladder_rho 0.0` = no perturbation; `LL\configs\v2-league-1116.yaml:51-54`) with PFSP by loss rate per roster (`pfsp` block, `rl2.pfsp`) and class PFSP over {self, snapshot, exploiter, scripted} (`rl2.class_pfsp`). `make_jobs` (`rl\train.py:182-204`) keeps adding jobs until expected decisions reach `steps_per_update` (16,384; self-play counts both seats).
 - Preview/lead: both seats' trio and lead are drawn uniformly (`preview_random 1.0`, `opponent_preview_random true`); scripted seats use `random_team(rng, 6, 3)` through `_uniform_preview`.
 - Both-seat self-play: `kind == "self"` yields two episodes per battle, one per seat (`lanes.py:272-281`, `rollout.py:221-223`); snapshots and scripted opponents yield one (A's). Each seat gets its own policy object sharing the network (batched in `Batcher`, `MAX_BATCH 256`, `YIELDS 24`). The p2 seat sees the mirrored p1 view: `mirror.as_p1` swaps `p1`<->`p2` in protocol and request and a fresh Battle is rebuilt per decision with `replay(...)` (`lanes.py:111-118`), so the observation never contains seat-dependent values. Win/lose is read from the seat's Battle.
 - Network memory: the model attends to the field tokens of up to 64 earlier decisions of the game (`rl2/model.py:41,152`); the wrapper must keep per-game history of the observations (not part of one observation).

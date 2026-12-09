@@ -1,4 +1,4 @@
-== 2026-12-06T01:52:06  [C:\Users\grich\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g3.sh
+== 2026-12-06T01:52:06  [C:\Users\<name>\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g3.sh
      Running tests\complete_builds.rs (target\release\build\env/cbd325eccaf72312\out\complete_builds-cbd325eccaf72312.exe)
 
 running 12 tests

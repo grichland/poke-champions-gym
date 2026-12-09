@@ -1,6 +1,6 @@
 # 01 check: poke-engine f7b147f claims, independently verified
 
-Root: `C:\Users\user\Code\research\pcsa-rl\poke-engine-eval\poke-engine` (paths relative to it). Grep and Read only; nothing built or run.
+Root: `C:\Users\<name>\Code\research\pcsa-rl\poke-engine-eval\poke-engine` (paths relative to it). Grep and Read only; nothing built or run.
 
 | # | Claim | Verdict | Evidence |
 |---|---|---|---|

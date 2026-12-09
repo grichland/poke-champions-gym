@@ -77,7 +77,7 @@ fn nature(m: &Member) -> &'static str {
 /// The checks before 0.9.0.dev13.
 const OLD: Checks = Checks::DEV12;
 
-/// Case 1 (battle 20261205T173318, turn 5): their Dragapult's Dragon Darts KO'd our Choice Scarf Garchomp
+/// Case 1 (battle b0152, turn 5): their Dragapult's Dragon Darts KO'd our Choice Scarf Garchomp
 /// (231) before it acted, which only a Choice Scarf Dragapult does; its first dart took 104. The live table
 /// has no Scarf Dragapult; the worlds held Choice Band and Focus Sash ones. Now the turn gives a one-sided
 /// fact, no nature and points reach 231, so the Scarf fallback gives the drawn builds a Choice Scarf; with
@@ -120,7 +120,7 @@ fn case_1_dragapult_outsped_a_scarf_garchomp() {
     assert!(adamant > 0.8, "{}", adamant);
 }
 
-/// Case 3 (battle 20261205T170107): our Mega Froslass's Thunderbolt took their Primarina from 100% to 63%
+/// Case 3 (battle b0147): our Mega Froslass's Thunderbolt took their Primarina from 100% to 63%
 /// on turn 1, then to 24% on turn 2; only an Assault Vest (Modest 32 HP / 32 SpA) explains 37%. The worlds
 /// held Sitrus, Chesto and Mystic Water builds.
 #[test]
@@ -151,7 +151,7 @@ fn case_3_primarina_took_37_percent() {
     assert!(after > soft, "{} {}", after, soft);
 }
 
-/// Case 4 (battle 20261205T170945): their Gyarados's Earthquake took 83 from our Froslass (Def 92) on
+/// Case 4 (battle b0148): their Gyarados's Earthquake took 83 from our Froslass (Def 92) on
 /// turn 2: 32 Attack points and Adamant; the worlds' top build was Impish 2 Atk. Then Lucario-Mega-Z took
 /// our Mega Froslass's Shadow Ball from 100% to 38% after the worlds repaired its speed (1 Speed point):
 /// the points the repair freed go to HP now.

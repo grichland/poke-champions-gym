@@ -4,7 +4,7 @@ import json
 import os
 import sys
 
-OUT = r"C:\Users\user\Code\pokemon_champions\champions-gym\tools\rig\data\stage5_scenarios4.json"
+OUT = r"C:\Users\<name>\Code\pokemon_champions\champions-gym\tools\rig\data\stage5_scenarios4.json"
 S = []
 
 

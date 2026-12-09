@@ -36,7 +36,7 @@ pub const IMPLEMENTED_ABILITIES: &[&str] = &[
     "noability",
     // no handlers, or behaviour implemented where Showdown checks hasAbility
     "levitate", "ballfetch", "honeygather", "runaway", "dancer", "illusion",
-    // gold team and usage order
+    // Team G and usage order
     "roughskin", "toughclaws", "torrent", "intimidate", "sandstream", "protean", "multiscale", "adaptability",
     "blaze", "stamina", "speedboost", "emergencyexit", "thermalexchange", "goodasgold", "aerilate", "auraguard",
     "pressure", "grassysurge", "justified", "regenerator", "drought", "innerfocus", "clearbody", "toxicdebris",

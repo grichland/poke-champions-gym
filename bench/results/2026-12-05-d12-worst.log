@@ -1,6 +1,6 @@
-﻿== 2026-12-05T23:37:23  [C:\Users\grich\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-worst.sh
+﻿== 2026-12-05T23:37:23  [C:\Users\<name>\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-worst.sh
 == primarina: battle-1, turn 2 (seq 1), 7 players in one process
-champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12\champions_gym\__init__.py 0.9.0.dev11
+champions_gym C:\Users\<name>\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12\champions_gym\__init__.py 0.9.0.dev11
     call 1: 1161 positions, commit before 973 MB, max during 1059 MB (+86 MB, 75.9 KB/position)
     call 2: 2556 positions, commit before 1106 MB, max during 1221 MB (+115 MB, 46.1 KB/position)
     call 3: 17724 positions, commit before 1316 MB, max during 2465 MB (+1149 MB, 66.4 KB/position)
@@ -33,7 +33,7 @@ t2 v6 depth=4,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 
 anomalies []
 python exit 0
 == dragapult: battle-6, turn 5 (seq 4), 7 players in one process
-champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12\champions_gym\__init__.py 0.9.0.dev11
+champions_gym C:\Users\<name>\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12\champions_gym\__init__.py 0.9.0.dev11
     call 2: 1886 positions, commit before 1051 MB, max during 1198 MB (+147 MB, 79.8 KB/position)
     call 3: 12260 positions, commit before 1315 MB, max during 2744 MB (+1429 MB, 119.4 KB/position)
 t5 v0 depth=3,worlds=24,blend=0.5,rules=1,onemega=1,unseen=1,previewdraws=3, -> 0 (logged 0) {'0': 0.0402, '8': -0.3245, '10': -0.3546} depth 3 pos 14853 10.3s

@@ -2,7 +2,7 @@
 
 Summary: 55 rows audited, 0 not audited. MATCH 18, PLAIN 0, DATA 0, LOGIC 26, PARTIAL 0, MISSING 11, CORE 0, UNSURE 0.
 Singles no-ops (Showdown handler needs an ally/gender): healer, telepathy, stalwart, symbiosis are MISSING by the "enum with no behaviour" rule but have no singles effect; flowerveil is inert for its holders (Fairy). rivalry needs gender, which the engine does not model.
-Engine paths: E = C:\Users\user\Code\pokemon_champions\research\pcsa-rl\poke-engine-eval\poke-engine\src\genx ; SD = ...\pcsa\.tools\vendor\pokemon-showdown\data. Features champions+bss imply gen9-style cfg (champions arms used). "abil.rs" = E\abilities.rs, "gen.rs" = E\generate_instructions.rs.
+Engine paths: E = C:\Users\<name>\Code\pokemon_champions\research\pcsa-rl\poke-engine-eval\poke-engine\src\genx ; SD = ...\pcsa\.tools\vendor\pokemon-showdown\data. Features champions+bss imply gen9-style cfg (champions arms used). "abil.rs" = E\abilities.rs, "gen.rs" = E\generate_instructions.rs.
 
 | id | verdict | Showdown (file:line, what it does) | engine (file:line, what it does) | difference | confidence |
 |---|---|---|---|---|---|

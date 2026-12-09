@@ -159,7 +159,7 @@ On your streams with the recorded orders, the rows put the recorded choice right
 - 14 times a move where a switch was recorded;
 - 4 times another switch target.
 
-An example is `20261110-100919-run/battle-3`, with Calm Mind used five times where Moonblast was recorded.
+An example is `run-AA/battle-3`, with Calm Mind used five times where Moonblast was recorded.
 These are the taps that did not do what was recorded (S10A-2).
 
 Why unknown is the safer default: wrong and unknown cost about the same at a replace screen (one candidate

@@ -1,4 +1,4 @@
-﻿== 2026-12-06T01:21:40  [C:\Users\grich\Code\poke-champions-gym] job limit 3800 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-r2.sh
+﻿== 2026-12-06T01:21:40  [C:\Users\<name>\Code\poke-champions-gym] job limit 3800 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-r2.sh
      Running tests\scorer_budget.rs (target\release\build\env/06453a637afadf66\out\scorer_budget-06453a637afadf66.exe)
 
 running 7 tests

@@ -1,4 +1,4 @@
-ÿþ   Compiling cg-bindings v0.1.0 (C:\Users\user\Code\pokemon_champions\champions-gym\bindings)
+ÿþ   Compiling cg-bindings v0.1.0 (C:\Users\<name>\Code\pokemon_champions\champions-gym\bindings)
     Finished `release` profile [optimized + debuginfo] target(s) in 12.66s
 python-ext.sh: wrote python/champions_gym/_cg.cp312-win_amd64.pyd
 == python/tests/test_battle_view.py

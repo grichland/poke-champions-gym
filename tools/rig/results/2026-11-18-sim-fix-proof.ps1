@@ -1,7 +1,7 @@
 # Berserk / Anger Shell healing-berry fix and the row fixes: the proof runs, rows on. Each run capped at 10 minutes.
 # Usage: -Part A (focus5, stage5) or -Part B (the rest, the seed-94202 rerun, the scenarios).
 param([string]$Part = "A", [int]$Seed = 52118)
-$repo = "C:\Users\user\Code\pokemon_champions\poke-engine"
+$repo = "C:\Users\<name>\Code\pokemon_champions\poke-engine"
 Set-Location $repo
 $res = "tools\rig\results"
 $log = "$res\2026-11-18-sim-fix-proof-$Part-$seed.log"

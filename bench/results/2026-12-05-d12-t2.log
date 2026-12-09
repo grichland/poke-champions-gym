@@ -1,4 +1,4 @@
-﻿== 2026-12-05T23:33:40  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-t2.sh
+﻿== 2026-12-05T23:33:40  [C:\Users\<name>\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-t2.sh
 ["comeuppance: 0 against Swords Dance, 46 / 24 against the attacks", "counter: 0 against Swords Dance, 62 / 0 against the attacks", "metalburst: 0 against Swords Dance, 46 / 24 against the attacks", "mirrorcoat: 0 against Swords Dance, 0 / 32 against the attacks"]
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 test moves_that_fail_into_a_status_move ... FAILED

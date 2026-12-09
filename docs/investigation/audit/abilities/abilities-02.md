@@ -2,7 +2,7 @@
 
 Rows audited: 53 of 53. NOT AUDITED: none.
 
-Engine paths: `E` = `C:\Users\user\Code\research\pcsa-rl\poke-engine-eval\poke-engine\src\genx\` (the `genx` code is what compiles under `champions`+`bss`, no genN feature). `SD` = Showdown `data\abilities.ts`; Champions overrides in `data\mods\champions\abilities.ts` are noted where they exist (none changes behaviour for rows here except Natural Cure, Piercing Drill (isNonstandard only), Berserk, Spicy Spray/Eelevate/Fire Mane/Mega Sol (isNonstandard only)).
+Engine paths: `E` = `C:\Users\<name>\Code\research\pcsa-rl\poke-engine-eval\poke-engine\src\genx\` (the `genx` code is what compiles under `champions`+`bss`, no genN feature). `SD` = Showdown `data\abilities.ts`; Champions overrides in `data\mods\champions\abilities.ts` are noted where they exist (none changes behaviour for rows here except Natural Cure, Piercing Drill (isNonstandard only), Berserk, Spicy Spray/Eelevate/Fire Mane/Mega Sol (isNonstandard only)).
 
 ## Summary
 

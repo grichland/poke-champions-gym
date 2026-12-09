@@ -38,13 +38,13 @@
    70243
   ],
   "model": {
-   "id": "C:\\Users\\user\\Code\\pokemon_champions\\pcsa-former\\runs\\league-20261118-f\\evals\\iter-00092.pt",
+   "id": "C:\\Users\\<name>\\Code\\pokemon_champions\\pcsa-former\\runs\\league-run-f\\evals\\iter-00092.pt",
    "hash": "001fc79980c7e7b7"
   },
   "actions": null,
   "replace_before_rows": true,
   "teams": "pcsa-former eval_cg_teams.json, pool weights",
-  "ckpt": "../pcsa-former/runs/league-20261118-f/evals/iter-00092.pt"
+  "ckpt": "../pcsa-former/runs/league-run-f/evals/iter-00092.pt"
  },
  {
   "opponent": "max_damage",
@@ -85,13 +85,13 @@
    80251
   ],
   "model": {
-   "id": "C:\\Users\\user\\Code\\pokemon_champions\\pcsa-former\\runs\\league-20261118-f\\evals\\iter-00092.pt",
+   "id": "C:\\Users\\<name>\\Code\\pokemon_champions\\pcsa-former\\runs\\league-run-f\\evals\\iter-00092.pt",
    "hash": "001fc79980c7e7b7"
   },
   "actions": null,
   "replace_before_rows": true,
   "teams": "pcsa-former eval_cg_teams.json, pool weights",
-  "ckpt": "../pcsa-former/runs/league-20261118-f/evals/iter-00092.pt"
+  "ckpt": "../pcsa-former/runs/league-run-f/evals/iter-00092.pt"
  },
  {
   "opponent": "tower",
@@ -132,13 +132,13 @@
    0
   ],
   "model": {
-   "id": "C:\\Users\\user\\Code\\pokemon_champions\\pcsa-former\\runs\\league-20261118-f\\evals\\iter-00092.pt",
+   "id": "C:\\Users\\<name>\\Code\\pokemon_champions\\pcsa-former\\runs\\league-run-f\\evals\\iter-00092.pt",
    "hash": "001fc79980c7e7b7"
   },
   "actions": null,
   "replace_before_rows": false,
   "teams": "pcsa-former eval_cg_teams.json, pool weights",
-  "ckpt": "../pcsa-former/runs/league-20261118-f/evals/iter-00092.pt"
+  "ckpt": "../pcsa-former/runs/league-run-f/evals/iter-00092.pt"
  },
  {
   "opponent": "max_damage",
@@ -179,12 +179,12 @@
    0
   ],
   "model": {
-   "id": "C:\\Users\\user\\Code\\pokemon_champions\\pcsa-former\\runs\\league-20261118-f\\evals\\iter-00092.pt",
+   "id": "C:\\Users\\<name>\\Code\\pokemon_champions\\pcsa-former\\runs\\league-run-f\\evals\\iter-00092.pt",
    "hash": "001fc79980c7e7b7"
   },
   "actions": null,
   "replace_before_rows": false,
   "teams": "pcsa-former eval_cg_teams.json, pool weights",
-  "ckpt": "../pcsa-former/runs/league-20261118-f/evals/iter-00092.pt"
+  "ckpt": "../pcsa-former/runs/league-run-f/evals/iter-00092.pt"
  }
 ]

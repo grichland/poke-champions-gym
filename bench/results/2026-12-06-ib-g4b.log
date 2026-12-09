@@ -1,4 +1,4 @@
-== 2026-12-06T01:54:23  [C:\Users\grich\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g4b.sh
+== 2026-12-06T01:54:23  [C:\Users\<name>\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g4b.sh
      Running tests\game.rs (target\release\build\env/d3310133593c28e6\out\game-d3310133593c28e6.exe)
 
 running 2 tests
@@ -70,7 +70,7 @@ test restore_into_a_game_its_pickers_just_started ... ok
 error: test failed, to rerun pass `-p env --test restore`
 
 Caused by:
-  process didn't exit successfully: `C:\Users\grich\Code\cg-innerblend\target\release\build\env/4b82e5c4d6106874\out\restore-4b82e5c4d6106874.exe --test-threads=2` (exit code: 0xc0000409, STATUS_STACK_BUFFER_OVERRUN)
+  process didn't exit successfully: `C:\Users\<name>\Code\cg-innerblend\target\release\build\env/4b82e5c4d6106874\out\restore-4b82e5c4d6106874.exe --test-threads=2` (exit code: 0xc0000409, STATUS_STACK_BUFFER_OVERRUN)
 --
      Running tests\sets_mega.rs (target\release\build\env/57d1a8d7d1064805\out\sets_mega-57d1a8d7d1064805.exe)
 

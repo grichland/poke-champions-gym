@@ -2,7 +2,7 @@
 
 Slice: `03-coverage-moves.csv` lines 54 to 105 (Last Respects ... Reflect). Rows audited: 52 of 52. NOT AUDITED: none.
 
-Paths used. SD = `C:\Users\user\Code\pokemon_champions\pcsa\.tools\vendor\pokemon-showdown\data\moves.ts` (plus `data\mods\champions\moves.ts` where stated, "SD-champ"). Engine = `...\poke-engine-eval\poke-engine\src`: `choices.rs` (ch), `genx\generate_instructions.rs` (gi), `genx\choice_effects.rs` (ce), `genx\damage_calc.rs` (dc), `genx\state.rs` (st). With features `champions`+`bss` and no `genN`, every `cfg!(feature="genN")` branch falls to the newest-gen `else` arm, and `apply_champions_modifiers` (ch:20704) is applied. `genx` is the compiled engine (lib.rs:14-16). All `used` = 1 in this slice.
+Paths used. SD = `C:\Users\<name>\Code\pokemon_champions\pcsa\.tools\vendor\pokemon-showdown\data\moves.ts` (plus `data\mods\champions\moves.ts` where stated, "SD-champ"). Engine = `...\poke-engine-eval\poke-engine\src`: `choices.rs` (ch), `genx\generate_instructions.rs` (gi), `genx\choice_effects.rs` (ce), `genx\damage_calc.rs` (dc), `genx\state.rs` (st). With features `champions`+`bss` and no `genN`, every `cfg!(feature="genN")` branch falls to the newest-gen `else` arm, and `apply_champions_modifiers` (ch:20704) is applied. `genx` is the compiled engine (lib.rs:14-16). All `used` = 1 in this slice.
 
 ## Counts per verdict
 

@@ -1,6 +1,6 @@
 # Worlds that follow the counts (5 Dec 2026, 0.9.0.dev9)
 
-pcsa request M (`pcsa/docs/cg-requests-lookahead.md`): in pcsa run 20261205-010648-run (`worlds=16`, the shipped
+pcsa request M (`pcsa/docs/cg-requests-lookahead.md`): in pcsa run run-C (`worlds=16`, the shipped
 pool) Glimmora led; the pool holds it with Focus Sash in 47 of 86 sets (55%), Glimmoranite 31, Air Balloon 8,
 but the turn-1 worlds gave Focus Sash 28% of their weight, Glimmoranite 72%. It held a Sash. The cause: the
 exponential race drew each world on its own, so with a few worlds a member's build shares could be far from its

@@ -16,7 +16,7 @@ rust passed 304 failed 0
 python-ext.sh: wrote python/champions_gym/_cg.cp312-win_amd64.pyd
 + '/c/Program Files/Python312/python.exe' tools/build/wheel.py
 + tail -2
-wheel.py: wrote C:\Users\user\Code\pokemon_champions\poke-engine\dist\champions_gym-0.1.0-cp312-cp312-win_amd64.whl (1978276 bytes, 12 files)
+wheel.py: wrote C:\Users\<name>\Code\pokemon_champions\poke-engine\dist\champions_gym-0.1.0-cp312-cp312-win_amd64.whl (1978276 bytes, 12 files)
 + python tools/rig/driver.py --sim --real --rows --battles 800 --seed 99501 --out target/vp-real.jsonl.gz
 + tail -2
 + cut -c1-200
@@ -46,16 +46,16 @@ random vs random: 9600 games, A 50.0% (A seat0 49.3%, A seat1 50.7%), turns mean
 bench/data/pools/calls.json --label pkg-verify-calls --out bench/results/2026-11-18-pkg-verify.jsonl
 + tail -1
 random vs random: 9600 games, A 50.0% (A seat0 49.6%, A seat1 50.4%), turns mean 58.6 max 265, truncated 0, refusals 216, anomalies 0, check a 0, check b 0.9989, rebuild 19200/19200, prior0 0, truth 0, hidden 0 (2400 games, 79038 steps), refused trapped 0, steps 603780, 4167 battles/s, 514939 decisions/s
-+ V=/c/Users/user/AppData/Local/Temp/cg-mgr-venv
-+ rm -rf /c/Users/user/AppData/Local/Temp/cg-mgr-venv
-+ '/c/Program Files/Python312/python.exe' -m venv /c/Users/user/AppData/Local/Temp/cg-mgr-venv
-+ /c/Users/user/AppData/Local/Temp/cg-mgr-venv/Scripts/python.exe -m pip install --no-index --no-deps 
++ V=/c/Users/<name>/AppData/Local/Temp/cg-mgr-venv
++ rm -rf /c/Users/<name>/AppData/Local/Temp/cg-mgr-venv
++ '/c/Program Files/Python312/python.exe' -m venv /c/Users/<name>/AppData/Local/Temp/cg-mgr-venv
++ /c/Users/<name>/AppData/Local/Temp/cg-mgr-venv/Scripts/python.exe -m pip install --no-index --no-deps 
 dist/champions_gym-0.1.0-cp312-cp312-win_amd64.whl
 + tail -1
 Successfully installed champions-gym-0.1.0
 + cp python/tests/test_battle_view.py python/tests/test_env.py python/tests/test_obs.py 
-/c/Users/user/AppData/Local/Temp/cg-mgr-venv/
-+ cd /c/Users/user/AppData/Local/Temp/cg-mgr-venv
+/c/Users/<name>/AppData/Local/Temp/cg-mgr-venv/
++ cd /c/Users/<name>/AppData/Local/Temp/cg-mgr-venv
 + for t in test_*.py
 + ./Scripts/python.exe -I test_battle_view.py
 + tail -1
@@ -75,6 +75,6 @@ if x]\n        acts.append(random.choice(ok))\n    env.act(acts); n += len(acts)
 Traceback (most recent call last):
   File "<string>", line 8, in <module>
 TypeError: BatchEnv.legal_actions() missing 1 required positional argument: 'g'
-C:\Users\user\AppData\Local\Temp\cg-mgr-venv\Lib\site-packages\champions_gym\__init__.py
+C:\Users\<name>\AppData\Local\Temp\cg-mgr-venv\Lib\site-packages\champions_gym\__init__.py
 VERIFY_DONE
 + echo VERIFY_DONE

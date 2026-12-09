@@ -1,3 +1,3 @@
-﻿== 2026-12-05T23:21:20  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-check.sh
+﻿== 2026-12-05T23:21:20  [C:\Users\<name>\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-check.sh
     Finished `release` profile [optimized + debuginfo] target(s) in 1m 20s
 == exit 0 (0x00000000) after 81 s; peak process commit 783 MB, peak job commit 1191 MB

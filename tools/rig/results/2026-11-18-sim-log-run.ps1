@@ -2,7 +2,7 @@
 # usage: powershell -File 2026-11-18-sim-log-run.ps1 on|off SEED
 param([string]$mode = "on", [int]$seed = 1118)
 $ErrorActionPreference = "Continue"
-$repo = "C:\Users\user\Code\pokemon_champions\poke-engine"
+$repo = "C:\Users\<name>\Code\pokemon_champions\poke-engine"
 $res = Join-Path $repo "tools\rig\results"
 $log = Join-Path $res "2026-11-18-sim-log-$mode-$seed.log"
 Set-Location $repo

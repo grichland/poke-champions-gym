@@ -4,7 +4,7 @@
 logged window while pcsa played live on the machine: Material runs on 1 lookahead thread, replays with pcsa's
 network on 2 lookahead threads and 1 torch thread with `CG_LOOKAHEAD_MEMORY_MB=2048`, all with `budget_ms=0`
 (repeatable). Replays: pcsa's real scorer (`pcsa.network.scorer:Scorer`, league-trained-00400) through pcsa's
-own interpreter (read-only), the recorded messages of `C:\Users\grich\Code\pcsa\output\runs` (read-only), the
+own interpreter (read-only), the recorded messages of `C:\Users\<name>\Code\pcsa\output\runs` (read-only), the
 investigators' copies of pcsa's builds and brings files (bebd4a0 as played, and "now", pcsa 0dfcc8e).
 Rows: `2026-12-06-innerblend-bug3.jsonl`, `2026-12-06-rootmargin-flagged.jsonl`; logs `2026-12-06-ib-*.log`.
 

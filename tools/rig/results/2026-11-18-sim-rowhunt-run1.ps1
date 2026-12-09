@@ -1,7 +1,7 @@
 # One rig run with rows, capped at 10 minutes, its output shown in this window and kept in a log.
 # usage: powershell -File 2026-11-18-sim-rowhunt-run1.ps1 TAG POOL SEED N ENGINE_EXE
 param([string]$tag, [string]$pool, [int]$seed, [int]$n, [string]$engine)
-$repo = "C:\Users\user\Code\pokemon_champions\poke-engine"
+$repo = "C:\Users\<name>\Code\pokemon_champions\poke-engine"
 $res = Join-Path $repo "tools\rig\results"
 $base = Join-Path $res "2026-11-18-sim-rowhunt-$tag-$pool-$seed"
 $log = "$base.txt"

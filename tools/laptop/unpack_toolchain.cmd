@@ -1,7 +1,8 @@
 @echo off
 rem Unpack the three toolchain archives copied by push_toolchain.ps1. Run on the laptop.
 setlocal
-set ROOT=C:\Users\grich\Code\pcsa\tools\rust
+if not defined LAPTOP_ROOT (echo set LAPTOP_ROOT & exit /b 1)
+set ROOT=%LAPTOP_ROOT%\tools\rust
 for %%N in (rustup cargo llvm-mingw) do (
   if exist "%ROOT%\%%N.tar" (
     if exist "%ROOT%\%%N" rmdir /s /q "%ROOT%\%%N"

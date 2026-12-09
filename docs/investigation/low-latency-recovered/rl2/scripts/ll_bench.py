@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-GOLD = {"Gholdengo", "Garchomp", "Golisopod", "Primarina", "Mamoswine", "Cinderace"}
+TEAM_G = {"Gholdengo", "Garchomp", "Golisopod", "Primarina", "Mamoswine", "Cinderace"}
 
 
 class Clock:
@@ -32,7 +32,7 @@ def fail_key(stage: str, error: Exception) -> str:
 
 # States ---------------------------------------------------------------------------------------------------------
 def live_games(root: str, want: int, failures: Counter, timing: list) -> list:
-    """[(game id, [(name, battle, legal, forced file), ...])] of gold-team live decisions, in play order."""
+    """[(game id, [(name, battle, legal, forced file), ...])] of Team G live decisions, in play order."""
     from pcsa.battle.state import replay
     from pcsa.players import mirror
 
@@ -44,7 +44,7 @@ def live_games(root: str, want: int, failures: Counter, timing: list) -> list:
             roster = json.loads(Path(bdir, "battle.json").read_text(encoding="utf-8")).get("roster") or []
         except (OSError, ValueError):
             continue
-        if set(roster) != GOLD:
+        if set(roster) != TEAM_G:
             continue
         states = []
         for path in sorted(glob.glob(bdir + "/decisions/*-action.json") + glob.glob(bdir + "/decisions/*-forced.json"),

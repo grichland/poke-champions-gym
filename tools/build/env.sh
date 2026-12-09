@@ -1,13 +1,17 @@
 # Use: `source tools/build/env.sh` from Git Bash, then `cargo build --release`.
-# Finds llvm-mingw from $LLVM_MINGW, else from x86_64-w64-mingw32-clang on PATH, else this desktop's copy.
+# Finds llvm-mingw from $LLVM_MINGW, else from tools/build/local.env (untracked; it may set LLVM_MINGW), else
+# from x86_64-w64-mingw32-clang on PATH.
 # Puts cargo and llvm-mingw on PATH and sets RUSTFLAGS/RUSTDOCFLAGS to the link shim in target/linkshim.
 
 _repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+if [ -z "$LLVM_MINGW" ] && [ -f "$_repo/tools/build/local.env" ]; then
+    . "$_repo/tools/build/local.env"
+fi
 if [ -z "$LLVM_MINGW" ] && command -v x86_64-w64-mingw32-clang >/dev/null 2>&1; then
     LLVM_MINGW="$(cd "$(dirname "$(command -v x86_64-w64-mingw32-clang)")/.." && pwd)"
 fi
-LLVM_MINGW="${LLVM_MINGW:-/c/Users/user/Code/pokemon_champions/research/pcsa-rl/poke-engine-eval/_dl/llvm-mingw/llvm-mingw-20261020-ucrt-x86_64}"
-export LLVM_MINGW
+if [ -z "$LLVM_MINGW" ]; then echo "env.sh: no llvm-mingw: set LLVM_MINGW to its folder, or put x86_64-w64-mingw32-clang on PATH" >&2; return 1 2>/dev/null || exit 1; fi
+LLVM_MINGW="$(cygpath -u "$LLVM_MINGW")"; export LLVM_MINGW
 
 if [ ! -d "$LLVM_MINGW/bin" ]; then
     echo "env.sh: no llvm-mingw at $LLVM_MINGW (set LLVM_MINGW)" >&2

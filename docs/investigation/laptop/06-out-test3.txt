@@ -6,7 +6,7 @@ hello.cs     91
 
 
 
-run 1 : exists=True FAILED: Program 'hello.exe' failed to run: Unknown error (0xfffffffe)At C:\Users\grich\Code\pcsa\poke-engine-investigation\06-test3.ps1:9 char:13
+run 1 : exists=True FAILED: Program 'hello.exe' failed to run: Unknown error (0xfffffffe)At C:\Users\<name>\Code\pcsa\poke-engine-investigation\06-test3.ps1:9 char:13
 +   try{ $o = & "$d\hello.exe" 2>&1; "run $i : exists=$ex out=$o exit=$ ...
 +             ~~~~~~~~~~~~~~~~~~~~~.
   exists after: False
@@ -16,13 +16,13 @@ run 3 : exists=True out=hello 3 exit=0
   exists after: True
 run 4 : exists=True out=hello 4 exit=0
   exists after: True
-& : The term 'C:\Users\grich\Code\pcsa\poke-engine-investigation\exetest3_1\hello.exe' is not recognized as the name 
+& : The term 'C:\Users\<name>\Code\pcsa\poke-engine-investigation\exetest3_1\hello.exe' is not recognized as the name 
 of a cmdlet, function, script file, or operable program. Check the spelling of the name, or if a path was included, 
 verify that the path is correct and try again.
-At C:\Users\grich\Code\pcsa\poke-engine-investigation\06-test3.ps1:14 char:3
+At C:\Users\<name>\Code\pcsa\poke-engine-investigation\06-test3.ps1:14 char:3
 + & "$scr\exetest3_1\hello.exe"
 +   ~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : ObjectNotFound: (C:\Users\grich\...st3_1\hello.exe:String) [], CommandNotFoundException
+    + CategoryInfo          : ObjectNotFound: (C:\Users\<name>\...st3_1\hello.exe:String) [], CommandNotFoundException
     + FullyQualifiedErrorId : CommandNotFoundException
  
 

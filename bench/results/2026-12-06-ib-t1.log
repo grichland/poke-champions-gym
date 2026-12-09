@@ -1,4 +1,4 @@
-== 2026-12-06T01:22:30  [C:\Users\grich\Code\cg-innerblend]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-t1.sh
+== 2026-12-06T01:22:30  [C:\Users\<name>\Code\cg-innerblend]  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-t1.sh
     Finished `release` profile [optimized + debuginfo] target(s) in 6.16s
 
 running 6 tests

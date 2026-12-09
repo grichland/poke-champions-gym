@@ -1,4 +1,4 @@
-== 2026-12-06T01:49:11  [C:\Users\grich\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g2a.sh
+== 2026-12-06T01:49:11  [C:\Users\<name>\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g2a.sh
      Running tests\scorer.rs (target\release\build\env/8e7c373350166aaf\out\scorer-8e7c373350166aaf.exe)
 
 running 10 tests

@@ -1,6 +1,8 @@
 # Source on the laptop (Git Bash) from the repo root: points at the copied toolchain, then the common env.
-export RUSTUP_HOME='C:\Users\grich\Code\pcsa\tools\rust\rustup'
-export CARGO_HOME='C:\Users\grich\Code\pcsa\tools\rust\cargo'
-export LLVM_MINGW=/c/Users/grich/Code/pcsa/tools/rust/llvm-mingw
-export PATH="/c/Users/grich/Code/pcsa/tools/rust/cargo/bin:$PATH"
+# LAPTOP_ROOT: the laptop folder holding tools/rust and the repo (C:\path\to\pcsa or C:/path/to/pcsa)
+: "${LAPTOP_ROOT:?set LAPTOP_ROOT}"
+export RUSTUP_HOME="$LAPTOP_ROOT\tools\rust\rustup"
+export CARGO_HOME="$LAPTOP_ROOT\tools\rust\cargo"
+export LLVM_MINGW="$(cygpath -u "$LAPTOP_ROOT")/tools/rust/llvm-mingw"
+export PATH="$(cygpath -u "$LAPTOP_ROOT")/tools/rust/cargo/bin:$PATH"
 source tools/build/env.sh

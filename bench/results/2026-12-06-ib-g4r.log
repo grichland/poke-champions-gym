@@ -1,4 +1,4 @@
-== 2026-12-06T01:55:45  [C:\Users\grich\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g4r.sh
+== 2026-12-06T01:55:45  [C:\Users\<name>\Code\cg-innerblend] job limit 4096 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/ib-g4r.sh
 test restore_into_a_game_its_pickers_just_started ... ok
 test restore_refuses_what_it_cannot_do ... ok
 test restored_games_pass_every_check ... ok

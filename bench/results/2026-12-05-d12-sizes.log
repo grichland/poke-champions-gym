@@ -1,4 +1,4 @@
-﻿== 2026-12-05T23:13:49  [C:\Users\grich\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-sizes.sh
+﻿== 2026-12-05T23:13:49  [C:\Users\<name>\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-sizes.sh
     Finished `release` profile [optimized + debuginfo] target(s) in 0.05s
      Running tests\search_speed.rs (target\release\build\env/aa0b28acfc40510c\out\search_speed-aa0b28acfc40510c.exe)
 

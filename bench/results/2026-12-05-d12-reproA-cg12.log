@@ -1,5 +1,5 @@
-﻿== 2026-12-05T23:36:28  [C:\Users\grich\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproA.sh
-champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12\champions_gym\__init__.py 0.9.0.dev11
+﻿== 2026-12-05T23:36:28  [C:\Users\<name>\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproA.sh
+champions_gym C:\Users\<name>\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg12\champions_gym\__init__.py 0.9.0.dev11
     call 3: 3528 positions, commit before 1082 MB, max during 1334 MB (+252 MB, 73.1 KB/position)
 t4 v0 worlds=12,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 8 (logged 8) {'1': 0.1104, '8': 0.3179, '10': 0.2957} depth 3 pos 4353 1.9s
     mem ws 632 MB (peak 904), commit 1039 MB (peak 1334) budget {'cut': None, 'cut_reason': None, 'first_over': False, 'memory_estimated_mb': 388.1, 'memory_mb': 4096, 'ms': 0, 'predicted_ms': 1456.28, 'scorer_ms_per_call': 0, 'scorer_ms_per_position': 0.3983, 'worlds_left_out': 0}

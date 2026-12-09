@@ -35,8 +35,9 @@ from champions_gym.live import Session
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# the game picked and played for us after a missed deadline: the saved picks and orders are not what was played
-DROPPED = {"20261115-034548-run__battle-32"}
+# run__battle names to leave out (--drop, else $LIVE_CONFORMANCE_DROP): battles the game picked and played
+# for us after a missed deadline, whose saved picks and orders are not what was played
+DROPPED = set()
 
 
 # ---------------------------------------------------------------- reading
@@ -387,7 +388,11 @@ def main():
     ap.add_argument("--picks-only", action="store_true", help="only the picks check (S8-1): OUT/picks.json")
     ap.add_argument("--restart-only", action="store_true", help="only the restart check (S8-2): OUT/restart.json")
     ap.add_argument("--second-fallback-only", action="store_true", help="only the second-fallback check (S10-3): OUT/second-fallback.json")
+    ap.add_argument("--drop", default=os.environ.get("LIVE_CONFORMANCE_DROP", ""),
+                    help="comma list of run__battle names to leave out: battles whose saved picks and orders "
+                         "are not what was played (default $LIVE_CONFORMANCE_DROP, else none)")
     a = ap.parse_args()
+    DROPPED.update(n.strip() for n in a.drop.split(",") if n.strip())
     if a.phone_stream:
         msgs = phone_battle(a.phone_stream, a.order)
         with open(a.out, "w", encoding="utf-8", newline="\n") as f:

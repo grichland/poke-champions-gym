@@ -4,8 +4,8 @@
 # Run from Git Bash. work/ is git-ignored and never committed.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SRC=/c/Users/user/Code/pokemon_champions/research/pcsa-rl/poke-engine-eval/poke-engine
-LLVM=/c/Users/user/Code/pokemon_champions/research/pcsa-rl/poke-engine-eval/_dl/llvm-mingw/llvm-mingw-20261020-ucrt-x86_64
+SRC=/c/Users/<name>/Code/pokemon_champions/research/pcsa-rl/poke-engine-eval/poke-engine
+LLVM=/c/Users/<name>/Code/pokemon_champions/research/pcsa-rl/poke-engine-eval/_dl/llvm-mingw/llvm-mingw-20261020-ucrt-x86_64
 W="$HERE/work"
 
 mkdir -p "$W/engine/examples" "$W/linkshim"

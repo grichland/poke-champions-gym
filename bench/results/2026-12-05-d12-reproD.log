@@ -1,5 +1,5 @@
-﻿== 2026-12-05T23:14:15  [C:\Users\grich\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproD.sh
-champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg11\champions_gym\__init__.py 0.9.0.dev11
+﻿== 2026-12-05T23:14:15  [C:\Users\<name>\Code\poke-champions-gym] job limit 8192 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproD.sh
+champions_gym C:\Users\<name>\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg11\champions_gym\__init__.py 0.9.0.dev11
     call 2: 3351 positions, commit before 1149 MB, max during 1401 MB (+252 MB, 77.0 KB/position)
     call 3: 71092 positions, commit before 2310 MB, max during 6678 MB (+4368 MB, 62.9 KB/position)
 t4 v0 worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1, -> 10 (logged 8) {'1': 0.1307, '8': 0.43, '10': 0.4568} depth 3 pos 75034 23.1s

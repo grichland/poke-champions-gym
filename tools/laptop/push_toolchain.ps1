@@ -7,10 +7,9 @@ Start-Transcript -Path $log -Force | Out-Null
 $key = "$env:USERPROFILE\.ssh\id_ed25519"
 $dest = 'USER@LAPTOP_HOST'
 $sshOpts = @('-i', $key, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes')
-$remoteRoot = 'C:/Users/grich/Code/pcsa/tools/rust'
-$llvm = if ($env:LLVM_MINGW) { $env:LLVM_MINGW } else {
-    'C:\Users\user\Code\pokemon_champions\research\pcsa-rl\poke-engine-eval\_dl\llvm-mingw\llvm-mingw-20261020-ucrt-x86_64'
-}
+if (-not $env:LAPTOP_ROOT) { throw 'set LAPTOP_ROOT' }
+$remoteRoot = ($env:LAPTOP_ROOT -replace '\\', '/') + '/tools/rust'
+$llvm = if ($env:LLVM_MINGW) { $env:LLVM_MINGW } else { throw 'set LLVM_MINGW' }
 $stage = Join-Path $env:TEMP 'champions-gym-toolchain'
 New-Item -ItemType Directory -Force $stage | Out-Null
 
@@ -35,7 +34,7 @@ foreach ($p in $parts) {
 # unpack and check with a script file on the laptop: inline commands over ssh break on quoting
 Write-Host 'unpacking and checking on the laptop'
 & scp @sshOpts (Join-Path $PSScriptRoot 'unpack_toolchain.cmd') "${dest}:$remoteRoot/unpack_toolchain.cmd"
-& ssh @sshOpts $dest 'C:\Users\grich\Code\pcsa\tools\rust\unpack_toolchain.cmd'
+& ssh @sshOpts $dest (($remoteRoot -replace '/', '\') + '\unpack_toolchain.cmd')
 if ($LASTEXITCODE -ne 0) { throw 'unpack failed' }
 Write-Host 'done'
 Stop-Transcript | Out-Null

@@ -1,4 +1,4 @@
-﻿== 2026-12-05T23:25:26  [C:\Users\grich\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-mem.sh
+﻿== 2026-12-05T23:25:26  [C:\Users\<name>\Code\poke-champions-gym] job limit 6144 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-mem.sh
     Finished `release` profile [optimized + debuginfo] target(s) in 1m 12s
      Running tests\memory.rs (target\release\build\env/1d291f3bac715b9d\out\memory-1d291f3bac715b9d.exe)
 

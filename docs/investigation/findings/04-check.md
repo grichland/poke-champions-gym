@@ -1,6 +1,6 @@
 # 04 check: independent verification of 04-interface-inventory.md
 
-Checker read-only (Grep/Read only). Nothing run. Paths: `RL` = `C:\Users\user\Code\research\pcsa-rl`, `PCSA` = `C:\Users\user\Code\pcsa\src\pcsa`, `PE` = `RL\.venv\Lib\site-packages\poke_env`, `SD` = `C:\Users\user\Code\pcsa\.tools\vendor\pokemon-showdown`.
+Checker read-only (Grep/Read only). Nothing run. Paths: `RL` = `C:\Users\<name>\Code\research\pcsa-rl`, `PCSA` = `C:\Users\<name>\Code\pcsa\src\pcsa`, `PE` = `RL\.venv\Lib\site-packages\poke_env`, `SD` = `C:\Users\<name>\Code\pcsa\.tools\vendor\pokemon-showdown`.
 
 | # | claim | verdict | evidence |
 |---|---|---|---|

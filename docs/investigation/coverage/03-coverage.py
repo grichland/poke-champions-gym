@@ -478,7 +478,7 @@ for name, e in top["species"].items():
             if ma:
                 lad["abilities"][tid(ma)] += p
 
-# --- gold team
+# --- Team G
 gold = {"species": set(), "moves": set(), "items": set(), "abilities": set()}
 for blk in re.split(r"\n\s*\n", gold_txt.strip()):
     lines = [l.strip() for l in blk.split("\n") if l.strip()]
@@ -501,7 +501,7 @@ for blk in re.split(r"\n\s*\n", gold_txt.strip()):
             gold["moves"].add(tid(l[2:]))
 
 # --- used universe: union of all sources (every ladder roster file, seen builds, top_builds usage>0 species' builds are NOT
-#     included unless a roster species), gold team
+#     included unless a roster species), Team G
 universe_defs = {}
 def uni(cat):
     s_pool = set(pool[cat]) | set(live[cat])

@@ -108,7 +108,7 @@ move (`emit/src/view.rs:428-433`). If the phone shows no ability row for Magic B
 **LV5-9 `cant nopp` with a mon not producible: fine**, see LV5Q-2.
 
 Also read now: your `blocked` Unnerve row with `side` and no `mon` (one battle,
-`20261114-060808-run/battle-31`) is accepted as naming no Pokémon (`battle/src/event.rs:455`).
+`run-Z/battle-31`) is accepted as naming no Pokémon (`battle/src/event.rs:455`).
 
 ## What changed in CG
 

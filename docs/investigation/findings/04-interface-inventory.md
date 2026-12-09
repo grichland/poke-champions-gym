@@ -1,10 +1,10 @@
 # 04 - Interface inventory: everything our code reads from poke-env and Showdown
 
-Investigator 04, 16 Nov 2026. Read-only; nothing was run. Paths: `RL` = `C:\Users\user\Code\research\pcsa-rl`,
-`LL` = `C:\Users\user\Code\research\pcsa-rl-low-latency`, `PCSA` = `C:\Users\user\Code\pcsa\src\pcsa`,
-`PE` = `RL\.venv\Lib\site-packages\poke_env` (0.16.1), `SD` = `C:\Users\user\Code\pcsa\.tools\vendor\pokemon-showdown`
+Investigator 04, 16 Nov 2026. Read-only; nothing was run. Paths: `RL` = `C:\Users\<name>\Code\research\pcsa-rl`,
+`LL` = `C:\Users\<name>\Code\research\pcsa-rl-low-latency`, `PCSA` = `C:\Users\<name>\Code\pcsa\src\pcsa`,
+`PE` = `RL\.venv\Lib\site-packages\poke_env` (0.16.1), `SD` = `C:\Users\<name>\Code\pcsa\.tools\vendor\pokemon-showdown`
 (pinned commit c0845f33, tools.lock.json:46-50). Format id: `gen9championsbssregmc`
-(`C:\Users\user\Code\pcsa\config\agent.yaml:109-110`), name "[Gen 9 Champions] BSS Reg M-C", mod `champions`
+(`C:\Users\<name>\Code\pcsa\config\agent.yaml:109-110`), name "[Gen 9 Champions] BSS Reg M-C", mod `champions`
 (`SD\config\formats.ts:275-280`).
 
 ## Summary (10 lines)

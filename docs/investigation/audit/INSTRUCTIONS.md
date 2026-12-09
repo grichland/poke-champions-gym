@@ -11,7 +11,7 @@ so a missed difference is a bug that ships, and a false "MATCH" is worse than an
 
 - **The reference (correct by definition):** Pokémon Showdown, mod `champions`, format
   `[Gen 9 Champions] BSS Reg M-C` (singles, bring 3 of 6, level 50, Megas, no Tera).
-  Path: `C:\Users\user\Code\pokemon_champions\pcsa\.tools\vendor\pokemon-showdown`
+  Path: `C:\Users\<name>\Code\pokemon_champions\pcsa\.tools\vendor\pokemon-showdown`
   - Base data and behaviour: `data\moves.ts`, `data\abilities.ts`, `data\items.ts`, `data\conditions.ts`,
     `data\pokedex.ts`, and the simulator in `sim\` (`battle.ts`, `battle-actions.ts`, `pokemon.ts`, `side.ts`,
     `field.ts`, `battle-queue.ts`).
@@ -19,7 +19,7 @@ so a missed difference is a bug that ships, and a false "MATCH" is worse than an
     `conditions.ts`, `scripts.ts`, `pokedex.ts` if present). An entry with `inherit: true` changes only the listed
     fields. Always check both the base entry and the override.
 - **The engine under audit:** poke-engine, commit f7b147f.
-  Path: `C:\Users\user\Code\pokemon_champions\research\pcsa-rl\poke-engine-eval\poke-engine\src`
+  Path: `C:\Users\<name>\Code\pokemon_champions\research\pcsa-rl\poke-engine-eval\poke-engine\src`
   - `choices.rs` (move table, about 20,700 lines; `apply_champions_modifiers` near the end changes move data for
     Champions), `genx\abilities.rs`, `genx\items.rs`, `genx\generate_instructions.rs` (turn resolution),
     `genx\damage_calc.rs`, `genx\choice_effects.rs`, `genx\state.rs`, `genx\base_stats.rs` (Mega data),

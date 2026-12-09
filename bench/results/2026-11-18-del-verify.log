@@ -6,7 +6,7 @@ At line:1 char:1
     + FullyQualifiedErrorId : NativeCommandError
  
 + tail -2
-   Compiling cg-bindings v0.1.0 (C:\Users\user\Code\pokemon_champions\poke-engine\bindings)
+   Compiling cg-bindings v0.1.0 (C:\Users\<name>\Code\pokemon_champions\poke-engine\bindings)
     Finished `release` profile [optimized + debuginfo] target(s) in 9.04s
 + cargo test --offline --release --workspace
 + grep -E '^test result|FAILED|failed|panicked'

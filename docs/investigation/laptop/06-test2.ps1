@@ -1,5 +1,5 @@
 function Sec($t){ "`n===== $t =====" }
-$scr='C:\Users\grich\Code\pcsa\poke-engine-investigation'; $d="$scr\exetest2"; New-Item -ItemType Directory -Force $d | Out-Null
+$scr='C:\Users\<name>\Code\pcsa\poke-engine-investigation'; $d="$scr\exetest2"; New-Item -ItemType Directory -Force $d | Out-Null
 $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 Set-Content "$d\hello.cs" 'class P{static void Main(){System.Console.WriteLine("hello");}}'
 Sec 'compile'; & $csc /nologo /out:"$d\hello.exe" "$d\hello.cs"; "exit $LASTEXITCODE"

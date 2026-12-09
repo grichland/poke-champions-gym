@@ -77,10 +77,10 @@ multi-hit (min and max hits). Not modelled: crits, other variable-power moves, t
 defensive items and abilities other than the type ones, Focus Sash / Sturdy, accuracy. One numpy pass over 12 rows x
 4 moves.
 
-## Benchmark (laptop AWL, single process, 16 Nov)
+## Benchmark (second laptop, single process, 16 Nov)
 
 States (rebuilt Battles, legal actions from `pcsa.players.mirror.legal_actions`):
-- live: gold-team decision files from `pcsa/output/runs` (action + forced), rebuilt with
+- live: Team G decision files from `pcsa/output/runs` (action + forced), rebuilt with
   `pcsa.battle.state.replay(protocol, request)`: 4,926 states in 440 games (4,213 action, 713 forced); 8 more
   files gave no legal action and are left out.
 - simulator: `runs/exploiter-1116/archive/u0003*-u0007*.jsonl.gz` sidecars (team export + the seat's protocol, no
@@ -240,7 +240,7 @@ Cheap max-damage opponent
   registered in `rl2/opponents/__init__.py`, `rl2/opponents/pilots.py`, the run configs' opponent kinds. Replaces
   `pcsa.players.max_damage` (engine `attack_score`) in the pool.
 
-Distilling the live model (`C:\Users\user\Code\pcsa\assets\models\poke-transformer-league-20261116-1145.pt`)
+Distilling the live model (`C:\Users\<name>\Code\pcsa\assets\models\model.pt`)
 - `rl2/distill.py`, `rl2/scripts/collect_distill.py`: teacher on its belief+mega inputs, student on ll inputs:
   policy, opponent-head and value targets from the teacher. Two sources of pairs: new teacher rollouts that store
   both observations (`rl2/archive.py`: `rows_ll`, `ids_ll`, `field_ll`), or the existing archives

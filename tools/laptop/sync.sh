@@ -4,10 +4,10 @@
 set -euo pipefail
 HOST=USER@LAPTOP_HOST
 OPTS=(-i "$HOME/.ssh/id_ed25519" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=8)
-REMOTE=C:/Users/grich/Code/pcsa
+REMOTE=${LAPTOP_ROOT:?set LAPTOP_ROOT}
 bundle="$(mktemp -d)/champions-gym.bundle"
 git bundle create -q "$bundle" master
 scp -q "${OPTS[@]}" "$bundle" "$HOST:$REMOTE/champions-gym.bundle"
 scp -q "${OPTS[@]}" tools/laptop/laptop_sync.cmd "$HOST:$REMOTE/champions-gym-sync.cmd"
-ssh "${OPTS[@]}" "$HOST" 'C:\Users\grich\Code\pcsa\champions-gym-sync.cmd'
+ssh "${OPTS[@]}" "$HOST" "${REMOTE//\//\\}\\champions-gym-sync.cmd"
 rm -f "$bundle"

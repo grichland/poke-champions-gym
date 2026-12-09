@@ -31,5 +31,5 @@ pilot_priority orders 16 bad 0 anomalies 2
 max_damage orders 16 bad 0 anomalies 2
 disciplined orders 16 bad 0 anomalies 2
 {'error': 'bad JSON: json: bad number at 0'} {'error': 'message for battle "x"; this session holds None (send battle_start first)', 'type': 'decision_request'}
-wheel.py: wrote C:\Users\user\Code\pokemon_champions\champions-gym\dist\champions_gym-0.1.0-cp312-cp312-win_amd64.whl (2153358 bytes, 13 files)
+wheel.py: wrote C:\Users\<name>\Code\pokemon_champions\champions-gym\dist\champions_gym-0.1.0-cp312-cp312-win_amd64.whl (2153358 bytes, 13 files)
 VERIFY_DONE

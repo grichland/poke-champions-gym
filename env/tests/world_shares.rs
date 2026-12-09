@@ -1,6 +1,6 @@
 //! Worlds that follow the counts (pcsa request M, 5 Dec 2026): a Pokemon's build shares across `lookahead`'s
 //! worlds follow its count shares in the build table, as closely as the number of worlds allows (stratified
-//! draws, `worlds::worlds`). The live case: pcsa run 20261205-010648-run, Glimmora led with the shipped
+//! draws, `worlds::worlds`). The live case: pcsa run run-C, Glimmora led with the shipped
 //! pool's 47 Focus Sash, 31 Glimmoranite and 8 Air Balloon sets; 16 worlds gave Focus Sash 28%.
 
 mod common;

@@ -2,7 +2,7 @@
 
 STATUS: COMPLETE for items 1-10 (spec = Primitives + Items 1-10; engine differences = D-table + Part B summary at the end). Lines marked "(memory)" in Item 8 were not re-read against moves.ts. Not audited in depth: per-move table rows (other slices), Mold Breaker interaction with Levitate, Unaware/Simple edge cases, Wonder Room.
 
-Paths: SD = C:\Users\user\Code\pokemon_champions\pcsa\.tools\vendor\pokemon-showdown ; ENG = ...\research\pcsa-rl\poke-engine-eval\poke-engine\src
+Paths: SD = C:\Users\<name>\Code\pokemon_champions\pcsa\.tools\vendor\pokemon-showdown ; ENG = ...\research\pcsa-rl\poke-engine-eval\poke-engine\src
 Format = [Gen 9 Champions] BSS Reg M-C: mod `champions`, gen 9, ruleset 'Flat Rules' (Adjust Level = 50, no levelclausemod), singles.
 Engine features: `bss` implies `champions`; damage_calc.rs treats `champions` like gen9 (CRIT 1.5, terrain 1.3, burn exempts Facade). `terastallization` is NOT enabled (it needs gen9) so the tera arms are dead code.
 

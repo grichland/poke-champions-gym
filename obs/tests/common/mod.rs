@@ -107,7 +107,7 @@ impl G {
     }
 }
 
-/// Our usual six (gold team species) and a fixed opposing preview.
+/// A fixed six (Team G species) and a fixed opposing preview.
 pub fn gold() -> Vec<SetMsg> {
     vec![
         set("gholdengo", Some("choicescarf"), "goodasgold", ["makeitrain", "shadowball", "nastyplot", "recover"]),

@@ -1,6 +1,6 @@
 Get-History : Cannot bind parameter 'Id'. Cannot convert value "MpComputerStatus" to type "System.Int64". Error: 
 "Input string was not in a correct format."
-At C:\Users\grich\Code\pcsa\poke-engine-investigation\06-sac.ps1:2 char:3
+At C:\Users\<name>\Code\pcsa\poke-engine-investigation\06-sac.ps1:2 char:3
 + H 'MpComputerStatus'; try{ Get-MpComputerStatus | Select SmartAppCont ...
 +   ~~~~~~~~~~~~~~~~~~
     + CategoryInfo          : InvalidArgument: (:) [Get-History], ParameterBindingException
@@ -18,7 +18,7 @@ AntivirusEnabled          : False
 
 Get-History : Cannot bind parameter 'Id'. Cannot convert value "CI policy reg" to type "System.Int64". Error: "Input 
 string was not in a correct format."
-At C:\Users\grich\Code\pcsa\poke-engine-investigation\06-sac.ps1:3 char:3
+At C:\Users\<name>\Code\pcsa\poke-engine-investigation\06-sac.ps1:3 char:3
 + H 'CI policy reg'; try{ Get-ItemProperty 'HKLM:\SYSTEM\CurrentControl ...
 +   ~~~~~~~~~~~~~~~
     + CategoryInfo          : InvalidArgument: (:) [Get-History], ParameterBindingException
@@ -44,7 +44,7 @@ PSProvider                      : Microsoft.PowerShell.Core\Registry
 
 Get-History : Cannot bind parameter 'Id'. Cannot convert value "WDAC / DeviceGuard" to type "System.Int64". Error: 
 "Input string was not in a correct format."
-At C:\Users\grich\Code\pcsa\poke-engine-investigation\06-sac.ps1:4 char:3
+At C:\Users\<name>\Code\pcsa\poke-engine-investigation\06-sac.ps1:4 char:3
 + H 'WDAC / DeviceGuard'; try{ Get-CimInstance -ClassName Win32_DeviceG ...
 +   ~~~~~~~~~~~~~~~~~~~~
     + CategoryInfo          : InvalidArgument: (:) [Get-History], ParameterBindingException
@@ -61,7 +61,7 @@ SecurityServicesRunning                      : {2}
 
 Get-History : Cannot bind parameter 'Id'. Cannot convert value "CodeIntegrity events" to type "System.Int64". Error: 
 "Input string was not in a correct format."
-At C:\Users\grich\Code\pcsa\poke-engine-investigation\06-sac.ps1:5 char:3
+At C:\Users\<name>\Code\pcsa\poke-engine-investigation\06-sac.ps1:5 char:3
 + H 'CodeIntegrity events'; try{ Get-WinEvent -LogName 'Microsoft-Windo ...
 +   ~~~~~~~~~~~~~~~~~~~~~~
     + CategoryInfo          : InvalidArgument: (:) [Get-History], ParameterBindingException
@@ -105,7 +105,7 @@ TimeCreated              Id LevelDisplayName M
 
 Get-History : Cannot bind parameter 'Id'. Cannot convert value "AppLocker events" to type "System.Int64". Error: 
 "Input string was not in a correct format."
-At C:\Users\grich\Code\pcsa\poke-engine-investigation\06-sac.ps1:6 char:3
+At C:\Users\<name>\Code\pcsa\poke-engine-investigation\06-sac.ps1:6 char:3
 + H 'AppLocker events'; try{ Get-WinEvent -LogName 'Microsoft-Windows-A ...
 +   ~~~~~~~~~~~~~~~~~~
     + CategoryInfo          : InvalidArgument: (:) [Get-History], ParameterBindingException

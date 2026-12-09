@@ -239,10 +239,10 @@ built by `tools/build/wheel.py` and is at `champions-gym\dist\` (master, LIVE 0.
 
 ## Still open
 
-- **S8A-1** Three recorded battles have picks that their own log contradicts: `20261112-204817-run/battle-9`
+- **S8A-1** Three recorded battles have picks that their own log contradicts: `run-AB/battle-9`
   (picks Gholdengo, Garchomp, Golisopod; the log shows Golisopod leading, then Gholdengo and Primarina),
-  `20261114-173647-run/battle-5` (picks Gholdengo, Garchomp, Golisopod; the only own `enter` is Mamoswine),
-  and `20261115-034548-run/battle-32` (picks and orders name Mamoswine, Cinderace, Primarina; every own row
+  `run-AC/battle-5` (picks Gholdengo, Garchomp, Golisopod; the only own `enter` is Mamoswine),
+  and `run-AD/battle-32` (picks and orders name Mamoswine, Cinderace, Primarina; every own row
   names Gholdengo, Golisopod, Garchomp). Is this the preview read, or own names mapped wrongly in the log?
   CG now follows the log.
   Answered by the controller, 19 Nov: in battles 9 and 5 the picks were right; `team_requested` in

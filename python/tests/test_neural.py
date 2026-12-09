@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SMALL = os.path.join(HERE, "data", "live-phone-battle.jsonl")
 MODEL_MD = os.path.join(HERE, "..", "..", "contracts", "MODEL.md")
 # CG's hash of the 0.7 feature list (rows [6, 312], field [86], row_ids [6, 8], last [45]; Reg M-D's 63 volatile
-# bits). pcsa_former.layout's hash of the 0.6 list was 8b8a8fa7...225adaad (runs/league-20261118-f/config.json);
+# bits). pcsa_former.layout's hash of the 0.6 list was 8b8a8fa7...225adaad (runs/league-run-f/config.json);
 # a 0.6 checkpoint cannot load.
 LAYOUT_HASH_07 = "a55a9cda6596f83d7b90a957dc66b5256e4a320c9c7602e3b2ccd3b706bbbba3"
 

@@ -1,5 +1,5 @@
-﻿== 2026-12-05T23:09:48  [C:\Users\grich\Code\poke-champions-gym] job limit 4500 MB per process  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproB.sh
-champions_gym C:\Users\grich\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg11\champions_gym\__init__.py 0.9.0.dev11
+﻿== 2026-12-05T23:09:48  [C:\Users\<name>\Code\poke-champions-gym] job limit 4500 MB per process  bash /c/Users/<name>/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d12-reproB.sh
+champions_gym C:\Users\<name>\AppData\Local\Temp\claude\a26761ed2291e947\94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a\scratchpad\d12\cg11\champions_gym\__init__.py 0.9.0.dev11
 t4 v0 worlds=24,depth=3,blend=0.5,rules=1,maxsame=4,maxswitches=2,onemega=1,: NO SCORER SEARCH; errors ['scorer: RuntimeError: [enforce fail at alloc_cpu.cpp:117] data. DefaultCPUAllocator: not enough memory: you tried to allocate 1747156992 bytes.']; mem ws 1097 MB (peak 3076), commit 1576 MB (peak 3582)
 anomalies []
 python exit 0

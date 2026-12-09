@@ -1,6 +1,6 @@
 # The final build's check (after the Imprison, Gravity-balloon and Uproar-Rest row fixes): the stage-5 pools
 # with rows on, fresh seed; the full proof runs of seeds 1118 and 1119 are in -run.ps1's outputs.
-$repo = "C:\Users\user\Code\pokemon_champions\poke-engine"
+$repo = "C:\Users\<name>\Code\pokemon_champions\poke-engine"
 Set-Location $repo
 $res = "tools\rig\results"
 $log = "$res\2026-11-18-sim-log-final-1120.log"
