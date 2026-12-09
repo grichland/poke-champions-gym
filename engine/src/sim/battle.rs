@@ -177,7 +177,7 @@ impl<'a, O: Outcomes> Sim<'a, O> {
     }
 
     /// getActionSpeed for a queued action: priority (moves) and speed.
-    fn resolve_speed(&mut self, a: &mut Action) {
+    pub(crate) fn resolve_speed(&mut self, a: &mut Action) {
         if a.kind == ActionKind::Move {
             let mut pr = a.mv.data().priority as i16;
             // the move's onModifyPriority: Grassy Glide on Grassy Terrain, for a grounded user

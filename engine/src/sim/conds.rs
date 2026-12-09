@@ -740,9 +740,11 @@ impl<'a, O: Outcomes> Sim<'a, O> {
                 }
                 R::Undef
             }
-            // onRedirectTarget of Counter and Mirror Coat: the user's move goes to the last attacker's slot
+            // onRedirectTarget of Counter and Mirror Coat: that move of the user goes to the last attacker's slot;
+            // any other move of the user (Instruct, Dancer, Encore) keeps its target
             Ev::RedirectTarget if (c == conds::COUNTER || c == conds::MIRRORCOAT) && h.pre == Pre::Own => {
-                if ctx.source != Some(p) || h.state.data == 0 {
+                let own = if c == conds::COUNTER { moves::COUNTER } else { moves::MIRRORCOAT };
+                if ctx.source != Some(p) || h.state.data == 0 || ctx.am.as_ref().map_or(true, |am| am.id != own) {
                     return R::Undef;
                 }
                 let Some(a) = pk_of(h.state.source) else { return R::Undef };
