@@ -703,7 +703,9 @@ impl<'a, O: Outcomes> Sim<'a, O> {
             self.move_after_move_secondary_self(user, tgt0, &am);
             // runEvent('AfterMoveSecondarySelf', pokemon, target, move): Life Orb, Shell Bell, Magician
             if self.any_handler(Ev::AfterMoveSecondarySelf) {
-                let mut ctx = Ctx::with_move(Some(user), Some(target), &am);
+                // Showdown's target is now the last of the move's targets (a redirected move: the one hit)
+                let hit = if self.s.active_n > 1 { list.as_slice().last().copied().unwrap_or(target) } else { target };
+                let mut ctx = Ctx::with_move(Some(user), Some(hit), &am);
                 self.run_event(Ev::AfterMoveSecondarySelf, &mut ctx, R::True);
             }
             if user != tgt0 && am.category != Category::Status {
