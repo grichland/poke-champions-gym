@@ -142,3 +142,20 @@ fn symbiosis_names_the_item_it_passes() {
         .expect("the Symbiosis line");
     assert_eq!(line.args, vec!["Wise Glasses".to_string()]);
 }
+
+#[test]
+fn a_protection_broken_by_the_users_ability_is_written_as_zbroken() {
+    let (st, t) = started();
+    let user = (0u8, st.sides[0].slot_at(0).unwrap() as u8);
+    let foe = (1u8, st.sides[1].slot_at(0).unwrap() as u8);
+    let mut w = writer_at(&t, &st);
+    let fist = AbilityId::from_id("piercingdrill").unwrap();
+    let rows = [
+        Row::Move { p: user, mv: MoveId::from_id("acidspray").unwrap(), target: Some(foe), called_by: Fx::None, priority: 0 },
+        Row::Ability { p: user, ab: fist, of: None },
+        Row::Once { p: Some(foe), fx: Fx::Ability(fist), of: Some(user) },
+    ];
+    let out = w.step(&[None, None], &rows, &st);
+    assert!(out.iter().any(|l| matches!(l, Line::ZBroken(_))), "{:?}", out);
+    assert!(!out.iter().any(|l| matches!(l, Line::Activate(e) if e.effect.starts_with("ability: "))), "{:?}", out);
+}

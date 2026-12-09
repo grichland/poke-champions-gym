@@ -578,3 +578,44 @@ fn a_free_offer_where_a_recharge_is_believed_is_counted_and_changes_nothing() {
     // the kept record is the one read
     assert_eq!(f.take_records().last().map(|x| x.1.clone()), Some(before));
 }
+
+#[test]
+fn an_offer_of_a_lock_the_fill_ended_keeps_it_on_one_use_more() {
+    // a rampage used twice while confused: the fill takes its smallest length, two, and ends it
+    let body = [
+        "|",
+        "|move|p2a: Incineroar|Confuse Ray|p1a: Garchomp",
+        "|-start|p1a: Garchomp|confusion",
+        "|-activate|p1a: Garchomp|confusion",
+        "|move|p1a: Garchomp|Outrage|p2a: Incineroar",
+        "|-damage|p2a: Incineroar|60/100",
+        "|",
+        "|upkeep",
+        "|turn|2",
+        "|",
+        "|-activate|p1a: Garchomp|confusion",
+        "|move|p1a: Garchomp|Outrage|p2a: Incineroar|[from] lockedmove",
+        "|-damage|p2a: Incineroar|20/100",
+        "|",
+        "|upkeep",
+        "|turn|3",
+    ];
+    let lines = game([["Garchomp", "Kingambit"], ["Incineroar", "Sinistcha"]], &body);
+    let mut f = Follower::online(OnlineSide { side: 0, brought: [0, 1, 4, 5] });
+    f.keep_records();
+    for l in &lines {
+        f.feed(l).unwrap();
+    }
+    f.open(Kind::Turn).unwrap();
+    let before = f.record().unwrap().clone();
+    let (v, n) = believed(&before, 0);
+    assert_eq!((v.n, n), (2, 2), "the fill ended it");
+    f.offer_locks([Some(true), None]);
+    let rec = f.record().unwrap().clone();
+    assert_eq!(rec.t.drawn.iter().find(|x| x.0 == v.ep), Some(&(v.ep, 3, true)));
+    assert_eq!((f.locks_kept_by_offer(), f.locks_ended_by_offer(), f.lock_not_believed()), (1, 0, 0));
+    let mut back = rec.clone();
+    back.t.drawn = before.t.drawn.clone();
+    assert_eq!(back, before);
+    assert_eq!(f.take_records().last().map(|x| x.1.clone()), Some(rec));
+}

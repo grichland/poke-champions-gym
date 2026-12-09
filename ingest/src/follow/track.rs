@@ -90,6 +90,8 @@ pub struct Tally {
     pub touched: bool,
     /// the move failed in a handler that returns no failure (its own `-fail` line naming it: Teatime, Burn Up)
     pub null_fail: bool,
+    /// a failure on the user read as a Substitute's block of the hidden target
+    pub sub_read: bool,
     /// the user's stall count was started or extended by this move
     pub stalled: bool,
     /// its line was tagged as a spread
@@ -351,6 +353,9 @@ pub struct MonTrack {
     /// its move's result this turn and last turn
     pub this_result: MoveResult,
     pub last_result: MoveResult,
+    /// that result came from a failure on the user read as a Substitute's block of a hidden target
+    pub this_sub_read: bool,
+    pub last_sub_read: bool,
     /// hits taken from moves while on the field (the last few, as the engine keeps them)
     pub attacked: Vec<Hit>,
     /// hits taken since it came in (Rage Fist)
@@ -380,6 +385,23 @@ pub struct SideTrack {
     pub cond_by: Vec<(Cond, Option<(u8, u8)>)>,
     /// the setter's item as the record showed it when each side condition started (an extending item counts then)
     pub cond_item: Vec<(Cond, ItemState)>,
+}
+
+/// A move action still queued at a replace in the middle of a turn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MidAct {
+    /// side and roster index
+    pub m: (u8, u8),
+    /// its position at the turn start
+    pub pos: u8,
+    /// what the log shows of its choice
+    pub choice: crate::follow::Choice,
+    /// a later line of the turn shows its action begin
+    pub acted: bool,
+    /// Quick Claw or Quick Draw showed at the turn start
+    pub quick: bool,
+    /// the Pokémon at each position at the turn start, by side
+    pub at: [[Option<u8>; 2]; 2],
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -416,8 +438,8 @@ pub struct BattleTrack {
     /// the setters' items as the record showed them when the weather and the terrain started
     pub weather_item: ItemState,
     pub terrain_item: ItemState,
-    /// Guard Split and Power Split in order: the move, then the user and the target, each with its count of stat
-    /// sets and its form then
+    /// Guard Split, Power Split and Speed Swap in order: the move, then the user and the target, each with its count
+    /// of stat sets and its form then
     pub splits: Vec<(MoveId, ((u8, u8), u32, SpeciesId), ((u8, u8), u32, SpeciesId))>,
     /// the last volatile numbered
     pub vol_ep: u32,
@@ -430,6 +452,11 @@ pub struct BattleTrack {
     pub metronome_before: Option<((u8, u8), VolRecord)>,
     /// the record when the engine last set the speeds (a decision's choices, each move action, the residual)
     pub speed_rec: Option<std::sync::Arc<DBattle>>,
+    /// at a replace in the middle of a turn: its number among the queues below
+    pub mid_id: Option<u32>,
+    /// the move actions still queued at each replace in the middle of a turn, by its number; filled in once the
+    /// turn is read (the record at the replace gets its own from the whole log)
+    pub mid_queues: Vec<(u32, Vec<MidAct>)>,
     /// the drawn number of each volatile whose end was read: (its number, the number, whether it is only the
     /// smallest the log has not ruled out); filled in from the whole log
     pub drawn: Vec<(u32, i8, bool)>,
@@ -833,6 +860,7 @@ impl Follower {
         }
         self.battle.t.actor = Some(m);
         self.battle.t.actor_instructed = false;
+        self.turn_acts.push(m);
         self.t_speed_set();
         self.battle.t.uid += 1;
         self.battle.t.moved_once = true;
@@ -1227,6 +1255,8 @@ impl Follower {
                 m.t.settled = true;
                 m.t.last_result = m.t.this_result;
                 m.t.this_result = MoveResult::Undefined;
+                m.t.last_sub_read = m.t.this_sub_read;
+                m.t.this_sub_read = false;
                 if n != 1 {
                     m.t.used_item = false;
                     m.t.raised = false;
@@ -1332,6 +1362,7 @@ impl Follower {
             MoveResult::True
         };
         self.rec(t.user).t.this_result = r;
+        self.rec(t.user).t.this_sub_read = t.sub_read && r == MoveResult::True;
     }
 
     /// Status lines that count sleep and freeze turns.
@@ -1463,7 +1494,11 @@ impl Follower {
                 let soft = (why == Some("heal") && mv.data().heal.1 == 0 && mv != moves::REST) || (m == user && (mv == moves::DOODLE || (mv == moves::ALLYSWITCH && why.is_some())));
                 // a status move stopped by a Substitute fails on its user with its target not shown, and the
                 // move still counts as used with success
-                let soft = soft || (m == user && why.is_none() && self.t_sub_blocked(user, mv));
+                let by_sub = m == user && why.is_none() && self.t_sub_blocked(user, mv);
+                if by_sub {
+                    self.battle.t.tally.as_mut().unwrap().sub_read = true;
+                }
+                let soft = soft || by_sub;
                 // a move on its side's Pokémon fails on the user as on any of its targets (Life Dew)
                 let one_of = mv.data().target == Target::Allies;
                 if (m != user || one_of) && !soft {
@@ -1779,6 +1814,7 @@ impl Follower {
             self.rec(m).volatiles.retain(|v| v.c != conds::MUSTRECHARGE);
         }
         self.rec(m).t.this_result = if reason == "recharge" { MoveResult::Null } else { MoveResult::False };
+        self.rec(m).t.this_sub_read = false;
     }
 
     /// The foes a move used by `u` at `target` is aimed at, as the engine lists its targets.
@@ -1787,6 +1823,11 @@ impl Follower {
         let foe = 1 - u.0 as usize;
         let alive_foes = || -> Vec<(u8, u8)> { (0..POSITIONS).filter_map(|p| self.battle.alive_at(foe, p)).map(|r| (foe as u8, r)).collect() };
         if d.has_flag(flag::MUSTPRESSURE) {
+            return alive_foes();
+        }
+        // Expanding Force by a grounded user in Psychic Terrain is aimed at both foes
+        let psychic = self.battle.terrain.map_or(false, |x| x.0 == conds::PSYCHICTERRAIN);
+        if mv == moves::EXPANDINGFORCE && psychic && target.map_or(false, |t| t.0 as usize == foe) && self.grounded_shown(u) {
             return alive_foes();
         }
         match d.target {
@@ -1855,6 +1896,7 @@ impl Follower {
         // a bounced move fails for the Pokémon that used it
         if let Some(b) = bounced {
             self.rec(b).t.this_result = MoveResult::False;
+            self.rec(b).t.this_sub_read = false;
         }
         self.t_move_vols(u, mv, locked, target, from == Some("ability: Magic Bounce"));
         let targets = self.t_aimed(u, mv, target);
@@ -1862,6 +1904,7 @@ impl Follower {
         let called = from.map_or(false, |f| f.starts_with("move: "));
         self.battle.t.tally = Some(Tally { user: u, mv, targets, fresh: (action && !locked) || called, ..Default::default() });
         self.rec(u).t.this_result = MoveResult::True;
+        self.rec(u).t.this_sub_read = false;
         self.rec(u).t.last_damage = Dealt::default();
         self.rec(u).t.sub_dealt = None;
         self.battle.t.last_move = Some(mv);
@@ -2221,6 +2264,8 @@ fn t_leave(t: &mut MonTrack) {
     t.first_used = None;
     t.this_result = MoveResult::Undefined;
     t.last_result = MoveResult::Undefined;
+    t.this_sub_read = false;
+    t.last_sub_read = false;
     t.attacked.clear();
     t.times_attacked = 0;
     t.last_damage = Dealt::default();
@@ -2269,6 +2314,11 @@ pub fn settle_steps(steps: &mut [Step], last: &DBattle) {
         }
     }
     let settle = |rec: &mut DBattle| {
+        // a replace in the middle of a turn: its own queue, read from the rest of the turn
+        if let Some(q) = rec.t.mid_id.and_then(|id| last.t.mid_queues.iter().find(|q| q.0 == id)) {
+            rec.t.mid_queues.retain(|x| x.0 != q.0);
+            rec.t.mid_queues.push(q.clone());
+        }
         rec.t.drawn = drawn.clone();
         rec.t.lock_open = lock_open.clone();
         rec.t.flinched = last.t.flinched.clone();

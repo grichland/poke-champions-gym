@@ -1551,6 +1551,10 @@ impl Writer {
                 self.slow[p.0 as usize][p.1 as usize] = false;
                 Line::EffectEnd(line("Slow Start", Tags::none()))
             }
+            // a contact move let through a protection by its user's ability: Showdown's "-zbroken" on the target
+            Fx::Ability(a) if (a == abilities::PIERCINGDRILL || a == abilities::UNSEENFIST) && of.is_some() => {
+                Line::ZBroken(WhoLine { who: who.clone(), tags: Tags::none() })
+            }
             Fx::Ability(a) => Line::Activate(line(&format!("ability: {}", ability_name(a)), of_tags(self))),
             other => Line::SingleTurn(line(&fx_from(other).unwrap_or_default(), Tags::none())),
         };

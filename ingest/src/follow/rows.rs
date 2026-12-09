@@ -33,6 +33,11 @@ pub(super) fn fx_named(f: &str, cur: Option<MoveId>) -> Fx {
     move_named(f).map_or(Fx::None, Fx::Cost)
 }
 
+/// A `cant` reason naming an ability that stops a foe's priority move: the line names the holder.
+fn blocks_others(reason: &str) -> bool {
+    matches!(reason.strip_prefix("ability: "), Some("Armor Tail" | "Dazzling" | "Queenly Majesty"))
+}
+
 /// The condition a `cant` line's reason names.
 fn cant_why(reason: &str) -> Fx {
     if let Some(st) = status_from_word(reason) {
@@ -129,6 +134,7 @@ impl Follower {
                 self.rows.push(Row::Mega { p, form });
                 self.rec(m).mega = true;
                 self.rec(m).t.this_result = cg_engine::sim::state::MoveResult::True;
+                self.rec(m).t.this_sub_read = false;
                 self.rec(m).item = ItemState::Held(stone);
                 let own = self.t_own(m);
                 self.t_ab_change(m, own);
@@ -148,8 +154,13 @@ impl Follower {
                 let mv = args.first().and_then(|a| move_named(a)).unwrap_or(MoveId::NONE);
                 let why = cant_why(reason);
                 self.rows.push(Row::Cant { p, why, mv });
-                // a cant line with another Pokémon's [of] (Armor Tail, Queenly Majesty): that one's move fails
-                let by = self.tag_of(tags)?.filter(|&o| o != m);
+                // a cant line with another Pokémon's [of] (Armor Tail, Queenly Majesty): that one's move fails; a
+                // blocking ability's line names its holder, the user of the move it names with no [of] the one moving
+                let blocker = blocks_others(reason);
+                let by = match self.tag_of(tags)?.filter(|&o| o != m) {
+                    None if blocker => self.cur.filter(|c| c.user != m && c.mv == mv).map(|c| c.user),
+                    by => by,
+                };
                 let mut instructed = false;
                 match by {
                     Some(o) => {
@@ -157,7 +168,16 @@ impl Follower {
                             t.fail = true;
                         }
                         self.rec(o).t.this_result = cg_engine::sim::state::MoveResult::False;
+                        self.rec(o).t.this_sub_read = false;
+                        // an item swap stopped before it ran leaves both items as they were
+                        if mv == moves::TRICK || mv == moves::SWITCHEROO {
+                            let now = self.battle.t.order;
+                            if self.battle.t.tricks.last().map_or(false, |x| x.user.0 == o && x.at == now) {
+                                self.battle.t.tricks.pop();
+                            }
+                        }
                     }
+                    None if blocker => {}
                     None => {
                         // an instructed move that could not be used is still a move action of its own
                         instructed = std::mem::take(&mut self.instructed) == Some(m);
@@ -184,7 +204,7 @@ impl Follower {
                     if let Some(pos) = self.asked_pos(m) {
                         self.ask.label[m.0 as usize][pos] = Some(Label::new(Choice::Any, Why::Locked));
                     }
-                } else if self.tag_of(tags)?.map_or(true, |o| o == m) && !instructed {
+                } else if self.tag_of(tags)?.map_or(true, |o| o == m) && !instructed && !blocker {
                     // a cant line with another Pokémon's [of] (Armor Tail, Queenly Majesty) stops that one's move; an
                     // instructed move's cant line is no choice of its own
                     self.s_cant(m, mv);
@@ -325,6 +345,17 @@ impl Follower {
                 } else {
                     self.rows.push(Row::Prepare { p, mv });
                     self.t_prepare(m, mv);
+                }
+            }
+            // a protection a contact move went through by its user's ability (shown on the line before)
+            Line::ZBroken(w) => {
+                let m = self.mon_of(&w.who)?;
+                let p = self.who(m)?;
+                if let Some(u) = self.cur.map(|c| c.user) {
+                    if let Some(ab) = self.rec(u).ability.filter(|a| *a == abilities::PIERCINGDRILL || *a == abilities::UNSEENFIST) {
+                        let of = self.who(u)?;
+                        self.rows.push(Row::Once { p: Some(p), fx: Fx::Ability(ab), of: Some(of) });
+                    }
                 }
             }
             Line::MustRecharge(w) => {
@@ -1044,6 +1075,7 @@ impl Follower {
                 self.rec(m).t.last_damage = dealt;
                 self.rec(m).t.sub_dealt = None;
                 self.rec(m).t.this_result = cg_engine::sim::state::MoveResult::False;
+                self.rec(m).t.this_sub_read = false;
             }
             // Berserk's check waits after a move's single hit until the move's after-hit step
             // a hit in confusion is a move's too
@@ -1272,6 +1304,10 @@ impl Follower {
         let eff = e.effect.as_str();
         let of_m = self.tag_of(&e.tags)?;
         let of = self.who_opt(of_m)?;
+        // Quick Claw and Quick Draw before the turn's actions: its move action goes first among its priority
+        if (eff == "item: Quick Claw" || eff == "ability: Quick Draw") && self.turn_dec.is_some() && !self.moved {
+            self.turn_quick.push(m);
+        }
         if eff == "ability: Cud Chew" {
             self.rec(m).t.cud_eat = true;
         }
@@ -1454,7 +1490,7 @@ impl Follower {
         }
         let Some(x) = eff.strip_prefix("move: ") else { return Ok(()) };
         let Some(mv) = move_named(x) else { return Ok(()) };
-        if let (true, Some(t)) = (mv == moves::GUARDSPLIT || mv == moves::POWERSPLIT, of_m) {
+        if let (true, Some(t)) = (mv == moves::GUARDSPLIT || mv == moves::POWERSPLIT || mv == moves::SPEEDSWAP, of_m) {
             let (a, b) = ((m, self.rec(m).t.stat_sets, self.rec(m).form), (t, self.rec(t).t.stat_sets, self.rec(t).form));
             self.battle.t.splits.push((mv, a, b));
         }

@@ -180,6 +180,24 @@ impl MirrorCounts {
     }
 }
 
+/// Mismatched paths counted by field, a queued action once whatever fields of it differ: which of them differ
+/// depends on the frame's slot numbers, the action that differs does not.
+fn by_key(diffs: &[crate::diff::Diff]) -> BTreeMap<&'static str, i64> {
+    let mut m = BTreeMap::new();
+    let mut actions: Vec<&str> = Vec::new();
+    for d in diffs {
+        if d.field.starts_with("queue.") {
+            if !actions.contains(&d.at.as_str()) {
+                actions.push(&d.at);
+                *m.entry("queue entries").or_default() += 1;
+            }
+        } else {
+            *m.entry(d.field).or_default() += 1;
+        }
+    }
+    m
+}
+
 /// The Follower's steps on a log relabelled for `read`, with the read's picks.
 fn follow_relabelled(t: &TapeIn, rl: &Relabel, read: &[Picks; 2]) -> Result<Vec<Step>, String> {
     let lines: Vec<Line> = t.logs.iter().flatten().filter_map(|x| parse(&rl.line(x)).ok()).collect();
@@ -300,18 +318,16 @@ pub fn check(t: &TapeIn, plain: &[Step], c: &mut MirrorCounts, ex: Example) {
         let mut by: BTreeMap<&str, i64> = BTreeMap::new();
         for d in &diffs {
             *c.snap_by_field.entry(d.field.to_string()).or_default() += 1;
-            *by.entry(d.field).or_default() += 1;
+        }
+        for (k, n) in by_key(&diffs) {
+            *by.entry(k).or_default() += n;
         }
         // the plain read's own mismatches at this decision, by field: the mirrored read's beyond them
         if !diffs.is_empty() {
             let plain_by: BTreeMap<&str, i64> = plain_b.as_ref().map_or_else(BTreeMap::new, |p| {
                 let (mut e, mut pr, mut o) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
                 let pmid = (dec.kind == Kind::MidReplace).then_some(truth);
-                let mut m = BTreeMap::new();
-                for d in classify(all_diffs(&p.state, truth), &p.fills, &mut e, &mut pr, &mut o, pmid, &p.state, truth) {
-                    *m.entry(d.field).or_default() += 1;
-                }
-                m
+                by_key(&classify(all_diffs(&p.state, truth), &p.fills, &mut e, &mut pr, &mut o, pmid, &p.state, truth))
             });
             let extra: i64 = by.iter().map(|(f, n)| (n - plain_by.get(f).copied().unwrap_or(0)).max(0)).sum();
             c.not_in_plain += extra as usize;

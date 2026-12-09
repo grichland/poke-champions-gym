@@ -109,6 +109,8 @@ pub(super) struct Online {
     lock_not_believed: usize,
     /// locks the record believed that an offer ended
     locks_ended: usize,
+    /// rampage locks the record's fill ended at their smallest length that an offer kept on
+    locks_kept: usize,
     /// offers of a free position where the record believed a recharge, a charging move or Uproar
     other_lock_not_offered: usize,
 }
@@ -407,21 +409,33 @@ impl Follower {
 
     /// What the request shows of our two positions' locks (index 0 for `a`, as the game shows the positions):
     /// called after `open` and before `record()` is read. `Some(false)` ends a rampage lock the record of the
-    /// opened decision believes on; `Some(true)` where the record believes no lock is counted
+    /// opened decision believes on; `Some(true)` keeps on a rampage the record's fill ended at its smallest
+    /// length, its drawn number the uses seen plus one; `Some(true)` where the record believes no lock is counted
     /// (`lock_not_believed`) and changes nothing; `None` leaves the belief. Only that record changes. A free
     /// offer where the record believes a recharge, a charging move or Uproar is counted and changes nothing.
     pub fn offer_locks(&mut self, ours: [Option<bool>; 2]) {
         let Some(on) = self.online.as_mut() else { return };
         let (own, mirror) = (on.own, on.own_mirror as usize);
         let Some((d, rec)) = on.last.as_mut() else { return };
-        let (mut ended, mut not_believed, mut other) = (0, 0, 0);
+        let (mut ended, mut kept, mut not_believed, mut other) = (0, 0, 0, 0);
         for (p, offer) in ours.iter().enumerate() {
             let Some(locked) = *offer else { continue };
             let Some(r) = rec.sides[own].at[p ^ mirror] else { continue };
             let Some(m) = rec.sides[own].mons.get(r as usize).filter(|m| !m.fainted) else { continue };
             let n_of = |v: &VolRecord| rec.t.drawn.iter().find(|x| x.0 == v.ep).map_or_else(|| track::least_of(v).unwrap_or(0), |x| x.1);
             let rampage = m.volatiles.iter().find(|v| v.c == conds::LOCKEDMOVE && v.n < n_of(v)).copied();
+            let over = m.volatiles.iter().find(|v| v.c == conds::LOCKEDMOVE && v.n >= n_of(v)).copied();
             match (locked, rampage) {
+                // still on past the smallest length the fill took: one use more than seen
+                (true, None) if over.is_some() => {
+                    let v = over.unwrap();
+                    let e = (v.ep, v.n + 1, true);
+                    match rec.t.drawn.iter_mut().find(|x| x.0 == v.ep) {
+                        Some(x) => *x = e,
+                        None => rec.t.drawn.push(e),
+                    }
+                    kept += 1;
+                }
                 // the lock ended on its last use: its drawn number is the uses seen
                 (false, Some(v)) => {
                     let e = (v.ep, v.n, false);
@@ -442,6 +456,7 @@ impl Follower {
             k.1 = rec;
         }
         on.locks_ended += ended;
+        on.locks_kept += kept;
         on.lock_not_believed += not_believed;
         on.other_lock_not_offered += other;
     }
@@ -459,6 +474,11 @@ impl Follower {
     /// Locks the record believed that an offer ended.
     pub fn locks_ended_by_offer(&self) -> usize {
         self.online.as_ref().map_or(0, |o| o.locks_ended)
+    }
+
+    /// Rampage locks the record's fill ended at their smallest length that an offer kept on.
+    pub fn locks_kept_by_offer(&self) -> usize {
+        self.online.as_ref().map_or(0, |o| o.locks_kept)
     }
 
     /// The result `finish_online` wrote (`Winner::None`: no line); `None` before it ran.

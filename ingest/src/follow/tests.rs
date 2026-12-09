@@ -401,6 +401,25 @@ fn revival_blessing_is_a_replace_whose_choice_is_the_revived() {
 }
 
 #[test]
+fn a_log_cut_at_a_revival_with_no_one_left_behind_keeps_its_replace() {
+    let picks: Picks = [[3, 1, 0, 4], [0, 1, 2, 3]];
+    let ko = |who: &'static str| -> [String; 3] {
+        [format!("|move|p2a: Incineroar|Flare Blitz|p1b: {}", who), format!("|-damage|p1b: {}|0 fnt", who), format!("|faint|p1b: {}", who)]
+    };
+    let mut body: Vec<String> = vec!["|".into()];
+    body.extend(ko("Kingambit"));
+    body.extend(["|", "|upkeep", "|", "|switch|p1b: Garchomp|Garchomp, L50|100/100", "|turn|2", "|"].map(String::from));
+    body.extend(ko("Garchomp"));
+    body.extend(["|", "|upkeep", "|", "|switch|p1b: Dondozo|Dondozo, L50|100/100", "|turn|3", "|"].map(String::from));
+    body.extend(ko("Dondozo"));
+    body.extend(["|", "|upkeep", "|turn|4", "|", "|move|p1a: Pawmot|Revival Blessing|p1a: Pawmot", "|"].map(String::from));
+    let body: Vec<&str> = body.iter().map(String::as_str).collect();
+    let (_, s) = follow(picks, &body);
+    let d = s.iter().rev().find_map(|x| x.decision.as_ref()).unwrap();
+    assert_eq!((d.kind, d.turn, d.asked), (Kind::MidReplace, 4, [true, false]));
+}
+
+#[test]
 fn a_revived_member_switched_back_into_its_empty_position_is_no_choice() {
     // p1: Pawmot and Kingambit lead, Garchomp and Dondozo behind
     let picks: Picks = [[3, 1, 0, 4], [0, 1, 2, 3]];
@@ -647,6 +666,35 @@ fn a_cant_line_names_the_move_or_another_pokemons() {
 }
 
 #[test]
+fn a_blocking_abilitys_cant_line_names_its_holder_with_or_without_of() {
+    for of in ["", "|[of] p1a: Garchomp"] {
+        let block = format!("|cant|p2a: Incineroar|ability: Armor Tail|Sucker Punch{}", of);
+        let (_, s) = follow(
+            PICKS,
+            &[
+                "|",
+                "|move|p1a: Garchomp|Sucker Punch||[still]",
+                &block,
+                "|move|p2a: Incineroar|Knock Off|p1b: Kingambit",
+                "|-damage|p1b: Kingambit|80/100",
+                "|cant|p2b: Sinistcha|par",
+                "|",
+                "|upkeep",
+                "|turn|2",
+            ],
+        );
+        assert_eq!(label(&s, 1, 0, 0), Label::new(any_at("Sucker Punch"), Why::NoTarget), "{}", of);
+        assert_eq!(label(&s, 1, 1, 0), Label::new(at("Knock Off", 2), Why::Shown), "{}", of);
+        let rec = s[2].record.as_ref().expect("the turn 2 record");
+        assert_eq!(rec.sides[1].mons[0].shown.moves, vec![mv("Knock Off")], "{}", of);
+        assert_eq!(rec.sides[0].mons[0].shown.moves, vec![mv("Sucker Punch")], "{}", of);
+        // the user's move failed; the holder's own move is its own result
+        assert_eq!(rec.sides[0].mons[0].t.last_result, cg_engine::sim::state::MoveResult::False, "{}", of);
+        assert_eq!(rec.sides[1].mons[0].t.last_result, cg_engine::sim::state::MoveResult::True, "{}", of);
+    }
+}
+
+#[test]
 fn mega_evolution_seen_marks_the_choice() {
     let (_, s) = follow(
         PICKS,
@@ -710,6 +758,28 @@ fn a_spread_move_with_one_target_left_and_no_spread_tag() {
     let rs = mv("Rock Slide");
     assert!(s[1].rows.iter().any(|r| matches!(*r, Row::Move { p: (0, 1), mv: m, target: Some((1, 1)), called_by: Fx::None, .. } if m == rs)));
     assert_eq!(f.battle.mon(0, 1).moves, vec![(rs, 1)]);
+}
+
+#[test]
+fn a_log_cut_after_an_emergency_exit_at_the_residual_keeps_its_replace() {
+    let p2 = ["Golisopod", "Sinistcha", "Dragonite", "Talonflame", "Pelipper", "Gengar"];
+    let body = [
+        "|",
+        "|move|p1a: Garchomp|Dragon Claw|p2a: Golisopod",
+        "|-damage|p2a: Golisopod|55/100",
+        "|",
+        "|-damage|p2a: Golisopod|45/100|[from] Sandstorm",
+        "|upkeep",
+        "|-activate|p2a: Golisopod|ability: Emergency Exit",
+        "|",
+        "|switch|p2a: Dragonite|Dragonite, L50|100/100",
+        "|turn|2",
+    ];
+    for n in [7, body.len()] {
+        let (_, s) = follow_rosters([P1, p2], PICKS, &body[..n]);
+        let d = s.iter().filter_map(|x| x.decision.as_ref()).find(|d| d.kind == Kind::EndReplace).expect("the replace");
+        assert_eq!((d.turn, d.asked), (1, [false, true]), "{}", n);
+    }
 }
 
 #[test]
@@ -2625,4 +2695,61 @@ fn a_gem_used_keeps_its_state_to_the_turns_end() {
     assert_eq!(dec(&s, 2).kind, Kind::MidReplace);
     let rec = s[2].record.as_ref().expect("the pivot replace record");
     assert!(rec.mon(0, 0).volatiles.iter().any(|v| v.c == conds::GEM));
+}
+
+#[test]
+fn a_protection_broken_by_the_users_ability_is_a_once_row_of_the_target() {
+    let (f, s) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p2b: Sinistcha|Protect|p2b: Sinistcha",
+            "|-singleturn|p2b: Sinistcha|Protect",
+            "|move|p1b: Kingambit|Iron Head|p2b: Sinistcha",
+            "|-ability|p1b: Kingambit|Unseen Fist",
+            "|-zbroken|p2b: Sinistcha",
+            "|-damage|p2b: Sinistcha|90/100",
+            "|",
+            "|upkeep",
+            "|turn|2",
+        ],
+    );
+    let fist = ability_named("Unseen Fist").unwrap();
+    let r = &s[1].rows;
+    assert!(r.iter().any(|r| matches!(*r, Row::Ability { p: (0, 1), ab, .. } if ab == fist)));
+    assert!(r.iter().any(|r| matches!(*r, Row::Once { p: Some((1, 1)), fx: Fx::Ability(ab), of: Some((0, 1)) } if ab == fist)));
+    assert!(!r.iter().any(|r| matches!(*r, Row::Ability { p: (1, 1), .. })));
+    assert_eq!(f.battle.mon(1, 1).ability, None);
+}
+
+#[test]
+fn a_hidden_target_failure_read_as_a_substitutes_block_is_marked_for_last_turn() {
+    let (f, s) = follow(
+        PICKS,
+        &[
+            "|",
+            "|move|p1a: Garchomp|Substitute|p1a: Garchomp",
+            "|-start|p1a: Garchomp|Substitute",
+            "|-damage|p1a: Garchomp|75/100",
+            "|move|p2b: Sinistcha|Spore||[still]",
+            "|-fail|p2b: Sinistcha",
+            "|",
+            "|upkeep",
+            "|turn|2",
+            "|",
+            "|move|p2a: Incineroar|Spore||[still]",
+            "|-fail|p2a: Incineroar|move: Spore",
+            "|",
+            "|upkeep",
+            "|turn|3",
+        ],
+    );
+    use cg_engine::sim::state::MoveResult;
+    let rec = s[2].record.as_ref().expect("turn 2's record");
+    assert_eq!(rec.turn, 2);
+    assert!(rec.mon(1, 1).t.last_sub_read);
+    assert_eq!(rec.mon(1, 1).t.last_result, MoveResult::True);
+    // cleared at the next turn's end; a failure that names its move is no Substitute's block
+    assert!(!f.battle.mon(1, 1).t.last_sub_read);
+    assert!(!f.battle.mon(1, 0).t.last_sub_read);
 }

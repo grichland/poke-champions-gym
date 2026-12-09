@@ -161,6 +161,9 @@ pub const OUT_STALE_ON: &str = "turn-start flags of a Pokémon on the field in a
 pub const OUT_LEAST_ABOVE: &str = "a smallest-not-ruled-out fill above the engine's value";
 pub const OUT_PP_BOUND: &str = "a PP fill outside its bound (one point per use with a hidden target)";
 pub const OUT_SPEED_SAME: &str = "a speed the builder's own update gives as the engine stored it";
+pub const OUT_MID_QUEUE: &str = "the queue at a replace in the middle of a turn with no reading of the rest of the turn, Residual not alone in both";
+/// A queue entry at a replace in the middle of a turn whose move no line of the rest of the turn shows.
+pub const QUEUE_UNSHOWN: &str = "a queued move action at a replace in the middle of a turn that no later line shows (its move, location and priority)";
 pub const OUT_SUB_BOUND: &str = "a Substitute hit's damage outside its bound (1 to the Substitute's HP)";
 
 /// The lock on the Pokémon at a brought slot, as the engine reads the stored location at its next use.
@@ -291,7 +294,8 @@ pub fn classify(all: Vec<crate::diff::Diff>, fills: &[crate::build::Fill], exemp
     let num = |x: &str| x.trim().parse::<i64>().ok();
     for d in all {
         if let Some(b) = mid {
-            if d.field.starts_with("queue.") && residual(a) && residual(b) {
+            // only where the builder had no reading of the rest of the turn
+            if d.field.starts_with("queue.") && residual(a) && residual(b) && fills.iter().any(|f| f.rule == crate::build::MID_QUEUE) {
                 ex(EXEMPT_MID_QUEUE);
                 continue;
             }
@@ -378,6 +382,10 @@ pub fn classify(all: Vec<crate::diff::Diff>, fills: &[crate::build::Fill], exemp
                     }
                 }
                 // what a hit on a Substitute took: at least 1, at most the Substitute's HP
+                r if r == crate::build::MID_QUEUE => {
+                    off(OUT_MID_QUEUE);
+                    out.push(d);
+                }
                 r if r == crate::build::SUB_DEALT => match num(&d.b) {
                     Some(y) if y >= 1 && y <= f.cap as i64 => ex(crate::build::fill_text(r)),
                     _ => {
@@ -456,6 +464,8 @@ fn fill_covers(f: &crate::build::Fill, d: &crate::diff::Diff) -> bool {
         // the drawn length: a partial trap's turns left, the count of confusion and of a lock
         r if r == crate::build::DRAWN_LEAST => d.field == (if f.at / 2 == 2 { "vol.duration" } else { "vol.data" }) && at_drawn(&d.at, f.side, f.at),
         r if r == crate::build::SLEEP_LEAST => d.field == "mon.status_time" && at_fill(&d.at, f.side, f.at),
+        r if r == crate::build::MID_QUEUE => d.field.starts_with("queue."),
+        r if r == crate::build::STATUS_BLOCK_UNSEEN => d.field == "mon.move_last_turn_result" && at_fill(&d.at, f.side, f.at),
         // the PP of one move slot
         r if r == crate::build::PRESSURE_UNSEEN => d.field == "mon.moves.pp" && f.mv.map_or(false, |i| d.at == format!("p{} slot {} move {}", f.side + 1, f.at, i)),
         // the rank spread of the ability and item orders on the candidate's side
@@ -854,6 +864,12 @@ pub fn check(t: &TapeIn, fsteps: &[Step], c: &mut StateCounts, ex: Example) {
         let mid = (dec.kind == Kind::MidReplace).then_some(truth);
         let (proposed_before, outside_before) = (c.proposed.values().sum::<usize>(), c.outside.values().sum::<usize>());
         let diffs = classify(raw, &built.fills, &mut c.exempt, &mut c.proposed, &mut c.outside, mid, &built.state, truth);
+        // queued actions whose move no later line shows (still mismatches)
+        let unshown = |at: &str| at.strip_prefix("action ").and_then(|i| i.parse::<usize>().ok()).and_then(|i| built.state.queue.as_slice().get(i).copied()).map_or(false, |x| x.kind == ActionKind::Move && x.mv.is_none());
+        let n = diffs.iter().filter(|d| d.field.starts_with("queue.") && unshown(&d.at)).count();
+        if n > 0 {
+            *c.proposed.entry(QUEUE_UNSHOWN.to_string()).or_default() += n;
+        }
         if c.proposed.values().sum::<usize>() > proposed_before || c.outside.values().sum::<usize>() > outside_before {
             for d in diffs.iter().filter(|d| d.field == "mon.last_move_tloc" || d.field == "mon.last_damage" || d.field == "mon.moves.pp" || d.field.starts_with("vol.")) {
                 ex(format!("state proposed or outside {}", d.field), format!("{} {}: built {} truth {}", label, d.at, d.a, d.b));
