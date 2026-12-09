@@ -278,7 +278,7 @@ fn add(a: &mut BTreeMap<String, usize>, b: BTreeMap<String, usize>) {
 /// States allow it and inside its bound. Where it does not, the path stays a mismatch and is counted in
 /// `outside` by case.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn classify(all: Vec<crate::diff::Diff>, fills: &[crate::build::Fill], exempt: &mut BTreeMap<String, usize>, proposed: &mut BTreeMap<String, usize>, outside: &mut BTreeMap<String, usize>, mid: Option<&State>, a: &State, b: &State) -> Vec<crate::diff::Diff> {
+pub fn classify(all: Vec<crate::diff::Diff>, fills: &[crate::build::Fill], exempt: &mut BTreeMap<String, usize>, proposed: &mut BTreeMap<String, usize>, outside: &mut BTreeMap<String, usize>, mid: Option<&State>, a: &State, b: &State) -> Vec<crate::diff::Diff> {
     use crate::build::{DRAWN_LEAST, PRESSURE_UNSEEN, SLEEP_LEAST, STALE_FLAGS};
     let mut out = Vec::new();
     let residual = |s: &State| s.queue.as_slice().iter().any(|x| x.kind == ActionKind::Residual);
@@ -506,7 +506,7 @@ fn count_fills(fills: &[crate::build::Fill], raw: &[crate::diff::Diff], c: &mut 
 /// The HP of a log that shows percents: each brought Pokémon's built HP shows the engine's percent under
 /// the floor rule and is the fill of that percent. Any other HP is a difference of its own field; the plain
 /// HP paths are replaced by it.
-fn public_hp(built: &State, truth: &State, raw: Vec<crate::diff::Diff>, c: &mut StateCounts) -> Vec<crate::diff::Diff> {
+pub fn public_hp(built: &State, truth: &State, raw: Vec<crate::diff::Diff>, c: &mut StateCounts) -> Vec<crate::diff::Diff> {
     use crate::line::Hp;
     let mut out: Vec<crate::diff::Diff> = raw.into_iter().filter(|d| d.field != "mon.hp").collect();
     for side in 0..2 {
@@ -531,7 +531,7 @@ fn public_hp(built: &State, truth: &State, raw: Vec<crate::diff::Diff>, c: &mut 
 
 /// The damage amounts of a log that shows percents: each filled amount's engine value must lie in the range the
 /// two logged percents allow; where it does, a difference at it is exempt by name.
-fn percent_damage(built: &crate::build::Built, truth: &State, raw: Vec<crate::diff::Diff>, c: &mut StateCounts, ex: Example, label: &str) -> Vec<crate::diff::Diff> {
+pub fn percent_damage(built: &crate::build::Built, truth: &State, raw: Vec<crate::diff::Diff>, c: &mut StateCounts, ex: Example, label: &str) -> Vec<crate::diff::Diff> {
     let mut inside: Vec<(&'static str, String)> = Vec::new();
     for r in &built.ranges {
         let m = &truth.sides[r.side as usize].mons[r.slot as usize];
