@@ -307,7 +307,7 @@ Volatile order (`rows` volatiles): aquaring, attract, charge, confusion, curse, 
 
 ```python
 import champions_gym as cg
-env = cg.DoublesEnv(None, games=1024, seed=1, threads=8)   # None: the 452 shipped teams (M-D open team sheets)
+env = cg.DoublesEnv(None, games=1024, seed=1, threads=8)   # None: the 2,500 shipped teams (M-D open team sheets)
 spec = cg.doubles_obs_spec()        # arrays, columns, id columns, vocabularies, volatile order
 obs = env.observe()                 # cg.DoublesObs of [N, ...] arrays: rows ... mask, seat, kind, pos, decision
 env.act(actions)                    # one action per game: 0..44 at turn/replace, 0..89 at preview

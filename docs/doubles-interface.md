@@ -267,6 +267,15 @@ The same decisions, written by stepping the replay environment: a folder of `row
   rules and stat-point options, the number of teams, and per game its `episode`, decision count, both team
   numbers, whether it was cut, forfeited or completed; counts of partial labels and of games left out, by
   reason.
+- Manifest keys that need a word:
+  - `spec_hash` is the `hash` field of the spec (section 7).
+  - a game's `series` is its series number inside the set; `-1` means the game belongs to no series (a ladder
+    game), so `-1` is not a series shared by those games.
+  - `label_classes.widened` counts decisions inside `unseen`: after the switches to a completed member were
+    taken out of the labels no allowed pair was left, so the labels were set to every legal action.
+  - `forfeit_no_action_games` and `last_decision_unplayed_games` count games that ended by forfeit or by
+    inactivity (`end` 1 or 2) with no action line in the last step, and with a last decision that was never
+    played. The rows' `forfeit` label is 1 for an explicit forfeit only (`end` 1).
 - One tenth of the games are marked held out in the manifest. Teams that met in any game, and all games of one
   series, are on the same side of the split.
 

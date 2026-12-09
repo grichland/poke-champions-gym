@@ -1374,9 +1374,9 @@ with Struggle only is not asked.
 `cg.DoublesEnv(teams=None, games=N, seed=0, threads=1, max_steps=1000, ruleset="regmd-doubles", per_seat=False,
 picker=None)` runs N
 doubles games of Regulation M-D (Showdown `[Gen 9 Champions] VGC 2026 Reg M-D`: bring 4 of 6, two leads,
-level 50, one Mega Evolution per side; `teams` None: `cg.DOUBLES_TEAMS`, 452 legal doubles teams, all open team
-sheets from Showdown's M-D doubles games with stat points chosen by `tools/pools/showdown_sheets.py`; the rig keeps
-its own 300 generated teams for engine checks), with the same guarantees as `BatchEnv`: one pending decision per game,
+level 50, one Mega Evolution per side; `teams` None: `cg.DOUBLES_TEAMS`, 2,500 legal doubles teams of 256 species,
+all open team sheets from Showdown's M-D doubles games with stat points chosen by `tools/pools/showdown_sheets.py`;
+the rig keeps its own 300 generated teams for engine checks), with the same guarantees as `BatchEnv`: one pending decision per game,
 seeded, the same games for any thread count, a finished game reported by `results()` and restarted from the pool.
 
 The built-in tower player against max damage, with the observation a model would read
@@ -1385,7 +1385,7 @@ The built-in tower player against max damage, with the observation a model would
 ```python
 import champions_gym as cg
 
-env = cg.DoublesEnv(games=256, seed=1, threads=4)  # ruleset "regmd-doubles", the shipped 452-team pool
+env = cg.DoublesEnv(games=256, seed=1, threads=4)  # ruleset "regmd-doubles", the shipped 2,500-team pool
 wins = done = 0
 while done < 1000:
     seat, kind, pos = env.pending()  # who is asked: seat, 0 preview / 1 turn / 2 replace, 0 left / 1 right
@@ -1690,7 +1690,7 @@ before a model plays on the phone: `docs/neural-player.md`; an adapter for pcsa-
 | `obs/` | Rust: the observation and the learnset table |
 | `env/` | Rust: the batched environment, labels, outcome enumeration, team pool; the `lookahead` player and the by-name registry of every built-in (`env/src/builtin.rs`) |
 | `bindings/` | Rust + pyo3: the `_cg` extension |
-| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped singles pool of 1252 teams (legal in M-D: 874 undated, Reg M-C ladder teams, then teams for M-D's new Pokémon adapted from published doubles team sheets, a published rental team and ladder opponent teams whose members never seen in battle carry builds of their species drawn in proportion to how often each was seen; then 352 dated Reg M-D ladder teams of 4-7 Dec 2026 from pcsa with build alternatives and brings, and 26 dated op.gg teams of 2-7 Dec 2026 at weight 3, their provenance in `data/pool-sources/`); `data/teams_doubles.json` the shipped doubles pool of 452 open team sheets |
+| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped singles pool of 1252 teams (legal in M-D: 874 undated, Reg M-C ladder teams, then teams for M-D's new Pokémon adapted from published doubles team sheets, a published rental team and ladder opponent teams whose members never seen in battle carry builds of their species drawn in proportion to how often each was seen; then 352 dated Reg M-D ladder teams of 4-7 Dec 2026 from pcsa with build alternatives and brings, and 26 dated op.gg teams of 2-7 Dec 2026 at weight 3, their provenance in `data/pool-sources/`); `data/teams_doubles.json` the shipped doubles pool of 2,500 open team sheets |
 | `python/tests/` | Python tests |
 | `bench/` | benchmarks and long checks, with recorded results |
 | `rig/`, `tools/` | development only: the Showdown comparison rig, data generators, build scripts |
