@@ -239,6 +239,50 @@ fn damage_check_verdicts() {
 }
 
 
+/// The attacker abilities the damage check passes over act only on the hits the engine changes (fix18, 9 Dec
+/// 2026): a Liquid Voice candidate's Moonblast or Earthquake has a verdict (before, every hit of a Liquid
+/// Voice build gave none, so its builds never failed a damage fact and the worlds drifted to them); its Hyper
+/// Voice (made Water) has none, its Sparkling Aria (Water already) one. Likewise Steely Spirit only on a Steel
+/// move, Fire Mane on a Fire move, Electromorphosis on an Electric one, Piercing Drill on a contact move,
+/// Merciless into a poisoned target; Sniper, Battery, Power Spot, Plus and Minus never change a singles hit
+/// without a crit. Case 4's Earthquake, its user's ability not shown and its form the plain Gyarados.
+#[test]
+fn damage_check_attacker_abilities() {
+    let b = replay("live_gyarados_lucario.jsonl", Some(2));
+    let g = slot(&b, "gyarados");
+    let f = *b.damage.of(g).next().unwrap();
+    assert!(f.by_them);
+    let plain = SpeciesId::from_id("gyarados").unwrap();
+    let f = battle::facts_damage::DamageFact { opp: battle::facts_damage::DSide { ability: None, form: plain, types: plain.data().types, ..f.opp }, ..f };
+    let with = |ab: &str| MonSpec { species: plain, item: cg_engine::sim::data::items::LEFTOVERS, ability: AbilityId::from_id(ab).unwrap(), nature: nature_from_id("adamant").unwrap(), evs: [32, 32, 0, 0, 0, 2], ..Default::default() };
+    let on = |mv: &str| battle::facts_damage::DamageFact { mv: MoveId::from_id(mv).unwrap(), ..f };
+    let verdict = |mv: &str, ab: &str| env::damage::fits(&b, &on(mv), g as u8, &with(ab)).is_some();
+    // the control: Intimidate changes no hit
+    assert!(verdict("earthquake", "intimidate") && verdict("moonblast", "intimidate"));
+    // Liquid Voice: a sound move that is not Water becomes Water; nothing else changes
+    assert!(verdict("earthquake", "liquidvoice") && verdict("moonblast", "liquidvoice"));
+    assert!(!verdict("hypervoice", "liquidvoice") && !verdict("boomburst", "liquidvoice"));
+    assert!(verdict("sparklingaria", "liquidvoice") && verdict("hypervoice", "intimidate"));
+    // each narrowed ability: no verdict only where it acts
+    for (ab, acts, not) in [("steelyspirit", "ironhead", "earthquake"), ("firemane", "flamethrower", "earthquake"), ("electromorphosis", "thunderbolt", "earthquake"), ("windpower", "thunderbolt", "surf"), ("piercingdrill", "waterfall", "earthquake")] {
+        assert!(!verdict(acts, ab), "{} on {}", ab, acts);
+        assert!(verdict(not, ab), "{} on {}", ab, not);
+    }
+    // Merciless: a crit into a poisoned target
+    assert!(verdict("earthquake", "merciless"));
+    let psn = battle::facts_damage::DamageFact { own: battle::facts_damage::DSide { status: Status::Psn, ..f.own }, ..f };
+    assert_eq!(env::damage::fits(&b, &psn, g as u8, &with("merciless")), None);
+    assert!(env::damage::fits(&b, &psn, g as u8, &with("intimidate")).is_some());
+    // nothing for a singles hit without a crit
+    for ab in ["sniper", "battery", "powerspot", "plus", "minus"] {
+        assert!(verdict("earthquake", ab) && verdict("moonblast", ab), "{}", ab);
+    }
+    // still passed over on every hit
+    for ab in ["parentalbond", "analytic", "protean"] {
+        assert!(!verdict("earthquake", ab), "{}", ab);
+    }
+}
+
 /// What the evidence of 0.9.0.dev13 adds to the Battle (printed: the README's figure).
 #[test]
 fn battle_size() {

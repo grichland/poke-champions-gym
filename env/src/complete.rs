@@ -27,15 +27,16 @@
 //! and of its attacking category (the moves' majority, else its higher base attack stat), and no setup
 //! move that only raises the attacking stat it does not use; a second pass drops those preferences. Its
 //! category (`Role`): physical or special by the majority of its damaging moves (a tie by its higher base
-//! attack stat), support without one. Item: the Mega Stone when it Mega Evolved, else the item revealed,
+//! attack stat), support without one; fixed-damage and counter moves, Body Press and Foul Play do not count
+//! (`NOT_ATTACKING`, fix18). Item: the Mega Stone when it Mega Evolved, else the item revealed,
 //! else the first of the species' items in the table by count, then for an attacker Life Orb, Focus Sash,
 //! Sitrus Berry, Leftovers (support: Leftovers, Sitrus Berry, Rocky Helmet, Focus Sash), then every legal
 //! item: never a Mega Stone, a Choice item or Assault Vest only with four damaging moves, not an item
 //! another of theirs is known to hold or was given before in the world (Item Clause; dropped when nothing
 //! else is left), and agreeing with the evidence facts in use (dropped when nothing does). Ability: the one
 //! revealed, else the species' in the table by count, then the species' own in order; the first that, with
-//! the item, agrees with the facts. Nature and points: the species' most common in the table among builds
-//! of the same category, else by category and base Speed (70 or more: fast): physical Adamant 2/32/0/0/0/32
+//! the item, agrees with the facts. Nature and points: the species' most common in the table among spreads
+//! of the same category (a spread's category by its points: `spread_role`, fix18), else by category and base Speed (70 or more: fast): physical Adamant 2/32/0/0/0/32
 //! (slow: 32/32/0/0/2/0), special Modest 2/0/0/32/0/32 (slow: 32/0/0/32/2/0), support Impish or Bold
 //! 32/0/32/0/2/0 when its base Defense is at least its Sp. Def, else Careful or Calm 32/0/2/0/32/0 (the
 //! minus on its lower base attack stat). Speed facts it contradicts are repaired as `speedfix` does (when
@@ -46,7 +47,7 @@
 
 use crate::from_battle::{abilities_of, mega_form_ability, opp_spec, OppGuess, POINTS_STAT, POINTS_TOTAL};
 use crate::sets::BuildTable;
-use crate::speedfix::{repair_with, repaired, speed_excluded, Repair};
+use crate::speedfix::{repair_with, repaired, speed_excluded, speed_fails, Repair};
 use crate::worlds::excluded;
 use battle::speed::SpeedFact;
 use battle::{ItemState, MonState};
@@ -171,11 +172,22 @@ pub enum Role {
     Support,
 }
 
+/// Damaging moves whose damage does not come from the user's attacking stat (fix18, 9 Dec 2026): a fixed
+/// amount or a share of HP (Seismic Toss, Night Shade, Super Fang, Ruination, Endeavor, Final Gambit), the
+/// damage taken returned (Counter, Mirror Coat, Metal Burst, Comeuppance), or another stat: the user's
+/// Defense (Body Press) or the target's Attack (Foul Play), a bulky build's moves.
+pub const NOT_ATTACKING: [&str; 12] = ["seismictoss", "nightshade", "superfang", "ruination", "endeavor", "finalgambit", "counter", "mirrorcoat", "metalburst", "comeuppance", "bodypress", "foulplay"];
+
 /// The category of a build of `sp` with `moves`: the majority of its damaging moves, a tie by its higher
-/// base attack stat (Attack on a tie), support without one.
+/// base attack stat (Attack on a tie), support without one. The moves of `NOT_ATTACKING` do not count: a
+/// Seismic Toss, Counter, Body Press or Foul Play set with no other damaging move is support, and gets a
+/// bulky spread (fix18).
 pub fn role(sp: SpeciesId, moves: &[MoveId]) -> Role {
     let (mut p, mut s) = (0, 0);
     for m in moves {
+        if NOT_ATTACKING.contains(&m.id()) {
+            continue;
+        }
         match m.data().category {
             Category::Physical => p += 1,
             Category::Special => s += 1,
@@ -189,6 +201,22 @@ pub fn role(sp: SpeciesId, moves: &[MoveId]) -> Role {
         Role::Physical
     } else {
         Role::Special
+    }
+}
+
+/// The category a spread serves, by its points (fix18, 9 Dec 2026; before, by its own build's moves, so a
+/// Body Press set's bulky spread could stand for an attacker's): more Attack than Special Attack points
+/// physical, more Special Attack special; equal (none in either, mostly) by the nature's plus stat (Attack
+/// physical, Special Attack special), else support.
+pub fn spread_role(nature: u8, points: &[u8; 6]) -> Role {
+    let (atk, spa) = (points[1], points[3]);
+    if atk != spa {
+        return if atk > spa { Role::Physical } else { Role::Special };
+    }
+    match NATURES.get(nature as usize).and_then(|n| n.plus) {
+        Some(Stat::Atk) => Role::Physical,
+        Some(Stat::Spa) => Role::Special,
+        _ => Role::Support,
     }
 }
 
@@ -228,9 +256,7 @@ impl Prior {
         let by = t
             .by
             .iter()
-            .enumerate()
-            .map(|(i, cands)| {
-                let sp = SpeciesId(i as u16);
+            .map(|cands| {
                 let (mut mv, mut it, mut ab, mut sr) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
                 for c in cands {
                     let n = c.count as u64;
@@ -241,7 +267,7 @@ impl Prior {
                     }
                     tally(&mut it, c.spec.item, n);
                     tally(&mut ab, c.spec.ability, n);
-                    tally(&mut sr, (role(sp, moves), c.spec.nature, c.spec.evs), n);
+                    tally(&mut sr, (spread_role(c.spec.nature, &c.spec.evs), c.spec.nature, c.spec.evs), n);
                 }
                 SpeciesPrior { moves: ranked(mv), items: ranked(it), abilities: ranked(ab), spreads: ranked(sr) }
             })
@@ -481,7 +507,7 @@ pub fn fill_build(m: &MonState, seed: &OppGuess, taken: &[ItemId], cx: &Ctx) -> 
     let (item, ability) = pick.unwrap_or((items.first().copied().unwrap_or(items::LEFTOVERS), abilities[0]));
     let mut s = spec(item, ability);
     let (mut fix, mut speed_dropped) = (None, 0);
-    if chosen && !cx.speed.is_empty() && speed_excluded(cx.speed, &s, cx.free).is_some() {
+    if chosen && !cx.speed.is_empty() && speed_fails(cx.speed, &s, cx.free) {
         match repair_with(&s, cx.speed, cx.speedhp).filter(|_| cx.speedfix) {
             Some(r) => {
                 s = repaired(&s, &r);
@@ -627,6 +653,41 @@ mod tests {
         let d = SpeciesId::from_id("ditto").unwrap();
         assert_eq!(moves_wanted(d, &[]), 1);
         assert_eq!(moves_wanted(SpeciesId::from_id("garchomp").unwrap(), &[]), 4);
+    }
+
+    /// fix18 (9 Dec 2026): fixed-damage and counter moves, Body Press and Foul Play give no attacking
+    /// category, so those sets are support and take a bulky spread; a table's spreads are classed by their
+    /// points, not by their own build's moves.
+    #[test]
+    fn bulky_sets_are_support() {
+        let r = |sp: &str, m: &[&str]| role(SpeciesId::from_id(sp).unwrap(), &m.iter().map(|x| mv(x)).collect::<Vec<_>>());
+        assert_eq!(r("corviknight", &["bodypress", "irondefense", "roost", "uturn"]), Role::Physical, "U-turn is an attack");
+        assert_eq!(r("corviknight", &["bodypress", "irondefense", "roost", "taunt"]), Role::Support);
+        assert_eq!(r("skarmory", &["nightshade", "roost", "toxic", "protect"]), Role::Support);
+        assert_eq!(r("grimmsnarl", &["foulplay", "spiritbreak", "thunderwave", "reflect"]), Role::Physical, "Spirit Break counts");
+        assert_eq!(r("sableye", &["foulplay", "recover", "willowisp", "encore"]), Role::Support);
+        assert_eq!(r("garchomp", &["earthquake", "endeavor", "counter", "swordsdance"]), Role::Physical);
+        assert_eq!(r("garchomp", &["metalburst", "endeavor", "counter", "protect"]), Role::Support);
+        // the support spread: Impish or Bold by base Defense, 32 HP and 32 in the better defence
+        let (n, p) = default_spread(SpeciesId::from_id("corviknight").unwrap(), Role::Support);
+        assert_eq!((NATURES[n as usize].id, p), ("impish", [32, 0, 32, 0, 2, 0]));
+        // spreads by their points: Body Press's Impish 32 HP / 32 Def is support, whatever its moves
+        let n = |x: &str| nature_from_id(x).unwrap();
+        assert_eq!(spread_role(n("impish"), &[32, 0, 32, 0, 2, 0]), Role::Support);
+        assert_eq!(spread_role(n("adamant"), &[2, 32, 0, 0, 0, 32]), Role::Physical);
+        assert_eq!(spread_role(n("modest"), &[32, 0, 0, 32, 2, 0]), Role::Special);
+        assert_eq!(spread_role(n("brave"), &[32, 0, 32, 0, 2, 0]), Role::Physical, "no points either way: the nature");
+        assert_eq!(spread_role(n("bold"), &[32, 0, 32, 0, 2, 0]), Role::Support);
+        let t = BuildTable::from_json(r#"{"Corviknight":[
+            {"count":5,"item":"Leftovers","ability":"Pressure","moves":["Brave Bird","U-turn","Roost","Bulk Up"],"nature":"Adamant","evs":{"hp":2,"atk":32,"spe":32}},
+            {"count":2,"item":"Rocky Helmet","ability":"Pressure","moves":["Body Press","Iron Defense","Roost","U-turn"],"nature":"Impish","evs":{"hp":32,"def":32,"spd":2}}]}"#).unwrap();
+        let corv = SpeciesId::from_id("corviknight").unwrap();
+        let sp = &Prior::of(&t).by[corv.0 as usize].spreads;
+        assert_eq!(sp[0], (Role::Physical, n("adamant"), [2, 32, 0, 0, 0, 32]));
+        assert_eq!(sp[1], (Role::Support, n("impish"), [32, 0, 32, 0, 2, 0]), "before: physical, by its U-turn and Body Press");
+        // a Body Press set the fill completes takes the bulky one
+        let set = [mv("bodypress"), mv("irondefense"), mv("roost"), mv("taunt")];
+        assert_eq!(sp.iter().find(|s| s.0 == role(corv, &set)).map(|s| s.1), Some(n("impish")));
     }
 
     #[test]

@@ -452,9 +452,29 @@ impl BuildTable {
     pub fn prior(&self) -> &crate::complete::Prior {
         self.prior.get_or_init(|| crate::complete::Prior::of(self))
     }
+    /// The builds of `sp`; for a form the table has none of, its base species' builds when the form has the
+    /// same stats, types and abilities (`same_as_base`: Vivillon-Pokeball drawn from "Vivillon"; fix18, 9 Dec
+    /// 2026: before, such a form fell to the fill).
     pub fn get(&self, sp: SpeciesId) -> &[Cand] {
-        self.by.get(sp.0 as usize).map_or(&[], |v| &v[..])
+        let own = self.by.get(sp.0 as usize).map_or(&[][..], |v| &v[..]);
+        match same_as_base(sp) {
+            Some(base) if own.is_empty() => self.by.get(base.0 as usize).map_or(&[], |v| &v[..]),
+            _ => own,
+        }
     }
+}
+
+/// The base species of form `sp` when the form differs from it in nothing a build or the battle reads: the
+/// same base stats, types and abilities, not a Mega (Vivillon's patterns, Alcremie's flavours, Mimikyu-Busted);
+/// None for a base species or another form.
+pub fn same_as_base(sp: SpeciesId) -> Option<SpeciesId> {
+    let d = sp.data();
+    let base = d.base_species;
+    if base == sp || base.0 == 0 || d.is_mega {
+        return None;
+    }
+    let b = base.data();
+    (b.base_stats == d.base_stats && b.types == d.types && b.abilities == d.abilities).then_some(base)
 }
 
 /// The shipped pool's build table, for callers that give no pool.

@@ -130,3 +130,28 @@ fn battle_form_is_the_state_form() {
     assert!(compared > 500_000 && changed > 50_000 && fainted > 20_000, "too few compared: {} {} {}", compared, changed, fainted);
     assert!(t.total() == 0, "the Battle's form differs from the State's: {:?}", t);
 }
+
+/// A form the build table has no builds of draws its base species' builds when the form differs in nothing a
+/// build reads (fix18, 9 Dec 2026; before, Vivillon-Pokeball fell to the fill while pcsa's builds were under
+/// "Vivillon"): the same stats, types and abilities. A form that differs (Rotom-Wash) does not, nor a Mega,
+/// and a form with builds of its own keeps them.
+#[test]
+fn build_table_form_falls_back_to_its_base() {
+    let sp = |x: &str| SpeciesId::from_id(x).unwrap();
+    assert_eq!(env::sets::same_as_base(sp("vivillonpokeball")), Some(sp("vivillon")));
+    assert_eq!(env::sets::same_as_base(sp("alcremierubyswirl")), Some(sp("alcremie")));
+    assert_eq!(env::sets::same_as_base(sp("vivillon")), None);
+    assert_eq!(env::sets::same_as_base(sp("rotomwash")), None, "other types and stats");
+    assert_eq!(env::sets::same_as_base(sp("charizardmegay")), None);
+    let t = env::sets::BuildTable::from_json(
+        r#"{"Vivillon":[{"count":3,"item":"Focus Sash","ability":"Compound Eyes","moves":["Sleep Powder","Hurricane","Bug Buzz","Quiver Dance"],"nature":"Timid","evs":{"hp":2,"spa":32,"spe":32}}],
+            "Rotom":[{"count":2,"item":"Choice Scarf","ability":"Levitate","moves":["Thunderbolt","Shadow Ball","Volt Switch","Trick"],"nature":"Timid","evs":{"hp":2,"spa":32,"spe":32}}],
+            "Alcremie-Ruby-Swirl":[{"count":1,"item":"Leftovers","ability":"Aroma Veil","moves":["Dazzling Gleam","Recover","Calm Mind","Mystical Fire"],"nature":"Bold","evs":{"hp":32,"def":32,"spd":2}}]}"#,
+    )
+    .unwrap();
+    assert_eq!(t.get(sp("vivillonpokeball")).len(), 1);
+    assert_eq!(t.get(sp("vivillonpokeball"))[0].spec.item, items::FOCUSSASH);
+    assert!(t.get(sp("rotomwash")).is_empty());
+    assert_eq!(t.get(sp("alcremierubyswirl")).len(), 1, "its own builds");
+    assert!(t.get(sp("alcremie")).is_empty(), "no fallback from a base to a form");
+}

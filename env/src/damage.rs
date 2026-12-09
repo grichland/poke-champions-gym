@@ -11,8 +11,8 @@
 //!   roll reaches the least it took).
 //! - No verdict (`None`): a critical hit; a move whose power, type or effectiveness follows a rule the
 //!   estimate does not (`move_checked`); an ability or item of either Pokemon whose effect on the hit it
-//!   does not follow (`PASS_ATTACKER`, `PASS_TARGET`, `PASS_FIELD`, `PASS_ITEMS`: Parental Bond, Liquid
-//!   Voice, Disguise, the Ruin abilities, Protosynthesis, Eviolite, Champions' Aura Guard and Fire Mane,
+//!   does not follow (`PASS_ATTACKER` and `attacker_passes`, `PASS_TARGET`, `PASS_FIELD`, `PASS_ITEMS`: Parental Bond, Liquid
+//!   Voice on a sound move, Disguise, the Ruin abilities, Protosynthesis, Eviolite, Champions' Aura Guard and Fire Mane,
 //!   ...); a target whose last move was Glaive Rush, that used Roost this turn, is charging a two-turn move
 //!   (Dig, Dive, Fly), or with raised evasion against a move that doubles on Minimize; our Pokemon in a form
 //!   whose stats the Battle only approximates (a Mega whose nature and points were not read); a pinch ability (Blaze, Torrent, Overgrow, Swarm, Defeatist) within two
@@ -36,11 +36,38 @@ use players::view::{build_stats, own_form_stats, vf, Fighter, FieldView};
 pub const SOFT: f64 = 0.05;
 
 /// Abilities of the attacker whose effect on its hit the estimate does not follow (or that make one hit not
-/// the rule's).
-pub const PASS_ATTACKER: [&str; 28] = [
-    "electromorphosis", "windpower", "firemane", "piercingdrill", "eelevate", "analytic", "sniper", "stakeout", "supremeoverlord", "protosynthesis", "quarkdrive", "rivalry", "steelyspirit", "battery", "powerspot", "neuroforce", "orichalcumpulse", "hadronengine",
-    "flowergift", "plus", "minus", "liquidvoice", "merciless", "parentalbond", "protean", "libero", "stancechange", "slowstart",
+/// the rule's), on every hit. Those that act only on some hits are in `attacker_passes` (fix18, 9 Dec 2026);
+/// Sniper (crits only: no crit has a verdict), Battery and Power Spot (an ally's moves, never the holder's),
+/// Plus and Minus (an ally with either: none in singles) are left out, as the engine gives a singles hit nothing
+/// from them.
+pub const PASS_ATTACKER: [&str; 16] = [
+    "eelevate", "analytic", "stakeout", "supremeoverlord", "protosynthesis", "quarkdrive", "rivalry", "neuroforce", "orichalcumpulse", "hadronengine", "flowergift", "parentalbond", "protean", "libero", "stancechange", "slowstart",
 ];
+
+/// Whether the move may be of type `ty` when used: its own type, or a type a handler of its own sets
+/// (Weather Ball, Terrain Pulse, ...).
+fn may_be(mv: MoveId, ty: Type) -> bool {
+    let d = mv.data();
+    d.ty == ty || d.handlers.contains(&"onModifyType")
+}
+
+/// The attacker's ability `ab` acts on this hit in a way the estimate does not follow (see `PASS_ATTACKER`;
+/// the engine's handlers, `engine/src/sim/abilities.rs`): Liquid Voice only on a sound move that is not
+/// already Water (it makes it Water); Steely Spirit on a Steel move; Fire Mane on a Fire move; Electromorphosis
+/// and Wind Power through the Charge they give, on an Electric move; Piercing Drill on a contact move (through
+/// Protect); Merciless into a poisoned target (its crit). Every other hit of theirs has a verdict.
+fn attacker_passes(ab: &str, mv: MoveId, target: Status) -> bool {
+    let d = mv.data();
+    match ab {
+        "liquidvoice" => d.flags & flag::SOUND != 0 && d.ty != Type::Water,
+        "steelyspirit" => may_be(mv, Type::Steel),
+        "firemane" => may_be(mv, Type::Fire),
+        "electromorphosis" | "windpower" => may_be(mv, Type::Electric),
+        "piercingdrill" => d.flags & flag::CONTACT != 0,
+        "merciless" => matches!(target, Status::Psn | Status::Tox),
+        _ => PASS_ATTACKER.contains(&ab),
+    }
+}
 
 /// Abilities of the target whose effect on the hit the estimate does not follow.
 pub const PASS_TARGET: [&str; 9] = ["auraguard", "protosynthesis", "quarkdrive", "marvelscale", "grasspelt", "disguise", "iceface", "flowergift", "stancechange"];
@@ -212,7 +239,7 @@ pub fn range(b: &Battle, f: &DamageFact, slot: u8, c: &MonSpec) -> Option<(u32, 
             return None;
         }
     }
-    if PASS_ATTACKER.contains(&atk.ab()) || PASS_TARGET.contains(&def.ab()) {
+    if attacker_passes(atk.ab(), f.mv, def.status) || PASS_TARGET.contains(&def.ab()) {
         return None;
     }
     // a pinch ability near its threshold: the percent the Battle holds cannot place it

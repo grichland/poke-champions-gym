@@ -386,16 +386,19 @@ first one on, nothing for the rest of the battle, since an unread row may hide a
 (lookahead options `checks`, `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `berry`, `sash`,
 `speed`, `speed_one`, `damage`). Readers
 take `reasons` as an object whose keys may grow. `dropped` names the evidence facts set aside for that Pokémon
-because no build that agrees with its reveals passed them all: `choice_lock`, `entry:intimidate` (one per
-announcement), `leftovers`, `life_orb`, `life_orb_sf` (the Life Orb fact after a move with secondary effects),
-`rocky_helmet`, `sitrus_berry`, `focus_sash`, `speed` once when any of its turn-order facts was set aside (no build passes it and none
+because no build that agrees with its reveals passed them all (from 9 Dec 2026 the fewest that leave one):
+`choice_lock`, `entry:intimidate` (one per announcement), `speed` once when any of its turn-order facts was set aside (no build passes it and none
 can be repaired), and `damage` (CG 0.9.0.dev13) when no build that passes the other checks explains every
-hit; usually empty. With damage facts in use a member carries `damage`: `{"facts": 2, "down": 37, "fails": 0}`,
+hit; usually empty. Until 9 Dec 2026 the item-effect facts `leftovers`, `life_orb`, `life_orb_sf` (the Life
+Orb fact after a move with secondary effects), `rocky_helmet`, `sitrus_berry` and `focus_sash` could be
+named too; now they are never set aside: the build is drawn and its item replaced (`replaced` below). With damage facts in use a member carries `damage`: `{"facts": 2, "down": 37, "fails": 0}`,
 its facts in use, how many of its candidates they down-weighted (or excluded), and how many the build drawn
 fails (null when the build was not drawn from the table). From CG 0.9.0.dev11: `replaced`,
 `{"item": "focussash", "why": "item_clause"}`, when the build drawn held an item another of theirs had (while
 items cannot have changed hands) or a teammate drew in the same world, and no build left kept to Item
-Clause, so its item was replaced by another (option `clause`; never noted when the item stays); and
+Clause, so its item was replaced by another (option `clause`; never noted when the item stays); from 9 Dec
+2026 also when no build passed an item-effect fact, `why` naming it (`sitrus_berry`, `leftovers`,
+`life_orb`, `rocky_helmet`, `focus_sash`; the new item agrees with every fact); and
 `can_mega` on a build holding its own Mega Stone that has not Mega Evolved: false once another of theirs
 has (it keeps the stone, in its base form). The id is
 `c<the three preview indices>-d<draw>-r<builds passed over in all three>`: a world keeps its id from one reply
