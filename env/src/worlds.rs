@@ -86,10 +86,10 @@
 use crate::complete::{fill_build, match_moves, problems, rehome, revealed_moves, BuildKind, Ctx};
 use crate::from_battle::{items_may_move, mega_form_ability, OppGuess};
 use crate::sets::{BuildTable, Cand};
-use crate::speedfix::{repair_with, repaired, scarf_repair, speed_excluded, Repair};
+use crate::speedfix::{repair_with, repaired, scarf_repair, speed_excluded, speed_fails, tie_factor, Repair};
 use battle::speed::SpeedFact;
 use crate::teams::mix;
-use battle::facts::{Shows, ENTRY, ENTRY_MASK, F_CHOICE_LOCK, N_FACTS};
+use battle::facts::{Shows, ENTRY, ENTRY_MASK, F_CHOICE_LOCK};
 use battle::facts_items::{F_LEFTOVERS, F_LIFE_ORB, F_LIFE_ORB_SF, F_ROCKY_HELMET, F_SASH, F_SITRUS};
 use battle::{Battle, ItemState, MonState};
 use cg_engine::sim::data::*;
@@ -328,9 +328,30 @@ pub fn evidence(facts: u32, c: &MonSpec, free: bool) -> Option<Exclusion> {
     None
 }
 
+/// The evidence facts of `facts` build `c` cannot explain, as bits.
+pub fn failed_facts(facts: u32, c: &MonSpec, free: bool) -> u32 {
+    let mut f = facts;
+    let mut out = 0;
+    while f != 0 {
+        let bit = f.trailing_zeros() as usize;
+        f &= f - 1;
+        if fact_excludes(bit, c, free) {
+            out |= 1 << bit;
+        }
+    }
+    out
+}
+
+/// The item-effect facts (`battle::facts_items::MASK`: Leftovers, Life Orb, Rocky Helmet, Sitrus Berry,
+/// Focus Sash): never dropped (fix18, 9 Dec 2026). When no candidate passes them, the build drawn keeps all
+/// else and its item is replaced (`complete::rehome`, as for Item Clause; `item_rehome`).
+pub const ITEM_FACTS: u32 = battle::facts_items::MASK;
+
 /// The facts of `facts` used for a Pokemon whose candidates are `cands`: all of them, unless no candidate
-/// that passes the reveals passes them all; then facts are dropped in bit order until one does. Returns
-/// (used, dropped).
+/// that passes the reveals passes them all; then the fewest facts other than the item-effect ones
+/// (`ITEM_FACTS`) that leave one candidate passing every other fact but those, ties by the lowest bits
+/// (fix18, 9 Dec 2026: before, facts were dropped in bit order until one passed, unrelated ones first, and
+/// item-effect facts too). Returns (used, dropped); the item-effect facts are always used.
 pub fn usable_facts(m: &MonState, facts: u32, cands: &[Cand], free: bool) -> (u32, u32) {
     if facts == 0 {
         return (0, 0);
@@ -339,18 +360,25 @@ pub fn usable_facts(m: &MonState, facts: u32, cands: &[Cand], free: bool) -> (u3
     if open.is_empty() || open.iter().any(|c| evidence(facts, c, free).is_none()) {
         return (facts, 0);
     }
-    let (mut used, mut dropped) = (facts, 0);
-    for bit in 0..N_FACTS {
-        if used & (1 << bit) == 0 {
-            continue;
-        }
-        used &= !(1 << bit);
-        dropped |= 1 << bit;
-        if open.iter().any(|c| evidence(used, c, free).is_none()) {
-            break;
-        }
+    let rest = facts & !ITEM_FACTS;
+    let need = open.iter().map(|c| failed_facts(rest, c, free)).min_by_key(|x| (x.count_ones(), *x)).unwrap_or(0);
+    (facts & !need, need)
+}
+
+/// The item-effect facts of `used` (`usable_facts`) to be met by replacing the drawn build's item rather
+/// than by excluding builds: all of them when no candidate passing the reveals and the other facts passes
+/// them, else none.
+pub fn item_rehome(m: &MonState, used: u32, cands: &[Cand], free: bool) -> u32 {
+    let items = used & ITEM_FACTS;
+    if items == 0 {
+        return 0;
     }
-    (used, dropped)
+    let open: Vec<&MonSpec> = cands.iter().map(|c| &c.spec).filter(|c| excluded(m, used & !ITEM_FACTS, c, free).is_none()).collect();
+    if open.is_empty() || open.iter().any(|c| evidence(items, c, free).is_none()) {
+        0
+    } else {
+        items
+    }
 }
 
 /// The first reveal of opposing Pokemon `m` that build `c` contradicts, then the first evidence fact of
@@ -424,13 +452,14 @@ pub struct SpeedUse {
 }
 
 /// The speed facts of preview index `i` and their use for candidates `cands` (`facts`: the evidence bits in
-/// use): tested when one candidate passing the other checks passes them; else repaired (`speedfix`) when one
-/// such candidate can be; else dropped.
+/// use): tested when one candidate passing the other checks passes them (neither contradicted nor
+/// tie-struck: `speedfix::speed_fails`); else repaired (`speedfix`) when one such candidate can be; else
+/// dropped.
 pub fn speed_use(b: &Battle, i: usize, cands: &[Cand], facts: u32, checks: Checks, free: bool) -> SpeedUse {
     let sp = speed_facts(b, i, checks, free);
     let m = &b.sides[1].team[i];
     let open = |c: &Cand| excluded(m, facts, &c.spec, free).is_none();
-    if sp.is_empty() || !cands.iter().any(open) || cands.iter().any(|c| open(c) && speed_excluded(&sp, &c.spec, free).is_none()) {
+    if sp.is_empty() || !cands.iter().any(open) || cands.iter().any(|c| open(c) && !speed_fails(&sp, &c.spec, free)) {
         return SpeedUse { facts: sp, ..SpeedUse::default() };
     }
     if checks.speedfix {
@@ -960,7 +989,11 @@ fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, check
     let cands: Vec<&[Cand]> = slots.iter().map(|s| &s.cands[..]).collect();
     // the facts used per preview index, and those dropped
     let facts: Vec<(u32, u32)> = (0..6usize).map(|i| usable_facts(&opp.team[i], b.facts.mons[i] & checks.mask(), cands[i], free)).collect();
-    let speed: Vec<SpeedUse> = (0..6usize).map(|i| speed_use(b, i, cands[i], facts[i].0, checks, free)).collect();
+    // the item-effect facts no candidate passes: met by replacing the drawn build's item (`item_rehome`), so
+    // the candidates are excluded by the other facts only
+    let item_re: Vec<u32> = (0..6usize).map(|i| item_rehome(&opp.team[i], facts[i].0, cands[i], free)).collect();
+    let ex: Vec<u32> = (0..6usize).map(|i| facts[i].0 & !item_re[i]).collect();
+    let speed: Vec<SpeedUse> = (0..6usize).map(|i| speed_use(b, i, cands[i], ex[i], checks, free)).collect();
     // the damage facts in use, and per candidate (as repaired) how many it fails
     let dmg: Vec<Vec<battle::facts_damage::DamageFact>> = (0..6usize).map(|i| if checks.damage && !free { b.damage.of(i).copied().collect() } else { Vec::new() }).collect();
     let fails: Vec<Vec<u32>> = (0..6usize)
@@ -972,7 +1005,7 @@ fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, check
             let (u, cs, m) = (&speed[i], cands[i], &opp.team[i]);
             let mut why: Vec<Option<Exclusion>> = (0..cs.len())
                 .map(|k| {
-                    excluded(m, facts[i].0, &cs[k].spec, free).or_else(|| match &u.repairs {
+                    excluded(m, ex[i], &cs[k].spec, free).or_else(|| match &u.repairs {
                         Some(r) => r[k].is_none().then_some(Exclusion::Speed),
                         None => speed_excluded(&u.facts, &cs[k].spec, free).map(|_| Exclusion::Speed),
                     })
@@ -1000,7 +1033,8 @@ fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, check
             };
             let item_k = |k: usize| eff_item(cs, u, k);
             let held = |k: usize| !item_k(k).is_none() && taken.contains(&item_k(k)) && (own != Some(item_k(k)) || !checks.clause);
-            let mut re = vec![None; cs.len()];
+            // the item-effect facts no candidate passes: each drawn build that fails one has its item replaced
+            let mut re: Vec<Option<Exclusion>> = (0..cs.len()).map(|k| if why[k].is_none() && item_re[i] != 0 { evidence(item_re[i], &eff_spec(cs, u, k), free) } else { None }).collect();
             if (0..cs.len()).any(|k| why[k].is_none() && !held(k)) {
                 for k in 0..cs.len() {
                     if why[k].is_none() && held(k) {
@@ -1010,7 +1044,7 @@ fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, check
             } else if hard_clause(b, checks, free) {
                 for k in 0..cs.len() {
                     if why[k].is_none() && held(k) {
-                        re[k] = Some(Exclusion::ItemClause);
+                        re[k] = re[k].or(Some(Exclusion::ItemClause));
                     }
                 }
             }
@@ -1027,12 +1061,13 @@ fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, check
         let n = cands[i].len();
         let open: Vec<usize> = (0..n).filter(|&k| why_static[i][k].is_none() || why_static[i][k] == Some(Exclusion::Damage)).collect();
         let min = open.iter().map(|&k| fails[i][k]).min().unwrap_or(0);
-        let mut sc = vec![1.0; n];
+        // speed ties (`speedfix::TIE`): per fact a candidate as drawn explains only by a tie, its share halved
+        let mut sc: Vec<f64> = (0..n).map(|k| if speed[i].facts.is_empty() { 1.0 } else { tie_factor(&speed[i].facts, &eff_spec(cands[i], &speed[i], k), free) }).collect();
         let mut down = 0;
         if !dmg[i].is_empty() {
             for k in 0..n {
                 if !checks.damage_hard && fails[i][k] > 0 {
-                    sc[k] = crate::damage::SOFT.powi(fails[i][k] as i32);
+                    sc[k] *= crate::damage::SOFT.powi(fails[i][k] as i32);
                 }
             }
             down = open.iter().filter(|&&k| fails[i][k] > min).count() as u32;
@@ -1193,7 +1228,7 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                             soft.extend(reserved.iter().copied());
                             s = rehome(m, &cs[k].spec, &hard_list, &soft, &rx);
                             fix = None;
-                            if !su.facts.is_empty() && speed_excluded(&su.facts, &s, free).is_some() {
+                            if !su.facts.is_empty() && speed_fails(&su.facts, &s, free) {
                                 match repair_with(&s, &su.facts, checks.speedhp).filter(|_| checks.speedfix) {
                                     Some(r) => {
                                         s = repaired(&s, &r);

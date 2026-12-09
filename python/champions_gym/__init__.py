@@ -1,6 +1,6 @@
 """champions_gym (CG): a Pokémon Champions singles simulator with a batched Python interface."""
 
-__version__ = "0.9.0.dev18"
+__version__ = "0.9.0.dev19"
 
 from .env import (
     KIND_NONE,

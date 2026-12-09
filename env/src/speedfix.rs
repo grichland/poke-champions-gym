@@ -15,7 +15,7 @@
 //! when a Scarf may be given: its item not shown, Item Clause, a species the table shows with a Choice item).
 
 use crate::from_battle::{POINTS_STAT, POINTS_TOTAL};
-use battle::speed::{cand_range, contradicts, SpeedFact};
+use battle::speed::{cand_range, contradicts, tied, SpeedFact};
 use cg_engine::sim::data::*;
 use cg_engine::sim::MonSpec;
 
@@ -34,6 +34,60 @@ pub fn speed_excluded<'a>(facts: impl IntoIterator<Item = &'a SpeedFact>, c: &Mo
         return None;
     }
     facts.into_iter().find(|f| contradicts(f, cand_range(f, c.nature, c.evs[SPE], c.ability, c.item)))
+}
+
+/// Speed ties (fix18, 9 Dec 2026): a build whose speed equals ours in a fact explains that turn's order only
+/// by the engine's coin (`battle::speed::tied`), so it is half as likely per such fact: its share of the
+/// draws is multiplied by `TIE` per tied fact (`worlds`, beside the damage factor). A tie never contradicts
+/// alone, so a 0-Speed build tied with ours used to survive any number of "they moved first" turns: when
+/// every candidate has `TIE_RUN` or more ties all won, or all lost (`tie_struck`), the ties count as a
+/// contradiction and `speedfix` repairs the Speed (a repair is never tie-struck itself).
+pub const TIE: f64 = 0.5;
+/// Ties in one direction (and none in the other) that make a build tie-struck.
+pub const TIE_RUN: u32 = 3;
+
+/// The facts of `facts` build `c` explains only by a speed tie: (won, they moved first; lost, second); none
+/// while items may have changed hands (`free`).
+pub fn ties<'a>(facts: impl IntoIterator<Item = &'a SpeedFact>, c: &MonSpec, free: bool) -> (u32, u32) {
+    if free {
+        return (0, 0);
+    }
+    ties_with(facts, c.nature, c.evs[SPE], c.ability, c.item)
+}
+
+fn ties_with<'a>(facts: impl IntoIterator<Item = &'a SpeedFact>, nature: u8, spe: u8, ability: AbilityId, item: ItemId) -> (u32, u32) {
+    let (mut won, mut lost) = (0, 0);
+    for f in facts {
+        if tied(f, cand_range(f, nature, spe, ability, item)) {
+            if f.first {
+                won += 1;
+            } else {
+                lost += 1;
+            }
+        }
+    }
+    (won, lost)
+}
+
+fn struck((won, lost): (u32, u32)) -> bool {
+    (won >= TIE_RUN && lost == 0) || (lost >= TIE_RUN && won == 0)
+}
+
+/// `TIE_RUN` or more ties of build `c` all in one direction (see `TIE`).
+pub fn tie_struck<'a>(facts: impl IntoIterator<Item = &'a SpeedFact>, c: &MonSpec, free: bool) -> bool {
+    struck(ties(facts, c, free))
+}
+
+/// What the repair must fix: a contradicted fact (`speed_excluded`), or ties that are a contradiction
+/// together (`tie_struck`).
+pub fn speed_fails(facts: &[SpeedFact], c: &MonSpec, free: bool) -> bool {
+    speed_excluded(facts, c, free).is_some() || tie_struck(facts, c, free)
+}
+
+/// The draw factor of build `c` for its ties (`TIE` per tied fact).
+pub fn tie_factor(facts: &[SpeedFact], c: &MonSpec, free: bool) -> f64 {
+    let (won, lost) = ties(facts, c, free);
+    TIE.powi((won + lost) as i32)
 }
 
 /// A repaired build: nature and points before and after, and the stat that gave points (if any); its item
@@ -160,7 +214,7 @@ pub fn repair_with(c: &MonSpec, facts: &[SpeedFact], hp: bool) -> Option<Repair>
                 continue;
             }
             let Some((points, donor)) = with_speed(c, spe, &donors, hp) else { continue };
-            let fits = facts.iter().all(|f| !contradicts(f, cand_range(f, n, spe, c.ability, c.item)));
+            let fits = facts.iter().all(|f| !contradicts(f, cand_range(f, n, spe, c.ability, c.item))) && !struck(ties_with(facts, n, spe, c.ability, c.item));
             if fits {
                 best = Some((key, Repair { nature_before: c.nature, points_before: c.evs, nature: n, points, donor, item_before: c.item, item: c.item }));
             }
@@ -182,7 +236,7 @@ pub fn scarf_repair(c: &MonSpec, facts: &[SpeedFact], hp: bool) -> Option<Repair
         return None;
     }
     let s = MonSpec { item: items::CHOICESCARF, ..*c };
-    let mut r = if speed_excluded(facts, &s, false).is_none() {
+    let mut r = if !speed_fails(facts, &s, false) {
         Repair { nature_before: c.nature, points_before: c.evs, nature: c.nature, points: c.evs, donor: None, item_before: c.item, item: s.item }
     } else {
         repair_with(&s, facts, hp)?
@@ -280,5 +334,43 @@ mod tests {
         assert!(repair(&c, &[fact(true, 160), fact(false, 150)]).is_none());
         // beyond any build of it (a Scarf would explain it): none
         assert!(repair(&c, &[fact(true, 400)]).is_none());
+    }
+
+    /// fix18 (9 Dec 2026): ties weigh, and a run of them one way is a contradiction the repair fixes, in
+    /// both directions.
+    #[test]
+    fn speed_ties() {
+        // adamant 32 Speed points: 154; adamant 0: 122 (Garchomp)
+        let c = chomp("adamant", [2, 32, 0, 0, 0, 32], &["earthquake"]);
+        let won = [fact(true, 154), fact(true, 154), fact(true, 154)];
+        let lost = [fact(false, 154), fact(false, 154), fact(false, 154)];
+        assert_eq!(ties(&won, &c, false), (3, 0));
+        assert_eq!(ties(&lost, &c, false), (0, 3));
+        assert_eq!(ties(&won, &c, true), (0, 0), "items free: no speed check");
+        // a tie never contradicts alone, so the plain check passes the build whatever the count
+        assert!(speed_excluded(&won, &c, false).is_none() && speed_excluded(&lost, &c, false).is_none());
+        assert!(tie_struck(&won, &c, false) && tie_struck(&lost, &c, false));
+        assert!(speed_fails(&won, &c, false) && speed_fails(&lost, &c, false));
+        // two one way, or ties both ways (a true tie): weighed, not struck
+        assert!(!tie_struck(&won[..2], &c, false));
+        let mixed = [fact(true, 154), fact(true, 154), fact(true, 154), fact(false, 154)];
+        assert!(!tie_struck(&mixed, &c, false));
+        assert_eq!(tie_factor(&won[..2], &c, false), 0.25);
+        assert_eq!(tie_factor(&mixed, &c, false), 0.0625);
+        assert_eq!(tie_factor(&[fact(true, 150)], &c, false), 1.0, "faster: no tie");
+        assert_eq!(tie_factor(&[fact(false, 160)], &c, false), 1.0, "slower: no tie");
+        // the repair leaves the tie: won three, faster (no Speed point left: Jolly, its minus on the unused
+        // Special Attack, points kept); lost three, one Speed point fewer
+        let r = repair(&c, &won).unwrap();
+        assert!(!tie_struck(&won, &repaired(&c, &r), false) && speed_excluded(&won, &repaired(&c, &r), false).is_none());
+        assert_eq!((NATURES[r.nature as usize].id, r.points[SPE]), ("jolly", 32), "{:?}", r);
+        let r = repair(&c, &lost).unwrap();
+        assert_eq!((NATURES[r.nature as usize].id, r.points[SPE]), ("adamant", 31), "{:?}", r);
+        // the owner's case: a 0-Speed build tied with ours, "they moved first" turn after turn
+        let slow = chomp("adamant", [32, 32, 0, 0, 2, 0], &["earthquake"]);
+        let first = [fact(true, 122), fact(true, 122), fact(true, 122), fact(true, 122)];
+        assert!(speed_excluded(&first, &slow, false).is_none() && tie_struck(&first, &slow, false));
+        let r = repair(&slow, &first).unwrap();
+        assert_eq!(r.points[SPE], 1, "{:?}", r);
     }
 }

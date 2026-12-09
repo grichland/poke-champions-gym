@@ -427,18 +427,24 @@ pub fn decision(b: &Battle, kind: ReqKind) -> Decision {
     let used = now.called.filter(|m| pivot(*m)).or(now.mv);
     let worked = !(now.failed || now.missed || now.protected || now.eff == Some(Eff::Immune));
     let ejected = b.ctx.withdrawn[Side::Own.idx()].map_or(false, |(_, p)| !p);
+    let own_pivot = now.mon.is_some() && now.mon == a.slot && used.map_or(false, pivot) && worked;
+    // their Parting Shot our active reflected with Magic Bounce: the reflecting Pokémon is its user and
+    // switches out (before or after its own action, which a switch-out cancels)
+    let bounced = b.ctx.bounced[Side::Own.idx()].filter(|(s, _)| a.slot == Some(*s)).map(|(_, m)| m);
     let k = if a.slot.is_some() && !a.out && now.mv == Some(moves::REVIVALBLESSING) {
         DecisionType::Revival
     } else if fainted {
         DecisionType::Fainted
-    } else if now.mon.is_some() && now.mon == a.slot && used.map_or(false, pivot) && worked && !ejected {
+    } else if (own_pivot || bounced.is_some()) && !ejected {
         DecisionType::Pivot
     } else {
         DecisionType::ForcedExit
     };
+    let used = if own_pivot { used } else { bounced };
     let passes_on = k == DecisionType::Pivot && used.map_or(false, |m| passes(m, a));
     let end_passed = b.ctx.residual || b.ctx.post_residual;
-    let opp_yet_to_act = opp_alive && opp.now.act == Act::None && !end_passed;
+    // hurting itself in its confusion is its action this turn (no move or "can't" row comes for it)
+    let opp_yet_to_act = opp_alive && opp.now.act == Act::None && !opp.now.confusion_hit && !end_passed;
     let opp_out = opp.active.slot.map_or(false, |s| opp.team[s as usize].fainted);
     let opp_left = b.sides[1].team.iter().filter(|t| t.fainted).count() < 3;
     let opp_replacing_too = k == DecisionType::Fainted && opp_out && opp_left;

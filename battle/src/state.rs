@@ -308,6 +308,10 @@ pub struct Ctx {
     pub last_stone: Option<(Who, ItemId)>,
     /// the last `ability` row: holder and ability (a Magic Bounce or Dancer row before the move it uses)
     pub last_ability: Option<(Who, AbilityId)>,
+    /// per side, a switching move (Parting Shot) its active reflected with Magic Bounce this turn, with that
+    /// active's slot: the reflecting Pokémon is the move's user and switches out when it works (cleared by
+    /// `turn` and by the side's next `enter`)
+    pub bounced: [Option<(u8, MoveId)>; 2],
     /// the Pokémon of the last `received` item row (an exchange writes two rows)
     pub received: Option<Who>,
     /// this turn's end has passed: a fainted Pokemon was replaced

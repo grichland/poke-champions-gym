@@ -146,3 +146,139 @@ fn a_fact_that_leaves_no_build_is_dropped_and_reported() {
     let g: Vec<_> = w.iter().flat_map(|x| x.members.iter()).filter(|m| m.slot == 0).collect();
     assert!(g.iter().all(|m| m.dropped == 0 && m.guess.item.map(|i| i.id()) == Some("lifeorb")), "{:?}", g.iter().map(|m| (m.dropped, m.guess.item)).collect::<Vec<_>>());
 }
+
+/// A builds file at a temp path named `tag` holding Garchomps with the four moves, (item, count) each.
+fn garchomp_builds(tag: &str, items: &[(&str, u32)]) -> std::sync::Arc<env::sets::BuildTable> {
+    let dir = std::env::temp_dir().join(format!("cg-evidence-{}-{}", std::process::id(), tag));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("builds.json");
+    let sets: Vec<String> = items.iter().map(|(item, count)| format!(r#"{{"count":{},"item":"{}","ability":"Rough Skin","moves":["Earthquake","Dragon Claw","Stone Edge","Fire Fang"],"nature":"Jolly","evs":{{"atk":32,"spe":32,"hp":2}}}}"#, count, item)).collect();
+    std::fs::write(&p, format!(r#"{{"Garchomp":[{}]}}"#, sets.join(","))).unwrap();
+    env::sets::builds_file(&p.to_str().unwrap().replace('\\', "/")).unwrap()
+}
+
+/// An item-effect fact that leaves no build (fix18, 9 Dec 2026; pcsa's Annihilape whose every build with its
+/// revealed moves held a Sitrus Berry): kept, the build drawn as usual and its item replaced through
+/// `complete::rehome` with every fact (`replaced` names the fact), nothing dropped. Before, the facts were
+/// dropped in bit order until a build passed: the Choice fact (which the Sitrus builds pass) first, then the
+/// Sitrus one, and the worlds held a Sitrus Berry the battle had ruled out.
+#[test]
+fn an_item_fact_is_never_dropped_the_item_is_replaced() {
+    let mut b = choice_battle();
+    b.facts.mons[0] |= battle::facts_items::F_SITRUS;
+    let free = env::from_battle::items_may_move(&b);
+    assert!(!free);
+    let table = garchomp_builds("sitrus", &[("Sitrus Berry", 5)]);
+    let gar = SpeciesId::from_id("garchomp").unwrap();
+    let all = b.facts.mons[0];
+    assert_eq!(usable_facts(&b.sides[1].team[0], all, table.get(gar), free), (all, 0));
+    assert_eq!(env::worlds::item_rehome(&b.sides[1].team[0], all, table.get(gar), free), battle::facts_items::F_SITRUS);
+    let w = env::lookahead::opponent_worlds(&b, 2, &table, 5, None, 7);
+    let g: Vec<_> = w.iter().flat_map(|x| x.members.iter()).filter(|m| m.slot == 0).collect();
+    assert!(!g.is_empty());
+    for m in &g {
+        let it = m.guess.item.unwrap();
+        assert!(it != cg_engine::sim::data::items::SITRUSBERRY && !it.data().is_choice, "{:?}", m.guess);
+        assert_eq!((m.dropped, m.replaced), (0, Some((cg_engine::sim::data::items::SITRUSBERRY, Exclusion::SitrusBerry))));
+        assert_eq!(m.build, env::complete::BuildKind::Exact);
+        assert_eq!(m.guess.nature, Some(nature_from_id("jolly").unwrap()), "the build's own spread kept");
+    }
+    for x in &w {
+        assert!(env::lookahead::world_problems(&b, x).is_empty(), "{:?}", env::lookahead::world_problems(&b, x));
+    }
+    // a build without the Sitrus Berry: the fact excludes as before, that one drawn as it is
+    let table = garchomp_builds("sitrus2", &[("Sitrus Berry", 5), ("Life Orb", 1)]);
+    assert_eq!(env::worlds::item_rehome(&b.sides[1].team[0], all, table.get(gar), free), 0);
+    let w = env::lookahead::opponent_worlds(&b, 2, &table, 5, None, 7);
+    assert!(w.iter().flat_map(|x| x.members.iter()).filter(|m| m.slot == 0).all(|m| m.guess.item == Some(cg_engine::sim::data::items::LIFEORB) && m.replaced.is_none()));
+}
+
+/// Only the facts needed to leave a build are dropped (fix18): with the Choice fact and an Air Balloon entry
+/// fact (no balloon announced) against builds that all hold an Air Balloon, the entry fact goes and the
+/// Choice fact stays. Before, bit order dropped the Choice fact first although no build needed it.
+#[test]
+fn only_the_needed_facts_are_dropped() {
+    let mut b = choice_battle();
+    let balloon = entry_bit(entry("airballoon") - 1);
+    b.facts.mons[0] |= balloon;
+    let free = env::from_battle::items_may_move(&b);
+    let table = garchomp_builds("balloon", &[("Air Balloon", 5)]);
+    let gar = SpeciesId::from_id("garchomp").unwrap();
+    let all = b.facts.mons[0];
+    assert_eq!(all & F_CHOICE_LOCK, F_CHOICE_LOCK);
+    assert_eq!(usable_facts(&b.sides[1].team[0], all, table.get(gar), free), (all & !balloon, balloon));
+    // two ways to leave one: the fewest facts, ties by the lowest bits
+    let table = garchomp_builds("balloon2", &[("Air Balloon", 5), ("Choice Scarf", 1)]);
+    assert_eq!(usable_facts(&b.sides[1].team[0], all, table.get(gar), free), (all & !F_CHOICE_LOCK, F_CHOICE_LOCK));
+    let w = env::lookahead::opponent_worlds(&b, 2, &table, 5, None, 7);
+    assert!(w.iter().flat_map(|x| x.members.iter()).filter(|m| m.slot == 0).all(|m| m.dropped == F_CHOICE_LOCK && m.guess.item == Some(cg_engine::sim::data::items::CHOICESCARF)));
+}
+
+/// Speed ties in the draws (fix18, 9 Dec 2026), facts of both directions: a build whose speed equals ours in
+/// a fact explains it only by a tie, so its share of the draws halves per such fact; when every build has
+/// three or more ties all one way, the ties are a contradiction and the drawn build's Speed is repaired.
+/// Before, a tie never counted: a 0-Speed build tied with ours survived any number of "they moved first".
+#[test]
+fn speed_ties_weigh_and_three_one_way_are_repaired() {
+    let mut b = choice_battle();
+    let gar = SpeciesId::from_id("garchomp").unwrap();
+    let path = |tag: &str, sets: &[(&str, &str, u32)]| {
+        let dir = std::env::temp_dir().join(format!("cg-evidence-{}-{}", std::process::id(), tag));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("builds.json");
+        let v: Vec<String> = sets.iter().map(|(nature, evs, count)| format!(r#"{{"count":{},"item":"Life Orb","ability":"Rough Skin","moves":["Earthquake","Dragon Claw","Stone Edge","Fire Fang"],"nature":"{}","evs":{}}}"#, count, nature, evs)).collect();
+        std::fs::write(&p, format!(r#"{{"Garchomp":[{}]}}"#, v.join(","))).unwrap();
+        env::sets::builds_file(&p.to_str().unwrap().replace('\\', "/")).unwrap()
+    };
+    // Adamant 0 Speed: 122; Jolly 32: 169
+    let slow = r#"{"hp":32,"atk":32,"spd":2}"#;
+    let fast = r#"{"hp":2,"atk":32,"spe":32}"#;
+    let fact = |first: bool, ours: u16| battle::speed::SpeedFact { turn: 1, ours, first, form: gar, item: ItemState::Unknown, ..Default::default() };
+    let set = |b: &mut Battle, f: battle::speed::SpeedFact, n: usize| {
+        b.speed.mons[0] = [None; battle::speed::SPEED_SLOTS];
+        b.speed.ones[0] = Default::default();
+        for k in 0..n {
+            b.speed.mons[0][k] = Some(f);
+        }
+    };
+    let members = |b: &Battle, t: &env::sets::BuildTable| -> Vec<(f64, env::worlds::Member)> {
+        let w = env::lookahead::opponent_worlds(b, 2, t, 24, None, 7);
+        w.iter().flat_map(|x| x.members.iter().filter(|m| m.slot == 0).map(move |m| (x.weight, m.clone()))).collect()
+    };
+    let share = |ms: &[(f64, env::worlds::Member)], f: &dyn Fn(&env::worlds::Member) -> bool| ms.iter().filter(|x| f(&x.1)).map(|x| x.0).sum::<f64>() / ms.iter().map(|x| x.0).sum::<f64>();
+    let spe = |m: &env::worlds::Member| m.guess.points.unwrap()[5];
+    // even counts: with no fact each holds half the worlds
+    let both = path("ties-both", &[("Adamant", slow, 1), ("Jolly", fast, 1)]);
+    set(&mut b, fact(true, 122), 0);
+    let base = share(&members(&b, &both), &|m| spe(m) == 0);
+    assert!((base - 0.5).abs() < 0.05, "{}", base);
+    // they moved first twice at 122: the slow build tied both times, a quarter of the fast one's share
+    set(&mut b, fact(true, 122), 2);
+    let two = share(&members(&b, &both), &|m| spe(m) == 0);
+    assert!((two - 0.2).abs() < 0.05, "1/4 against 1: {}", two);
+    // they moved second at 169 twice: the fast build tied
+    set(&mut b, fact(false, 169), 2);
+    let two = share(&members(&b, &both), &|m| spe(m) == 32);
+    assert!((two - 0.2).abs() < 0.05, "{}", two);
+    // only the slow build, first at 122 four times: tie-struck, repaired to one point more
+    let only_slow = path("ties-slow", &[("Adamant", slow, 1)]);
+    set(&mut b, fact(true, 122), 4);
+    for (_, m) in members(&b, &only_slow) {
+        let r = m.repaired.expect("repaired");
+        assert_eq!((r.points_before[5], r.points[5]), (0, 1), "{:?}", r);
+        assert_eq!(m.speed_dropped, 0);
+    }
+    // only the fast one, second at 169 three times: one point fewer
+    let only_fast = path("ties-fast", &[("Jolly", fast, 1)]);
+    set(&mut b, fact(false, 169), 3);
+    for (_, m) in members(&b, &only_fast) {
+        let r = m.repaired.expect("repaired");
+        assert_eq!((r.points_before[5], r.points[5]), (32, 31), "{:?}", r);
+    }
+    // ties both ways (won two, lost one): a true tie, weighed but not repaired
+    set(&mut b, fact(true, 122), 2);
+    b.speed.mons[0][2] = Some(fact(false, 122));
+    for (_, m) in members(&b, &only_slow) {
+        assert!(m.repaired.is_none() && spe(&m) == 0, "{:?}", m.repaired);
+    }
+}

@@ -774,3 +774,139 @@ fn emergency_exit_against_a_pivot() {
     assert!(t.opp_leaving_queued >= 1, "{:?}", t);
     assert!(t.wrong.is_empty(), "decision block differs from the State:\n{}", t.wrong.join("\n"));
 }
+
+/// Plays `games` games of `pool` per seed (seat 0 the pool's second team, seat 1 its first; each brings its
+/// first three in order), `turn` choosing every turn action, and calls `replace` at each replace request
+/// before it answers with the first legal replacement. The env's agreement checks run: every Battle agrees
+/// with the State and has no anomaly.
+fn scripted(pool: &Arc<TeamPool>, seeds: std::ops::RangeInclusive<u64>, games: u64, mut turn: impl FnMut(&BatchEnv, usize, &[u16]) -> u16, mut replace: impl FnMut(&BatchEnv, &ObsArrays, u64)) {
+    for seed in seeds {
+        let cfg = EnvConfig { games: 1, seed, team_mode: TeamMode::AsGiven, max_steps: 300, checks: true, keep_records: true, auto_locked: true, replace_before_rows: false, pickers: [Picker::Manual; 2] };
+        let mut env = BatchEnv::new(pool.clone(), cfg);
+        let mut ob = ObsArrays::new(1);
+        let mut legal = Vec::new();
+        while env.games_done < games {
+            let p = env.pending(0);
+            env.observe_batch(ob.batch()).unwrap();
+            env.legal_actions(0, &mut legal);
+            let act = match p.kind {
+                RequestKind::Preview => env::batch::preview_action([0, 1, 2]).unwrap(),
+                RequestKind::Replace => {
+                    replace(&env, &ob, seed);
+                    legal[0]
+                }
+                RequestKind::Turn => turn(&env, p.seat as usize, &legal),
+            };
+            env.act(&[act]).unwrap();
+        }
+        let c = &env.counters;
+        assert_eq!(c.errors, 0, "seed {}", seed);
+        assert_eq!(c.agree.unexplained(), 0, "seed {}: disagreements {:?}", seed, c.agree.examples);
+        assert_eq!(c.anomalies.unexplained(), 0, "seed {}: anomalies {:?}", seed, c.anomalies.examples);
+        assert_eq!(c.rebuild_equal, c.rebuilt, "seed {}: rebuilt Battles differ", seed);
+    }
+}
+
+/// Their Parting Shot into our Magic Bounce: the reflected move is our active's, and when it lowers their
+/// stats our active switches out (the engine sets our switch flag with Parting Shot). Our replace request is
+/// a Pivot whether our active had not moved yet (their Prankster Parting Shot comes first; our action is
+/// cancelled) or had already used its own move (their slow Incineroar's Parting Shot comes after our faster
+/// Espeon's Dazzling Gleam). Before fix18 (9 Dec 2026) the Battle kept no trace of the reflected move, so obs::decision
+/// gave a ForcedExit (seeds 222 and 233 of `decision_type_agrees`' shipped-pool part met it).
+#[test]
+fn magic_bounce_reflects_parting_shot() {
+    let rest = |c: &str| set_json(c, "", "Thick Fat", &["Body Slam"], "Serious", r#""hp":32"#);
+    let theirs = format!(
+        "[{},{},{},{},{},{}]",
+        set_json("Grimmsnarl", "Leftovers", "Prankster", &["Parting Shot"], "Careful", r#""hp":32,"spd":32"#),
+        set_json("Incineroar", "Sitrus Berry", "Intimidate", &["Parting Shot"], "Brave", r#""hp":32,"def":32"#),
+        set_json("Toxapex", "", "Regenerator", &["Surf"], "Serious", r#""hp":32"#),
+        rest("Snorlax"),
+        set_json("Gyarados", "", "Intimidate", &["Waterfall"], "Serious", r#""hp":32"#),
+        set_json("Garchomp", "", "Rough Skin", &["Earthquake"], "Serious", r#""hp":32"#),
+    );
+    let ours = format!(
+        "[{},{},{},{},{},{}]",
+        set_json("Espeon", "Life Orb", "Magic Bounce", &["Dazzling Gleam"], "Timid", r#""spa":32,"spe":32"#),
+        set_json("Hatterene", "Leftovers", "Magic Bounce", &["Dazzling Gleam"], "Quiet", r#""hp":32,"spa":32"#),
+        set_json("Tyranitar", "", "Sand Stream", &["Crunch"], "Serious", r#""hp":32"#),
+        rest("Snorlax"),
+        set_json("Gyarados", "", "Intimidate", &["Waterfall"], "Serious", r#""hp":32"#),
+        set_json("Salamence", "", "Intimidate", &["Dragon Claw"], "Serious", r#""hp":32"#),
+    );
+    let mut pool = TeamPool::from_json(&format!("[{},{}]", theirs, ours)).expect("teams");
+    assert!(pool.errors.is_empty(), "{:?}", pool.errors);
+    pool.set_weights(&[0.0, 1.0], &[1.0, 0.0], false).expect("weights");
+    let pool = Arc::new(pool);
+    let mut t = Decisions::default();
+    // our active reflected it before acting itself, after acting
+    let (mut before, mut after) = (0u64, 0u64);
+    scripted(&pool, 1..=4, 2, |_, _, legal| legal[0], |env, ob, seed| {
+        check_decision(env, 0, ob, &mut t, "magic_bounce");
+        let s = env.slot(0);
+        let seat = s.pending.seat as usize;
+        let st = s.game.state;
+        let m = st.single_mon(seat);
+        if !(seat == 0 && !m.fainted && m.switch_flag_move == moves::PARTINGSHOT) {
+            return;
+        }
+        let acted = s.last_rows.iter().any(|r| matches!(r, Row::Move { p, called_by: cg_engine::sim::log::Fx::None, .. } if p.0 == 0));
+        if acted {
+            after += 1;
+        } else {
+            before += 1;
+        }
+        let d = obs::decision(env.battle(0, seat), ReqKind::Replace);
+        assert_eq!((d.kind, d.opp_yet_to_act, d.passes_on), (DecisionType::Pivot, false, false), "seed {} (we acted {})", seed, acted);
+    });
+    eprintln!("magic bounce reflects parting shot: before {} after {}; {:?}", before, after, t);
+    assert!(before >= 1 && after >= 1, "before {} after {}", before, after);
+    assert!(t.wrong.is_empty(), "decision block differs from the State:\n{}", t.wrong.join("\n"));
+}
+
+/// Their active hurts itself in its confusion, then our slower U-turn hits: they have acted (the engine
+/// keeps no action of theirs queued), so at our pivot replace request opp_yet_to_act is 0. The Battle writes
+/// no move or "can't" row for a confusion self-hit (`confusion_hit` on their TurnRecord, act None); before fix18
+/// (9 Dec 2026) obs::decision read that as not acted yet (seeds 223 and 226 of `decision_type_agrees`'
+/// shipped-pool part met it).
+#[test]
+fn confusion_self_hit_before_our_pivot() {
+    // seat 1: three Dragon Dance users, all faster than seat 0
+    let fast = |sp: &str, ab: &str| set_json(sp, "", ab, &["Dragon Dance"], "Jolly", r#""hp":32,"def":32,"spe":2"#);
+    let rest = |c: &str| set_json(c, "", "Thick Fat", &["Body Slam"], "Serious", r#""hp":32"#);
+    let theirs = format!("[{},{},{},{},{},{}]", fast("Dragapult", "Clear Body"), fast("Gyarados", "Intimidate"), fast("Dragonite", "Inner Focus"), rest("Snorlax"), rest("Tyranitar"), rest("Garchomp"));
+    // seat 0: three slow Confuse Ray and U-turn users
+    let slow = |sp: &str, ab: &str| set_json(sp, "Leftovers", ab, &["Confuse Ray", "U-turn"], "Relaxed", r#""hp":32,"def":32"#);
+    let ours = format!("[{},{},{},{},{},{}]", slow("Corviknight", "Pressure"), slow("Scizor", "Technician"), slow("Forretress", "Sturdy"), rest("Snorlax"), rest("Tyranitar"), rest("Garchomp"));
+    let mut pool = TeamPool::from_json(&format!("[{},{}]", theirs, ours)).expect("teams");
+    assert!(pool.errors.is_empty(), "{:?}", pool.errors);
+    pool.set_weights(&[0.0, 1.0], &[1.0, 0.0], false).expect("weights");
+    let pool = Arc::new(pool);
+    let mut t = Decisions::default();
+    let mut met = 0u64;
+    let turn = |env: &BatchEnv, seat: usize, legal: &[u16]| {
+        // seat 0: Confuse Ray while their active is not confused, else U-turn; seat 1: Dragon Dance
+        let st = &env.slot(0).game.state;
+        let want = if seat == 0 && st.single_pos(1).has_vol(conds::CONFUSION) { 1 } else { 0 };
+        if legal.contains(&want) {
+            want
+        } else {
+            legal[0]
+        }
+    };
+    scripted(&pool, 1..=8, 1, turn, |env, ob, seed| {
+        check_decision(env, 0, ob, &mut t, "confusion");
+        let s = env.slot(0);
+        let seat = s.pending.seat as usize;
+        let st = s.game.state;
+        let self_hit = s.last_rows.iter().any(|r| matches!(r, Row::Hp { p, cause: cg_engine::sim::log::Fx::Confusion, .. } if p.0 == 1));
+        if seat == 0 && st.single_mon(0).switch_flag_move == moves::UTURN && self_hit && !st.single_mon(1).fainted {
+            met += 1;
+            let d = obs::decision(env.battle(0, seat), ReqKind::Replace);
+            assert_eq!((d.kind, d.opp_yet_to_act), (DecisionType::Pivot, false), "seed {}", seed);
+        }
+    });
+    eprintln!("confusion self-hit before our pivot: met {}; {:?}", met, t);
+    assert!(met >= 1, "never met");
+    assert!(t.wrong.is_empty(), "decision block differs from the State:\n{}", t.wrong.join("\n"));
+}

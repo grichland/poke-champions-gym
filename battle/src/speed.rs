@@ -619,6 +619,19 @@ pub fn contradicts(f: &SpeedFact, range: Option<(u32, u32)>) -> bool {
     }
 }
 
+/// Whether the order of fact `f` is explained, for a candidate with this interval, only by a speed tie it
+/// won (they moved first while at best as fast) or lost (second while at best as slow): not a
+/// contradiction (`contradicts`), but a coin the engine flipped (fix18, 9 Dec 2026; `env::speedfix::ties`).
+pub fn tied(f: &SpeedFact, range: Option<(u32, u32)>) -> bool {
+    match range {
+        None => false,
+        Some((lo, hi)) => {
+            let ours = f.ours as u32;
+            (f.first && hi == ours) || (!f.first && lo == ours)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -663,8 +676,10 @@ mod tests {
         // they moved second: the fast one is out
         assert!(contradicts(&fact(false, 150), fast));
         assert!(!contradicts(&fact(false, 150), slow));
-        // a tie excludes nothing
+        // a tie excludes nothing, but it is one (either way); a faster or slower build is none
         assert!(!contradicts(&fact(true, 122), slow) && !contradicts(&fact(false, 122), slow));
+        assert!(tied(&fact(true, 122), slow) && tied(&fact(false, 122), slow));
+        assert!(!tied(&fact(true, 150), fast) && !tied(&fact(false, 150), slow) && !tied(&fact(true, 150), slow));
         // a Scarf makes the slow build fast enough; under Klutz or Magic Room it does not act
         let scarf = cand_range(&fact(true, 150), serious, 0, abilities::ROUGHSKIN, items::CHOICESCARF);
         assert_eq!(scarf, Some((183, 183)));
