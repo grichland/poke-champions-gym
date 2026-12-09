@@ -2,10 +2,11 @@
 //! seat chosen, the hidden side's versions drawn (`draw::versions`), each replayed with its own picks and made
 //! a slot, and the slots made cells (`DCells::from_slots`). `DVersions` plays them as a child of `expand` does,
 //! with two rules of its own while a version still waits on its first decision: a turn is played through
-//! `expand` only (`act` is refused), and our seat's pairs are those of its masked set.
+//! `expand` only (`act` is refused), and our seat's pairs are those of its masked set. A decision where our
+//! seat has exactly one pair is refused with the named reason `single_pair` (the game plays that pair).
 
 use super::track::{digest, CacheCounts, VersionCache};
-use super::{follow_steps, from_version, masked_pairs, replay, Replayed, VersionParts};
+use super::{follow_steps, from_version, is_single_pair, masked_pairs, replay, single_pair_error, Replayed, VersionParts};
 use crate::complete::BuildKind;
 use crate::doubles::cells::{DCells, DCellsCtx};
 use crate::doubles::open::DOpenBatch;
@@ -240,8 +241,13 @@ pub fn cands_left(p: &Prepared, table: &BuildTable) -> [i32; 6] {
     std::array::from_fn(|i| table.get(p.roster[i]).iter().filter(|c| excluded(&mons[i], &c.spec, p.free).is_none()).count() as i32)
 }
 
-/// The versions of one decision as games: drawn, replayed, made slots and cells (module doc).
+/// The versions of one decision as games: drawn, replayed, made slots and cells (module doc). A given mask
+/// with exactly one pair is refused as `single_pair` before anything is drawn.
 pub fn versions_for(call: &VersionsCall, tables: &VersionTables) -> Result<DVersions, String> {
+    // a shortcut only: `from_version` refuses the same per version; this skips the draw and names no version
+    if call.own_options.is_some_and(|m| m.iter().flatten().filter(|x| **x != 0).count() == 1) {
+        return Err(single_pair_error());
+    }
     let p = prepare(call)?;
     let list = draw(&p, call.ruleset, tables, &call.opts, call.key)?;
     assemble(call, &p, list, None, Some(&tables.cache), cands_left(&p, &tables.table))
@@ -354,7 +360,7 @@ pub fn assemble(call: &VersionsCall, p: &Prepared, list: Vec<Version>, order_of:
             steps: r.steps,
         };
         let mut cx = DCtx { cfg: &cfg, pool: &pool, c: &mut counters };
-        let slot = from_version(&mut cx, parts).map_err(|e| format!("version {}: {}", g, e))?;
+        let slot = from_version(&mut cx, parts).map_err(|e| if is_single_pair(&e) { format!("{} (version {})", single_pair_error(), g) } else { format!("version {}: {}", g, e) })?;
         let own = crate::doubles::layout::pair_mask(&slot.truth[seat]);
         let m = match &call.own_options {
             Some(om) => masked_pairs(&slot.truth[seat], om),

@@ -8,6 +8,9 @@
 //!   guessed State's own options; a pair mask given for our seat only takes pairs away (`masked_pairs`).
 //! - Numbering: `decision` counts the decisions asked of our seat before this one; the slot waits on it with
 //!   `asked_in_game = decision + 1`, as a slot of the environment does after asking it.
+//! - A decision where our seat has exactly one pair is not a version's decision (the engine and the replay
+//!   environment play it without asking): `from_version` refuses it (`SINGLE_PAIR`), and the history leaves
+//!   such earlier decisions out.
 
 pub mod call;
 pub mod compare;
@@ -56,6 +59,19 @@ fn deciding(k: Kind) -> bool {
     matches!(k, Kind::Turn | Kind::Replace)
 }
 
+/// The named reason of a refused decision where our seat has exactly one pair.
+pub const SINGLE_PAIR: &str = "single_pair";
+
+/// The refusal text of such a decision.
+pub fn single_pair_error() -> String {
+    format!("{}: our seat has one legal pair at this decision (no versions; the game plays that pair)", SINGLE_PAIR)
+}
+
+/// Whether an error of `from_version` or `versions_for` is the single-pair refusal.
+pub fn is_single_pair(e: &str) -> bool {
+    e.contains(SINGLE_PAIR)
+}
+
 /// The pairs of `t` that a given mask also allows.
 pub fn masked_pairs(t: &DSideOptions, m: &[[u8; 45]; 45]) -> [bool; N_PAIRS] {
     let mut p = layout::pair_mask(t);
@@ -67,7 +83,7 @@ pub fn masked_pairs(t: &DSideOptions, m: &[[u8; 45]; 45]) -> [bool; N_PAIRS] {
 
 /// The per-seat slot of a version (module doc). Errors: the State has ended; neither seat has a decision; a
 /// pick is not four distinct roster indices; the kind is not the State's for our seat; the given mask leaves
-/// our seat no pair.
+/// our seat no pair; our seat's pairs (with the given mask) are exactly one (`SINGLE_PAIR`).
 pub fn from_version(cx: &mut DCtx, p: VersionParts) -> Result<DSlot, String> {
     let _ = &cx;
     if p.state.ended {
@@ -98,10 +114,14 @@ pub fn from_version(cx: &mut DCtx, p: VersionParts) -> Result<DSlot, String> {
     if !own.iter().any(|x| *x) {
         return Err("from_version: our seat has no legal pair".into());
     }
-    if let Some(m) = &p.ours_mask {
-        if !masked_pairs(&truth[ours], m).iter().any(|x| *x) {
-            return Err("from_version: the given mask leaves our seat no legal pair".into());
-        }
+    let given = match &p.ours_mask {
+        Some(m) => masked_pairs(&truth[ours], m),
+        None => own,
+    };
+    match given.iter().filter(|x| **x).count() {
+        0 => return Err("from_version: the given mask leaves our seat no legal pair".into()),
+        1 => return Err(format!("from_version: {}", single_pair_error())),
+        _ => {}
     }
     let mut s = DSlot::new(0, p.rosters);
     s.team_ids = p.team_ids;
@@ -230,14 +250,17 @@ pub fn replay(steps: &[Step], order: follow::Picks, sheets: [&[MonSpec; 6]; 2], 
         }
         if j < last && d.asked[seat] {
             let truth = state.doubles_options();
-            let v = &open_views[seat];
-            open_ready(v).map_err(|e| format!("an earlier decision's open view: {}", e))?;
-            let kind = open_kind_of(d.kind);
-            let mut o = Box::<DOpen>::default();
-            observe_open_into(v, &truth[seat], kind, o.out());
+            // a decision with one pair is not asked by the game: not in the history
             let pairs = layout::pair_mask(&truth[seat]).iter().filter(|x| **x).count();
-            let entries = OpenEntries { seat: seat as u8, kind: kind.code(), slot: 0, episode: 0, decision: asked as i64, turn: v.turn, pending: 1, has_decision: (pairs >= 2) as u8 };
-            history.push(HistEntry { decision: asked, step: j, fills: built_fills.clone(), obs: o, entries });
+            if pairs >= 2 {
+                let v = &open_views[seat];
+                open_ready(v).map_err(|e| format!("an earlier decision's open view: {}", e))?;
+                let kind = open_kind_of(d.kind);
+                let mut o = Box::<DOpen>::default();
+                observe_open_into(v, &truth[seat], kind, o.out());
+                let entries = OpenEntries { seat: seat as u8, kind: kind.code(), slot: 0, episode: 0, decision: asked as i64, turn: v.turn, pending: 1, has_decision: 1 };
+                history.push(HistEntry { decision: asked, step: j, fills: built_fills.clone(), obs: o, entries });
+            }
         }
         if j < last && d.asked[seat] {
             asked += 1;

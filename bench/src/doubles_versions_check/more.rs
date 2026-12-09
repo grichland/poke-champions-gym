@@ -6,13 +6,18 @@ use super::*;
 use env::doubles::open::DOpenBufs;
 use env::doubles::replays::{read_set_dir, trace_lines};
 use env::doubles::versions::fours::{Four, Rule};
-use env::doubles::versions::slot::call::{assemble, cands_left, draw, prepare, DVersions, Prepared, VersionTables, VersionsCall};
+use env::doubles::versions::slot::call::{assemble, cands_left, draw, orders, prepare, DVersions, Prepared, VersionTables, VersionsCall};
 use env::doubles::versions::slot::compare::{column_name, differing, differing_columns, exempt_rule};
+use env::doubles::versions::slot::{follow_steps, is_single_pair, replay};
+use cg_engine::sim::options::build_mon_under;
+use ingest::follow::track::AbNow;
+use obs::doubles::layout::{R_MOVES, SLOT_W};
+use players::doubles::layout::{N_TURN, SWITCH0};
 use env::doubles::versions::slot::track::{kept_bytes, VersionCache, CACHE_BYTES};
 use env::doubles::{layout, DConfig, DCounters, DCtx, DKind, DSlot, N_PAIRS};
 use env::teams::TeamPool;
 use ingest::build::EXEMPT_TABLE;
-use obs::doubles::open::{check, DOpen, OpenEntries, ARRAYS, ROW, ROW_IDS};
+use obs::doubles::open::{check, DOpen, OpenEntries, ACTION, ARRAYS, ROW, ROW_IDS};
 use players::doubles::view::DView;
 use rig::json::Json;
 use std::sync::Arc;
@@ -349,8 +354,14 @@ fn slots_game(src: &Src, g: usize, cx: &Ctx, t: &mut Tally) {
             let mut all = vec![tv.clone()];
             all.extend(list.iter().cloned());
             t.zero("SLOTS (ii) no decision and not ended, or a version not made");
+            t.zero(K_SINGLE_NOT_ONE);
+            t.zero(K_SINGLE_ASKED);
             let b = match assemble(&c, &p, all.clone(), None, Some(&cache), cands) {
                 Ok(b) => b,
+                Err(e) if is_single_pair(&e) => {
+                    single_pair_refused(src, &p, &tv, seat, k, t, &unit, cx);
+                    continue;
+                }
                 Err(e) => {
                     let bad = (0..all.len()).find(|&r| assemble(&c, &p, vec![all[r].clone()], None, None, cands).is_err());
                     let what = bad.map_or("none alone".to_string(), |r| format!("{} version, four {:?}, seen {:?}", if r == 0 { "the true-sheet" } else { "a drawn" }, all[r].four.0, p.seen));
@@ -416,8 +427,9 @@ fn slots_game(src: &Src, g: usize, cx: &Ctx, t: &mut Tally) {
                 }
             }
             // (v) without the mask, then with the true-sheet version's pair mask given
+            let doubt = pp_doubt(&p, &src.sheets[seat]);
             if let Some(o) = &ours {
-                same_across(o, &b, "without the mask", t, &unit, cx.max);
+                same_across(o, &b, &p, &doubt, cx.rs, "without the mask", t, &unit, cx.max);
             }
             for r in 1..b.len() {
                 if b.masked[r] != b.masked[0] {
@@ -433,7 +445,7 @@ fn slots_game(src: &Src, g: usize, cx: &Ctx, t: &mut Tally) {
             match assemble(&cm, &p, all.clone(), None, None, cands) {
                 Ok(bm) => {
                     if let Ok(o) = observe(&bm, Some(seat as u8)) {
-                        same_across(&o, &bm, "with the mask", t, &unit, cx.max);
+                        same_across(&o, &bm, &p, &doubt, cx.rs, "with the mask", t, &unit, cx.max);
                     }
                     for r in 0..bm.len() {
                         let own = layout::pair_mask(&bm.cells.slot(r).truth[seat]);
@@ -456,7 +468,6 @@ fn slots_game(src: &Src, g: usize, cx: &Ctx, t: &mut Tally) {
                 t.zero("SLOTS (i) a reader decision the engine did not ask");
                 match src.eng.iter().find(|e| e.seat as usize == seat && e.k == k) {
                     Some(e) => engine_checks(&c, &p, &tv, e, src, seat, k, j, t, &unit, cx.max),
-                    None if b.pair_set(0).iter().filter(|x| **x).count() == 1 => t.rep("SLOTS (i) reader decisions where our seat has one legal pair (the engine fills them: nothing of the engine's to compare)", 1.0),
                     None => t.fail("SLOTS (i) a reader decision the engine did not ask", unit("decision"), cx.max),
                 }
             }
@@ -485,14 +496,45 @@ fn came_unseen(p: &Prepared, side: usize) -> String {
     out
 }
 
-/// (v): our seat's arrays that must not differ between versions, against the true-sheet version (row 0).
-fn same_across(o: &DOpenBufs, b: &DVersions, run: &str, t: &mut Tally, unit: &dyn Fn(&str) -> String, max: usize) {
+/// Our seat's PP points in doubt, by roster index and move slot: per use of the slot, one point for each foe
+/// it was aimed at whose ability is read from their (guessed) sheet, and one when its target was not shown
+/// with such a foe standing. A guessed Pressure holder can change that slot's PP by at most this much.
+fn pp_doubt(p: &Prepared, own: &[MonSpec; 6]) -> [[u32; 4]; 6] {
+    let other = 1 - p.seat;
+    let guessed = |a: &AbNow| matches!(a, AbNow::Sheet((s, _)) if *s as usize == other);
+    let mut d = [[0u32; 4]; 6];
+    for (r, m) in p.record.sides[p.seat].mons.iter().enumerate().take(6) {
+        let held = &own[r].moves[..(own[r].nmoves as usize).min(4)];
+        for c in m.t.charges.iter().filter(|c| !c.transformed && c.restore.is_none()) {
+            let Some(s) = held.iter().position(|x| *x == c.mv) else { continue };
+            d[r][s] += c.against.iter().filter(|a| guessed(a)).count() as u32 + c.unseen.iter().any(guessed) as u32;
+        }
+    }
+    d
+}
+
+/// (v): our seat's arrays that must not differ between versions, against the true-sheet version (row 0). Two
+/// named exemptions, each counted: `pressure_guessed`, a PP share of our move slot differing by at most its
+/// points in doubt (`pp_doubt`); `transform_guessed`, the moves and stats columns of our Pokémon transformed
+/// into one of theirs. Everything else fails.
+#[allow(clippy::too_many_arguments)]
+fn same_across(o: &DOpenBufs, b: &DVersions, p: &Prepared, doubt: &[[u32; 4]; 6], rs: &Ruleset, run: &str, t: &mut Tally, unit: &dyn Fn(&str) -> String, max: usize) {
     let key = format!("SLOTS (v) {}: versions whose observation of our seat differs in an array that must not", run);
     t.zero(&key);
+    let own = &b.cells.slot(0).rosters[b.ours as usize];
+    let max_pp: [[u8; 4]; 6] = std::array::from_fn(|r| {
+        let m = build_mon_under(&own[r], &rs.overrides);
+        std::array::from_fn(|s| m.moves[s].max_pp)
+    });
+    let other = 1 - p.seat;
+    let into_guessed = |r: usize| p.record.sides[p.seat].mons.get(r).and_then(|m| m.transformed).is_some_and(|(s, _)| s as usize == other);
     let (x0, e0) = o.get(0);
+    let (v0, mut seen_p, mut seen_t) = (x0.view(), 0usize, 0usize);
     for r in 1..b.len() {
         let (x, e) = o.get(r);
+        let v = x.view();
         let mut bad: Option<String> = None;
+        let (mut pressure, mut transform) = (false, false);
         for (k, i) in differing(&x, &x0) {
             let name = ARRAYS[k].name;
             let ours = match name {
@@ -500,25 +542,37 @@ fn same_across(o: &DOpenBufs, b: &DVersions, run: &str, t: &mut Tally, unit: &dy
                 "row_ids" => i < 6 * ROW_IDS,
                 _ => true,
             };
-            if SAME_ARRAYS.contains(&name) && ours {
-                let mut w = format!("{} of row {}", column_name(k, i), i / match name { "rows" => ROW, "row_ids" => ROW_IDS, _ => usize::MAX });
-                if column_name(k, i) == "rows.moves" {
-                    let at = i % ROW - obs::doubles::layout::R_MOVES;
-                    let field = ["known", "pp fraction"].get(at % obs::doubles::layout::SLOT_W).copied().unwrap_or("other");
-                    let pressure = AbilityId::from_id("pressure");
-                    let differs = (0..6).any(|m| (b.list[r].builds[m].ability == pressure.unwrap_or_default()) != (b.list[0].builds[m].ability == pressure.unwrap_or_default()));
-                    w = format!("{} (slot {}, {}{})", w, at / obs::doubles::layout::SLOT_W, field, if differs { ", a guessed Pressure holder differs from the true sheet" } else { "" });
-                }
-                let row = i / match name { "rows" => ROW, "row_ids" => ROW_IDS, _ => usize::MAX };
-                let own = b.cells.slot(0).rosters[b.ours as usize].get(row);
-                let transform = MoveId::from_id("transform");
-                if own.is_some_and(|m| m.ability == AbilityId::from_id("imposter").unwrap_or_default() || m.moves[..m.nmoves as usize].iter().any(|x| Some(*x) == transform)) {
-                    w = format!("{} (a member that transforms)", w);
-                }
-                t.rep(format!("SLOTS (v) {}: our seat's arrays differing, by column: {}", run, w), 1.0);
-                bad = Some(w);
-                break;
+            if !(SAME_ARRAYS.contains(&name) && ours) {
+                continue;
             }
+            let col = column_name(k, i);
+            let row = i / match name { "rows" => ROW, "row_ids" => ROW_IDS, _ => usize::MAX };
+            // row_ids per row: species, form, item, ability, four moves, three possible abilities
+            let id_col = if name == "row_ids" { ["species", "form", "item", "ability", "moves", "moves", "moves", "moves"].get(i % ROW_IDS).copied().unwrap_or("possible abilities") } else { "" };
+            let mut w = if name == "row_ids" { format!("row_ids.{} of row {}", id_col, row) } else { format!("{} of row {}", col, row) };
+            if col == "rows.moves" || col == "rows.stats" || id_col == "moves" {
+                if into_guessed(row) {
+                    transform = true;
+                    continue;
+                }
+            }
+            if col == "rows.moves" {
+                let at = i % ROW - R_MOVES;
+                let (s, field) = (at / SLOT_W, at % SLOT_W);
+                if field == 1 {
+                    let points = ((v.rows[i] - v0.rows[i]).abs() * max_pp[row][s] as f32).round() as u32;
+                    if points >= 1 && points <= doubt[row][s] {
+                        pressure = true;
+                        continue;
+                    }
+                    w = format!("{} (slot {}, pp fraction, {} points, {} in doubt)", w, s, points, doubt[row][s]);
+                } else {
+                    w = format!("{} (slot {}, {})", w, s, if field == 0 { "known" } else { "other" });
+                }
+            }
+            t.rep(format!("SLOTS (v) {}: our seat's arrays differing, by column: {}", run, w), 1.0);
+            bad = Some(w);
+            break;
         }
         if bad.is_none() && (e.seat, e.kind, e.turn, e.pending, e.episode, e.decision) != (e0.seat, e0.kind, e0.turn, e0.pending, e0.episode, e0.decision) {
             bad = Some("entries".into());
@@ -526,16 +580,46 @@ fn same_across(o: &DOpenBufs, b: &DVersions, run: &str, t: &mut Tally, unit: &dy
         if let Some(w) = bad {
             t.fail(&key, unit(&format!("our seat's observation {}", w)), max);
         }
+        seen_p += pressure as usize;
+        seen_t += transform as usize;
         if x.pair_mask != x0.pair_mask {
             t.rep(format!("SLOTS (v) {}: versions whose pair_mask differs from the true-sheet version's", run), 1.0);
         }
+    }
+    t.rep(format!("SLOTS (v) {}: versions exempt as pressure_guessed (our PP within the points in doubt)", run), seen_p as f64);
+    t.rep(format!("SLOTS (v) {}: versions exempt as transform_guessed (moves and stats of ours transformed into one of theirs)", run), seen_t as f64);
+}
+
+const K_SINGLE_NOT_ONE: &str = "SLOTS refused as single_pair while the true-sheet version's pair mask holds other than one pair";
+const K_SINGLE_ASKED: &str = "SLOTS (i) refused as single_pair at a decision the engine asked";
+
+/// A decision refused as `single_pair`: counted, and the true-sheet version's own pair mask must hold
+/// exactly one pair there; on engine games the engine must not have asked it.
+#[allow(clippy::too_many_arguments)]
+fn single_pair_refused(src: &Src, p: &Prepared, tv: &Version, seat: usize, k: usize, t: &mut Tally, unit: &dyn Fn(&str) -> String, cx: &Ctx) {
+    t.rep("SLOTS decisions refused as single_pair (not asked by the game)", 1.0);
+    let count = (|| -> Result<usize, String> {
+        let o = orders(p, std::slice::from_ref(tv))?;
+        let steps = follow_steps(&p.lines, o[0].0, o[0].1)?;
+        let mut s = [src.sheets[seat]; 2];
+        s[1 - seat] = tv.builds;
+        let r = replay(&steps, o[0].0, [&s[0], &s[1]], seat, &cx.rs.overrides)?;
+        Ok(layout::pair_mask(&r.state.doubles_options()[seat]).iter().filter(|x| **x).count())
+    })();
+    match count {
+        Ok(1) => t.rep("SLOTS decisions refused as single_pair, checked: the true-sheet version holds exactly one pair", 1.0),
+        Ok(n) => t.fail(K_SINGLE_NOT_ONE, unit(&format!("single_pair refused, the true-sheet version holds {} pairs", n)), cx.max),
+        Err(e) => t.fail(K_SINGLE_NOT_ONE, unit(&format!("single_pair refused, the true-sheet version not replayed: {}", head(&e))), cx.max),
+    }
+    if src.picks.is_some() && src.eng.iter().any(|e| e.seat as usize == seat && e.k == k) {
+        t.fail(K_SINGLE_ASKED, unit("single_pair refused, asked by the engine"), cx.max);
     }
 }
 
 /// (vi): a drawn version and its twin with one unseen member of the four swapped for one outside it.
 fn twin(c: &VersionsCall, p: &Prepared, b: &DVersions, seat: usize, t: &mut Tally, unit: &dyn Fn(&str) -> String, max: usize) {
     let k_ours = "SLOTS (vi) our seat's observation differs between a version and its four twin";
-    let k_theirs = "SLOTS (vi) their seat's observation differs outside the brought and slot columns";
+    let k_theirs = "SLOTS (vi) their seat's observation differs outside brought, brought_slot and the switch actions to a swapped slot";
     t.zero(k_ours);
     t.zero(k_theirs);
     let Some(v) = b.list.get(1) else { return };
@@ -562,13 +646,34 @@ fn twin(c: &VersionsCall, p: &Prepared, b: &DVersions, seat: usize, t: &mut Tall
             t.fail(k_ours, unit(&format!("twin, our seat {}", differing_columns(&a, &bb).join(" "))), max);
         }
     }
-    if let Ok(o) = observe(&pair, Some(1 - seat as u8)) {
+    // their brought slots holding another member in the twin
+    let other = 1 - seat;
+    let (pa, pb) = (pair.cells.slot(0).picks[other], pair.cells.slot(1).picks[other]);
+    let swapped: Vec<usize> = (0..4).filter(|&s| pa.map(|x| x[s]) != pb.map(|x| x[s])).collect();
+    let to_swapped = |a: usize| a >= SWITCH0 as usize && a < SWITCH0 as usize + 4 && swapped.contains(&(a - SWITCH0 as usize));
+    if let Ok(o) = observe(&pair, Some(other as u8)) {
         let (a, bb) = (o.get(0).0, o.get(1).0);
-        let cols = differing_columns(&a, &bb);
-        if cols.iter().any(|c| !(c.starts_with("rows.brought") || c.contains("slot"))) {
-            t.fail(k_theirs, unit(&format!("twin, their seat {}", cols.join(" "))), max);
-            for c in cols.iter().filter(|c| !(c.starts_with("rows.brought") || c.contains("slot"))) {
-                t.rep(format!("SLOTS (vi) their seat's columns differing outside the brought and slot columns, by column: {}", c), 1.0);
+        let mut outside: Vec<String> = Vec::new();
+        let mut allowed = 0usize;
+        for (k, i) in differing(&a, &bb) {
+            let col = column_name(k, i);
+            let ok = match ARRAYS[k].name {
+                "rows" => col == "rows.brought" || col == "rows.brought_slot",
+                "actions" => col.starts_with("actions.switch_") && to_swapped((i / ACTION) % N_TURN),
+                "pair_mask" => to_swapped(i / N_TURN) || to_swapped(i % N_TURN),
+                _ => false,
+            };
+            if ok {
+                allowed += 1;
+            } else if !outside.contains(&col) {
+                outside.push(col);
+            }
+        }
+        t.rep("SLOTS (vi) their seat's values differing on the allowed columns (brought, brought_slot, switch actions to a swapped slot and their pairs)", allowed as f64);
+        if !outside.is_empty() {
+            t.fail(k_theirs, unit(&format!("twin, their seat {}", outside.join(" "))), max);
+            for c in &outside {
+                t.rep(format!("SLOTS (vi) their seat's columns differing outside the allowed ones, by column: {}", c), 1.0);
             }
         }
     }
@@ -671,6 +776,11 @@ fn engine_checks(c: &VersionsCall, p: &Prepared, tv: &Version, e: &EngDec, src: 
             None => {
                 t.fail(k_state, unit(&format!("state field {}", d.field)), max);
                 t.rep(format!("SLOTS (i) State fields differing outside the exempt table, by field and decision kind: {} {}", d.field, kind), 1.0);
+                // engine games only: each difference that is not a queue or attack record at a mid-turn replace
+                let record = kind == "MidReplace" && (d.field.starts_with("queue.") || d.field.contains("attacked"));
+                if src.picks.is_some() && !record {
+                    t.rep(format!("SLOTS (i) outside the exempt table, not a queue or attack record at a mid-turn replace: {} decision {} seat {} {} {} at {} replay {} engine {} fills [{}]", src.label, k, seat, kind, d.field, d.at, d.a, d.b, rules(&r.fills)), 1.0);
+                }
             }
         }
     }
@@ -721,34 +831,59 @@ fn engine_checks(c: &VersionsCall, p: &Prepared, tv: &Version, e: &EngDec, src: 
         for col in differing_columns(&x, &e.obs) {
             match exempt_rule(&r.fills, &col) {
                 Some(rule) => t.rep(format!("SLOTS (iv) observation columns on the builder's exempt table: {} {}", rule, col), 1.0),
-                None => t.fail(k_obs, unit(&format!("observation {}", col)), max),
+                None => {
+                    t.fail(k_obs, unit(&format!("observation {}", col)), max);
+                    t.rep(format!("SLOTS (iv) observation columns outside the exempt table, by column and decision kind: {} {} fills [{}]{}", col, kind, rules(&r.fills), game_of_engine(src)), 1.0);
+                }
             }
         }
     }
     // (xi) the history against the engine's own earlier observations of our seat
+    // the earlier decisions the engine asked of our seat (one with a single pair is neither asked nor kept)
     let h = a.history(seat as u8, 0, 15, None).unwrap_or_default();
     let other_empty = a.history(1 - seat as u8, 0, 15, None).map_or(false, |x| x.is_empty());
-    if h.len() != k.min(15) || !other_empty {
+    let asked = src.eng.iter().filter(|y| y.seat as usize == seat && y.k < k).count();
+    if h.len() != asked.min(15) || !other_empty {
         t.fail(k_len, unit("history length"), max);
     }
     for x in h {
         let Some(en) = src.eng.iter().find(|y| y.seat as usize == seat && y.k as u64 == x.decision) else {
-            if x.obs.pair_mask.iter().flatten().filter(|v| **v == 1).count() == 1 {
-                t.rep("SLOTS (xi) history entries where our seat had one legal pair (the engine filled them: nothing to compare)", 1.0);
-            } else {
-                t.fail(k_hist, unit("history decision not found"), max);
-            }
+            t.fail(k_hist, unit("history decision the engine did not ask"), max);
             continue;
         };
         t.unit("history entries compared");
         for col in differing_columns(&x.obs, &en.obs) {
             match exempt_rule(&x.fills, &col) {
                 Some(rule) => t.rep(format!("SLOTS (xi) columns on the builder's exempt table: {} {}", rule, col), 1.0),
-                None => t.fail(k_hist, unit(&format!("history {}", col)), max),
+                None => {
+                    t.fail(k_hist, unit(&format!("history {}", col)), max);
+                    let hk = src.steps.get(x.step).and_then(|s| s.decision.as_ref()).map_or("none".to_string(), |d| format!("{:?}", d.kind));
+                    t.rep(format!("SLOTS (xi) history columns outside the exempt table, by column and decision kind: {} {} fills [{}]{}", col, hk, rules(&x.fills), game_of_engine(src)), 1.0);
+                }
             }
         }
     }
     cut_continue(&a, e, src, seat, t);
+}
+
+/// ", engine game N" on engine games; nothing on the set.
+fn game_of_engine(src: &Src) -> String {
+    if src.picks.is_some() {
+        format!(", {}", src.label)
+    } else {
+        String::new()
+    }
+}
+
+/// The distinct rules of a replay's fills, in order.
+fn rules(fills: &[ingest::build::Fill]) -> String {
+    let mut v: Vec<&str> = Vec::new();
+    for f in fills {
+        if !v.contains(&f.rule) {
+            v.push(f.rule);
+        }
+    }
+    v.join(" ")
 }
 
 /// (vii): the true-sheet version played one turn through `expand` with the pairs the engine game played,
@@ -1342,6 +1477,9 @@ pub(super) fn main(a: &Args) -> i32 {
         ),
         None => println!("SOURCE engine games {} seed {} threads {} teams of six {} not loaded {} (written with exact HP)", a.games, a.seed, a.threads, teams.len(), bad_teams),
     }
+    if a.builds.is_some() || a.brings.is_some() {
+        println!("TABLES {}", tables_name(&a.builds, &a.brings));
+    }
     println!("GAMES read {} left out {}", t.games, t.left.values().sum::<usize>());
     for (k, v) in &t.left {
         println!("  {:70} {}", k, v);
@@ -1406,7 +1544,7 @@ pub(super) fn main(a: &Args) -> i32 {
         }
         Section::Draw => {
             let c = Counts { draw: t.draw.clone(), ..Counts::default() };
-            bad += report_draw(&c, &a.versions, &tables.table, &brings);
+            bad += report_draw(&c, &a.versions, &tables.table, &brings, &tables_name(&a.builds, &a.brings));
             for (k, v) in &t.ex {
                 for x in v {
                     println!("EXAMPLE {}: {}", k, x);

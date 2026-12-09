@@ -565,7 +565,13 @@ mod legal_by_ruleset {
             }
             for t in 0..ITEMS.len() {
                 let it = ItemId(t as u16);
-                assert_eq!(item_legal_in(&s, sp, it), env::complete::item_legal(sp, it), "{} {}", sp.id(), it.id());
+                // another species' Mega Stone follows the ruleset's team check, not the singles fill
+                let foreign = !it.data().mega_stone.is_empty() && !it.data().mega_stone.iter().any(|(from, _)| *from == sp);
+                if foreign {
+                    assert_eq!(item_legal_in(&s, sp, it), s.items.has(t), "{} {}", sp.id(), it.id());
+                } else {
+                    assert_eq!(item_legal_in(&s, sp, it), env::complete::item_legal(sp, it), "{} {}", sp.id(), it.id());
+                }
             }
             let l = learnable(&s, sp);
             assert!(l.iter().all(|&m| move_legal_in(&s, sp, m)));
@@ -631,8 +637,71 @@ mod legal_by_ruleset {
         for i in 0..ITEMS.len() {
             let it = ItemId(i as u16);
             let garchomp = SpeciesId::from_id("garchomp").unwrap();
-            if !it.is_none() && it.data().mega_stone.is_empty() {
+            if !it.is_none() {
                 assert_eq!(item_legal_in(&d, garchomp, it), d.items.has(i), "{}", it.id());
+            }
+        }
+    }
+
+    /// The item call answers as the ruleset's own team check: another species' Mega Stone included.
+    #[test]
+    fn items_follow_the_team_check() {
+        let (_, d) = both();
+        let garchomp = SpeciesId::from_id("garchomp").unwrap();
+        let set = |item: &str| {
+            let j = format!(
+                r#"[{{"species":"garchomp","item":"{}","ability":"roughskin","moves":["earthquake","dragonclaw","rockslide","protect"],"nature":"jolly","evs":{{"hp":2,"atk":32,"def":0,"spa":0,"spd":0,"spe":32}}}}]"#,
+                item
+            );
+            let team = env::teams::Json::parse(&j).expect("a team");
+            d.check_team(&team).into_iter().filter(|p| !p.is_warning() && p.kind != "team size").map(|p| p.kind).collect::<Vec<_>>()
+        };
+        let mut stones = 0;
+        for i in 1..ITEMS.len() {
+            let it = ItemId(i as u16);
+            if it.data().mega_stone.is_empty() || it.data().mega_stone.iter().any(|(from, _)| *from == garchomp) {
+                continue;
+            }
+            let refused = set(it.id()).contains(&"item not legal");
+            assert_eq!(item_legal_in(&d, garchomp, it), !refused, "{}", it.id());
+            stones += d.items.has(i) as usize;
+        }
+        assert!(stones > 0, "no other species' Mega Stone in the ruleset");
+        assert!(set("lifeorb").is_empty(), "{:?}", set("lifeorb"));
+    }
+
+    /// An item taken off the ruleset's list is refused by the item call and by the team check alike, another
+    /// species' Mega Stone included; the items left on the list stay allowed by both.
+    #[test]
+    fn an_item_off_the_list_is_refused_by_both() {
+        let (_, d) = both();
+        let garchomp = SpeciesId::from_id("garchomp").unwrap();
+        let plain = ItemId::from_id("lifeorb").unwrap();
+        let stone = (1..ITEMS.len())
+            .map(|i| ItemId(i as u16))
+            .find(|it| !it.data().mega_stone.is_empty() && !it.data().mega_stone.iter().any(|(from, _)| *from == garchomp) && d.items.has(it.0 as usize))
+            .expect("another species' Mega Stone in the ruleset");
+        let kept = [ItemId::from_id("leftovers").unwrap(), ItemId::from_id("garchompite").unwrap()];
+        let refused = |r: &Ruleset, it: ItemId| {
+            let j = format!(
+                r#"[{{"species":"garchomp","item":"{}","ability":"roughskin","moves":["earthquake","dragonclaw","rockslide","protect"],"nature":"jolly","evs":{{"hp":2,"atk":32,"def":0,"spa":0,"spd":0,"spe":32}}}}]"#,
+                it.id()
+            );
+            let team = env::teams::Json::parse(&j).expect("a team");
+            r.check_team(&team).iter().any(|p| p.kind == "item not legal")
+        };
+        for off in [plain, stone] {
+            assert!(d.items.has(off.0 as usize), "{}", off.id());
+            assert!(item_legal_in(&d, garchomp, off) && !refused(&d, off), "{}", off.id());
+            let mut r = d.clone();
+            r.items = Bits::new(ITEMS.len());
+            for i in (0..ITEMS.len()).filter(|&i| d.items.has(i) && i != off.0 as usize) {
+                r.items.set(i);
+            }
+            assert!(!item_legal_in(&r, garchomp, off), "{} off the list", off.id());
+            assert!(refused(&r, off), "{} off the list", off.id());
+            for it in kept {
+                assert!(item_legal_in(&r, garchomp, it) && !refused(&r, it), "{}", it.id());
             }
         }
     }
@@ -644,7 +713,7 @@ mod draws {
     use cg_engine::sim::data::*;
     use cg_engine::sim::MonSpec;
     use env::complete::BuildKind;
-    use env::doubles::versions::draw::{breaks_clause, same_six, stability, version_hash, versions, Opts, Version, VersionsIn, CLAUSE};
+    use env::doubles::versions::draw::{breaks_clause, clause_items, same_six, stability, version_hash, versions, Opts, Version, VersionsIn, CLAUSE};
     use env::doubles::versions::fours::Four;
     use env::doubles::versions::legal::Legal;
     use env::ruleset::{Ruleset, DEFAULT_DOUBLES};
@@ -837,6 +906,29 @@ mod draws {
             assert!(!v.clause_broken);
         }
         assert!(breaks_clause(1, &mons, false, &[vs[0].builds[0]], 1, &MonSpec { item: it("leftovers"), ..vs[0].builds[1] }));
+    }
+
+    /// A Mega form shown counts its stone against the others, also while items may have changed hands.
+    #[test]
+    fn item_clause_counts_a_shown_mega_stone() {
+        let r = rs();
+        let mut mons = records();
+        mons[0].form = sp("garchompmega");
+        mons[0].seen = true;
+        let stone = it("garchompite");
+        assert_eq!(clause_items(&mons[0], true), vec![stone]);
+        let mut t = empty_table();
+        t.by[sp("garchomp").0 as usize].push(Cand { spec: build("garchomp", "garchompite", &["earthquake", "dragonclaw", "rockslide", "protect"]), count: 3 });
+        t.by[sp("kingambit").0 as usize].push(Cand { spec: build("kingambit", "garchompite", &["kowtowcleave", "suckerpunch", "ironhead", "protect"]), count: 3 });
+        for free in [false, true] {
+            let vs = run(&r, &mons, &[0, 1], &t, &Opts { versions: 16, ..Opts::default() }, free, 5);
+            for v in &vs {
+                assert_eq!(v.builds[0].item, stone);
+                assert_ne!(v.builds[5].item, stone, "free {}", free);
+                assert!(!v.clause_broken);
+            }
+            assert!(breaks_clause(1, &mons, free, &[], 5, &MonSpec { item: stone, ..vs[0].builds[5] }));
+        }
     }
 
     #[test]
@@ -1142,9 +1234,9 @@ mod slots {
     use env::doubles::replays::trace_lines;
     use env::doubles::versions::draw::{Opts, Version};
     use env::doubles::versions::fours::Four;
-    use env::doubles::versions::slot::call::{assemble, parse_options, prepare, versions_for, DVersions, VersionTables, VersionsCall};
+    use env::doubles::versions::slot::call::{assemble, orders, parse_options, prepare, versions_for, DVersions, Prepared, VersionTables, VersionsCall};
     use env::doubles::versions::slot::compare::{differing_columns, exempt_rule};
-    use env::doubles::versions::slot::follow_steps;
+    use env::doubles::versions::slot::{follow_steps, is_single_pair, replay, single_pair_error};
     use env::doubles::{layout, DConfig, DCounters, DCtx, DKind, DSlot, N_PAIRS};
     use env::ruleset::{Ruleset, DEFAULT_DOUBLES};
     use env::teams::{read_file, TeamPool};
@@ -1230,10 +1322,20 @@ mod slots {
     }
 
     /// The reader's asked decisions of `seat` before step `step` (engine steps before it, plus one).
-    fn asked_before(g: &Game, seat: usize, step: usize) -> usize {
+    pub fn asked_before(g: &Game, seat: usize, step: usize) -> usize {
         let lines: Vec<_> = g.lines.iter().map(|l| parse(l).unwrap()).collect();
         let steps = follow_steps(&lines, g.picks, [false; 2]).expect("the reader");
         (1..step.min(steps.len())).filter(|&j| steps[j].decision.as_ref().is_some_and(|d| d.asked[seat])).count()
+    }
+
+    /// The reader's numbers of the decisions the engine asked of `seat` (those with two legal pairs or more).
+    pub fn numbers(g: &Game, seat: usize) -> Vec<u64> {
+        g.decisions.iter().filter(|e| e.seat as usize == seat).map(|e| asked_before(g, seat, e.steps + 1) as u64).collect()
+    }
+
+    /// The reader's asked decisions of `seat` over the whole log.
+    pub fn asked_all(g: &Game, seat: usize) -> usize {
+        asked_before(g, seat, usize::MAX)
     }
 
     fn call<'a>(g: &'a Game, rs: &'a Ruleset, seat: usize, k: usize) -> VersionsCall<'a> {
@@ -1348,21 +1450,87 @@ mod slots {
         let s = v.cells.slot(0);
         assert_eq!((s.decision, s.asked_in_game, s.pending.seat as usize), (k as u64, k as u64 + 1, seat));
         let h = v.history(seat as u8, 0, 100, None).unwrap();
-        assert_eq!(h.len(), k.min(15));
-        assert!(h.windows(2).all(|w| w[0].decision < w[1].decision));
-        assert_eq!(h.last().map(|e| e.decision), k.checked_sub(1).map(|x| x as u64));
+        // the earlier decisions the engine asked (a decision with one pair is left out), the latest fifteen
+        let nums = numbers(&g, seat);
+        let earlier = &nums[..nums.len() - 1];
+        assert_eq!(h.iter().map(|e| e.decision).collect::<Vec<_>>(), earlier[earlier.len().saturating_sub(15)..].to_vec());
         // each earlier observation is the engine's own at that decision
         let mine: Vec<&Eng> = g.decisions.iter().filter(|e| e.seat as usize == seat).collect();
         for e in &h {
-            let eng = mine.iter().find(|x| asked_before(&g, seat, x.steps + 1) as u64 == e.decision);
-            if let Some(x) = eng {
-                assert!(differing(&e.obs, &x.obs).is_empty(), "history decision {}", e.decision);
-            }
+            let x = mine.iter().find(|x| asked_before(&g, seat, x.steps + 1) as u64 == e.decision).expect("an engine decision");
+            assert!(differing(&e.obs, &x.obs).is_empty(), "history decision {}", e.decision);
         }
-        assert_eq!(v.history(seat as u8, 0, 3, None).unwrap().len(), 3.min(k));
+        assert_eq!(v.history(seat as u8, 0, 3, None).unwrap().len(), 3.min(earlier.len()));
         assert!(v.history(seat as u8, 0, 100, Some(2)).unwrap().iter().all(|e| e.decision < 2));
         assert!(v.history(1 - seat as u8, 0, 100, None).unwrap().is_empty());
         assert!(v.history(seat as u8, 5, 1, None).is_err());
+    }
+
+    /// A decision whose seat has one legal pair is refused by name, and the history leaves it out.
+    #[test]
+    fn a_decision_with_one_pair_is_refused() {
+        let (pool, rs) = (pool(), rs());
+        let (mut refused, mut later, mut asked) = (0, 0, 0);
+        for s in 600..760u64 {
+            let Some(g) = engine_game(&pool, s, HpMode::Exact) else { continue };
+            for seat in 0..2 {
+                let nums = numbers(&g, seat);
+                for k in 0..asked_all(&g, seat) as u64 {
+                    let c = call(&g, &rs, seat, k as usize);
+                    let p = prepare(&c).expect("prepare");
+                    let tv = true_version(&g, 1 - seat);
+                    if nums.contains(&k) {
+                        // asked by the engine: two pairs or more, not refused
+                        let v = assemble(&c, &p, vec![tv], None, None, [0; 6]).unwrap_or_else(|e| panic!("seed {} seat {} decision {}: {}", s, seat, k, e));
+                        assert!(v.masked[0].iter().filter(|x| **x).count() >= 2);
+                        asked += 1;
+                        continue;
+                    }
+                    // the reader asks it, the engine does not: refused, and the true sheets give one legal pair
+                    assert_eq!(true_pairs(&g, &p, &tv, seat, &rs), 1, "seed {} seat {} decision {}", s, seat, k);
+                    let err = assemble(&c, &p, vec![tv], None, None, [0; 6]).err().expect("refused");
+                    assert!(is_single_pair(&err), "{}", err);
+                    refused += 1;
+                    // a later decision the engine asked: its history skips this one
+                    if let Some(&j) = nums.iter().find(|&&j| j > k) {
+                        let c = call(&g, &rs, seat, j as usize);
+                        let p = prepare(&c).expect("prepare");
+                        let v = assemble(&c, &p, vec![true_version(&g, 1 - seat)], None, None, [0; 6]).expect("assemble");
+                        let ids: Vec<u64> = v.replays[0].history.iter().map(|e| e.decision).collect();
+                        assert!(!ids.contains(&k), "seed {} seat {}: decision {} in the history", s, seat, k);
+                        assert_eq!(ids, nums.iter().copied().filter(|&x| x < j).collect::<Vec<_>>());
+                        later += 1;
+                    }
+                }
+            }
+            if refused >= 3 && later >= 1 {
+                break;
+            }
+        }
+        assert!(refused >= 3 && later >= 1 && asked >= 1, "{} refused, {} later, {} asked", refused, later, asked);
+        // a given mask that leaves one pair is refused the same way
+        let g = (600..700).find_map(|s| engine_game(&pool, s, HpMode::Exact)).expect("a game");
+        let seat = g.decisions[0].seat as usize;
+        let k = asked_before(&g, seat, g.decisions[0].steps + 1);
+        let mut c = call(&g, &rs, seat, k);
+        let p = prepare(&c).expect("prepare");
+        let own = *assemble(&c, &p, vec![true_version(&g, 1 - seat)], None, None, [0; 6]).expect("assemble").masked[0];
+        let first = (0..N_PAIRS).find(|&x| own[x]).unwrap();
+        let mut one = [[0u8; 45]; 45];
+        one[first / 45][first % 45] = 1;
+        c.own_options = Some(one);
+        let err = assemble(&c, &p, vec![true_version(&g, 1 - seat)], None, None, [0; 6]).err().expect("refused");
+        assert!(is_single_pair(&err), "{}", err);
+        // versions_for refuses it before the draw: the reason alone, no version named
+        assert_eq!(versions_for(&c, &VersionTables::default()).err(), Some(single_pair_error()));
+    }
+
+    /// Our seat's legal pairs at decision `p` under the true sheets of both sides.
+    fn true_pairs(g: &Game, p: &Prepared, tv: &Version, seat: usize, rs: &Ruleset) -> usize {
+        let o = orders(p, std::slice::from_ref(tv)).expect("orders");
+        let steps = follow_steps(&p.lines, o[0].0, o[0].1).expect("the reader");
+        let r = replay(&steps, o[0].0, [&g.teams[0], &g.teams[1]], seat, &rs.overrides).expect("replay");
+        layout::pair_mask(&r.state.doubles_options()[seat]).iter().filter(|x| **x).count()
     }
 
     fn trap_team(base: &[MonSpec; 6]) -> [MonSpec; 6] {
@@ -1390,13 +1558,20 @@ mod slots {
                 let mut trap = true_version(&g, 1 - seat);
                 trap.builds = trap_team(&trap.builds);
                 c.own_options = Some([[1u8; 45]; 45]);
-                let v = assemble(&c, &p, vec![trap], None, None, [0; 6]).expect("assemble");
+                let v = match assemble(&c, &p, vec![trap], None, None, [0; 6]) {
+                    Ok(v) => v,
+                    // the guessed trap leaves one pair: refused by name
+                    Err(e) if is_single_pair(&e) => continue,
+                    Err(e) => panic!("assemble: {}", e),
+                };
                 let set = *v.masked[0];
                 assert_eq!(v.lost[0], (0..N_PAIRS).filter(|&x| !set[x]).count() as u32);
                 let obs = observe(&v, None);
                 let (o, en) = obs.get(0);
                 assert!(o.pair_mask.as_flattened().iter().zip(set.iter()).all(|(a, b)| (*a != 0) == *b));
-                assert_eq!(en.has_decision, (set.iter().filter(|x| **x).count() >= 2) as u8);
+                // a version that is made has two pairs or more, so a decision
+                assert!(set.iter().filter(|x| **x).count() >= 2);
+                assert_eq!(en.has_decision, 1);
                 if (0..N_PAIRS).any(|x| own[x] && !set[x]) {
                     found = Some((g, seat, k));
                     break 'outer;
@@ -1522,7 +1697,7 @@ mod slots {
 /// Versions as games, further: the history's cap, the slot's own picks and end rule, a version played to its
 /// end, and the kept replays (bounded by bytes, keyed by the ruleset's overrides too).
 mod slots_bounds {
-    use super::slots::{engine_game, Game};
+    use super::slots::{engine_game, numbers, Game};
     use cg_engine::sim::data::MoveId;
     use env::complete::BuildKind;
     use env::doubles::versions::draw::{Opts, Version};
@@ -1546,12 +1721,6 @@ mod slots_bounds {
         Arc::new(TeamPool::read_under(&text, Some(Arc::new(rs()))).expect("teams"))
     }
 
-    /// The decisions the reader asks of `seat` over the whole log.
-    fn asked(g: &Game, seat: usize) -> usize {
-        let lines: Vec<_> = g.lines.iter().map(|l| parse(l).unwrap()).collect();
-        let steps = follow_steps(&lines, g.picks, [false; 2]).expect("the reader");
-        (1..steps.len()).filter(|&j| steps[j].decision.as_ref().is_some_and(|d| d.asked[seat])).count()
-    }
 
     fn call<'a>(g: &'a Game, rs: &'a Ruleset, seat: usize, k: usize) -> VersionsCall<'a> {
         VersionsCall {
@@ -1587,14 +1756,14 @@ mod slots_bounds {
         }
     }
 
-    /// A game and a seat asked more than `n` times.
-    fn long_game(pool: &TeamPool, n: usize) -> (Game, usize, usize) {
+    /// A game and a seat the engine asked more than `n` times, with the reader's numbers of those decisions.
+    fn long_game(pool: &TeamPool, n: usize) -> (Game, usize, Vec<u64>) {
         for s in 2000..2600u64 {
             let Some(g) = engine_game(pool, s, HpMode::Exact) else { continue };
             for seat in 0..2 {
-                let a = asked(&g, seat);
-                if a > n {
-                    return (g, seat, a);
+                let nums = numbers(&g, seat);
+                if nums.len() > n {
+                    return (g, seat, nums);
                 }
             }
         }
@@ -1605,21 +1774,27 @@ mod slots_bounds {
     fn history_gives_at_most_fifteen_earlier_decisions() {
         assert_eq!(HISTORY_MAX, 15);
         let (pool, rs) = (pool(), rs());
-        let (g, seat, a) = long_game(&pool, 18);
-        // the seat's last asked decision: k earlier ones, k above fifteen
-        let k = a - 1;
-        let c = call(&g, &rs, seat, k);
+        let (g, seat, nums) = long_game(&pool, 18);
+        // the seat's last decision the engine asked; the earlier ones (a decision with one pair left out) above
+        // fifteen
+        let k = *nums.last().unwrap();
+        let earlier = &nums[..nums.len() - 1];
+        let c = call(&g, &rs, seat, k as usize);
         let p = prepare(&c).expect("prepare");
         let v = assemble(&c, &p, vec![true_version(&g, 1 - seat)], None, None, [0; 6]).expect("assemble");
-        assert_eq!(v.replays[0].history.len(), k, "the replay keeps every earlier decision");
         let ids = |h: Vec<&env::doubles::versions::slot::HistEntry>| h.iter().map(|e| e.decision).collect::<Vec<u64>>();
-        assert_eq!(ids(v.history(seat as u8, 0, 100, None).unwrap()), (k as u64 - 15..k as u64).collect::<Vec<_>>());
+        assert_eq!(ids(v.replays[0].history.iter().collect()), earlier.to_vec(), "the replay keeps every earlier decision");
+        let last = |below: u64, n: usize| {
+            let x: Vec<u64> = earlier.iter().copied().filter(|&d| d < below).collect();
+            x[x.len().saturating_sub(n)..].to_vec()
+        };
+        assert_eq!(ids(v.history(seat as u8, 0, 100, None).unwrap()), last(k, 15));
         assert_eq!(ids(v.history(seat as u8, 0, 16, None).unwrap()).len(), 15);
-        assert_eq!(ids(v.history(seat as u8, 0, 4, None).unwrap()), (k as u64 - 4..k as u64).collect::<Vec<_>>());
+        assert_eq!(ids(v.history(seat as u8, 0, 4, None).unwrap()), last(k, 4));
         assert_eq!(ids(v.history(seat as u8, 0, 0, None).unwrap()), Vec::<u64>::new());
-        let below = k as u64 - 1;
-        assert_eq!(ids(v.history(seat as u8, 0, 100, Some(below as i64)).unwrap()), (below - 15..below).collect::<Vec<_>>());
-        assert_eq!(ids(v.history(seat as u8, 0, 3, Some(2)).unwrap()), vec![0, 1]);
+        let below = k - 1;
+        assert_eq!(ids(v.history(seat as u8, 0, 100, Some(below as i64)).unwrap()), last(below, 15));
+        assert_eq!(ids(v.history(seat as u8, 0, 3, Some(2)).unwrap()), last(2, 3));
     }
 
     #[test]

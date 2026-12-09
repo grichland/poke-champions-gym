@@ -77,7 +77,7 @@ def first_versions(decision=1, seat=0, **kw):
         try:
             v = cg.doubles_versions(r["lines"], seat, ruleset, team, decision=decision, **kw)
         except cg.CGError as e:
-            if "leads" in str(e) or "asked" in str(e):
+            if "leads" in str(e) or "asked" in str(e) or "single_pair" in str(e):
                 continue
             raise
         return v, r, team
@@ -139,6 +139,35 @@ def test_the_given_mask_only_takes_pairs_away():
     p1 = np.full((len(w), 1), -1, dtype=np.int32)
     raises(lambda: w.expand(p0, np.zeros((len(w), 1), dtype=np.int32) + int(np.flatnonzero(w.observe_open(seat=1).pair_mask[0].reshape(-1))[0]), 1), "not offered")
     assert len(w.expand(p0, p1, 1)) == 0
+
+
+def test_a_decision_with_one_pair_is_refused_by_name():
+    from champions_gym.versions import SINGLE_PAIR
+    assert SINGLE_PAIR == "single_pair" and cg.SINGLE_PAIR == SINGLE_PAIR and "SINGLE_PAIR" in cg.__all__
+    v, r, team = first_versions(decision=1, seat=0)
+    _, _, ruleset = the_set()
+    one = np.zeros((45, 45), dtype=np.uint8)
+    one.reshape(-1)[int(np.flatnonzero(v.observe_open().pair_mask[0].reshape(-1))[0])] = 1
+    raises(lambda: cg.doubles_versions(r["lines"], 0, ruleset, team, decision=1, own_options=one), "single_pair")
+    # every decision of the set: a refusal by name is one with a single pair, and no history entry has one
+    recs, teams, _ = the_set()
+    refused = 0
+    for rec in recs:
+        for seat in (0, 1):
+            for d in range(40):
+                try:
+                    w = cg.doubles_versions(rec["lines"], seat, ruleset, teams[rec["teams"][seat]], decision=d)
+                except cg.CGError as e:
+                    if "single_pair" in str(e):
+                        refused += 1
+                        continue
+                    if "decision" in str(e):
+                        break
+                    continue
+                h = w.history(15).rows(seat, 0)
+                assert all(int(m.sum()) >= 2 for m in h["pair_mask"])
+                assert (w.observe_open().has_decision == 1).all()
+    print("decisions refused as single_pair", refused)
 
 
 def test_history_gives_our_earlier_decisions_and_none_of_theirs():

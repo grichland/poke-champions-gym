@@ -6,8 +6,10 @@ under each and returns a `DoublesVersions`: the calls of a `DoublesCells` over i
 `origin.game` the version's position) plus the arrays of the versions and our seat's history under each.
 
 While a version waits on its first decision, a turn is played through `expand` only (`act` is refused) and
-our seat's pairs are the version's legal pairs, restricted to `own_options` when given. `doubles_tables` reads
-the builds file and the counts file once; no table is read by default.
+our seat's pairs are the version's legal pairs, restricted to `own_options` when given. A decision where our
+seat has exactly one pair is not asked by the game: the call refuses it with a CGError whose text holds
+`SINGLE_PAIR` ("single_pair"), and the history leaves such earlier decisions out. `doubles_tables` reads the
+builds file and the counts file once; no table is read by default.
 """
 
 from __future__ import annotations
@@ -24,6 +26,8 @@ from .env import CGError, _wrap, np
 # The arrays of an open observation, in `DoublesOpenObs` order.
 _INPUTS = ("rows", "row_ids", "field", "positions", "pos_rows", "last", "last_ids", "context", "actions", "action_ids", "pair_mask")
 _FMT = {"float32": "f", "int32": "i", "uint8": "B", "int64": "q", "uint64": "Q"}
+#: The named reason in the error of a decision where our seat has exactly one pair.
+SINGLE_PAIR = "single_pair"
 
 
 class DoublesTables:
@@ -209,7 +213,7 @@ def doubles_versions(
     log); `own_options`: the game's own pair mask for our seat, uint8 [45, 45]; `options`: ``four=product|pair``,
     ``lead=0|1``, ``clause=0|1``, ``fix=0|1``, ``versions=N`` (the same setting as `versions`; None: the one in
     `options`, else 8; both given and different is an error). Raises CGError saying where for an input it
-    cannot read."""
+    cannot read, and with `SINGLE_PAIR` in its text at a decision where our seat has exactly one pair."""
     if isinstance(lines, (str, bytes)):
         raise CGError("doubles_versions: lines is one text; give a list of Showdown lines")
     try:
@@ -261,4 +265,4 @@ def doubles_versions(
     return DoublesVersions(v)
 
 
-__all__ = ["DoublesTables", "DoublesVersions", "DoublesVersionsHistory", "doubles_tables", "doubles_versions"]
+__all__ = ["DoublesTables", "DoublesVersions", "DoublesVersionsHistory", "SINGLE_PAIR", "doubles_tables", "doubles_versions"]
