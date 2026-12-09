@@ -129,6 +129,9 @@ fn t51_modifiers_against_calc() {
     let mut t = vs(vec![chomp(None, "toxicboost")], "dragonite");
     t.e(&status("own", "garchomp", "psn"));
     same(est(&t, 3), rolls(input(modify(80, 8192), atk(&t), neutral("dragonite")[2] as u32, 4096, 0)));
+    // Fairy Aura (Mega Floette): x5448/4096 power on a Fairy move, as the engine's aura handler
+    let t = vs(vec![set_pts("garchomp", None, "fairyaura", &["playrough", "protect", "rest", "earthquake"], PTS)], "dragonite");
+    same(est(&t, 0), rolls(input(modify(90, 5448), atk(&t), neutral("dragonite")[2] as u32, 4096, 1)));
     // Flash Fire's boost is read from the volatile, whatever the ability is now (kept through Mega Evolution)
     let mut t = vs(vec![set_pts("garchomp", None, "roughskin", &["firefang", "protect", "rest", "earthquake"], PTS)], "dragonite");
     t.e(r#"{"k":"volatile","side":"own","mon":"garchomp","effect":"type_power_rose","detail":"fire"}"#);

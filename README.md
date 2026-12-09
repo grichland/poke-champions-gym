@@ -59,15 +59,15 @@ bash tools/build/python-ext.sh
 
 `python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
 its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
-`dist/champions_gym-0.9.0.dev16-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
+`dist/champions_gym-0.9.0.dev17-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev16-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-0.9.0.dev17-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root. `champions_gym.__version__`
-tells builds apart (0.9.0.dev16: see "0.9.0.dev16" below; 0.9.0.dev15: see "0.9.0.dev15" below; 0.9.0.dev14: see "0.9.0.dev14" below; 0.9.0.dev13: see "0.9.0.dev13" below; 0.9.0.dev12: see "0.9.0.dev12" below; 0.9.0.dev11: see "0.9.0.dev11" below; 0.9.0.dev10: see "0.9.0.dev10" below; 0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
+tells builds apart (0.9.0.dev17: see "0.9.0.dev17" below; 0.9.0.dev16: see "0.9.0.dev16" below; 0.9.0.dev15: see "0.9.0.dev15" below; 0.9.0.dev14: see "0.9.0.dev14" below; 0.9.0.dev13: see "0.9.0.dev13" below; 0.9.0.dev12: see "0.9.0.dev12" below; 0.9.0.dev11: see "0.9.0.dev11" below; 0.9.0.dev10: see "0.9.0.dev10" below; 0.9.0.dev9: see "0.9.0.dev9" below; 0.9.0.dev8: see "0.9.0.dev8" below; 0.9.0.dev7: see "0.9.0.dev7" below; 0.9.0.dev6: see "0.9.0.dev6" below; 0.9.0.dev5: see "0.9.0.dev5" below; 0.9.0.dev4: see "0.9.0.dev4" below; 0.9.0.dev3: see "0.9.0.dev3" below; 0.9.0.dev2: when Mega Evolution is offered, `lookahead` searches each move both plain and
 with Mega Evolution (an exact tie goes to the Mega one), so it can keep its Mega for later; `lookahead@megaonly=1`
 restores the former rule, the Mega variants only; 0.9.0.dev1: the package ships one singles pool and one doubles pool; `TEAMS` grows to 874
 teams (Reg M-C ladder teams with natures and stat points that contradicted their moves repaired by
@@ -85,6 +85,17 @@ with rows of 312, doubles observation 0.3); 0.8.0.dev0: observation 0.7 of `cont
 `picker=`, 14 actions for both players; 0.7.1: built-in players for chosen games, `builtin_actions(games=)` and
 `builtin_actions_multi`; 0.7.0: style pilots, `sets=` and `oracle=` options for built-in players; 0.6.0: the oracle observation; 0.5.0: a Game's views, Games from a live Battle, sampled outcomes; 0.4.0: LIVE 0.9,
 the model player hooks; 0.3.0: LIVE 0.8; 0.2.0: LIVE 0.7).
+
+### 0.9.0.dev17
+
+- **Pool: 1,385 teams** (pcsa's builds sweep of 7-9 Dec; README "Dated teams"): 490 `pcsa-ladder` teams (138
+  new, 4 updated), 869 plain (five teams with incoherent sets dropped), 26 `opgg`. Defaults and weights as in
+  0.9.0.dev15 (live 5, op.gg 3, plain 1).
+- **Fairy Aura in the damage estimate**: the estimate behind the worlds, the observation's damage features and
+  the built-in players now applies Fairy Aura (and Dark Aura) on either active Pokemon, x5448/4096 on a Fairy
+  (Dark) move, x3072/4096 with Aura Break, as the engine does. Before, Mega Floette's Moonblast was estimated
+  without it.
+- No change to options or contract versions.
 
 ### 0.9.0.dev16
 
@@ -796,7 +807,7 @@ A learner against a built-in player, with one team drawn 60% of the time for the
 ```python
 import champions_gym as cg
 
-n, errors = cg.check_teams(cg.TEAMS)  # (1252, []): teams accepted, (file index, reason) for each other
+n, errors = cg.check_teams(cg.TEAMS)  # (1385, []): teams accepted, (file index, reason) for each other
 w = [1.0] * n
 w[0] = 1.5 * (n - 1)  # team 0 carries 60% of the weight
 env = cg.BatchEnv(cg.TEAMS, 256, seed=1, team_weights=(w, [1.0] * n), agent_seat=[g % 2 for g in range(256)])
@@ -896,8 +907,17 @@ posted, `id` `opgg-` and op.gg's team code; a Mega form posted as such is its ba
 with the ability the pool gives that species most often (op.gg writes the Mega's), op.gg's `scolipedite` and
 `staraptorite` are Scolipite and Staraptite, gender M where the species may be either (op.gg has none). The
 weight 3 puts them above a plain pool team and below pcsa's live sightings (the owner's order). Scraper and
-converter: `data/pool-sources/opgg-2026-12-07.md`. The pool is 1,252 teams: 874 plain, 352 `pcsa-ladder`
+converter: `data/pool-sources/opgg-2026-12-07.md`. The pool was then 1,252 teams: 874 plain, 352 `pcsa-ladder`
 (4-7 Dec), 26 `opgg` (2-7 Dec).
+
+0.9.0.dev17 (9 Dec 2026): the `pcsa-ladder` teams are pcsa's O-format export again (`seen_teams_o.json` of
+9 Dec, pcsa commit 527fd42, the builds sweep of 7-9 Dec): 490 teams, the 352 shipped before (348 unchanged, 4
+with updated builds, each keeping its `added`) and 138 new (`added` 2026-12-09); per-battle records
+`data/pool-sources/pcsa-ladder-2026-12-07.md` (replacing the one that stopped at 12:52 pm), `-08.md`, `-09.md`.
+Five plain teams whose sets did not hold together are dropped (pcsa's sweep, 9 Dec): two with a Chesnaught
+running Belly Drum and Focus Punch with no Attack points, one with a Hardy Sharpedo with 11 points in every stat,
+two with a Calm Archaludon with three special attacks and no Special Attack points. The pool is 1,385 teams:
+869 plain, 490 `pcsa-ladder` (4-9 Dec), 26 `opgg` (2-7 Dec).
 
 A builds file (`lookahead@builds=FILE`) of species may date each set's sightings:
 
@@ -1690,7 +1710,7 @@ before a model plays on the phone: `docs/neural-player.md`; an adapter for pcsa-
 | `obs/` | Rust: the observation and the learnset table |
 | `env/` | Rust: the batched environment, labels, outcome enumeration, team pool; the `lookahead` player and the by-name registry of every built-in (`env/src/builtin.rs`) |
 | `bindings/` | Rust + pyo3: the `_cg` extension |
-| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped singles pool of 1252 teams (legal in M-D: 874 undated, Reg M-C ladder teams, then teams for M-D's new Pokémon adapted from published doubles team sheets, a published rental team and ladder opponent teams whose members never seen in battle carry builds of their species drawn in proportion to how often each was seen; then 352 dated Reg M-D ladder teams of 4-7 Dec 2026 from pcsa with build alternatives and brings, and 26 dated op.gg teams of 2-7 Dec 2026 at weight 3, their provenance in `data/pool-sources/`); `data/teams_doubles.json` the shipped doubles pool of 2,500 open team sheets |
+| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped singles pool of 1385 teams (legal in M-D: 869 undated, Reg M-C ladder teams, then teams for M-D's new Pokémon adapted from published doubles team sheets, a published rental team and ladder opponent teams whose members never seen in battle carry builds of their species drawn in proportion to how often each was seen; then 490 dated Reg M-D ladder teams of 4-9 Dec 2026 from pcsa with build alternatives and brings, and 26 dated op.gg teams of 2-7 Dec 2026 at weight 3, their provenance in `data/pool-sources/`); `data/teams_doubles.json` the shipped doubles pool of 2,500 open team sheets |
 | `python/tests/` | Python tests |
 | `bench/` | benchmarks and long checks, with recorded results |
 | `rig/`, `tools/` | development only: the Showdown comparison rig, data generators, build scripts |
