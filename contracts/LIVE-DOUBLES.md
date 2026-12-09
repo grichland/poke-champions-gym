@@ -291,7 +291,8 @@ A mid-turn replace: a pivot move. The `replace` request follows this message and
 | `replay`, `played` | a request already answered before a restart (section 5.2) |
 
 - `when` is a cross-check. Where CG's reading of the lines disagrees, CG records an anomaly (source `session`) and
-  answers from the offer.
+  answers the replace its reading finds, with the mask cut to the offer as always. An offer that names another
+  Pokémon than the one CG reads at that position is an anomaly too.
 - A request is sent at its place in the game (rule 10): a `turn` request after the lines of the previous turn and
   the `turn` line; a `replace` request after the lines it answers and before the `switch` lines that follow it.
 - `offer`: `{"positions":[POS,POS]}`, per position, `a` first (the game's, not CG's): `POS = {"mon": species |
@@ -586,21 +587,21 @@ A turn answer with two targeted moves:
 
 ```example reply
 {"seq":1,"orders":[{"kind":"move","move":"fakeout","target":{"side":"opp","pos":0},"mega":false},{"kind":"move","move":"woodhammer","target":{"side":"opp","pos":1},"mega":false}],
- "notes":{"pair":149,"legal":412,"player":"random","kind":"turn","turn":1,"mask_source":"offer","anomalies":0,"corrections":0}}
+ "notes":{"pair":149,"legal":194,"player":"random","kind":"turn","turn":1,"mask_source":"offer","anomalies":0,"corrections":0}}
 ```
 
 A move with no target and a switch:
 
 ```example reply
 {"seq":2,"orders":[{"kind":"move","move":"protect","mega":false},{"kind":"switch","mon":"sinistcha"}],
- "notes":{"pair":808,"legal":97,"player":"random","kind":"turn","turn":2,"mask_source":"derived","anomalies":0,"corrections":0}}
+ "notes":{"pair":808,"legal":98,"player":"random","kind":"turn","turn":2,"mask_source":"derived","anomalies":0,"corrections":0}}
 ```
 
-A move aimed at the ally, and a Mega move:
+A move aimed at the ally, and a Mega move, with the player's note:
 
 ```example reply
 {"seq":3,"orders":[{"kind":"move","move":"encore","target":{"side":"own","pos":1},"mega":false},{"kind":"move","move":"shadowball","target":{"side":"opp","pos":1},"mega":true}],
- "notes":{"pair":484,"legal":203,"player":"random","kind":"turn","turn":3,"mask_source":"offer","refusals":0,"anomalies":0,"corrections":0}}
+ "notes":{"pair":484,"legal":178,"player":"random","kind":"turn","turn":3,"mask_source":"offer","model":{"fallback":false,"ms":7.4},"anomalies":0,"corrections":0}}
 ```
 
 A locked position with its move (Incineroar held to Flare Blitz, slot 1: 1 * 5 + 2 = 7) and a pass:
@@ -614,7 +615,7 @@ A locked position with no move known, and a move:
 
 ```example reply
 {"seq":5,"orders":[{"kind":"forced"},{"kind":"move","move":"grassyglide","target":{"side":"opp","pos":0},"mega":false}],
- "notes":{"pair":93,"legal":30,"player":"random","kind":"turn","turn":5,"mask_source":"offer","anomalies":0,"corrections":0}}
+ "notes":{"pair":93,"legal":14,"player":"random","kind":"turn","turn":5,"mask_source":"offer","anomalies":0,"corrections":0}}
 ```
 
 A replace answer (position `a` has no replacement to make):
@@ -633,7 +634,7 @@ lead at the left position. Picks given in `battle_start` are answered as given, 
 answer has no picks (section 8).
 
 ```example reply
-{"picks":[0,1,2,5],"notes":{"player":"random","kind":"preview","given":false,"anomalies":0,"corrections":0}}
+{"picks":[2,4,0,1],"notes":{"player":"random","kind":"preview","given":false,"anomalies":0,"corrections":0}}
 ```
 
 ```example reply
@@ -656,7 +657,7 @@ answer has no picks (section 8).
 | `replayed` | the answer is a replayed one (section 5.2); also on a cut reply to a replayed request |
 | `replaced` | the player's first pair was refused or outside the mask and a ranked pair stood in |
 | `refusals` | how many pairs the game refused for this decision |
-| `last_resort` | no player call: a seeded pair from the offer or the mask, or no orders when there is none; only in a battle that is not cut, when the refusal loop ran out (section 7.1), for an early replace (section 8.1) or when the player failed (section 7.3) |
+| `last_resort` | no player call: a seeded pair from the offer or the mask, or no orders when there is none; only in a battle that is not cut, when the refusal loop ran out (section 7.1), for an early replace (section 8.1), when the player failed (section 7.3), or with no orders for a `turn` request CG cannot place or has no board for (section 8) |
 | `given` | picks answered as given |
 | `cut` | the battle is cut (section 8): the reply has no `orders`, no `picks`, no top-level `replayed` and no `pair`, and `last_resort` is not true |
 | `lock_corrections` | locks corrected from the offer |
@@ -691,17 +692,18 @@ sides that are not mirrored. With the team of section 2.1, the first reply of se
 (slot 0) at their `a`, 0 * 5 + 3 = 3, and Rillaboom's Wood Hammer (slot 2) at their `b`, 2 * 5 + 4 = 14: `pair`
 3 * 45 + 14 = 149.
 
-A reply that was a repeat, with a player note:
+A reply that was a repeat. The player's first pair was outside the mask and a ranked pair stood in; its note was over
+the cap:
 
 ```example reply
 {"seq":1,"orders":[{"kind":"move","move":"fakeout","target":{"side":"opp","pos":0},"mega":false},{"kind":"move","move":"woodhammer","target":{"side":"opp","pos":1},"mega":false}],
- "notes":{"pair":149,"legal":412,"player":"random","kind":"turn","turn":1,"mask_source":"offer","repeated":true,"replaced":false,"refusals":1,"model":{"fallback":false,"ms":7.4},"model_cut":false,"anomalies":0,"corrections":0}}
+ "notes":{"pair":149,"legal":194,"player":"random","kind":"turn","turn":1,"mask_source":"offer","repeated":true,"replaced":true,"model_cut":true,"anomalies":0,"corrections":0}}
 ```
 
 A replayed reply, with the notes a restart brings and no orders (the order was not known):
 
 ```example reply
-{"seq":7,"replayed":true,"notes":{"replayed":true,"header_lines":2,"structure_missing":0,"lock_corrections":1,"stale":0,"anomalies":0,"corrections":0}}
+{"seq":7,"replayed":true,"notes":{"replayed":true,"header_lines":2,"structure_missing":1,"lock_corrections":1,"stale":1,"anomalies":0,"corrections":0}}
 ```
 
 A replayed reply that has orders (from `played`):
@@ -714,22 +716,22 @@ A replayed reply that has orders (from `played`):
 An early replace, answered from the offer with no player call (section 8.1):
 
 ```example reply
-{"seq":9,"orders":[{"kind":"pass"},{"kind":"switch","mon":"gengar"}],
+{"seq":9,"orders":[{"kind":"pass"},{"kind":"switch","mon":"sinistcha"}],
  "notes":{"early_replace":true,"last_resort":true,"mask_source":"offer","kind":"replace","anomalies":1,"corrections":0}}
 ```
 
-The refusal loop ran out (32 refusals): a seeded pair from the mask, marked last resort:
+The refusal loop ran out (32 refusals): a seeded pair from the mask, marked last resort (section 7.1, step 3):
 
 ```example reply
-{"seq":12,"orders":[{"kind":"move","move":"flareblitz","target":{"side":"opp","pos":0},"mega":false},{"kind":"move","move":"highhorsepower","target":{"side":"opp","pos":1},"mega":false}],
- "notes":{"pair":379,"legal":140,"player":"random","kind":"turn","turn":10,"mask_source":"offer","refusals":32,"last_resort":true,"anomalies":0,"corrections":0}}
+{"seq":44,"orders":[{"kind":"move","move":"flareblitz","target":{"side":"opp","pos":1},"mega":false},{"kind":"move","move":"fakeout","target":{"side":"opp","pos":0},"mega":false}],
+ "notes":{"pair":413,"legal":162,"player":"random","kind":"turn","turn":10,"mask_source":"offer","refusals":32,"last_resort":true,"anomalies":0,"corrections":0}}
 ```
 
 The player failed (it gave no pair of the mask): a seeded pair, marked last resort, and an anomaly:
 
 ```example reply
-{"seq":13,"orders":[{"kind":"move","move":"throatchop","target":{"side":"opp","pos":1},"mega":false},{"kind":"move","move":"grassyglide","target":{"side":"opp","pos":0},"mega":false}],
- "notes":{"pair":633,"legal":140,"player":"random","kind":"turn","turn":11,"mask_source":"offer","last_resort":true,"anomalies":1,"corrections":0}}
+{"seq":13,"orders":[{"kind":"move","move":"throatchop","target":{"side":"opp","pos":0},"mega":false},{"kind":"move","move":"grassyglide","target":{"side":"opp","pos":1},"mega":false}],
+ "notes":{"pair":589,"legal":194,"player":"random","kind":"turn","turn":11,"mask_source":"offer","last_resort":true,"anomalies":1,"corrections":0}}
 ```
 
 An early replace with no offer: no orders and no player call:
@@ -741,13 +743,13 @@ An early replace with no offer: no orders and no player call:
 A request of a cut battle: no orders, `notes.cut` true. The controller acts on its own for the rest of the battle:
 
 ```example reply
-{"seq":15,"notes":{"cut":true,"kind":"turn","turn":9,"anomalies":2,"corrections":0}}
+{"seq":15,"notes":{"cut":true,"kind":"turn","turn":8,"anomalies":1,"corrections":0}}
 ```
 
 The answer to a preview request of a battle cut at the header: no picks:
 
 ```example reply
-{"notes":{"cut":true,"kind":"preview","anomalies":1,"corrections":0}}
+{"notes":{"cut":true,"kind":"preview","anomalies":0,"corrections":0}}
 ```
 
 A request with a stale `seq` has no reply: the reply is `null`.
@@ -791,20 +793,21 @@ No text in the status holds a line. `status` answers from a snapshot CG publishe
 waits for a call under way.
 
 ```example reply
-{"status":{"battle":"b-0001","held":true,"ended":false,"restarts":0,"messages":41,"lines":212,
+{"status":{"battle":"b-0001","held":true,"ended":false,"restarts":0,"messages":8,"lines":40,
  "open_request":{"seq":7,"kind":"turn"},"cut":null,
- "reader":{"lines":212,"unplaced":0,"unparsed":0,"refused":null,"turn":6,"their_mirror":false,"result":"none"},
- "anomalies":[{"source":"session","at":120,"what":"offer_empty"}],"corrections":[{"at":88,"what":"played move differs from the lines"}],
+ "reader":{"lines":40,"unplaced":0,"unparsed":0,"refused":null,"turn":6,"their_mirror":false,"result":"none"},
+ "anomalies":[{"source":"session","at":5,"what":"offer_empty"}],
+ "corrections":[{"at":4,"what":"recorded choice differs from the lines"},{"at":4,"what":"recorded choice differs from the lines"}],
  "player":"random","player_status":null,"contract":"0.1","version":"0.1.0"}}
 ```
 
 A finished, cut battle:
 
 ```example reply
-{"status":{"battle":"b-0004","held":true,"ended":true,"restarts":1,"messages":77,"lines":190,
+{"status":{"battle":"b-0004","held":true,"ended":true,"restarts":1,"messages":4,"lines":44,
  "open_request":null,"cut":{"turn":8,"why":"refused:ally_switch"},
- "reader":{"lines":181,"unplaced":0,"unparsed":0,"refused":"ally_switch","turn":8,"their_mirror":true,"result":"p1"},
- "anomalies":[{"source":"reader","at":150,"what":"refused"}],"corrections":[],
+ "reader":{"lines":44,"unplaced":0,"unparsed":0,"refused":"ally_switch","turn":8,"their_mirror":true,"result":"p1"},
+ "anomalies":[{"source":"reader","at":2,"what":"refused"}],"corrections":[],
  "player":"random","player_status":null,"contract":"0.1","version":"0.1.0"}}
 ```
 
@@ -827,8 +830,8 @@ count.
    When `position` is given, the single at that position is removed (every pair holding it leaves the mask).
 2. Next choice: the first ranked pair that is in the mask and not refused and not removed. None left: the player is
    called again with the refused pairs and a mask that already excludes them; it must return a pair outside them.
-3. Still none, or the count reaches 32 refusals: a last-resort pair (a seeded pair from the mask, not refused); if
-   the mask is empty, a reply with no orders.
+3. Still none, or the count reaches 32 refusals: a last-resort pair (a seeded pair from the mask, not refused, of
+   the pairs whose two singles stood least often in the refused pairs); if the mask is empty, a reply with no orders.
 4. A refused **switch** at a named position is remembered with the set of their Pokémon on the field at that time.
    While that set is unchanged, later requests have that single removed. The memory ends when one of them leaves or
    a new one comes in. Without `position` nothing is remembered.
@@ -954,10 +957,13 @@ An error is itself a reply:
 
 ### 7.3 The entry point
 
-The Python entry point below is to be built; it is not in the package yet. The message layer it stands on is built:
-the reading of section 2's messages, the shape check of section 6's replies and `live_spec` with its hash, in the
-Rust crate `env` (module `doubles::live`). `doubles_session_check --section contract` checks this file against
-them.
+The Python entry point below stands on the message layer: the reading of section 2's messages, the shape check of
+section 6's replies and `live_spec` with its hash, in the Rust crate `env` (module `doubles::live`).
+`doubles_session_check --section contract` checks this file against them; with `--replies` it plays a case for every
+reply example through the session and compares the reply. The opponent's versions of a request (`versions` below,
+`random@probe=1`) arrive with the version builder; until then asking for them is an anomaly (`versions`), and the
+session has no reference board for the mask: a `turn` request is answered with no orders (`notes.last_resort`, an
+anomaly `versions`) and the controller plays that turn alone; previews and replaces are answered.
 
 `champions_gym.DoublesSession(*, ruleset, player="random", player_args=None, seed=0, log_dir=None, picker="random",
 picker_args=None, tables=None, versions=8, options="", **kwargs)`. `handle(message)` takes each message of
@@ -990,8 +996,8 @@ section 2 (a dict or JSON text) in order and returns the reply of section 6, `No
   (nesting, whole numbers, stats, team, picks, moves, the notes caps, the refused line kind). It is written as 16
   hex digits. A controller does not compute it: it records it with its runs and compares, so that a changed
   contract shows. The hash of this version is `6716d37688cdb02c`.
-- `log_dir` keeps one record per battle, `<tag>.jsonl` (messages in, replies out, anomalies), closed at
-  `battle_end`. The session's own logs hold only kinds and indices.
+- `log_dir` keeps one record per battle, `<tag>.jsonl` (messages in as sent, their line text included; replies
+  out; anomalies), closed at `battle_end`. The session's own logs hold only kinds and indices.
 
 ## 8. When a battle is cut
 
@@ -1008,7 +1014,9 @@ for a cut battle: `notes.last_resort` is never true in such a reply. With such a
 answering `status`. The battle's own `battle_end` is still read. A cut is counted per battle; the target is zero.
 
 `notes.last_resort` is for a battle that is not cut: the refusal loop ran out (section 7.1), a `replace` request
-came before its lines (section 8.1), or the player failed (section 7.3).
+came before its lines (section 8.1), or the player failed (section 7.3). A `turn` request CG cannot place in its
+reading of the lines (none read yet, or after `battle_end`), or with no reference board (section 7.3), gets one
+with no orders: a turn's targets need the board.
 
 ### 8.1 Cases CG answers itself
 

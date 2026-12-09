@@ -125,3 +125,15 @@ __all__ += ["DoublesLabels", "DoublesObs", "doubles_obs_spec", "new_doubles_obs"
 __all__ += ["DoublesOpenObs", "doubles_open_check", "doubles_open_spec", "new_doubles_open_obs"]
 __all__ += ["DoublesCellOrigin", "DoublesCells", "doubles_cell_seed"]
 __all__ += ["DoublesReplays", "ReplayLabels", "ReplayResults", "new_replay_labels"]
+
+# the doubles live session, imported on first use (so that `python -m champions_gym.doubles_live` runs it once)
+_DOUBLES_LIVE = ("DoublesRequest", "DoublesSession", "VersionsError", "builtin_doubles_players", "doubles_live_spec")
+__all__ += list(_DOUBLES_LIVE)
+
+
+def __getattr__(name):
+    if name in _DOUBLES_LIVE:
+        from . import doubles_live
+
+        return getattr(doubles_live, name)
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))

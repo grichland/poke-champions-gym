@@ -25,6 +25,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
 pub(crate) mod doubles;
+mod doubles_live;
 pub(crate) mod game;
 mod live;
 mod masks;
@@ -1141,6 +1142,7 @@ fn _cg(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tensors::learnset_into, m)?)?;
     game::register(m)?;
     doubles::register(m)?;
+    doubles_live::register(m)?;
     replays::register(m)?;
     live::register(m)?;
     masks::register(m)?;
