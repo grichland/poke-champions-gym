@@ -363,3 +363,73 @@ fn finish(mut c: GameCounts, found: Vec<(String, String)>, number: usize, max_ex
     }
     c
 }
+
+/// The online reading on one engine game: the game played as `run_game` plays it, written with HP as a percent
+/// for both sides, or (`mixed`) once per seat with that seat's side exact and the other a percent, then read line
+/// by line through the online reader as each seat and compared with the offline reading (`online::check_game`).
+/// Returns the counts and the examples (kind, text).
+pub fn run_online(g: &GameIn, mixed: bool) -> (super::online::OnlineCounts, Vec<(String, String)>) {
+    use super::online::{check_game, OnlineCounts};
+    let mut c = OnlineCounts::default();
+    let mut found: Vec<(String, String)> = Vec::new();
+    let label = format!("{} game {}", g.set, g.number);
+    let refused = |c: &mut OnlineCounts, why: &str| *c.n.entry(format!("games left out: {}", why)).or_default() += 1;
+    if g.teams.iter().flatten().any(|s| is_illusion_user(s.species)) {
+        refused(&mut c, Refusal::Illusion.text());
+        return (c, found);
+    }
+    let mut o = Seeded::new(g.seed);
+    let mut rng = Rng::new(g.seed ^ 0x5851_f42d_4c95_7f2d);
+    let mut rows: Vec<Row> = Vec::new();
+    let teams = [g.teams[0].as_slice(), g.teams[1].as_slice()];
+    let Ok(mut st) = State::start_doubles(teams, g.picks, &mut o, Some(&mut rows)) else {
+        refused(&mut c, LEFT_ENGINE);
+        return (c, found);
+    };
+    let modes: Vec<HpMode> = if mixed { vec![HpMode::Mixed(0), HpMode::Mixed(1)] } else { vec![HpMode::Public] };
+    let mut ws: Vec<Writer> = modes.iter().map(|&m| Writer::new(teams, g.picks, m)).collect();
+    let mut texts: Vec<Vec<String>> = ws.iter_mut().map(|w| w.start(&st, &rows).iter().map(|l| l.to_string()).collect()).collect();
+    let mut steps = 0;
+    while let Some((_, asked)) = engine_decision(&st) {
+        if steps >= STEP_CAP {
+            break;
+        }
+        let Some(chosen) = random_choices(&st, asked, &mut rng) else {
+            refused(&mut c, LEFT_ENGINE);
+            return (c, found);
+        };
+        rows.clear();
+        if st.step_doubles(chosen, &mut o, Some(&mut rows)).is_err() {
+            refused(&mut c, LEFT_ENGINE);
+            return (c, found);
+        }
+        for (w, t) in ws.iter_mut().zip(texts.iter_mut()) {
+            t.extend(w.step(&chosen, &rows, &st).iter().map(|l| l.to_string()));
+        }
+        steps += 1;
+    }
+    for (k, t) in texts.iter().enumerate() {
+        let lines: Vec<Line> = t.iter().filter_map(|x| parse(x).ok()).collect();
+        // a game left out is counted once, not once per seat's writing
+        if lines.len() != t.len() {
+            if k == 0 {
+                refused(&mut c, "a written line does not parse");
+            }
+            continue;
+        }
+        if let Some(r) = refusal(&lines) {
+            if k == 0 {
+                refused(&mut c, r.text());
+            }
+            continue;
+        }
+        let seats: &[usize] = if mixed { &[k][..] } else { &[0, 1] };
+        let mut ex = |a: String, b: String| found.push((a, b));
+        check_game(&label, &lines, g.picks, teams, seats, &mut c, &mut ex);
+    }
+    // a game read once per seat is still one game
+    if let Some(n) = c.n.get_mut(super::online::TAPES) {
+        *n = (*n).min(1);
+    }
+    (c, found)
+}

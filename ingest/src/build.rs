@@ -30,7 +30,8 @@ pub struct Fill {
     /// how far the filled value may lie above the engine's, and below it (a PP fill's doubt)
     pub bound: (u8, u8),
     /// the largest engine value the fill stands for (a hit on a Substitute: the Substitute's HP); for a failed
-    /// item swap, the effect order when it was used
+    /// item swap, the effect order when it was used; for a drawn location, 1 when a commanding Pokémon on the
+    /// foe side kept every line of the move from showing it
     pub cap: u16,
 }
 
@@ -104,7 +105,7 @@ pub const ENGINE_CACHE: &str = "engine_cache";
 /// ruled out); the lock and the options that follow from it, until the next move line or until it leaves.
 pub const LOCK_STOPPED: &str = "lock_stopped";
 /// The same lock when its user fainted, was forced out or saw the game end before its next action: taken as
-/// ended; the lock volatile only.
+/// ended; the lock volatile and the options parts a lock sets, until it leaves or the game ends.
 pub const LOCK_GONE: &str = "lock_gone";
 
 /// Every rule of the builder's table of what a public log cannot show: its id (the `Fill.rule` it gives) and
@@ -215,9 +216,9 @@ pub const EXEMPT_TABLE: &[Exempt] = &[
     },
     Exempt {
         rule: LOCK_GONE,
-        fields: &["pos.volatiles"],
+        fields: &["pos.volatiles", "options"],
         columns: &["mask", "actions.aim"],
-        how: "the lock's presence decides the pair mask and the locked row of actions; the options stay compared",
+        how: "the lock's presence decides the pair mask (the five options parts a lock sets: moves, targets, mega, switches, trapped) and the locked row of actions",
     },
     Exempt { rule: MID_QUEUE, fields: &["queue"], columns: &[], how: "not read: the decision's kind comes from whether the turn is unfinished, which the Residual action alone decides" },
     Exempt { rule: ENGINE_CACHE, fields: &["mon.speed"], columns: &[], how: "not read: the views compute speed from stats, boosts and conditions" },
@@ -239,6 +240,18 @@ pub const EXEMPT_TABLE: &[Exempt] = &[
         columns: &["mask"],
         how: "the engine gives a trap by an ability not yet revealed as hidden switches at the last position in play and as the trap elsewhere; compared per side, which Pokémon is trapped is `mon.trapped` in the state paths",
     },
+    Exempt {
+        rule: IMPRISON_CONVENTION,
+        fields: &["options.hidden_moves"],
+        columns: &["mask"],
+        how: "the engine gives a move Imprison disables, not yet revealed, as a hidden move entry at the last position in play and as a disabled move elsewhere; compared per side, the move entry itself is compared, and which moves are disabled is `mon.moves.disabled` in the state paths",
+    },
+    Exempt {
+        rule: COMMANDING_DRAW,
+        fields: &["mon.last_move_tloc"],
+        columns: LOCKED_ROW,
+        how: "the location the next use of the lock reads (Stalwart, Propeller Tail); the view's kept location reaches the locked row",
+    },
 ];
 
 /// Cases the gates name inside a rule of `FILL_RULES` (they set no value of their own, so they are not in that
@@ -247,10 +260,17 @@ pub const EXEMPT_TABLE: &[Exempt] = &[
 pub const RANDOM_LOCK: &str = "random_lock";
 pub const RECHARGE_LOCK: &str = "recharge_lock";
 pub const TRAP_CONVENTION: &str = "trap_convention";
+/// Where Imprison's hidden move entries are told: the last position in play, as for the hidden-trap entries.
+pub const IMPRISON_CONVENTION: &str = "imprison_convention";
+/// A random-target lock's stored location that Stalwart or Propeller Tail reads, drawn while a commanding
+/// Pokémon stood on the foe side so that no line showed the Pokémon at the location drawn.
+pub const COMMANDING_DRAW: &str = "commanding_draw";
 pub const GATE_CASES: &[(&str, &str)] = &[
     (RANDOM_LOCK, "a random-target lock's stored location"),
     (RECHARGE_LOCK, "a recharge turn's stored location, the move before it not shown"),
     (TRAP_CONVENTION, "hidden-trap entries compared per side (the last position in play is a convention)"),
+    (IMPRISON_CONVENTION, "Imprison's hidden moves compared per side (the last position in play is a convention)"),
+    (COMMANDING_DRAW, "a random-target lock's stored location read by Stalwart or Propeller Tail, drawn with a commanding Pokémon on the foe side and no line showing the target"),
 ];
 
 /// The values a filled damage amount stands for: the field, the Pokémon (side, brought slot), the hit entry for
@@ -922,10 +942,101 @@ fn lock_failed(c: &crate::follow::track::Charge, teams: [&[MonSpec]; 2], side: u
     matches!(item, items::CHOICEBAND | items::CHOICESPECS | items::CHOICESCARF)
 }
 
+/// The Pressure point a use with a hidden target pays: (foes it could have met, of them with Pressure, the ally
+/// could have been the target). The point is taken when every foe standing has Pressure.
+fn unseen_pressure(c: &crate::follow::track::Charge, teams: [&[MonSpec]; 2]) -> (usize, usize, bool) {
+    let ally = c.unseen.contains(&AbNow::Is(AbilityId::NONE));
+    let foes = c.unseen.iter().filter(|&&a| a != AbNow::Is(AbilityId::NONE));
+    let (n, p) = foes.fold((0, 0), |(n, p), &a| (n + 1, p + (ability_of(teams, a) == abilities::PRESSURE) as usize));
+    (n, p, ally)
+}
+
+/// Pressure points taken on a hidden target that a later use of the same slot rules out: with them the slot
+/// would have had no PP left for that use, so the target was the ally. Each is given back, latest first, as
+/// many as the use needs; (charge index, settled), settled when every such point before that use had to be
+/// given back. Charge indexes run over `t.charges` then `t.charges_later`; own move slots only.
+fn pressure_given_back(t: &crate::follow::track::MonTrack, start: &[MoveSlot; 4], teams: [&[MonSpec]; 2], side: usize, r: usize) -> Vec<(usize, bool)> {
+    // (charge index, move slot, charge) of the own slots' charges
+    let all: Vec<(usize, usize, &crate::follow::track::Charge)> = t
+        .charges
+        .iter()
+        .chain(t.charges_later.iter())
+        .enumerate()
+        .filter(|(_, c)| !c.transformed && !lock_failed(c, teams, side, r))
+        .filter_map(|(j, c)| start.iter().position(|ms| ms.id == c.mv && ms.id != MoveId::NONE).map(|i| (j, i, c)))
+        .collect();
+    // the charges whose point the fill takes though the ally could have been the target
+    let doubt: Vec<usize> = all
+        .iter()
+        .filter(|(_, _, c)| c.restore.is_none() && matches!(unseen_pressure(c, teams), (n, p, true) if p > 0 && p == n))
+        .map(|x| x.0)
+        .collect();
+    if doubt.is_empty() {
+        return Vec::new();
+    }
+    // the first use (after `from`, not in `skip`) whose slot has no PP left for it, with the points in `back`
+    // given back; PP never goes below 0
+    let first_short = |back: &[usize], skip: &[usize]| -> Option<(usize, usize)> {
+        let mut pp: [i32; 4] = [0; 4];
+        for i in 0..4 {
+            pp[i] = start[i].pp as i32;
+        }
+        for &(j, i, c) in &all {
+            if let Some(ab) = c.restore {
+                let add = if ability_of(teams, ab) == abilities::RIPEN { 20 } else { 10 };
+                pp[i] = (pp[i] + add).min(start[i].max_pp as i32);
+                continue;
+            }
+            if c.base >= 1 && c.marks_used && pp[i] < 1 && !skip.contains(&j) {
+                return Some((j, i));
+            }
+            let (n, p, _) = unseen_pressure(c, teams);
+            let unseen = (p > 0 && p == n && !back.contains(&j)) as i32;
+            let cost = c.base as i32 + c.against.iter().filter(|&&a| ability_of(teams, a) == abilities::PRESSURE).count() as i32 + unseen;
+            pp[i] = (pp[i] - cost).max(0);
+        }
+        None
+    };
+    let mut back: Vec<usize> = Vec::new();
+    let mut settled: Vec<usize> = Vec::new();
+    let mut skip: Vec<usize> = Vec::new();
+    while let Some((j, i)) = first_short(&back, &skip) {
+        let open: Vec<usize> = doubt.iter().copied().filter(|&k| k < j && all.iter().any(|x| x.0 == k && x.1 == i) && !back.contains(&k)).collect();
+        let before = back.len();
+        let mut fixed = false;
+        for &k in open.iter().rev() {
+            back.push(k);
+            if first_short(&back, &skip).map_or(true, |x| x.0 != j) {
+                fixed = true;
+                break;
+            }
+        }
+        if !fixed {
+            // no fill of these points explains the use: left as it was
+            back.truncate(before);
+            skip.push(j);
+            continue;
+        }
+        // every point the fill took before the use had to be given back: each settled
+        let mine: Vec<usize> = doubt.iter().copied().filter(|&k| k < j && all.iter().any(|x| x.0 == k && x.1 == i)).collect();
+        if mine.iter().all(|k| back.contains(k)) {
+            settled.extend(mine.into_iter().filter(|k| !settled.contains(k)).collect::<Vec<_>>());
+        }
+    }
+    back.iter().map(|&k| (k, settled.contains(&k))).collect()
+}
+
 /// One charge on the move slots: PP taken (with Pressure), given back (Leppa Berry), or none (a Choice
 /// lock failure); `used` marks the slot.
 #[allow(clippy::too_many_arguments)]
 fn pay(moves: &mut [MoveSlot; 4], c: &crate::follow::track::Charge, used: bool, teams: [&[MonSpec]; 2], side: usize, r: usize, slot: u8, fills: &mut Vec<Fill>) {
+    pay_back(moves, c, used, None, teams, side, r, slot, fills)
+}
+
+/// `pay`, with `back`: the Pressure point of a hidden target is not taken, a later use having ruled it out
+/// (true: settled exactly).
+#[allow(clippy::too_many_arguments)]
+fn pay_back(moves: &mut [MoveSlot; 4], c: &crate::follow::track::Charge, used: bool, back: Option<bool>, teams: [&[MonSpec]; 2], side: usize, r: usize, slot: u8, fills: &mut Vec<Fill>) {
     if lock_failed(c, teams, side, r) {
         return;
     }
@@ -939,16 +1050,15 @@ fn pay(moves: &mut [MoveSlot; 4], c: &crate::follow::track::Charge, used: bool, 
     let mut extra = c.against.iter().filter(|&&a| ability_of(teams, a) == abilities::PRESSURE).count() as u8;
     // a target not shown: Pressure taken when every foe standing has it (the ally, if it could be the
     // target, pays none)
-    let ally = c.unseen.contains(&AbNow::Is(AbilityId::NONE));
-    let foes = c.unseen.iter().filter(|&&a| a != AbNow::Is(AbilityId::NONE));
-    let (n, p) = foes.fold((0, 0), |(n, p), &a| (n + 1, p + (ability_of(teams, a) == abilities::PRESSURE) as usize));
-    if p > 0 && p == n {
+    let (n, p, ally) = unseen_pressure(c, teams);
+    if p > 0 && p == n && back.is_none() {
         extra += 1;
     }
-    // the doubt stays with the slot for the rest of the game: a point not taken (some foe without Pressure),
-    // or one taken that the ally as target would not have cost
-    if p > 0 && (p < n || ally) {
-        let bound = if p < n { (1, 0) } else { (0, 1) };
+    // the doubt stays with the slot for the rest of the game: a point not taken (some foe without Pressure,
+    // or given back with others that could have been), or one taken that the ally as target would not have
+    // cost
+    if p > 0 && (p < n || ally) && back != Some(true) {
+        let bound = if p < n || back.is_some() { (1, 0) } else { (0, 1) };
         fills.push(Fill { mv: Some(i as u8), bound, ..Fill::new(PRESSURE_UNSEEN, side as u8, slot) });
     }
     ms.pp = ms.pp.saturating_sub(c.base.saturating_add(extra));
@@ -1136,16 +1246,18 @@ fn build_mon(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, side: usize, 
     m.stats_lowered_this_turn = t.lowered;
     // PP: each charge, with a point more for each foe with Pressure it was aimed at; the own slots as they
     // were at the last Transform are kept apart (with the used marks of that stint)
+    let back = pressure_given_back(t, &m.moves, teams, side, r);
+    let back_of = |j: usize| back.iter().find(|x| x.0 == j).map(|x| x.1);
     if let Some(k) = t.xform_charges {
         let mut base = m.moves;
         let mut none = Vec::new();
-        for c in t.charges[..k].iter().filter(|c| !c.transformed) {
-            pay(&mut base, c, c.entry == t.xform_entry, teams, side, r, slot, &mut none);
+        for (j, c) in t.charges[..k].iter().enumerate().filter(|(_, c)| !c.transformed) {
+            pay_back(&mut base, c, c.entry == t.xform_entry, back_of(j), teams, side, r, slot, &mut none);
         }
         m.base_moves = base;
     }
-    for c in t.charges.iter().filter(|c| !c.transformed) {
-        pay(&mut m.moves, c, c.entry == t.entries, teams, side, r, slot, fills);
+    for (j, c) in t.charges.iter().enumerate().filter(|(_, c)| !c.transformed) {
+        pay_back(&mut m.moves, c, c.entry == t.entries, back_of(j), teams, side, r, slot, fills);
     }
     m.newly_switched = !t.settled;
     m.active_turns = t.turns;
@@ -1177,12 +1289,12 @@ fn build_mon(rec: &DBattle, teams: [&[MonSpec]; 2], picks: &Picks, side: usize, 
         // or the next locked line showed it
         Some(TlocUnknown::Drawn) => match kept_shown.or(settled.filter(|_| t.tloc_watch.user.map_or(false, keeps))) {
             Some(v) => m.last_move_tloc = v,
-            None => fills.push(hidden(TLOC_DRAWN)),
+            None => fills.push(Fill { cap: t.tloc_watch.commanding as u16, ..hidden(TLOC_DRAWN) }),
         },
         // taken as the first foe: a Pokémon whose sheet gives Stalwart or Propeller Tail made the engine draw it
         None if t.tloc_watch.abs.iter().any(|&a| keeps(a)) => match kept_shown.or(settled.filter(|_| t.tloc_watch.user.map_or(false, keeps))).or(t.tloc_watch.alt) {
             Some(v) => m.last_move_tloc = v,
-            None => fills.push(Fill::new(TLOC_DRAWN, side as u8, slot)),
+            None => fills.push(Fill { cap: t.tloc_watch.commanding as u16, ..Fill::new(TLOC_DRAWN, side as u8, slot) }),
         },
         None => {}
     }

@@ -5,7 +5,7 @@
 //! - `hp`: the percent form of HP, the values a shown percent allows and the fill;
 //! - `write`: an engine doubles game as lines (`Writer`);
 //! - `follow`: the Follower, the public record, each step's rows and decisions with what the log shows of
-//!   each choice;
+//!   each choice; `follow::online`, the same reader fed as a game is shown, with requests opened on the way;
 //! - `picks`: the picks read from the whole log, and the games refused;
 //! - `reveal`: what the log shows of each brought build (`Shown`), the test that rules a build out by it
 //!   (`excluded`, `items_free`) and its check on games whose true sheets are known (`reveal::check`);

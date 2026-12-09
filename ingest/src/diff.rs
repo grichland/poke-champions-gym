@@ -416,7 +416,7 @@ fn mon_diffs(d: &mut D, at: &str, a: &Mon, b: &Mon) {
 }
 
 /// The effect orders of a State, each with its place: (field, where, value).
-fn orders(s: &State) -> Vec<(&'static str, String, u16)> {
+pub(crate) fn orders(s: &State) -> Vec<(&'static str, String, u16)> {
     let mut v = Vec::new();
     for side in 0..SIDES {
         let sd = &s.sides[side];

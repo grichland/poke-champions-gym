@@ -253,6 +253,22 @@ fn public_mode_writes_percents() {
     );
 }
 
+/// The mixed mode writes one side's HP out of its maximum and the other's as a percent.
+#[test]
+fn mixed_mode_writes_own_exact_and_theirs_percent() {
+    let (mut g, start) = Game::new(&P1, &P2, HpMode::Mixed(0));
+    let (mut p, _) = Game::new(&P1, &P2, HpMode::Public);
+    let (mut e, _) = Game::new(&P1, &P2, HpMode::Exact);
+    assert!(start.contains(&"|switch|p2b: Kingambit|Kingambit, L50, M|100/100".to_string()));
+    assert!(!start.contains(&"|switch|p1a: Garchomp|Garchomp, L50, M|100/100".to_string()));
+    let (t1, pub1, ex1) = (g.step(T1), p.step(T1), e.step(T1));
+    for (k, l) in t1.iter().enumerate() {
+        let want = if l.contains("|p1") { &ex1[k] } else { &pub1[k] };
+        assert_eq!(l, want);
+    }
+    assert!(t1.contains(&"|-damage|p2a: Gholdengo|78/100".to_string()));
+}
+
 /// Covet takes the target's item: the item leaves its holder silently before the user's "-item".
 #[test]
 fn covet_writes_the_silent_loss_of_the_stolen_item() {

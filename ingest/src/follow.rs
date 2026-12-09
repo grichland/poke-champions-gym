@@ -15,6 +15,7 @@ use cg_engine::sim::log::{vol_end_shown, vol_start_show, Detail, Fx, ItemWhat, R
 use cg_engine::sim::state::Winner;
 use std::collections::VecDeque;
 
+pub mod online;
 mod rows;
 mod shown;
 pub mod track;
@@ -307,6 +308,9 @@ pub struct Decision {
     pub labels: [[Label; POSITIONS]; 2],
     /// false for a decision asked and never played (the log ended first)
     pub played: bool,
+    /// the lines fed when the decision is asked: after the `turn` line of a turn, before the blank line that
+    /// opens a replace step, all of them for a replace still owed when the log ends
+    pub at_line: usize,
 }
 
 /// One step: the decision that starts it (none for the game's start) and the rows of its lines.
@@ -406,6 +410,12 @@ pub struct Follower {
     future_hit: Option<((u8, u8), (u8, u8), MoveId)>,
     /// what the reveals keep between lines
     watch: shown::Watch,
+    /// lines fed so far
+    fed: usize,
+    /// the lines fed before the blank line now held
+    held_at: usize,
+    /// the online reading (`Follower::online`)
+    online: Option<Box<online::Online>>,
 }
 
 /// The base species name a line's ident shows for a species (`Slowking` for `Slowking-Galar`).
@@ -530,6 +540,9 @@ impl Follower {
             future: Vec::new(),
             future_hit: None,
             watch: shown::Watch::default(),
+            fed: 0,
+            held_at: 0,
+            online: None,
         }
     }
 
@@ -555,10 +568,26 @@ impl Follower {
         v
     }
 
+    /// The steps released so far with no look-ahead: each record as it stood at its decision.
+    pub fn take_steps_unsettled(&mut self) -> Vec<Step> {
+        self.out.drain(..).collect()
+    }
+
     /// One line. After a stop every line is refused with the same reason.
     pub fn feed(&mut self, l: &Line) -> Result<(), Stop> {
         if let Some(s) = &self.stopped {
             return Err(s.clone());
+        }
+        self.fed += 1;
+        if self.online.is_some() {
+            match self.online_before(l) {
+                Ok(true) => return Ok(()),
+                Ok(false) => {}
+                Err(s) => {
+                    self.stopped = Some(s.clone());
+                    return Err(s);
+                }
+            }
         }
         let m;
         let l = if self.swap[0] || self.swap[1] {
@@ -571,6 +600,9 @@ impl Follower {
         if let Err(Stop::Unplaced { why, .. }) = &mut r {
             // the kind word of the line, never its text
             why.push_str(&format!(" ({})", l.kind()));
+        }
+        if r.is_ok() && self.online.is_some() {
+            self.online_after(l);
         }
         if let Err(s) = &r {
             self.stopped = Some(s.clone());
@@ -619,7 +651,9 @@ impl Follower {
     fn wiped_out(&self) -> bool {
         (0..2).any(|side| {
             let sd = &self.battle.sides[side];
-            self.picks[side].iter().all(|&r| sd.mons.get(r as usize).map_or(true, |m| m.fainted))
+            // a member not yet seen (online, their side) is standing
+            let unseen = |r: u8| self.online.is_some() && r == online::UNSEEN;
+            self.picks[side].iter().all(|&r| !unseen(r) && sd.mons.get(r as usize).map_or(true, |m| m.fainted))
         })
     }
 
@@ -639,6 +673,7 @@ impl Follower {
             }
         };
         if asked.iter().any(|x| *x) {
+            self.held_at = self.fed;
             let d = self.new_decision(kind, asked);
             self.never_played(d);
             self.closed.push_back(Closed { decision: Some(d), rows: vec![], encore_filled: 0 });
@@ -704,12 +739,20 @@ impl Follower {
             }
         }
         if let Line::Blank = l {
+            if self.online.as_mut().map_or(false, |o| std::mem::take(&mut o.swallow_blank)) {
+                // the blank of a replace that a request opened already
+                return Ok(());
+            }
             if !self.opened {
                 self.opened = true;
             } else {
                 self.held_blank = true;
+                self.held_at = self.fed.saturating_sub(1);
             }
             return Ok(());
+        }
+        if let Some(o) = self.online.as_mut() {
+            o.swallow_blank = false;
         }
         self.step_lines += 1;
         if matches!(l, Line::Message { .. }) {
@@ -787,7 +830,9 @@ impl Follower {
     }
 
     fn new_decision(&mut self, kind: Kind, asked: [bool; 2]) -> usize {
-        self.decisions.push(Decision { kind, turn: self.battle.turn, asked, labels: [[PASS; POSITIONS]; 2], played: true });
+        // a turn is asked after its line, a replace before the blank line that opens its step
+        let at_line = if kind == Kind::Turn { self.fed } else { self.held_at };
+        self.decisions.push(Decision { kind, turn: self.battle.turn, asked, labels: [[PASS; POSITIONS]; 2], played: true, at_line });
         let mut rec = self.battle.clone();
         // the choices made at a decision set every speed again
         self.t_speed_set();
@@ -817,6 +862,10 @@ impl Follower {
             if !on {
                 rec.starts.push(x.clone());
             }
+        }
+        if self.online.is_some() {
+            let d = self.decisions.len() - 1;
+            self.online_decision(d, &rec);
         }
         self.records.push(rec);
         self.settled.push(false);
@@ -945,12 +994,14 @@ impl Follower {
         a
     }
 
-    /// Brought members of a side neither fainted nor on the field.
+    /// Brought members of a side neither fainted nor on the field (online, a member of theirs not yet seen is
+    /// on the bench).
     fn bench(&self, side: usize) -> usize {
         let sd = &self.battle.sides[side];
+        let unseen = |r: u8| self.online.is_some() && r == online::UNSEEN;
         self.picks[side]
             .iter()
-            .filter(|&&r| (r as usize) < sd.mons.len() && !sd.mons[r as usize].fainted && !sd.at.contains(&Some(r)))
+            .filter(|&&r| unseen(r) || ((r as usize) < sd.mons.len() && !sd.mons[r as usize].fainted && !sd.at.contains(&Some(r))))
             .count()
     }
 
@@ -1007,6 +1058,10 @@ impl Follower {
             }
             let c = self.closed.pop_front().unwrap();
             let record = c.decision.map(|d| std::mem::take(&mut self.records[d]));
+            if self.online.is_some() {
+                // online, no step is kept: the record of each decision is read when it is asked
+                continue;
+            }
             self.out.push_back(Step { decision: c.decision.map(|d| self.decisions[d].clone()), record, rows: c.rows, encore_filled: c.encore_filled });
         }
     }

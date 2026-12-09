@@ -17,6 +17,9 @@ pub enum HpMode {
     Exact,
     /// the percent form of a public log (`crate::hp::public`), both sides
     Public,
+    /// `hp/maxhp` for the side given (0 for `p1`), the percent form for the other: what a player of that side
+    /// sees
+    Mixed(u8),
 }
 
 const TEAM: usize = 4;
@@ -393,6 +396,8 @@ impl Writer {
         let hp = match self.mode {
             HpMode::Exact => Hp::Value { hp: h, max: m, color: None },
             HpMode::Public => hp::public(h, m),
+            HpMode::Mixed(own) if own as usize == s => Hp::Value { hp: h, max: m, color: None },
+            HpMode::Mixed(_) => hp::public(h, m),
         };
         HpStatus { hp, status: st }
     }

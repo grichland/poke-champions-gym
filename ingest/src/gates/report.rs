@@ -10,9 +10,11 @@ pub fn report_state(s: &super::state::StateCounts, tapes: bool) {
     for (k, n) in &s.by_field {
         println!("  {:40} {}", k, n);
     }
-    for (k, n) in &s.exempt {
+    for (k, n) in s.exempt.iter().filter(|e| e.0 != super::state::RELATIVE_AFTER_SWAP) {
         println!("EXEMPTION {}: differing paths {}", k, n);
     }
+    zero_cases("EXEMPTION", &s.exempt);
+    relative_lines("STATE", &s.exempt, &s.outside);
     for (k, n) in &s.proposed {
         println!("STATE proposed, not exempt (still mismatches): {}: differing paths {}", k, n);
     }
@@ -64,9 +66,11 @@ pub fn report_state(s: &super::state::StateCounts, tapes: bool) {
         for (k, n) in &s.play_by_field {
             println!("  {:40} {}", k, n);
         }
-        for (k, n) in &s.play_exempt {
+        for (k, n) in s.play_exempt.iter().filter(|e| e.0 != super::state::RELATIVE_AFTER_SWAP) {
             println!("EXEMPTION (play) {}: differing paths {}", k, n);
         }
+        zero_cases("EXEMPTION (play)", &s.play_exempt);
+        relative_lines("PLAY", &s.play_exempt, &s.play_outside);
         for (k, n) in &s.play_proposed {
             println!("PLAY proposed, not exempt (still mismatches): {}: differing paths {}", k, n);
         }
@@ -87,6 +91,22 @@ pub fn report_state(s: &super::state::StateCounts, tapes: bool) {
     for (k, (n, ok)) in &s.fill_rules {
         println!("  {:90} {:8} {:8}", k, n, ok);
     }
+}
+
+/// The named cases printed with their count when none was met.
+pub fn zero_cases(label: &str, exempt: &std::collections::BTreeMap<String, usize>) {
+    let name = crate::build::fill_text(crate::build::COMMANDING_DRAW);
+    if !exempt.contains_key(name) {
+        println!("{} {}: differing paths 0", label, name);
+    }
+}
+
+/// The orders after a failed item swap with a hidden target compared by the relative order of the known
+/// entries: the paths equal so, and the known pairs in another order (must be 0; they are also mismatches).
+pub fn relative_lines(section: &str, exempt: &std::collections::BTreeMap<String, usize>, outside: &std::collections::BTreeMap<String, usize>) {
+    let n = exempt.get(super::state::RELATIVE_AFTER_SWAP).copied().unwrap_or(0);
+    let bad = outside.get(super::state::OUT_KNOWN_ORDER).copied().unwrap_or(0);
+    println!("{} {}: equal paths {}; known entries in another relative order {} (must be 0)", section, super::state::RELATIVE_AFTER_SWAP, n, bad);
 }
 
 /// The left-out, rows, views, choices, structure and picks sections.

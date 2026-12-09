@@ -24,6 +24,8 @@ pub struct TlocWatch {
     pub alt: Option<i8>,
     pub shown: Option<i8>,
     pub user: Option<AbNow>,
+    /// a line of the move left the location drawn unshown because a commanding Pokémon stood on the foe side
+    pub commanding: bool,
 }
 
 /// What a hit on a Substitute took: all of a Substitute not hit before (full when made), or not shown (with the
@@ -210,6 +212,8 @@ pub struct Xform {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MonTrack {
     pub charges: Vec<Charge>,
+    /// the charges made after this record (filled in from the whole log)
+    pub charges_later: Vec<Charge>,
     /// its ability now, when a line changed or showed it since it came in (None: its own)
     pub ab_now: Option<AbNow>,
     /// its ability changed since it came in (its ability state started again)
@@ -712,9 +716,11 @@ impl Follower {
         self.t_start();
         self.t_end_move();
         if let Some(o) = old.filter(|&o| o != r) {
-            let order = &mut self.battle.sides[side].t.order;
-            if let (Some(i), Some(j)) = (order.iter().position(|&x| x == r), order.iter().position(|&x| x == o)) {
-                order.swap(i, j);
+            if !self.online_swap(side, r, o) {
+                let order = &mut self.battle.sides[side].t.order;
+                if let (Some(i), Some(j)) = (order.iter().position(|&x| x == r), order.iter().position(|&x| x == o)) {
+                    order.swap(i, j);
+                }
             }
             let om = &mut self.battle.sides[side].mons[o as usize];
             if !om.fainted {
@@ -1988,7 +1994,9 @@ impl Follower {
             x.is_some() && x == self.battle.t.turn_at[foe as usize][p] && x.map_or(false, |x| self.battle.sides[foe as usize].mons[x as usize].commanding.is_none())
         };
         let shown = t.filter(|&t| t.0 == foe && !self.redirectors.contains(&t) && (0..POSITIONS).all(held)).and_then(|t| self.pos_of(t)).map(|p| p as i8 + 1);
+        let commanding = (0..POSITIONS).any(|p| self.battle.alive_at(foe as usize, p).map_or(false, |x| self.battle.sides[foe as usize].mons[x as usize].commanding.is_some()));
         let a = self.t_ab_of(u);
+        w.commanding |= commanding && shown.is_none() && w.shown.is_none();
         w.shown = shown.or(w.shown);
         w.user = Some(a);
         let keeps = matches!(a, AbNow::Is(x) if x == abilities::STALWART || x == abilities::PROPELLERTAIL);
@@ -2217,6 +2225,7 @@ pub fn settle_steps(steps: &mut [Step], last: &DBattle) {
                 if let Some(lm) = last.sides[side].mons.get(r) {
                     m.t.wakes = lm.t.wakes.clone();
                     m.t.tloc_settled = lm.t.tloc_settled.clone();
+                    m.t.charges_later = lm.t.charges.get(m.t.charges.len()..).map_or_else(Vec::new, |c| c.to_vec());
                 }
             }
         }

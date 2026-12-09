@@ -10,8 +10,14 @@
 //! its number only), so that parts add up to the whole run. `--max-seconds N` stops taking games after N
 //! seconds: the finished games (always the first ones of the part) are counted and printed, with the line
 //! `STOPPED after N units: not a pass`, and the tool exits with 2.
+//!
+//! `--online [--hp public|mixed]` runs the section ONLINE alone instead of the sections above: every game is
+//! written with HP as a percent for both sides (`public`, the default) or once per seat with that seat's side
+//! exact and the other a percent (`mixed`), read line by line through the online reader as each seat, and
+//! compared with the offline reading as `ingest_tapes` does on the tapes.
 
-use ingest::gates::games::{run_game, GameCounts, GameIn, LEFT_ENGINE, LEFT_PICKS, STEP_CAP};
+use ingest::gates::games::{run_game, run_online, GameCounts, GameIn, LEFT_ENGINE, LEFT_PICKS, STEP_CAP};
+use ingest::gates::online::OnlineCounts;
 use ingest::gates::report::{report_follow, report_state};
 use ingest::write::INFERRED_RULES;
 use players::Rng;
@@ -26,7 +32,7 @@ const REVEALS_MIN_GAMES: usize = 500;
 const GUESS_MIN_DECISIONS: usize = 5_000;
 
 const USAGE: &str =
-    "usage: ingest_games --teams FILE [--games N] [--seed N] [--threads N] [--minutes N] [--max-seconds N] [--first-game K] [--limit N] [--examples N] [--examples-file FILE] [--leads-in-roster-order]";
+    "usage: ingest_games --teams FILE [--games N] [--seed N] [--threads N] [--minutes N] [--max-seconds N] [--first-game K] [--limit N] [--examples N] [--examples-file FILE] [--leads-in-roster-order] [--online [--hp public|mixed]]";
 
 fn fail(msg: &str) -> ! {
     eprintln!("{}\n{}", msg, USAGE);
@@ -81,6 +87,7 @@ fn main() {
     let mut teams_path: Option<String> = None;
     let mut ex_file: Option<String> = None;
     let mut roster_leads = false;
+    let (mut online, mut mixed) = (false, false);
     let (mut first, mut limit, mut max_seconds): (Option<usize>, Option<usize>, Option<u64>) = (None, None, None);
     let mut i = 0;
     while i < args.len() {
@@ -89,6 +96,18 @@ fn main() {
                 roster_leads = true;
                 i += 1;
                 continue;
+            }
+            "--online" => {
+                online = true;
+                i += 1;
+                continue;
+            }
+            "--hp" => {
+                mixed = match args.get(i + 1).map(String::as_str) {
+                    Some("public") => false,
+                    Some("mixed") => true,
+                    _ => fail("--hp takes public or mixed"),
+                }
             }
             "--threads" => threads = number(&args, i) as usize,
             "--games" => games = number(&args, i) as usize,
@@ -124,6 +143,12 @@ fn main() {
     let start = Instant::now();
     let cap = Duration::from_secs(minutes * 60);
     let seconds_cap = max_seconds.map(Duration::from_secs);
+    if mixed && !online {
+        fail("--hp is read with --online only");
+    }
+    if online {
+        online_section(&teams, &set, seed, roster_leads, from, end, threads, cap, seconds_cap, mixed, ex_file.as_deref(), max_ex);
+    }
     let next = AtomicUsize::new(from);
     let done = AtomicUsize::new(0);
     let stopped = AtomicBool::new(false);
@@ -189,6 +214,7 @@ fn main() {
         println!("  {:40} {}", k, n);
     }
     println!("EXEMPTION (completed members) {}: differing parts {}", ingest::gates::mirrored::TRAP_CONVENTION, m.completed_trap_convention);
+    println!("EXEMPTION (completed members) {}: differing parts {}", ingest::gates::mirrored::IMPRISON_CONVENTION, m.completed_imprison_convention);
     for (k, n) in &m.completed_opt_exempt {
         println!("EXEMPTION (completed members) {}: differing parts {}", k, n);
     }
@@ -262,6 +288,83 @@ fn main() {
     let bad = bad + c.mirror.flag_differ;
     let bad = bad + reveals_failed;
     let bad = bad + guess_failed;
+    if stopped_seconds.load(Ordering::Relaxed) {
+        let n = done.load(Ordering::Relaxed);
+        println!("STOPPED after {} units: not a pass (the next part starts at --first-game {})", n, from + n);
+        std::process::exit(2);
+    }
+    std::process::exit(if bad == 0 && !stop { 0 } else { 1 });
+}
+
+/// The section ONLINE alone: the games `from..end` read through the online reader; exits as the main run does.
+#[allow(clippy::too_many_arguments)]
+fn online_section(teams: &[Vec<cg_engine::sim::MonSpec>], set: &str, seed: u64, roster_leads: bool, from: usize, end: usize, threads: usize, cap: Duration, seconds_cap: Option<Duration>, mixed: bool, ex_file: Option<&str>, max_ex: usize) -> ! {
+    let start = Instant::now();
+    let next = AtomicUsize::new(from);
+    let done = AtomicUsize::new(0);
+    let stopped = AtomicBool::new(false);
+    let stopped_seconds = AtomicBool::new(false);
+    let total = Mutex::new((OnlineCounts::default(), Vec::<(usize, String, String)>::new()));
+    std::thread::scope(|s| {
+        for _ in 0..threads.max(1) {
+            s.spawn(|| {
+                let mut mine = OnlineCounts::default();
+                let mut ex: Vec<(usize, String, String)> = Vec::new();
+                loop {
+                    if seconds_cap.map_or(false, |c| start.elapsed() >= c) {
+                        stopped_seconds.store(true, Ordering::Relaxed);
+                        break;
+                    }
+                    if start.elapsed() >= cap {
+                        stopped.store(true, Ordering::Relaxed);
+                        break;
+                    }
+                    let k = next.fetch_add(1, Ordering::Relaxed);
+                    if k >= end {
+                        break;
+                    }
+                    let (a, b, picks, gseed) = game_of(seed, k, teams.len(), roster_leads);
+                    let pair = [teams[a].clone(), teams[b].clone()];
+                    let g = GameIn { teams: &pair, picks, seed: gseed, number: k, set };
+                    let (c, found) = run_online(&g, mixed);
+                    mine.merge(c);
+                    ex.extend(found.into_iter().map(|(x, y)| (k, x, y)));
+                    done.fetch_add(1, Ordering::Relaxed);
+                }
+                let mut t = total.lock().unwrap();
+                t.0.merge(mine);
+                t.1.extend(ex);
+            });
+        }
+    });
+    let (c, mut ex) = total.into_inner().unwrap();
+    println!("GAMES team file {} teams of six {}; seed {} threads {}; HP {}", set, teams.len(), seed, threads, if mixed { "mixed (the seat's own side exact, the other a percent)" } else { "public (a percent for both sides)" });
+    println!("GAMES numbered {} to {}", from, end - 1);
+    for (k, n) in c.n.iter().filter(|(k, _)| k.starts_with("games left out")) {
+        println!("ONLINE {} {}", k, n);
+    }
+    let (lines, bad) = ingest::gates::online::report_as(&c, "game");
+    for l in lines {
+        println!("{}", l);
+    }
+    if let Some(p) = ex_file {
+        // the first examples of each kind, in game order
+        ex.sort();
+        let mut per: std::collections::BTreeMap<String, usize> = Default::default();
+        let mut f = std::io::BufWriter::new(std::fs::File::create(p).expect("examples file"));
+        for (k, kind, text) in ex {
+            let n = per.entry(kind.clone()).or_default();
+            *n += 1;
+            if *n <= max_ex {
+                writeln!(f, "=== {} (game {})
+{}", kind, k, text).unwrap();
+            }
+        }
+    }
+    let stop = stopped.load(Ordering::Relaxed);
+    if stop {
+        println!("WARNING the wall-clock cap stopped the run: games finished {}", done.load(Ordering::Relaxed));
+    }
     if stopped_seconds.load(Ordering::Relaxed) {
         let n = done.load(Ordering::Relaxed);
         println!("STOPPED after {} units: not a pass (the next part starts at --first-game {})", n, from + n);

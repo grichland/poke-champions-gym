@@ -25,8 +25,9 @@ pub fn public(hp: u16, maxhp: u16) -> Hp {
 }
 
 /// The HP values in `1..=maxhp` that show percent `v` with colour `color`, as an inclusive range; `None` when
-/// no value shows it (a `20r` with `maxhp` not divisible by 5, a `50y` with an odd `maxhp`, or a value the
-/// rule never prints, such as a plain 20).
+/// no value shows it (a `20r` with `maxhp` not divisible by 5, a `50y` with an odd `maxhp`, or a colour the
+/// rule never prints). A 20 or 50 with no colour letter (a reader that cannot see it) allows the values of
+/// both colours.
 pub fn values(v: u16, color: Option<char>, maxhp: u16) -> Option<(u16, u16)> {
     let m = maxhp as u32;
     let v = v as u32;
@@ -41,7 +42,6 @@ pub fn values(v: u16, color: Option<char>, maxhp: u16) -> Option<(u16, u16)> {
         (20, Some('r')) => hi = hi.min(m / 5),
         (50, Some('g')) => lo = lo.max(m / 2 + 1),
         (50, Some('y')) => hi = hi.min(m / 2),
-        (20, _) | (50, _) => return None,
         (_, None) => {}
         _ => return None,
     }
@@ -70,6 +70,26 @@ pub fn fill(v: u16, color: Option<char>, maxhp: u16) -> u16 {
 /// The fill of `fill` was a fallback (no HP of this build shows the value): counted by the tools.
 pub fn fill_is_empty(v: u16, color: Option<char>, maxhp: u16) -> bool {
     values(v, color, maxhp).is_none()
+}
+
+/// A protocol line with the colour letter of every HP field taken out (`20/100y` reads `20/100`), as a reader
+/// that cannot see the colour sends it. Other fields are left as they are.
+pub fn strip_colour(line: &str) -> String {
+    let field = |f: &str| -> String {
+        let (num, rest) = f.split_once(' ').map_or((f, None), |(a, b)| (a, Some(b)));
+        let Some((hp, max)) = num.split_once('/') else { return f.to_string() };
+        let mut cs = max.chars();
+        let last = cs.next_back();
+        let digits = |x: &str| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit());
+        match last {
+            Some('r' | 'y' | 'g') if digits(hp) && digits(cs.as_str()) => {
+                let bare = format!("{}/{}", hp, cs.as_str());
+                rest.map_or(bare.clone(), |r| format!("{} {}", bare, r))
+            }
+            _ => f.to_string(),
+        }
+    };
+    line.split('|').map(field).collect::<Vec<_>>().join("|")
 }
 
 #[cfg(test)]
@@ -214,7 +234,30 @@ mod tests {
         assert_eq!(values(50, Some('y'), 200), Some((100, 100)));
         assert_eq!(values(50, Some('g'), 200), Some((101, 101)));
         assert_eq!(values(100, None, 200), Some((200, 200)));
-        assert_eq!(values(20, None, 200), None);
+        // a colour letter the rule never prints at 20 or 50
+        assert_eq!(values(20, Some('g'), 200), None);
+        assert_eq!(values(50, Some('r'), 200), None);
+    }
+
+    #[test]
+    fn no_colour_at_20_and_50_is_the_union_of_both() {
+        for m in 100u16..=400 {
+            for v in [20u16, 50] {
+                let (a, b) = if v == 20 { ('r', 'y') } else { ('y', 'g') };
+                let lo = values(v, Some(a), m).or(values(v, Some(b), m)).unwrap().0;
+                let hi = values(v, Some(b), m).or(values(v, Some(a), m)).unwrap().1;
+                assert_eq!(values(v, None, m), Some((lo, hi)), "{} {}", v, m);
+                // every HP that shows the percent with either colour is allowed, and no other
+                for h in 1..=m {
+                    let Hp::Value { hp, color, .. } = public(h, m) else { continue };
+                    let inside = (lo..=hi).contains(&h);
+                    assert_eq!(hp == v && color.is_some(), inside, "{} {} {}", v, m, h);
+                }
+                // the fill is the middle of the union, never the top of the lower colour's values
+                assert_eq!(fill(v, None, m), lo + (hi - lo) / 2);
+                assert!(!fill_is_empty(v, None, m));
+            }
+        }
     }
 
     #[test]
@@ -226,5 +269,15 @@ mod tests {
         assert!(fill_is_empty(50, Some('y'), 161));
         assert_eq!(fill(50, Some('y'), 161), 80);
         assert!(!fill_is_empty(50, Some('y'), 160));
+    }
+
+    #[test]
+    fn strip_colour_takes_out_the_letter_of_hp_fields_only() {
+        assert_eq!(strip_colour("|-damage|p2a: Pikachu|20/100y"), "|-damage|p2a: Pikachu|20/100");
+        assert_eq!(strip_colour("|switch|p1a: Mew|Mew, L50|50/100g par"), "|switch|p1a: Mew|Mew, L50|50/100 par");
+        assert_eq!(strip_colour("|-heal|p1a: Mew|50/100r|[from] item: Leftovers"), "|-heal|p1a: Mew|50/100|[from] item: Leftovers");
+        for same in ["|-damage|p2a: Pikachu|21/100", "|-damage|p2a: Pikachu|0 fnt", "|move|p1a: Mew|Psychic|p2a: Ditto", "|", "|-damage|p1a: Mew|120/341"] {
+            assert_eq!(strip_colour(same), same);
+        }
     }
 }

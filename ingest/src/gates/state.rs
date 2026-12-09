@@ -117,8 +117,15 @@ pub const EXEMPT_FLINCH_LEAVING: &str = "a flinch on a Pokémon that leaves at a
 /// A side condition's order made after a failed item swap with a hidden target, in a game where that fill was
 /// made: its rank follows the fill.
 pub const EXEMPT_ORDER_AFTER_SWAP: &str = "a side condition's order made after a failed item swap with a hidden target";
-/// The same for an ability or item order outside the fill's own side (proposed, still a mismatch).
-pub const PROPOSED_ORDER_AFTER_SWAP: &str = "an ability or item order made after a failed item swap with a hidden target, on the other side";
+/// An ability or item order made after a failed item swap with a hidden target, outside the fill's own side:
+/// its rank follows the place of the swap's unknown stamp, so it is compared by its order against every known
+/// entry (the candidates' item orders left out). Equal so: counted on its own line, not a mismatch.
+pub const RELATIVE_AFTER_SWAP: &str = "an ability or item order made after a failed item swap with a hidden target, on the other side, compared by the relative order of the known entries";
+/// The same where a known entry stands in another order against it (a mismatch, must be 0).
+pub const OUT_KNOWN_ORDER: &str = "a known pair of effect orders in another relative order after a failed item swap with a hidden target";
+/// The turn-start flags a lock sets (the trap, the other moves disabled) under a rampage lock taken as ended
+/// whose user fainted, was forced out or saw the game end first (proposed, still a mismatch).
+pub const PROPOSED_GONE_FLAGS: &str = "the trap and disabled flags of a rampage lock taken as ended, its user gone or the game over before its next action";
 /// The table's rule for Substitute: full when made, exempt afterwards.
 pub const EXEMPT_SUB_HP: &str = crate::build::SUB_HIT;
 
@@ -298,8 +305,21 @@ pub(crate) fn classify(all: Vec<crate::diff::Diff>, fills: &[crate::build::Fill]
             continue;
         }
         let cov: Vec<&crate::build::Fill> = fills.iter().filter(|f| fill_covers(f, &d)).collect();
+        // on the other side, compared by the relative order of the known entries (the swap's unknown stamp left
+        // out)
         if cov.is_empty() && (d.field == "mon.ab_order" || d.field == "mon.item_order") && after_swap {
-            *proposed.entry(PROPOSED_ORDER_AFTER_SWAP.to_string()).or_default() += 1;
+            if known_order_same(a, b, &d, fills) {
+                ex(RELATIVE_AFTER_SWAP);
+                continue;
+            }
+            off(OUT_KNOWN_ORDER);
+            out.push(d);
+            continue;
+        }
+        let gone_flags = (d.field == "mon.trapped" || d.field == "mon.moves.disabled")
+            && fills.iter().any(|f| f.rule == crate::build::LOCK_GONE && f.mv.map_or(false, |k| at_fill(&d.at, f.side, k)));
+        if cov.is_empty() && gone_flags {
+            *proposed.entry(PROPOSED_GONE_FLAGS.to_string()).or_default() += 1;
         }
         if let Some(f) = cov.first() {
             let (side, slot) = (f.side as usize, f.at as usize);
@@ -316,6 +336,10 @@ pub(crate) fn classify(all: Vec<crate::diff::Diff>, fills: &[crate::build::Fill]
                     (None, None) | (Some(Lock::Charge), Some(Lock::Charge)) => ex(crate::build::fill_text(f.rule)),
                     (Some(Lock::Recharge), Some(Lock::Recharge)) => ex(crate::build::fill_text(TLOC_RECHARGE)),
                     (Some(Lock::Random(false)), Some(Lock::Random(false))) => ex(crate::build::fill_text(TLOC_RANDOM_LOCK)),
+                    // drawn while a commanding Pokémon on the foe side kept every line from showing it
+                    (Some(Lock::Random(true)), Some(Lock::Random(true))) if f.cap == 1 && (f.rule == crate::build::TLOC_DRAWN || f.rule == crate::build::TLOC_KEPT) => {
+                        ex(crate::build::fill_text(crate::build::COMMANDING_DRAW))
+                    }
                     (Some(Lock::Random(true)), Some(Lock::Random(true))) => {
                         *proposed.entry(TLOC_LOCK_READ.to_string()).or_default() += 1;
                         out.push(d);
@@ -371,6 +395,18 @@ pub(crate) fn classify(all: Vec<crate::diff::Diff>, fills: &[crate::build::Fill]
         out.push(d);
     }
     out
+}
+
+/// An effect order's place (`d`) stands against every other known order in the same relative order in both
+/// States; the item orders of a failed item swap's candidates are the swap's unknown stamps, left out.
+fn known_order_same(a: &State, b: &State, d: &crate::diff::Diff, fills: &[crate::build::Fill]) -> bool {
+    let unknown: Vec<String> = fills.iter().filter(|f| f.rule == crate::build::TRICK_UNSEEN).map(|f| format!("p{} slot {}", f.side + 1, f.at)).collect();
+    let (x, y) = (crate::diff::orders(a), crate::diff::orders(b));
+    if x.len() != y.len() || x.iter().zip(&y).any(|(p, q)| p.0 != q.0 || p.1 != q.1) {
+        return false;
+    }
+    let Some(i) = x.iter().position(|e| e.0 == d.field && e.1 == d.at) else { return false };
+    (0..x.len()).filter(|&j| j != i && !(x[j].0 == "mon.item_order" && unknown.contains(&x[j].1))).all(|j| x[i].2.cmp(&x[j].2) == y[i].2.cmp(&y[j].2))
 }
 
 /// The number of an order compared by rank (`rank R (V)`).
@@ -533,8 +569,8 @@ fn percent_damage(built: &crate::build::Built, truth: &State, raw: Vec<crate::di
 const LOCK_PARTS: [&str; 5] = ["moves", "targets", "mega", "switches", "trapped"];
 
 /// The options of two States compared part by part at every position. At a position where the built State's
-/// lock is a fill (a rampage use by a Pokémon already confused, its next action stopped), the parts that follow
-/// from the lock (`LOCK_PARTS`) are that fill's exemption, counted by its name and the part.
+/// lock is a fill (a rampage use by a Pokémon already confused, its next action stopped or never come), the
+/// parts that follow from the lock (`LOCK_PARTS`) are that fill's exemption, counted by its name and the part.
 pub(crate) fn options(a: &[DSideOptions; 2], b: &[DSideOptions; 2], c: &mut StateCounts, fills: &[crate::build::Fill]) -> Vec<String> {
     let mut parts = Vec::new();
     for side in 0..2 {
@@ -558,11 +594,11 @@ pub(crate) fn options(a: &[DSideOptions; 2], b: &[DSideOptions; 2], c: &mut Stat
                 ("hidden moves", x.hidden_moves == y.hidden_moves),
                 ("pass", x.pass == y.pass),
             ];
-            let lock_fill = fills.iter().any(|f| f.rule == crate::build::LOCK_STOPPED && f.side as usize == side && f.at as usize == pos);
+            let lock_fill = fills.iter().find(|f| (f.rule == crate::build::LOCK_STOPPED || f.rule == crate::build::LOCK_GONE) && f.side as usize == side && f.at as usize == pos);
             let mut same = true;
             for (k, ok) in checks {
-                if !ok && lock_fill && LOCK_PARTS.contains(&k) {
-                    *c.opt_exempt.entry(format!("{}, part {}", crate::build::fill_text(crate::build::LOCK_STOPPED), k)).or_default() += 1;
+                if let (false, Some(f), true) = (ok, lock_fill, LOCK_PARTS.contains(&k)) {
+                    *c.opt_exempt.entry(format!("{}, part {}", crate::build::fill_text(f.rule), k)).or_default() += 1;
                     continue;
                 }
                 if !ok {
@@ -1074,7 +1110,7 @@ mod tests {
     }
 
     #[test]
-    fn a_side_order_made_after_a_failed_hidden_item_swap_is_exempt_and_other_orders_are_only_proposed() {
+    fn a_side_order_made_after_a_failed_hidden_item_swap_is_exempt_and_other_orders_are_compared_by_relative_order() {
         use crate::build::{Fill, TRICK_UNSEEN};
         let st = State::default();
         let o = |field: &'static str, at: &str, a: u16, b: u16| Diff { field, at: at.into(), a: format!("rank 3 ({})", a), b: format!("rank 2 ({})", b) };
@@ -1085,11 +1121,12 @@ mod tests {
         // a swap at order 13 whose fill is on side 2: the side order made after it is exempt, the one before
         // counts; the ability order on side 1 is proposed and still counts; side 2's is the fill's own
         let fills = [Fill { cap: 13, ..Fill::new(TRICK_UNSEEN, 1, 1) }];
-        let (mut ex, mut pr) = (BTreeMap::new(), BTreeMap::new());
-        let out = classify(all(), &fills, &mut ex, &mut pr, &mut BTreeMap::new(), None, &st, &st);
+        let (mut ex, mut pr, mut out_c) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        let out = classify(all(), &fills, &mut ex, &mut pr, &mut out_c, None, &st, &st);
         assert_eq!(out.iter().map(|x| x.at.as_str()).collect::<Vec<_>>(), ["p1 tailwind", "p1 slot 3"]);
         assert_eq!(ex.get(EXEMPT_ORDER_AFTER_SWAP), Some(&1));
-        assert_eq!(pr.get(PROPOSED_ORDER_AFTER_SWAP), Some(&1));
+        // the ability order on side 1 has no known place in these States to compare by: it counts
+        assert_eq!(out_c.get(OUT_KNOWN_ORDER), Some(&1));
         assert_eq!(ex.get(crate::build::fill_text(TRICK_UNSEEN)), Some(&1));
     }
 
@@ -1147,5 +1184,80 @@ mod tests {
         assert_eq!(c.opt_by_field.get("hidden moves"), Some(&1));
         assert_eq!(c.opt_by_field.get("moves"), Some(&1));
         assert_eq!(parts.len(), 2);
+    }
+
+    #[test]
+    fn a_lock_left_open_by_a_user_gone_exempts_the_five_lock_parts_by_its_own_name() {
+        use crate::build::{Fill, LOCK_GONE};
+        let (mut a, b) = ([DSideOptions::default(); 2], [DSideOptions::default(); 2]);
+        a[1].pos[0].moves[1] = true;
+        a[1].pos[0].targets[1] = 13;
+        a[1].pos[0].mega = true;
+        a[1].pos[0].switches[2] = true;
+        a[1].pos[0].trapped = true;
+        a[1].pos[0].struggle = true;
+        a[1].pos[1].moves[0] = true;
+        let fills = [Fill { mv: Some(0), ..Fill::new(LOCK_GONE, 1, 0) }];
+        let mut c = StateCounts::default();
+        let parts = options(&a, &b, &mut c, &fills);
+        let name = crate::build::fill_text(LOCK_GONE);
+        for k in LOCK_PARTS {
+            assert_eq!(c.opt_exempt.get(&format!("{}, part {}", name, k)), Some(&1), "{}", k);
+        }
+        assert_eq!(c.opt_exempt.len(), 5);
+        // a part a lock does not set, and the other position, still count
+        assert_eq!(c.opt_by_field.get("struggle"), Some(&1));
+        assert_eq!(c.opt_by_field.get("moves"), Some(&1));
+        assert_eq!(parts.len(), 2);
+    }
+
+    #[test]
+    fn the_flags_of_a_lock_left_open_by_a_user_gone_are_proposed_and_stay_mismatches() {
+        use crate::build::{Fill, LOCK_GONE};
+        let st = State::default();
+        let fills = [Fill { mv: Some(2), ..Fill::new(LOCK_GONE, 1, 0) }];
+        let all = vec![d("mon.trapped", "p2 slot 2"), d("mon.moves.disabled", "p2 slot 2 move 1"), d("mon.trapped", "p2 slot 1")];
+        let (mut ex, mut pr) = (BTreeMap::new(), BTreeMap::new());
+        let out = classify(all, &fills, &mut ex, &mut pr, &mut BTreeMap::new(), None, &st, &st);
+        assert_eq!(out.len(), 3);
+        assert!(ex.is_empty());
+        assert_eq!(pr.get(PROPOSED_GONE_FLAGS), Some(&2));
+    }
+
+    #[test]
+    fn orders_after_a_failed_swap_on_the_other_side_are_compared_by_the_relative_order_of_the_known_entries() {
+        use crate::build::{Fill, TRICK_UNSEEN};
+        // the swap at order 10; its candidate (side 1, slot 0) keeps its stamp in one State and loses it in the
+        // other, which moves the ranks of the orders made after it on side 0
+        let mut a = State::default();
+        a.team_n = 2;
+        let (s0, s1) = (0usize, 1usize);
+        a.sides[s0].mons[0].item_order = 12;
+        a.sides[s0].mons[1].ab_order = 14;
+        a.sides[s1].mons[0].item_order = 11;
+        a.sides[s1].mons[1].item_order = 3;
+        a.effect_order = 20;
+        let mut b = a;
+        b.sides[s1].mons[0].item_order = 0;
+        let fills = [Fill { cap: 10, ..Fill::new(TRICK_UNSEEN, 1, 0) }];
+        let diffs: Vec<Diff> = crate::diff::all_diffs(&a, &b).into_iter().filter(|x| x.at.starts_with("p1 ")).collect();
+        assert!(!diffs.is_empty());
+        let (mut ex, mut pr, mut out_c) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        let out = classify(diffs.clone(), &fills, &mut ex, &mut pr, &mut out_c, None, &a, &b);
+        assert!(out.is_empty(), "{:?}", out);
+        assert_eq!(ex.get(RELATIVE_AFTER_SWAP), Some(&diffs.len()));
+        // a known pair in another order: a mismatch on its own line
+        let mut c = b;
+        c.sides[s0].mons[0].item_order = 15;
+        let diffs: Vec<Diff> = crate::diff::all_diffs(&a, &c).into_iter().filter(|x| x.at.starts_with("p1 ")).collect();
+        let (mut ex, mut out_c) = (BTreeMap::new(), BTreeMap::new());
+        let out = classify(diffs, &fills, &mut ex, &mut pr, &mut out_c, None, &a, &c);
+        assert!(!out.is_empty());
+        assert!(out_c.get(OUT_KNOWN_ORDER).copied().unwrap_or(0) > 0);
+        // with no swap in the game the orders are compared by rank as before
+        let (mut ex, mut out_c) = (BTreeMap::new(), BTreeMap::new());
+        let diffs: Vec<Diff> = crate::diff::all_diffs(&a, &b).into_iter().filter(|x| x.at.starts_with("p1 ")).collect();
+        assert_eq!(classify(diffs.clone(), &[], &mut ex, &mut pr, &mut out_c, None, &a, &b).len(), diffs.len());
+        assert!(ex.is_empty());
     }
 }

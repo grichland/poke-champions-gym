@@ -576,11 +576,11 @@ fn split(text: &str) -> Result<Raw<'_>, String> {
     let kind = parts.next().unwrap_or("");
     let mut args = Vec::new();
     let mut tags = Tags::none();
-    for p in parts {
+    for (i, p) in parts.enumerate() {
         if p.starts_with('[') {
-            tags.push(Tag::parse(p).ok_or_else(|| format!("bad tag {:?}", p))?);
+            tags.push(Tag::parse(p).ok_or_else(|| format!("bad tag at field {}", i + 1))?);
         } else if !tags.is_empty() {
-            return Err(format!("an argument after a tag: {:?}", p));
+            return Err(format!("an argument after a tag at field {}", i + 1));
         } else {
             args.push(p);
         }
@@ -594,7 +594,11 @@ impl<'a> Raw<'a> {
     }
     fn who(&self, i: usize) -> Result<Ident, String> {
         let a = self.arg(i)?;
-        Ident::parse(a).ok_or_else(|| format!("{}: bad ident {:?}", self.kind, a))
+        Ident::parse(a).ok_or_else(|| self.bad("ident", i))
+    }
+    /// An error that names the kind and the argument, never the text.
+    fn bad(&self, what: &str, i: usize) -> String {
+        format!("{}: bad {} at argument {}", self.kind, what, i + 1)
     }
     fn rest(&self, from: usize) -> Vec<String> {
         self.args.iter().skip(from).map(|s| s.to_string()).collect()
@@ -604,6 +608,13 @@ impl<'a> Raw<'a> {
             return Err(format!("{}: {} arguments, at most {}", self.kind, self.args.len(), n));
         }
         Ok(())
+    }
+    /// No argument but empty ones (`|start|`, `|upkeep|` as a controller writes them).
+    fn only_empty(&self) -> Result<(), String> {
+        match self.args.iter().position(|a| !a.is_empty()) {
+            Some(i) => Err(format!("{}: an argument at {}, none allowed", self.kind, i + 1)),
+            None => Ok(()),
+        }
     }
     fn who_line(&self) -> Result<WhoLine, String> {
         self.at_most(1)?;
@@ -615,7 +626,7 @@ impl<'a> Raw<'a> {
     fn hp_line(&self) -> Result<HpLine, String> {
         self.at_most(2)?;
         let h = self.arg(1)?;
-        Ok(HpLine { who: self.who(0)?, hp: HpStatus::parse(h).ok_or_else(|| format!("{}: bad HP {:?}", self.kind, h))?, tags: self.tags.clone() })
+        Ok(HpLine { who: self.who(0)?, hp: HpStatus::parse(h).ok_or_else(|| self.bad("HP", 1))?, tags: self.tags.clone() })
     }
     fn boost_line(&self) -> Result<BoostLine, String> {
         self.at_most(3)?;
@@ -623,7 +634,7 @@ impl<'a> Raw<'a> {
         Ok(BoostLine {
             who: self.who(0)?,
             stat: self.arg(1)?.to_string(),
-            n: n.parse().map_err(|_| format!("{}: bad number {:?}", self.kind, n))?,
+            n: n.parse().map_err(|_| self.bad("number", 2))?,
             tags: self.tags.clone(),
         })
     }
@@ -634,26 +645,26 @@ impl<'a> Raw<'a> {
     fn side_line(&self) -> Result<SideLine, String> {
         self.at_most(2)?;
         let s = self.arg(0)?;
-        Ok(SideLine { side: SideRef::parse(s).ok_or_else(|| format!("{}: bad side {:?}", self.kind, s))?, effect: self.arg(1)?.to_string(), tags: self.tags.clone() })
+        Ok(SideLine { side: SideRef::parse(s).ok_or_else(|| self.bad("side", 0))?, effect: self.arg(1)?.to_string(), tags: self.tags.clone() })
     }
     fn side_id(&self, i: usize) -> Result<u8, String> {
         let s = self.arg(i)?;
         match side_pos(s) {
             Some((side, None)) => Ok(side),
-            _ => Err(format!("{}: bad side {:?}", self.kind, s)),
+            _ => Err(self.bad("side", i)),
         }
     }
     fn details(&self, i: usize) -> Result<Details, String> {
         let s = self.arg(i)?;
-        Details::parse(s).ok_or_else(|| format!("{}: bad details {:?}", self.kind, s))
+        Details::parse(s).ok_or_else(|| self.bad("details", i))
     }
     fn number<T: std::str::FromStr>(&self, i: usize) -> Result<T, String> {
         let s = self.arg(i)?;
-        s.parse().map_err(|_| format!("{}: bad number {:?}", self.kind, s))
+        s.parse().map_err(|_| self.bad("number", i))
     }
     fn status(&self, i: usize) -> Result<Status, String> {
         let s = self.arg(i)?;
-        status_from_word(s).ok_or_else(|| format!("{}: bad status {:?}", self.kind, s))
+        status_from_word(s).ok_or_else(|| self.bad("status", i))
     }
 }
 
@@ -682,7 +693,7 @@ pub fn parse(text: &str) -> Result<Line, String> {
     let t = || r.tags.clone();
     let line = match r.kind {
         "start" => {
-            r.at_most(0)?;
+            r.only_empty()?;
             Line::Start
         }
         "clearpoke" => {
@@ -699,7 +710,7 @@ pub fn parse(text: &str) -> Result<Line, String> {
             Line::Turn(r.number(0)?)
         }
         "upkeep" => {
-            r.at_most(0)?;
+            r.only_empty()?;
             Line::Upkeep
         }
         "win" => Line::Win(r.rest(0).join("|")),
@@ -716,7 +727,7 @@ pub fn parse(text: &str) -> Result<Line, String> {
             };
             r.at_most(3)?;
             let hp = match r.args.get(2) {
-                Some(h) => Some(HpStatus::parse(h).ok_or_else(|| format!("{}: bad HP {:?}", r.kind, h))?),
+                Some(h) => Some(HpStatus::parse(h).ok_or_else(|| r.bad("HP", 2))?),
                 None => None,
             };
             Line::Switch { kind, who: r.who(0)?, details: r.details(1)?, hp, tags: t() }
@@ -739,7 +750,7 @@ pub fn parse(text: &str) -> Result<Line, String> {
             let target = match r.args.get(2).copied().unwrap_or("") {
                 "" => MoveTarget::None,
                 "null" => MoveTarget::Null,
-                s => MoveTarget::Who(Ident::parse(s).ok_or_else(|| format!("move: bad target {:?}", s))?),
+                s => MoveTarget::Who(Ident::parse(s).ok_or_else(|| r.bad("target", 2))?),
             };
             Line::Move { user: r.who(0)?, mv: r.arg(1)?.to_string(), target, tags: t() }
         }
@@ -808,7 +819,7 @@ pub fn parse(text: &str) -> Result<Line, String> {
         "-miss" => {
             r.at_most(2)?;
             let target = match r.args.get(1) {
-                Some(s) => Some(Ident::parse(s).ok_or_else(|| format!("-miss: bad target {:?}", s))?),
+                Some(s) => Some(Ident::parse(s).ok_or_else(|| r.bad("target", 1))?),
                 None => None,
             };
             Line::Miss { who: r.who(0)?, target, tags: t() }
@@ -818,7 +829,7 @@ pub fn parse(text: &str) -> Result<Line, String> {
         "-notarget" => {
             r.at_most(1)?;
             let who = match r.args.first() {
-                Some(s) if !s.is_empty() => Some(Ident::parse(s).ok_or_else(|| format!("-notarget: bad ident {:?}", s))?),
+                Some(s) if !s.is_empty() => Some(Ident::parse(s).ok_or_else(|| r.bad("ident", 0))?),
                 _ => None,
             };
             Line::NoTarget { who, tags: t() }
@@ -829,7 +840,7 @@ pub fn parse(text: &str) -> Result<Line, String> {
         }
         "-zpower" => Line::ZPower(r.who_line()?),
         "-zbroken" => Line::ZBroken(r.who_line()?),
-        k => return Err(format!("unknown kind {:?}", k)),
+        _ => return Err("unknown kind".to_string()),
     };
     Ok(line)
 }
@@ -1396,6 +1407,57 @@ mod tests {
         assert_eq!(spread, vec![Slot { side: 0, pos: 1 }, Slot { side: 1, pos: 0 }, Slot { side: 1, pos: 1 }]);
         // an argument after a tag is an error
         assert!(parse("|-damage|p1a: Garchomp|[silent]|50/100").is_err());
+    }
+
+    #[test]
+    fn errors_never_quote_the_line() {
+        const M: &str = "SECRETMARK";
+        let cases = [
+            format!("|-damage|p1a: Garchomp|{}", M),
+            format!("|-heal|p1a: Garchomp|1/2/3{}", M),
+            format!("|switch|p1a: Garchomp|Garchomp, L50|{}", M),
+            format!("|switch|p1a: Garchomp|, {}|100/100", M),
+            format!("|move|{}|Protect", M),
+            format!("|move|p1a: Garchomp|Protect|{}", M),
+            format!("|-miss|p1a: Garchomp|{}", M),
+            format!("|-notarget|{}", M),
+            format!("|-status|p1a: Mew|{}", M),
+            format!("|-boost|p1a: Mew|atk|{}", M),
+            format!("|-hitcount|p1a: Mew|{}", M),
+            format!("|turn|{}", M),
+            format!("|swap|p1a: Mew|{}", M),
+            format!("|-sidestart|{}|move: Tailwind", M),
+            format!("|poke|{}|Mew, L50|", M),
+            format!("|poke|p1|, {}|", M),
+            format!("|teamsize|{}|4", M),
+            format!("|teamsize|p1|{}", M),
+            format!("|teampreview|{}", M),
+            format!("|move|p1a: Mew|Protect|[{}", M),
+            format!("|move|p1a: Mew|Protect|[still]|{}", M),
+            format!("|{}|p1a: Mew", M),
+            format!("|turn|3|{}", M),
+            format!("|upkeep|{}", M),
+        ];
+        for c in &cases {
+            let e = parse(c).expect_err(c);
+            assert!(!e.contains(M), "{} gave {}", c, e);
+        }
+    }
+
+    #[test]
+    fn only_start_and_upkeep_allow_empty_arguments() {
+        assert_eq!(parse("|start|").unwrap(), Line::Start);
+        assert_eq!(parse("|upkeep|").unwrap(), Line::Upkeep);
+        for bad in [
+            "|move|p1a: Garchomp|Protect|p1a: Garchomp||",
+            "|-damage|p1a: Garchomp|50/100||",
+            "|turn|3|",
+            "|clearpoke|",
+            "|-ohko|",
+            "|faint|p1a: Garchomp|",
+        ] {
+            assert!(parse(bad).is_err(), "{}", bad);
+        }
     }
 
     #[test]

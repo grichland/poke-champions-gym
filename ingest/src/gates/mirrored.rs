@@ -64,6 +64,9 @@ pub struct MirrorCounts {
     /// in the mirror check and in the second count
     pub trap_convention: usize,
     pub completed_trap_convention: usize,
+    /// the same for Imprison's hidden move entries (`IMPRISON_CONVENTION`)
+    pub imprison_convention: usize,
+    pub completed_imprison_convention: usize,
     /// options parts at a position whose lock is a fill no line settles, by the fill's name
     pub opt_exempt: BTreeMap<String, usize>,
     pub completed_opt_exempt: BTreeMap<String, usize>,
@@ -80,29 +83,43 @@ pub struct MirrorCounts {
 /// hidden switches counts as trapped there.
 pub const TRAP_CONVENTION: &str = "hidden-trap entries compared per side (the last position in play is a convention)";
 
-/// Both sides' options with the hidden-trap entries told: hidden switches become the trap.
-fn told(o: &[DSideOptions; 2]) -> [DSideOptions; 2] {
+/// The same convention for Imprison: `State::doubles_options` gives a move Imprison disables, not yet revealed,
+/// as a hidden move entry at the last position in play and as a plain disabled move elsewhere. Compared per
+/// side: a hidden move entry counts as the move disabled there (its move entry is off in both).
+pub const IMPRISON_CONVENTION: &str = "Imprison's hidden moves compared per side (the last position in play is a convention)";
+
+/// Both sides' options with the hidden entries told: hidden switches become the trap (`traps`), and hidden
+/// moves plain disabled moves (`imprison`).
+fn told(o: &[DSideOptions; 2], traps: bool, imprison: bool) -> [DSideOptions; 2] {
     let mut out = *o;
     for so in out.iter_mut() {
         for po in so.pos.iter_mut() {
-            if po.hidden_switches.iter().any(|x| *x) {
+            if traps && po.hidden_switches.iter().any(|x| *x) {
                 po.trapped = true;
                 po.hidden_switches = Default::default();
+            }
+            if imprison {
+                po.hidden_moves = Default::default();
             }
         }
     }
     out
 }
 
-/// The options parts differing with the hidden-trap entries compared per side, and the parts that differ only
-/// by where those entries are told.
-fn options_per_side(built: &[DSideOptions; 2], truth: &[DSideOptions; 2], c: &mut StateCounts, fills: &[crate::build::Fill]) -> (Vec<String>, usize) {
-    let mut raw = StateCounts::default();
-    options(built, truth, &mut raw, fills);
+/// The options parts differing with the hidden entries compared per side, and the parts that differ only by
+/// where those entries are told: (parts, hidden-trap entries, Imprison's hidden moves).
+fn options_per_side(built: &[DSideOptions; 2], truth: &[DSideOptions; 2], c: &mut StateCounts, fills: &[crate::build::Fill]) -> (Vec<String>, usize, usize) {
+    let count = |a: &[DSideOptions; 2], b: &[DSideOptions; 2]| {
+        let mut s = StateCounts::default();
+        options(a, b, &mut s, fills);
+        s.opt_by_field.values().sum::<usize>()
+    };
+    let raw = count(built, truth);
+    let traps = count(&told(built, true, false), &told(truth, true, false));
     let before = c.opt_by_field.values().sum::<usize>();
-    let parts = options(&told(built), &told(truth), c, fills);
+    let parts = options(&told(built, true, true), &told(truth, true, true), c, fills);
     let after = c.opt_by_field.values().sum::<usize>() - before;
-    (parts, raw.opt_by_field.values().sum::<usize>().saturating_sub(after))
+    (parts, raw.saturating_sub(traps), traps.saturating_sub(after))
 }
 
 impl MirrorCounts {
@@ -126,6 +143,8 @@ impl MirrorCounts {
         self.completed_faints_differ += o.completed_faints_differ;
         self.trap_convention += o.trap_convention;
         self.completed_trap_convention += o.completed_trap_convention;
+        self.imprison_convention += o.imprison_convention;
+        self.completed_imprison_convention += o.completed_imprison_convention;
         for (k, v) in o.opt_exempt {
             *self.opt_exempt.entry(k).or_default() += v;
         }
@@ -292,8 +311,9 @@ pub fn check(t: &TapeIn, plain: &[Step], c: &mut MirrorCounts, ex: Example) {
             ex(format!("mirror state {}{}", d.field, if extra > 0 { " (not in the plain read)" } else { "" }), format!("{} {}: built {} truth {}", label, d.at, d.a, d.b));
         }
         let mut scratch = StateCounts::default();
-        let (parts, conv) = options_per_side(&built.doubles_options(), &rl.options(&truth.doubles_options()), &mut scratch, &fills);
+        let (parts, conv, imprison) = options_per_side(&built.doubles_options(), &rl.options(&truth.doubles_options()), &mut scratch, &fills);
         c.trap_convention += conv;
+        c.imprison_convention += imprison;
         if !parts.is_empty() {
             let mut plain_scratch = StateCounts::default();
             let plain_differs = plain_b.as_ref().map_or(true, |p| !options_per_side(&p.state.doubles_options(), &truth.doubles_options(), &mut plain_scratch, &p.fills).0.is_empty());
@@ -367,8 +387,9 @@ pub(crate) fn completed(t: &TapeIn, lines: &[Line], c: &mut MirrorCounts, ex: Ex
         c.completed_decisions += 1;
         let rt = rl.state(truth);
         let mut scratch = StateCounts::default();
-        let (parts, conv) = options_per_side(&b.state.doubles_options(), &rl.options(&truth.doubles_options()), &mut scratch, &b.fills);
+        let (parts, conv, imprison) = options_per_side(&b.state.doubles_options(), &rl.options(&truth.doubles_options()), &mut scratch, &b.fills);
         c.completed_trap_convention += conv;
+        c.completed_imprison_convention += imprison;
         for (k, v) in scratch.opt_exempt.iter() {
             *c.completed_opt_exempt.entry(k.clone()).or_default() += v;
         }
@@ -397,12 +418,33 @@ mod tests {
         built[0].pos[1].hidden_switches[2] = true;
         truth[0].pos[1].trapped = true;
         let mut c = StateCounts::default();
-        let (parts, convention) = options_per_side(&built, &truth, &mut c, &[]);
+        let (parts, convention, _) = options_per_side(&built, &truth, &mut c, &[]);
         assert!(parts.is_empty());
         assert!(convention > 0);
         // a trap told on one side only still differs
         truth[0].pos[1].trapped = false;
-        let (parts, _) = options_per_side(&built, &truth, &mut c, &[]);
+        let (parts, _, _) = options_per_side(&built, &truth, &mut c, &[]);
         assert!(!parts.is_empty());
+    }
+
+    #[test]
+    fn imprisons_hidden_moves_told_at_the_last_position_compare_per_side_on_their_own_line() {
+        assert_eq!(crate::build::fill_text(crate::build::IMPRISON_CONVENTION), IMPRISON_CONVENTION);
+        // the move is off at both positions; the hidden entry sits at the last position of each frame
+        let mut built = [DSideOptions::default(); 2];
+        built[1].pos[0].moves = [true, false, true, true];
+        built[1].pos[1].moves = [true, true, false, true];
+        let mut truth = built;
+        built[1].pos[1].hidden_moves[2] = true;
+        truth[1].pos[0].hidden_moves[1] = true;
+        let mut c = StateCounts::default();
+        let (parts, traps, imprison) = options_per_side(&built, &truth, &mut c, &[]);
+        assert!(parts.is_empty());
+        assert_eq!((traps, imprison), (0, 2));
+        // a move usable in one State and disabled in the other still differs
+        truth[1].pos[1].moves[2] = true;
+        let (parts, _, _) = options_per_side(&built, &truth, &mut c, &[]);
+        assert_eq!(parts.len(), 1);
+        assert_eq!(c.opt_by_field.get("moves"), Some(&1));
     }
 }

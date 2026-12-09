@@ -1,17 +1,19 @@
-//! `ingest_tapes [--threads N] [--limit N] [--first-tape K] [--max-seconds N] [--expect-tapes N] [--examples N]
+//! `ingest_tapes [--threads N] [--limit N] [--first-tape K | --first-game K] [--max-seconds N] [--expect-tapes N] [--examples N]
 //! [--examples-file FILE] DIR...`:
 //! the line, writer and Follower checks over unpacked doubles tape folders (`target/doubles-<set>`): every line
 //! parses, parse then print gives the same text, the writer's lines equal the tape's, step by step, and the
 //! Follower reading the tape's lines gives the engine's rows, views, decisions and choices, and the picks. Prints the
 //! counts and exits with 1 when a count that must be 0 is not, or when the tapes read are not the number
 //! `--expect-tapes` gives; exits with 2 on bad arguments or a folder with no tapes. `--limit N` reads the first
-//! N tapes of each folder and says so. `--first-tape K` reads a part of the tapes of all folders in order, from
+//! N tapes of each folder and says so. `--first-tape K` (or `--first-game K`) reads a part of the tapes of all folders in order, from
 //! the K-th (from 0), `--limit N` of them (all the rest without it): parts read this way add up to the whole run,
 //! whose checks on the number of tapes, the play sample and the Shell Bell counts are judged on the sum.
-//! `--max-seconds N` stops taking tapes after N seconds: the finished tapes (always the first ones) are counted
-//! and printed, with the line `STOPPED after N units: not a pass`, and the tool exits with 2. With
+//! `--max-seconds N` (540 when not given, at most 600) stops taking tapes after N seconds: the finished tapes
+//! (always the first ones) are counted and printed, with the line `STOPPED after N units: not a pass`, and the
+//! tool exits with 2. With
 //! `INGEST_DUMP=<text>` set, every step whose label holds the text is written to the examples file as well (key
-//! `dump`).
+//! `dump`). The section ONLINE reads every followed tape line by line through the online reader as each seat,
+//! with a request at every point the offline reader gives, and compares the records (`gates::online`).
 
 use ingest::gates::report::{report_follow, report_state, PLAY_MIN_TAPES};
 use ingest::gates::{run_tape, Counts, EXEMPT_ACTIVATE, EXEMPT_HP_NO_LINE, EXEMPT_SINGLETURN, EXEMPT_SPREAD};
@@ -22,12 +24,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 const USAGE: &str =
-    "usage: ingest_tapes [--threads N] [--limit N] [--first-tape K] [--max-seconds N] [--expect-tapes N] [--examples N] [--examples-file FILE] DIR...";
+    "usage: ingest_tapes [--threads N] [--limit N] [--first-tape K | --first-game K] [--max-seconds N] [--expect-tapes N] [--examples N] [--examples-file FILE] DIR...";
 
 fn fail(msg: &str) -> ! {
     eprintln!("{}\n{}", msg, USAGE);
     std::process::exit(2);
 }
+
+/// The time cap of a run when none is given, and the most a run may be given.
+const DEFAULT_SECONDS: u64 = 540;
+const MAX_SECONDS: u64 = 600;
 
 fn number(args: &[String], i: usize) -> usize {
     let flag = &args[i];
@@ -40,7 +46,7 @@ fn main() {
     let mut threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let mut limit: Option<usize> = None;
     let mut first: Option<usize> = None;
-    let mut max_seconds: Option<u64> = None;
+    let mut max_seconds = DEFAULT_SECONDS;
     let mut expect: Option<usize> = None;
     let mut max_ex = 3usize;
     let mut ex_file: Option<String> = None;
@@ -50,8 +56,8 @@ fn main() {
         match args[i].as_str() {
             "--threads" => threads = number(&args, i),
             "--limit" => limit = Some(number(&args, i)),
-            "--first-tape" => first = Some(number(&args, i)),
-            "--max-seconds" => max_seconds = Some(number(&args, i) as u64),
+            "--first-tape" | "--first-game" => first = Some(number(&args, i)),
+            "--max-seconds" => max_seconds = number(&args, i) as u64,
             "--expect-tapes" => expect = Some(number(&args, i)),
             "--examples" => max_ex = number(&args, i),
             "--examples-file" => match args.get(i + 1) {
@@ -69,6 +75,9 @@ fn main() {
     }
     if dirs.is_empty() {
         fail("no tape folder given");
+    }
+    if max_seconds > MAX_SECONDS {
+        fail(&format!("--max-seconds {} is above the cap of {}", max_seconds, MAX_SECONDS));
     }
     let mut files = Vec::new();
     let mut empty = Vec::new();
@@ -97,7 +106,7 @@ fn main() {
         files = files[k..end].to_vec();
     }
     let start = std::time::Instant::now();
-    let cap = max_seconds.map(std::time::Duration::from_secs);
+    let cap = Some(std::time::Duration::from_secs(max_seconds));
     let next = AtomicUsize::new(0);
     let done = AtomicUsize::new(0);
     let stopped = std::sync::atomic::AtomicBool::new(false);
@@ -144,6 +153,11 @@ fn main() {
     bad += c.mirror.mismatches() + c.mirror.completed_mismatches() + c.mirror.flag_differ;
     let (reveals, failed) = ingest::reveal::check::report(&c.reveals, 0);
     for l in reveals {
+        println!("{}", neutral(&l, &dirs));
+    }
+    bad += failed;
+    let (online, failed) = ingest::gates::online::report(&c.online);
+    for l in online {
         println!("{}", neutral(&l, &dirs));
     }
     bad += failed;
@@ -268,9 +282,11 @@ fn report_mirror(m: &ingest::gates::mirrored::MirrorCounts) {
     for (k, n) in &m.snap_by_field {
         println!("  {:40} {}", k, n);
     }
-    for (k, n) in &m.snap_exempt {
+    for (k, n) in m.snap_exempt.iter().filter(|e| e.0 != ingest::gates::state::RELATIVE_AFTER_SWAP) {
         println!("EXEMPTION (mirror state) {}: differing paths {}", k, n);
     }
+    ingest::gates::report::zero_cases("EXEMPTION (mirror state)", &m.snap_exempt);
+    ingest::gates::report::relative_lines("MIRROR", &m.snap_exempt, &m.snap_outside);
     for (k, n) in &m.snap_proposed {
         println!("MIRROR proposed, not exempt (still mismatches): {}: differing paths {}", k, n);
     }
@@ -295,10 +311,14 @@ fn report_mirror(m: &ingest::gates::mirrored::MirrorCounts) {
     for (k, n) in &m.paths_vs_plain {
         println!("  {:40} {}", k, n);
     }
-    for (k, n) in &m.vs_plain_exempt {
+    for (k, n) in m.vs_plain_exempt.iter().filter(|e| e.0 != ingest::gates::state::RELATIVE_AFTER_SWAP) {
         println!("EXEMPTION (mirror against the plain read) {}: differing paths {}", k, n);
     }
+    if let Some(n) = m.vs_plain_exempt.get(ingest::gates::state::RELATIVE_AFTER_SWAP) {
+        println!("MIRROR against the plain read, {}: equal paths {}", ingest::gates::state::RELATIVE_AFTER_SWAP, n);
+    }
     println!("EXEMPTION (mirror options) {}: differing parts {}", ingest::gates::mirrored::TRAP_CONVENTION, m.trap_convention);
+    println!("EXEMPTION (mirror options) {}: differing parts {}", ingest::gates::mirrored::IMPRISON_CONVENTION, m.imprison_convention);
     for (k, n) in &m.opt_exempt {
         println!("EXEMPTION (mirror options) {}: differing parts {}", k, n);
     }
@@ -313,6 +333,7 @@ fn report_mirror(m: &ingest::gates::mirrored::MirrorCounts) {
         println!("  options {:32} {}", k, n);
     }
     println!("EXEMPTION (mirror, completed members) {}: differing parts {}", ingest::gates::mirrored::TRAP_CONVENTION, m.completed_trap_convention);
+    println!("EXEMPTION (mirror, completed members) {}: differing parts {}", ingest::gates::mirrored::IMPRISON_CONVENTION, m.completed_imprison_convention);
     for (k, n) in &m.completed_opt_exempt {
         println!("EXEMPTION (mirror, completed members) {}: differing parts {}", k, n);
     }

@@ -1773,3 +1773,110 @@ fn a_build_error_starts_with_its_class_word() {
         assert!(!e.contains("Garchomp") && !e.contains("Earthquake"));
     }
 }
+
+/// Garchomp with Encore (eight PP at most) and both foes with Pressure.
+fn encore_sheets(t: &mut [Vec<MonSpec>; 2]) {
+    t[0][0].moves[3] = mv("Encore");
+    t[1][1].ability = abilities::PRESSURE;
+}
+
+/// Turns of Garchomp's Encore: `None` with the target hidden, `Some(pos)` at that foe position.
+fn encore_turns(uses: &[Option<&str>]) -> Vec<Step> {
+    let mut v: Vec<String> = Vec::new();
+    for (k, u) in uses.iter().enumerate() {
+        v.push("|".into());
+        match u {
+            None => {
+                v.push("|move|p1a: Garchomp|Encore||[still]".into());
+                v.push("|-fail|p1a: Garchomp".into());
+            }
+            Some(p) => {
+                let name = if *p == "a" { "Incineroar" } else { "Sinistcha" };
+                v.push(format!("|move|p1a: Garchomp|Encore|p2{}: {}", p, name));
+                v.push(format!("|-fail|p2{}: {}", p, name));
+            }
+        }
+        v.push("|".into());
+        v.push("|upkeep".into());
+        v.push(format!("|turn|{}", k + 2));
+    }
+    let body: Vec<&str> = v.iter().map(String::as_str).collect();
+    follow(&body)
+}
+
+#[test]
+fn a_later_use_gives_back_a_pressure_point_taken_on_a_hidden_target() {
+    // one hidden use (every foe with Pressure, the ally a possible target), three at a foe with Pressure, then
+    // one more use: with the point taken the slot would have had no PP left for it
+    let s = encore_turns(&[None, Some("b"), Some("b"), Some("b"), Some("b")]);
+    for (turn, left) in [(2, 7), (5, 1)] {
+        let b = built_with(&s, turn_step(&s, turn), encore_sheets);
+        let (now, max) = pp(&b.state, 0, 0, "Encore");
+        assert_eq!((max, now), (8, left), "turn {}", turn);
+        // settled: the only point the fill took had to be given back
+        assert!(b.fills.iter().all(|f| f.rule != PRESSURE_UNSEEN), "turn {}", turn);
+    }
+    // no later use rules it out: the point stays taken, a fill that may be one below
+    let s = encore_turns(&[None, Some("b")]);
+    let b = built_with(&s, turn_step(&s, 3), encore_sheets);
+    assert_eq!(pp(&b.state, 0, 0, "Encore").0, 8 - 2 - 2);
+    assert!(b.fills.iter().any(|f| f.rule == PRESSURE_UNSEEN && f.bound == (0, 1)));
+}
+
+#[test]
+fn a_point_given_back_among_several_that_could_have_been_is_a_fill_that_may_be_one_above() {
+    // two hidden uses, two at a foe with Pressure, then a use that needs one of the two points back
+    let s = encore_turns(&[None, None, Some("b"), Some("b"), Some("b")]);
+    let b = built_with(&s, turn_step(&s, 6), encore_sheets);
+    let (now, _) = pp(&b.state, 0, 0, "Encore");
+    // 8 less 2 (the first hidden use) less 1 (the second, given back) less 2 and 2 and 2, at least 0
+    assert_eq!(now, 0);
+    let b = built_with(&s, turn_step(&s, 5), encore_sheets);
+    assert_eq!(pp(&b.state, 0, 0, "Encore").0, 1);
+    let bounds: Vec<(u8, u8)> = b.fills.iter().filter(|f| f.rule == PRESSURE_UNSEEN).map(|f| f.bound).collect();
+    assert_eq!(bounds, [(0, 1), (1, 0)]);
+}
+
+#[cfg(feature = "harness")]
+#[test]
+fn a_drawn_location_hidden_by_a_commanding_pokemon_is_its_own_case_for_a_stalwart_lock() {
+    use crate::gates::state::classify;
+    // Incineroar with Stalwart and Outrage: drawn at the turn's start between Garchomp and Kingambit; both
+    // leave for Tatsugiri and Dondozo, Tatsugiri commands, and the line names Dondozo
+    let s = follow(&[
+        "|",
+        "|switch|p1a: Tatsugiri|Tatsugiri, L50|100/100",
+        "|switch|p1b: Dondozo|Dondozo, L50|100/100",
+        "|-activate|p1a: Tatsugiri|ability: Commander|[of] p1b: Dondozo",
+        "|move|p2a: Incineroar|Outrage|p1b: Dondozo",
+        "|-damage|p1b: Dondozo|80/100",
+        "|",
+        "|upkeep",
+        "|turn|2",
+    ]);
+    let sheet = |t: &mut [Vec<MonSpec>; 2]| {
+        t[1][0].ability = ab("Stalwart");
+        t[1][0].moves[0] = mv("Outrage");
+    };
+    let b = built_with(&s, turn_step(&s, 2), sheet);
+    let f = b.fills.iter().find(|f| f.rule == TLOC_DRAWN && f.side == 1 && f.at == 0).expect("a drawn location's fill");
+    assert_eq!(f.cap, 1);
+    // the engine stored the other location: under the lock both States read it, its own case
+    let mut truth = b.state;
+    let m = &mut truth.sides[1].mons[0];
+    m.last_move_tloc = if m.last_move_tloc == 1 { 2 } else { 1 };
+    let (mut ex, mut pr, mut out) = (std::collections::BTreeMap::new(), std::collections::BTreeMap::new(), std::collections::BTreeMap::new());
+    let left = classify(crate::diff::all_diffs(&b.state, &truth), &b.fills, &mut ex, &mut pr, &mut out, None, &b.state, &truth);
+    assert!(left.is_empty(), "{:?}", left);
+    assert_eq!(ex.get(fill_text(COMMANDING_DRAW)), Some(&1));
+    assert!(pr.is_empty());
+    // with no commanding Pokémon the same difference stays proposed
+    let mut plain = b.fills.clone();
+    for f in plain.iter_mut().filter(|f| f.rule == TLOC_DRAWN) {
+        f.cap = 0;
+    }
+    let (mut ex, mut pr) = (std::collections::BTreeMap::new(), std::collections::BTreeMap::new());
+    let left = classify(crate::diff::all_diffs(&b.state, &truth), &plain, &mut ex, &mut pr, &mut out, None, &b.state, &truth);
+    assert_eq!(left.len(), 1);
+    assert_eq!(pr.values().sum::<usize>(), 1);
+}

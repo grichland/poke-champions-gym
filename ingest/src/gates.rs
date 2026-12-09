@@ -17,6 +17,7 @@ use std::path::Path;
 pub mod follower;
 pub mod games;
 pub mod mirrored;
+pub mod online;
 pub mod report;
 pub mod state;
 use follower::{EngStep, FollowCounts, TapeIn};
@@ -77,6 +78,8 @@ pub struct Counts {
     pub mirror: mirrored::MirrorCounts,
     /// the reveal check against the true sheets
     pub reveals: crate::reveal::check::RevealCounts,
+    /// the online reading against the offline one
+    pub online: online::OnlineCounts,
     /// examples by key (bounded)
     pub examples: BTreeMap<String, Vec<String>>,
 }
@@ -118,6 +121,7 @@ impl Counts {
         self.state.merge(o.state);
         self.mirror.merge(o.mirror);
         self.reveals.merge(o.reveals, max_examples);
+        self.online.merge(o.online);
         for (k, v) in o.examples {
             let e = self.examples.entry(k).or_default();
             for x in v {
@@ -485,6 +489,7 @@ pub fn run_tape(path: &Path, max: usize) -> Counts {
         c.reveals = crate::reveal::check::game(&fsteps, &read, [&teams[0], &teams[1]], &picks, &format!("{}/{}", set, name), max);
         state::check(&tin, &fsteps, &mut c.state, &mut ex);
         mirrored::check(&tin, &fsteps, &mut c.mirror, &mut ex);
+        online::check(&tin, &mut c.online, &mut ex);
         // the same log read again
         let mut again = follower::FollowCounts::default();
         let mut quiet = |_: String, _: String| {};
