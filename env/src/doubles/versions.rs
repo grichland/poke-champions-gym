@@ -4,3 +4,4 @@ pub mod fours;
 pub mod legal;
 pub mod fill;
 pub mod draw;
+pub mod slot;

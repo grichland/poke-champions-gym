@@ -15,6 +15,7 @@
 //!   drawing otherwise, the items the fill may not give, and soundness (no drawn build the reveals exclude).
 //!   Two runs at different thread counts print the same lines but the threads line: every game depends on the
 //!   seed and its number only.
+//! - FOURS, SLOTS, FIGURES, and REVEALS and DRAW on a clean set (`--source set`): the module `more`.
 //!
 //! Exits 0 when every count that must be 0 is 0 and every unit count reaches its minimum, 1 otherwise, 2 on bad
 //! arguments, a section or source not built, or a run stopped by `--max-seconds` (checked between games).
@@ -46,6 +47,9 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+#[path = "doubles_versions_check/more.rs"]
+mod more;
 
 const USAGE: &str = "usage: doubles_versions_check --section {guess|reveals|draw|fours|slots|figures|all} --source {engine|set} [--games N] [--seed S] [--teams FILE]... [--set DIR] [--builds FILE] [--brings FILE] [--versions 8,16,32] [--threads T] [--max-seconds 540] [--ruleset NAME|FILE] [--examples N]";
 
@@ -108,9 +112,11 @@ const ALLOWED: [(Variant, &[&str], &[&str]); 3] = [
             "mon.last_move_tloc",
             "mon.last_move_used_type",
             "mon.moves.disabled",
+            "mon.moves.disabled_hidden",
             "mon.moves.pp",
             "mon.moves.used",
             "mon.speed",
+            "mon.status_time",
             "mon.trap_hidden",
             "mon.trapped",
             "options",
@@ -119,7 +125,7 @@ const ALLOWED: [(Variant, &[&str], &[&str]); 3] = [
             "side.conds.order",
             "vol.data",
         ],
-        &["mon.ab_order", "mon.ability", "mon.item_order", "mon.last_move_tloc", "mon.moves.pp", "mon.speed", "options", "pos.volatiles", "side.conds.order", "vol.data"],
+        &["mon.ab_order", "mon.ability", "mon.base_moves.pp", "mon.item_order", "mon.last_move_tloc", "mon.moves.pp", "mon.speed", "options", "pos.volatiles", "side.conds.order", "vol.data"],
     ),
 ];
 
@@ -143,10 +149,17 @@ enum Section {
     Guess,
     Reveals,
     Draw,
+    Fours,
+    Slots,
+    Figures,
 }
 
 struct Args {
     section: Section,
+    /// `--source set`: the set folder
+    set: Option<String>,
+    /// FOURS: the reference file of `check_fours.py`
+    reference: Option<String>,
     games: usize,
     seed: u64,
     teams: Vec<String>,
@@ -165,6 +178,8 @@ fn args() -> Args {
     let mut source: Option<String> = None;
     let mut out = Args {
         section: Section::Draw,
+        set: None,
+        reference: None,
         games: 1_000,
         seed: 1,
         teams: Vec::new(),
@@ -196,6 +211,7 @@ fn args() -> Args {
             "--max-seconds" => out.max_seconds = num(&v),
             "--ruleset" => out.ruleset = v,
             "--examples" => out.examples = num(&v) as usize,
+            "--reference" => out.reference = Some(v),
             _ => fail(&format!("unknown argument {}", flag)),
         }
         i += 2;
@@ -205,7 +221,10 @@ fn args() -> Args {
         "guess" => Section::Guess,
         "reveals" => Section::Reveals,
         "draw" => Section::Draw,
-        "fours" | "slots" | "figures" | "all" => {
+        "fours" => Section::Fours,
+        "slots" => Section::Slots,
+        "figures" => Section::Figures,
+        "all" => {
             println!("SECTION {}: not built yet", section.to_uppercase());
             std::process::exit(2);
         }
@@ -214,15 +233,20 @@ fn args() -> Args {
     match source.as_deref() {
         Some("engine") => {}
         Some("set") => {
-            let _ = set;
-            println!("SOURCE set: not built yet (the clean-set reader is not in this tree)");
-            std::process::exit(2);
+            let Some(dir) = set else { fail("--source set needs --set DIR") };
+            if out.section == Section::Guess {
+                fail("--section guess runs on engine games only");
+            }
+            out.set = Some(dir);
         }
         Some(s) => fail(&format!("unknown source {}", s)),
         None => fail("no --source given"),
     }
-    if out.teams.is_empty() {
+    if out.teams.is_empty() && out.set.is_none() {
         fail("--source engine needs --teams FILE");
+    }
+    if matches!(out.section, Section::Fours | Section::Slots | Section::Figures) && (out.builds.is_none() || out.brings.is_none()) {
+        fail("--section fours, slots and figures need --builds FILE and --brings FILE");
     }
     if out.max_seconds > 600 {
         fail("--max-seconds is at most 600");
@@ -726,7 +750,13 @@ fn reveal_kinds(steps: &[Step], c: &mut Counts) {
 }
 
 fn main() {
+    if let Some(code) = more::all() {
+        std::process::exit(code);
+    }
     let a = args();
+    if a.set.is_some() || matches!(a.section, Section::Fours | Section::Slots | Section::Figures) {
+        std::process::exit(more::main(&a));
+    }
     let start = Instant::now();
     let rs = Ruleset::load(&a.ruleset).unwrap_or_else(|e| fail(&format!("ruleset: {}", e)));
     let legal = Legal::new(&rs);
@@ -782,6 +812,7 @@ fn main() {
                                     mine.guess.merge(ingest::guess::check::game(&g.steps, pair, &order, ov, &alt, &label, a.examples), a.examples);
                                 }
                                 Section::Draw => draw_game(&g, &sheets, &picks, k, &cx, &mut mine),
+                                _ => unreachable!("run by the module more"),
                             }
                         }
                     }
@@ -817,6 +848,7 @@ fn main() {
         }
         Section::Guess => bad += report_guess(&c.guess),
         Section::Draw => bad += report_draw(&c, &a.versions, &table, &brings),
+        _ => unreachable!("run by the module more"),
     }
     for (k, v) in &c.examples {
         for x in v {

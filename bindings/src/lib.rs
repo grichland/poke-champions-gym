@@ -1141,6 +1141,7 @@ fn _cg(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tensors::learnset_into, m)?)?;
     game::register(m)?;
     doubles::register(m)?;
+    doubles::versions::register(m)?;
     replays::register(m)?;
     live::register(m)?;
     masks::register(m)?;
