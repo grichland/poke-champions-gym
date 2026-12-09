@@ -334,6 +334,12 @@ impl PyDoublesReplays {
         Ok((0..self.inner.len()).map(|g| self.inner.cut(g).map(|c| cut_word(c.cause))).collect())
     }
 
+    /// Per game where its cut happened: (first step dropped, turn, line kind or None, cause word), or None.
+    fn cut_places(&self) -> PyResult<Vec<Option<(usize, u32, Option<String>, String)>>> {
+        self.check()?;
+        Ok((0..self.inner.len()).map(|g| self.inner.cut(g).map(|c| (c.step, c.turn, c.line_kind.clone(), cut_word(c.cause)))).collect())
+    }
+
     /// Team numbers in the set's team list, side 1 then side 2: int32[G, 2] as bytes.
     fn team_ids<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         self.check()?;

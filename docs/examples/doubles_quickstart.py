@@ -2,7 +2,7 @@
 
 import champions_gym as cg
 
-env = cg.DoublesEnv(games=256, seed=1, threads=4)  # ruleset "regmd-doubles", the shipped 452-team pool
+env = cg.DoublesEnv(games=256, seed=1, threads=4)  # ruleset "regmd-doubles", the shipped 2,500-team pool
 wins = done = 0
 while done < 1000:
     seat, kind, pos = env.pending()  # who is asked: seat, 0 preview / 1 turn / 2 replace, 0 left / 1 right

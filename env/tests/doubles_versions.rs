@@ -539,3 +539,594 @@ fn fours_agree_with_a_reference_file() {
     t.print();
     assert_eq!(t.bad(), 0, "disagreements");
 }
+
+// ------------------------------------------------------------------------------------- legality by ruleset
+
+mod legal_by_ruleset {
+    use cg_engine::sim::data::*;
+    use env::doubles::versions::legal::{item_legal_in, learnable, move_legal_in, Legal};
+    use env::ruleset::{Bits, Ruleset, DEFAULT_DOUBLES, DEFAULT_SINGLES};
+
+    fn both() -> (Ruleset, Ruleset) {
+        (Ruleset::load(DEFAULT_SINGLES).expect("the singles ruleset"), Ruleset::load(DEFAULT_DOUBLES).expect("the doubles ruleset"))
+    }
+
+    /// Over the singles ruleset the calls answer as the singles fill's calls do, for every species, move and item.
+    #[test]
+    fn the_same_body_as_the_singles_calls() {
+        let (s, _) = both();
+        let mut checked = 0;
+        for i in 0..SPECIES.len() {
+            let sp = SpeciesId(i as u16);
+            for m in 0..MOVES.len() {
+                let mv = MoveId(m as u16);
+                assert_eq!(move_legal_in(&s, sp, mv), env::complete::move_legal(sp, mv), "{} {}", sp.id(), mv.id());
+                checked += 1;
+            }
+            for t in 0..ITEMS.len() {
+                let it = ItemId(t as u16);
+                assert_eq!(item_legal_in(&s, sp, it), env::complete::item_legal(sp, it), "{} {}", sp.id(), it.id());
+            }
+            let l = learnable(&s, sp);
+            assert!(l.iter().all(|&m| move_legal_in(&s, sp, m)));
+        }
+        assert!(checked > 0);
+        let g = Legal::new(&s);
+        let garchomp = SpeciesId::from_id("garchomp").unwrap();
+        assert_eq!(g.moves_wanted(garchomp, &[]), 4);
+        assert_eq!(g.moves_wanted(SpeciesId::from_id("ditto").unwrap(), &[]), env::complete::moves_wanted(SpeciesId::from_id("ditto").unwrap(), &[]));
+    }
+
+    fn differ(a: &Bits, b: &Bits, n: usize, name: &dyn Fn(usize) -> &'static str) -> (usize, usize, Vec<&'static str>) {
+        let (mut only_a, mut only_b, mut ex) = (0, 0, Vec::new());
+        for i in 0..n {
+            match (a.has(i), b.has(i)) {
+                (true, false) => only_a += 1,
+                (false, true) => only_b += 1,
+                _ => continue,
+            }
+            if ex.len() < 5 {
+                ex.push(name(i));
+            }
+        }
+        (only_a, only_b, ex)
+    }
+
+    /// The doubles ruleset's bits against the singles ruleset's: the differences are printed (the legality calls
+    /// read whichever ruleset the caller names, so a difference is a fact, not a fault).
+    #[test]
+    fn the_doubles_bits_against_the_singles_bits() {
+        let (s, d) = both();
+        let rows: [(&str, &Bits, &Bits, usize, &dyn Fn(usize) -> &'static str); 5] = [
+            ("species", &s.species, &d.species, SPECIES.len(), &|i| SpeciesId(i as u16).id()),
+            ("team species", &s.team_species, &d.team_species, SPECIES.len(), &|i| SpeciesId(i as u16).id()),
+            ("moves", &s.moves, &d.moves, MOVES.len(), &|i| MoveId(i as u16).id()),
+            ("items", &s.items, &d.items, ITEMS.len(), &|i| ItemId(i as u16).id()),
+            ("abilities", &s.abilities, &d.abilities, ABILITIES.len(), &|i| AbilityId(i as u16).id()),
+        ];
+        for (what, a, b, n, name) in rows {
+            let (x, y, ex) = differ(a, b, n, name);
+            println!("{:14} singles only {:4} doubles only {:4} first {:?}", what, x, y, ex);
+        }
+        let mut learn = (0, 0, 0);
+        for i in 0..SPECIES.len() {
+            match (s.learnsets.get(i).and_then(|l| l.as_ref()), d.learnsets.get(i).and_then(|l| l.as_ref())) {
+                (Some(a), Some(b)) => {
+                    let (x, y, _) = differ(a, b, MOVES.len(), &|m| MoveId(m as u16).id());
+                    learn.0 += (x + y > 0) as usize;
+                }
+                (Some(_), None) => learn.1 += 1,
+                (None, Some(_)) => learn.2 += 1,
+                (None, None) => {}
+            }
+        }
+        println!("learnsets: species differing {} singles only {} doubles only {}", learn.0, learn.1, learn.2);
+        let req = |r: &Ruleset| r.required_item.iter().map(|x| x.0).collect::<Vec<_>>();
+        println!("required items: singles {} species, doubles {} species, same species {}", s.required_item.len(), d.required_item.len(), req(&s) == req(&d));
+        println!(
+            "limits singles/doubles: item clause {}/{} species clause {}/{} duplicate moves {}/{} most moves {}/{} points per stat {:?}/{:?} in all {:?}/{:?}",
+            s.item_clause, d.item_clause, s.species_clause, d.species_clause, s.duplicate_moves, d.duplicate_moves, s.max_moves, d.max_moves, s.stat_per_stat, d.stat_per_stat, s.stat_total, d.stat_total
+        );
+        // the doubles calls read the doubles ruleset's own bits
+        for i in 0..ITEMS.len() {
+            let it = ItemId(i as u16);
+            let garchomp = SpeciesId::from_id("garchomp").unwrap();
+            if !it.is_none() && it.data().mega_stone.is_empty() {
+                assert_eq!(item_legal_in(&d, garchomp, it), d.items.has(i), "{}", it.id());
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ draws
+
+mod draws {
+    use cg_engine::sim::data::*;
+    use cg_engine::sim::MonSpec;
+    use env::complete::BuildKind;
+    use env::doubles::versions::draw::{breaks_clause, same_six, stability, version_hash, versions, Opts, Version, VersionsIn, CLAUSE};
+    use env::doubles::versions::fours::Four;
+    use env::doubles::versions::legal::Legal;
+    use env::ruleset::{Ruleset, DEFAULT_DOUBLES};
+    use env::sets::{BuildTable, Cand};
+    use env::worlds::allocate;
+    use ingest::follow::{ItemState, MonRecord};
+
+    fn rs() -> Ruleset {
+        Ruleset::load(DEFAULT_DOUBLES).expect("the doubles ruleset")
+    }
+    fn sp(x: &str) -> SpeciesId {
+        SpeciesId::from_id(x).unwrap_or_else(|| panic!("species {}", x))
+    }
+    fn mv(x: &str) -> MoveId {
+        MoveId::from_id(x).unwrap_or_else(|| panic!("move {}", x))
+    }
+    fn it(x: &str) -> ItemId {
+        ItemId::from_id(x).unwrap_or_else(|| panic!("item {}", x))
+    }
+    fn empty_table() -> BuildTable {
+        let mut t = BuildTable::default();
+        t.by = vec![Vec::new(); SPECIES.len()];
+        t
+    }
+    fn first_ability(s: SpeciesId) -> AbilityId {
+        s.data().abilities[0]
+    }
+    fn build(s: &str, item: &str, moves: &[&str]) -> MonSpec {
+        let mut m = [MoveId::NONE; 4];
+        for (i, x) in moves.iter().enumerate() {
+            m[i] = mv(x);
+        }
+        let s = sp(s);
+        let item = if item.is_empty() { ItemId::NONE } else { it(item) };
+        MonSpec { species: s, item, ability: first_ability(s), moves: m, nmoves: moves.len() as u8, nature: 0, evs: [2, 32, 0, 0, 0, 32], gender: 1 }
+    }
+
+    const ROSTER: [&str; 6] = ["garchomp", "incineroar", "venusaur", "rillaboom", "whimsicott", "kingambit"];
+
+    fn roster() -> [SpeciesId; 6] {
+        ROSTER.map(sp)
+    }
+    fn records() -> Vec<MonRecord> {
+        roster().iter().map(|&s| MonRecord { species: s, form: s, ..Default::default() }).collect()
+    }
+
+    /// A made-up table: per species a few builds with different items and moves.
+    fn table() -> BuildTable {
+        let mut t = BuildTable::default();
+        t.by = vec![Vec::new(); SPECIES.len()];
+        let mut add = |b: MonSpec, count: u32| t.by[b.species.0 as usize].push(Cand { spec: b, count });
+        add(build("garchomp", "lifeorb", &["earthquake", "dragonclaw", "rockslide", "protect"]), 30);
+        add(build("garchomp", "focussash", &["earthquake", "dragonclaw", "swordsdance", "protect"]), 20);
+        add(build("garchomp", "sitrusberry", &["earthquake", "outrage", "rockslide", "protect"]), 10);
+        add(build("incineroar", "sitrusberry", &["fakeout", "flareblitz", "throatchop", "partingshot"]), 40);
+        add(build("incineroar", "lumberry", &["fakeout", "flareblitz", "throatchop", "protect"]), 15);
+        add(build("venusaur", "sitrusberry", &["sleeppowder", "gigadrain", "sludgebomb", "protect"]), 25);
+        add(build("venusaur", "rockyhelmet", &["sleeppowder", "gigadrain", "earthpower", "protect"]), 25);
+        add(build("rillaboom", "lifeorb", &["fakeout", "woodhammer", "grassyglide", "uturn"]), 20);
+        add(build("rillaboom", "leftovers", &["fakeout", "woodhammer", "grassyglide", "protect"]), 5);
+        add(build("whimsicott", "focussash", &["tailwind", "moonblast", "encore", "protect"]), 18);
+        add(build("kingambit", "leftovers", &["kowtowcleave", "suckerpunch", "ironhead", "protect"]), 12);
+        add(build("kingambit", "lifeorb", &["kowtowcleave", "suckerpunch", "ironhead", "swordsdance"]), 6);
+        t
+    }
+
+    fn run(rs: &Ruleset, mons: &[MonRecord], seen: &[u8], t: &BuildTable, o: &Opts, free: bool, key: u64) -> Vec<Version> {
+        let inp = VersionsIn { roster: roster(), mons, seen, leads: [0, 1], free, ruleset: rs };
+        versions(&inp, t, None, o, key).expect("versions")
+    }
+
+    fn per_four(vs: &[Version]) -> Vec<(Four, usize)> {
+        let mut out: Vec<(Four, usize)> = Vec::new();
+        for v in vs {
+            match out.iter_mut().find(|x| x.0 == v.four) {
+                Some(x) => x.1 += 1,
+                None => out.push((v.four, 1)),
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_worked_examples_of_the_allocation() {
+        let w = [0.40, 0.25, 0.15, 0.10, 0.06, 0.04];
+        assert_eq!(allocate(&w, &[true; 6], 8), vec![2, 2, 1, 1, 1, 1]);
+        assert_eq!(allocate(&w, &[true; 6], 32), vec![11, 7, 5, 4, 3, 2]);
+        // 15 fours, V = 8: one each
+        assert_eq!(allocate(&[1.0 / 15.0; 15], &[true; 15], 15), vec![1; 15]);
+        // a four that is not open gets exactly one
+        assert_eq!(allocate(&w, &[false; 6], 32), vec![1; 6]);
+    }
+
+    #[test]
+    fn versions_follow_the_allocation() {
+        let (r, t) = (rs(), table());
+        let mons = records();
+        for v in [1usize, 6, 8, 16, 32] {
+            let vs = run(&r, &mons, &[0, 1], &t, &Opts { versions: v, ..Opts::default() }, false, 7);
+            assert_eq!(vs.len(), v.max(6), "V = {}", v);
+            let pf = per_four(&vs);
+            assert_eq!(pf.len(), 6);
+            // no counts file: the six fours weigh the same, the extra ones go to the lower indices
+            let want = allocate(&[1.0 / 6.0; 6], &[true; 6], v.max(6));
+            assert_eq!(pf.iter().map(|x| x.1).collect::<Vec<_>>(), want);
+            let sum: f64 = vs.iter().map(|x| x.weight).sum();
+            assert!((sum - 1.0).abs() < 1e-12 && vs.iter().all(|x| x.weight > 0.0));
+            for (f, n) in pf {
+                let d: Vec<u32> = vs.iter().filter(|x| x.four == f).map(|x| x.draw).collect();
+                assert_eq!(d, (0..n as u32).collect::<Vec<_>>());
+            }
+        }
+        // with no table no four is open: one version each
+        let empty = empty_table();
+        let vs = run(&r, &mons, &[0, 1], &empty, &Opts { versions: 32, ..Opts::default() }, false, 7);
+        assert_eq!(vs.len(), 6);
+        assert!(vs.iter().all(|v| v.kinds.iter().all(|k| *k == BuildKind::Generated)));
+    }
+
+    #[test]
+    fn the_same_input_gives_the_same_versions() {
+        let (r, t) = (rs(), table());
+        let mut mons = records();
+        mons[0].shown.moves = vec![mv("earthquake")];
+        let o = Opts { versions: 16, ..Opts::default() };
+        let a = run(&r, &mons, &[0, 1], &t, &o, false, 99);
+        let b = run(&r, &mons.clone(), &[0, 1], &t, &o, false, 99);
+        assert_eq!(a, b);
+        assert_eq!(format!("{:?}", a), format!("{:?}", b));
+        assert_eq!(a.iter().map(|v| v.weight.to_bits()).collect::<Vec<_>>(), b.iter().map(|v| v.weight.to_bits()).collect::<Vec<_>>());
+        // another key draws otherwise somewhere
+        let c = run(&r, &mons, &[0, 1], &t, &o, false, 100);
+        assert_ne!(a.iter().map(|v| v.builds).collect::<Vec<_>>(), c.iter().map(|v| v.builds).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn reveals_exclude_and_shares_follow_the_counts() {
+        let (r, t) = (rs(), table());
+        let mut mons = records();
+        // Swords Dance shown: only the second Garchomp build holds it
+        mons[0].shown.moves = vec![mv("swordsdance")];
+        let vs = run(&r, &mons, &[0, 1], &t, &Opts { versions: 32, ..Opts::default() }, false, 3);
+        assert!(vs.iter().all(|v| v.builds[0].item == it("focussash")));
+        // Incineroar unseen: both builds drawn, the larger count more often
+        let n40 = vs.iter().filter(|v| v.builds[1].item == it("sitrusberry")).count();
+        assert!(n40 > vs.len() / 2 && n40 < vs.len(), "{}", n40);
+        // the passed over builds are counted by kind
+        assert!(vs.iter().any(|v| v.passed_over[0][0] > 0));
+        assert!(vs.iter().all(|v| v.passed_over[0][1..].iter().all(|&x| x == 0)));
+        // an item shown (items cannot have moved) fixes it; while free it does not
+        let mut mons = records();
+        mons[2].item = ItemState::Held(it("rockyhelmet"));
+        let vs = run(&r, &mons, &[0, 1, 2], &t, &Opts { versions: 16, ..Opts::default() }, false, 3);
+        assert!(vs.iter().all(|v| v.builds[2].item == it("rockyhelmet")));
+        let vs = run(&r, &mons, &[0, 1, 2], &t, &Opts { versions: 16, ..Opts::default() }, true, 3);
+        assert!(vs.iter().any(|v| v.builds[2].item == it("sitrusberry")));
+    }
+
+    #[test]
+    fn item_clause() {
+        let (r, t) = (rs(), table());
+        assert_eq!(r.item_clause, 1);
+        let mons = records();
+        let o = Opts { versions: 32, ..Opts::default() };
+        let vs = run(&r, &mons, &[0, 1], &t, &o, false, 5);
+        let twice = |v: &Version| (0..6).any(|i| (0..i).any(|j| !v.builds[i].item.is_none() && v.builds[i].item == v.builds[j].item));
+        assert!(vs.iter().all(|v| !twice(v)), "two holders of one item");
+        assert!(vs.iter().any(|v| v.passed_over.iter().any(|p| p[CLAUSE] > 0)), "the clause passed nothing over");
+        // the option off: some version holds an item twice
+        let off = run(&r, &mons, &[0, 1], &t, &Opts { clause: false, ..o }, false, 5);
+        assert!(off.iter().any(twice));
+        // a shown item is taken from the others: Sitrus Berry shown on Venusaur
+        let mut shown = records();
+        shown[2].item = ItemState::Held(it("sitrusberry"));
+        let vs = run(&r, &shown, &[0, 1, 2], &t, &o, false, 5);
+        assert!(vs.iter().all(|v| v.builds[2].item == it("sitrusberry")));
+        assert!(vs.iter().all(|v| v.builds[1].item != it("sitrusberry") && v.builds[0].item != it("sitrusberry")));
+        // while free it is not counted against the others
+        let vs = run(&r, &shown, &[0, 1, 2], &t, &o, true, 5);
+        assert!(vs.iter().any(|v| v.builds[1].item == it("sitrusberry")));
+        // every build left breaks the clause: drawn with its item replaced
+        let mut one = empty_table();
+        one.by[sp("garchomp").0 as usize].push(Cand { spec: build("garchomp", "leftovers", &["earthquake", "dragonclaw", "rockslide", "protect"]), count: 3 });
+        one.by[sp("kingambit").0 as usize].push(Cand { spec: build("kingambit", "leftovers", &["kowtowcleave", "suckerpunch", "ironhead", "protect"]), count: 3 });
+        let vs = run(&r, &mons, &[0, 1], &one, &o, false, 5);
+        for v in &vs {
+            assert_eq!(v.builds[0].item, it("leftovers"));
+            assert_ne!(v.builds[5].item, it("leftovers"));
+            assert_eq!(v.replaced[5], Some(it("leftovers")));
+            assert!(!v.clause_broken);
+        }
+        assert!(breaks_clause(1, &mons, false, &[vs[0].builds[0]], 1, &MonSpec { item: it("leftovers"), ..vs[0].builds[1] }));
+    }
+
+    #[test]
+    fn the_fill_and_the_completion() {
+        let r = rs();
+        let legal = Legal::new(&r);
+        let t = table();
+        let mut mons = records();
+        // Whimsicott shows a move and an item no build of the table holds; Kingambit's species is not drawn by
+        // function (no fix)
+        mons[4].shown.moves = vec![mv("helpinghand")];
+        mons[4].item = ItemState::Held(it("mentalherb"));
+        mons[4].seen = true;
+        let o = Opts { versions: 8, fix: false, ..Opts::default() };
+        let vs = run(&r, &mons, &[0, 1, 4], &t, &o, false, 11);
+        for v in &vs {
+            let b = &v.builds[4];
+            assert_eq!(v.kinds[4], BuildKind::Generated);
+            assert!(b.moves[..b.nmoves as usize].contains(&mv("helpinghand")));
+            assert_eq!(b.item, it("mentalherb"));
+            assert_eq!(b.nmoves, 4);
+            for i in 0..6 {
+                assert!(legal.problems_shown(&mons[i], &v.builds[i], false).is_empty(), "{:?}", legal.problems_shown(&mons[i], &v.builds[i], false));
+            }
+        }
+        // a species the table lacks: no Mega Stone given, no Choice item without four damaging moves
+        let empty = empty_table();
+        let vs = run(&r, &records(), &[0, 1], &empty, &o, false, 11);
+        for v in &vs {
+            for (i, b) in v.builds.iter().enumerate() {
+                assert!(b.item.data().mega_stone.is_empty());
+                let dmg = b.moves[..b.nmoves as usize].iter().all(|m| m.data().category != Category::Status) && b.nmoves == 4;
+                assert!(dmg || !(b.item.data().is_choice || b.item == it("assaultvest")));
+                assert!(legal.problems_shown(&records()[i], b, false).is_empty());
+            }
+        }
+        // a table build short of moves and item is completed, all it holds kept
+        let mut short = empty_table();
+        short.by[sp("garchomp").0 as usize].push(Cand { spec: build("garchomp", "", &["earthquake", "dragonclaw"]), count: 3 });
+        let vs = run(&r, &records(), &[0, 1], &short, &o, false, 11);
+        for v in &vs {
+            let b = &v.builds[0];
+            assert!(v.topped[0] && v.kinds[0] == BuildKind::Exact);
+            assert_eq!(&b.moves[..2], &[mv("earthquake"), mv("dragonclaw")]);
+            assert_eq!(b.nmoves, 4);
+            assert!(!b.item.is_none());
+        }
+        // the completion does not read the record: showing the item it chose changes nothing, showing another
+        // leaves the completed build excluded
+        let mut shown = records();
+        shown[0].item = ItemState::Held(vs[0].builds[0].item);
+        let again = run(&r, &shown, &[0, 1], &short, &o, false, 11);
+        assert_eq!(vs[0].builds[0], again[0].builds[0]);
+        let other = if vs[0].builds[0].item == it("sitrusberry") { it("leftovers") } else { it("sitrusberry") };
+        shown[0].item = ItemState::Held(other);
+        let again = run(&r, &shown, &[0, 1], &short, &o, false, 11);
+        assert!(again.iter().all(|v| v.kinds[0] == BuildKind::Generated && v.builds[0].item == other));
+        // the fill's moves do not change when a move it holds is shown
+        let mut a = records();
+        a[3].shown.moves = vec![mv("fakeout")];
+        a[3].seen = true;
+        let x = run(&r, &a, &[0, 1, 3], &empty, &o, false, 11);
+        let held = x[0].builds[3].moves[..4].iter().copied().find(|m| *m != mv("fakeout")).unwrap();
+        a[3].shown.moves.push(held);
+        let y = run(&r, &a, &[0, 1, 3], &empty, &o, false, 11);
+        assert_eq!(x[0].builds[3], y[0].builds[3]);
+    }
+
+    #[test]
+    fn builds_agreeing_by_function() {
+        let (r, t) = (rs(), table());
+        let mut mons = records();
+        // Earth Power: no Garchomp build holds it; it stands for a Ground attack
+        mons[0].shown.moves = vec![mv("earthpower")];
+        let vs = run(&r, &mons, &[0, 1], &t, &Opts { versions: 8, ..Opts::default() }, false, 2);
+        for v in &vs {
+            assert_eq!(v.kinds[0], BuildKind::Matched);
+            assert!(v.builds[0].moves.contains(&mv("earthpower")));
+            assert!(v.id().contains("-m"), "{}", v.id());
+        }
+        let off = run(&r, &mons, &[0, 1], &t, &Opts { versions: 8, fix: false, ..Opts::default() }, false, 2);
+        assert!(off.iter().all(|v| v.kinds[0] == BuildKind::Generated));
+    }
+
+    #[test]
+    fn ids() {
+        let (r, t) = (rs(), table());
+        let vs = run(&r, &records(), &[0, 1], &t, &Opts { versions: 8, ..Opts::default() }, false, 2);
+        assert_eq!(vs[0].id(), format!("c0123-d0-r{}", vs[0].redraws()));
+        assert_eq!(vs[1].id(), format!("c0123-d1-r{}", vs[1].redraws()));
+        assert_eq!(version_hash(&vs[0].id()), version_hash(&vs[0].id()));
+        assert_ne!(version_hash("c0123-d0-r0"), version_hash("c0123-d1-r0"));
+    }
+
+    #[test]
+    fn the_errors() {
+        let (r, t) = (rs(), table());
+        let mons = records();
+        let o = Opts::default();
+        let call = |roster: [SpeciesId; 6], mons: &[MonRecord], seen: &[u8], leads: [u8; 2]| versions(&VersionsIn { roster, mons, seen, leads, free: false, ruleset: &r }, &t, None, &o, 1);
+        assert!(call(roster(), &mons, &[0, 1], [0, 0]).is_err());
+        assert!(call(roster(), &mons, &[0, 1, 2, 3, 4], [0, 1]).is_err());
+        assert!(call(roster(), &mons[..5], &[0, 1], [0, 1]).is_err());
+        let mut two = roster();
+        two[5] = two[0];
+        assert!(call(two, &mons, &[0, 1], [0, 1]).is_err());
+        assert_eq!(call(roster(), &mons, &[0, 1, 2, 3], [0, 1]).unwrap().len(), 8);
+    }
+
+    /// The stability claim on made-up records: a reveal on one member changes only versions whose chain met
+    /// a build it excludes, and only from that member on.
+    #[test]
+    fn stability_on_made_up_records() {
+        let (r, t) = (rs(), table());
+        let o = Opts { versions: 32, ..Opts::default() };
+        let mut before = records();
+        before[0].seen = true;
+        before[1].seen = true;
+        let a = run(&r, &before, &[0, 1], &t, &o, false, 42);
+        let mut after = before.clone();
+        after[2].shown.moves = vec![mv("earthpower")];
+        let b = run(&r, &after, &[0, 1], &t, &o, false, 42);
+        let (s, bad, _) = stability(&a, &b, &after, [false, false], r.item_clause);
+        assert_eq!(s.broken, 0, "{:?} {:?}", s, bad);
+        assert_eq!(s.pairs, 32);
+        assert_eq!(s.layout_changed, 0);
+        assert!(s.claimed > 0 && s.claimed < s.members, "{:?}", s);
+        // the members below the reveal never change
+        for (v, w) in a.iter().zip(&b) {
+            assert_eq!(v.builds[..2], w.builds[..2]);
+        }
+        // a cascade: Garchomp's item changes, a later member may change with it and is not claimed
+        let mut sd = before.clone();
+        sd[0].shown.moves = vec![mv("outrage")];
+        let c = run(&r, &sd, &[0, 1], &t, &o, false, 42);
+        let (s, _, _) = stability(&a, &c, &sd, [false, false], r.item_clause);
+        assert_eq!(s.broken, 0);
+        // free turning on is counted apart, never as broken
+        let mut fr = before.clone();
+        fr[2].item = ItemState::Held(it("rockyhelmet"));
+        let d = run(&r, &fr, &[0, 1], &t, &o, false, 42);
+        let e = run(&r, &fr, &[0, 1], &t, &o, true, 42);
+        let (s, _, _) = stability(&d, &e, &fr, [false, true], r.item_clause);
+        assert_eq!(s.broken, 0);
+        assert_eq!(s.claimed, 0);
+        // the members seen changed: the share with the same six is reported
+        let f = run(&r, &before, &[0, 1, 2], &t, &o, false, 42);
+        let (pairs, same) = same_six(&a, &f);
+        assert!(pairs > 0 && same <= pairs);
+    }
+
+    /// A version weighs its four's weight over the four's count of versions, on a roster with made-up counts
+    /// (so the fours weigh differently and get different counts).
+    #[test]
+    fn a_version_weighs_its_four_over_the_fours_count() {
+        use env::doubles::versions::fours::{FourOpts, Fours, Rule};
+        let r = rs();
+        let b = super::brings();
+        let ros = super::first();
+        let mons: Vec<MonRecord> = ros.iter().map(|&s| MonRecord { species: s, form: s, ..Default::default() }).collect();
+        let mut t = empty_table();
+        t.by[ros[0].0 as usize].push(Cand { spec: build("abomasnow", "leftovers", &["blizzard", "gigadrain", "iceshard", "protect"]), count: 4 });
+        for rule in [Rule::Product, Rule::Pair] {
+            for lead in [true, false] {
+                let o = Opts { versions: 32, four: rule, lead, ..Opts::default() };
+                let inp = VersionsIn { roster: ros, mons: &mons, seen: &[0, 1], leads: [0, 1], free: false, ruleset: &r };
+                let vs = versions(&inp, &t, Some(&b), &o, 3).expect("versions");
+                let fours = Fours::new(&ros, Some(&b)).unwrap().candidates(&[0, 1], &[0, 1], &FourOpts { four: rule, lead }).unwrap();
+                let pf = per_four(&vs);
+                assert!(pf.iter().any(|x| x.1 != pf[0].1), "the counts are all equal: {:?}", pf);
+                for v in &vs {
+                    let n = pf.iter().find(|x| x.0 == v.four).unwrap().1 as f64;
+                    let w = fours.iter().find(|x| x.0 == v.four).unwrap().1;
+                    assert!((v.weight * n - w).abs() <= 1e-12 * w, "{:?}: {} x {} against {}", v.four, v.weight, n, w);
+                }
+            }
+        }
+    }
+
+    /// Every limit is the ruleset's: copies of one item, the most moves, a move twice, the point limits.
+    #[test]
+    fn every_limit_is_the_rulesets() {
+        let t = table();
+        let mons = records();
+        let o = Opts { versions: 32, ..Opts::default() };
+        let most = |v: &Version| (0..6).filter(|&i| !v.builds[i].item.is_none()).map(|i| v.builds.iter().filter(|b| b.item == v.builds[i].item).count()).max().unwrap_or(0);
+        // two copies allowed: some version holds one item twice, none three times
+        let mut two = rs();
+        two.item_clause = 2;
+        let vs = run(&two, &mons, &[0, 1], &t, &o, false, 5);
+        assert!(vs.iter().all(|v| most(v) <= 2));
+        assert!(vs.iter().any(|v| most(v) == 2));
+        // no clause: nothing passed over for it
+        let mut none = rs();
+        none.item_clause = 0;
+        let vs = run(&none, &mons, &[0, 1], &t, &o, false, 5);
+        assert!(vs.iter().all(|v| v.passed_over.iter().all(|p| p[CLAUSE] == 0)));
+        assert!(vs.iter().any(|v| most(v) >= 2));
+        // two moves at most: the fill makes two-move builds with no fault
+        let mut short = rs();
+        short.max_moves = 2;
+        let legal = Legal::new(&short);
+        let vs = run(&short, &mons, &[0, 1], &empty_table(), &o, false, 5);
+        for v in &vs {
+            for i in 0..6 {
+                assert_eq!(v.builds[i].nmoves, 2);
+                assert!(legal.problems_shown(&mons[i], &v.builds[i], false).is_empty(), "{:?}", legal.problems_shown(&mons[i], &v.builds[i], false));
+            }
+        }
+        // a move twice is a fault only where the ruleset forbids it
+        let twice = build("garchomp", "lifeorb", &["earthquake", "earthquake", "dragonclaw", "protect"]);
+        let mut dup = rs();
+        for allowed in [false, true] {
+            dup.duplicate_moves = allowed;
+            let p = Legal::new(&dup).problems_shown(&mons[0], &twice, false);
+            assert_eq!(p.iter().any(|x| x.contains("twice")), !allowed, "{:?}", p);
+        }
+        // small point limits: every build within them, from the fill and from the completion of table builds
+        let mut small = rs();
+        small.stat_total = Some(10.0);
+        small.stat_per_stat = Some(6.0);
+        let legal = Legal::new(&small);
+        for tb in [empty_table(), table()] {
+            let vs = run(&small, &mons, &[0, 1], &tb, &o, false, 5);
+            for v in &vs {
+                for i in 0..6 {
+                    let p = legal.problems_shown(&mons[i], &v.builds[i], false);
+                    assert!(p.is_empty(), "{:?}", p);
+                }
+            }
+        }
+        // limits off: points the shipped ruleset refuses are no fault
+        let mut open = rs();
+        open.stat_total = None;
+        open.stat_per_stat = None;
+        assert!(env::doubles::versions::legal::points_ok(&open, &[200, 200, 200, 200, 200, 200]));
+        assert!(!env::doubles::versions::legal::points_ok(&rs(), &[200, 200, 200, 200, 200, 200]));
+    }
+
+    /// The fill gives no Choice item or Assault Vest unless all four moves deal damage, even when the table's
+    /// prior holds one first.
+    #[test]
+    fn the_fill_gives_no_choice_item_with_a_status_move() {
+        let r = rs();
+        let roughskin = AbilityId::from_id("roughskin").unwrap();
+        assert_ne!(first_ability(sp("garchomp")), roughskin);
+        for (moves, choice) in [(["earthquake", "dragonclaw", "rockslide", "protect"], false), (["earthquake", "dragonclaw", "rockslide", "ironhead"], true)] {
+            let mut t = empty_table();
+            t.by[sp("garchomp").0 as usize].push(Cand { spec: build("garchomp", "choicescarf", &moves), count: 9 });
+            t.by[sp("incineroar").0 as usize].push(Cand { spec: build("incineroar", "assaultvest", &["fakeout", "flareblitz", "knockoff", "partingshot"]), count: 9 });
+            // the shown ability excludes every table build: the fill makes the build from the prior
+            let mut mons = records();
+            mons[0].seen = true;
+            mons[0].shown.ability = Some(roughskin);
+            mons[1].seen = true;
+            mons[1].shown.ability = Some(AbilityId::from_id("intimidate").unwrap());
+            assert_ne!(first_ability(sp("incineroar")), mons[1].shown.ability.unwrap());
+            let vs = run(&r, &mons, &[0, 1], &t, &Opts { versions: 8, ..Opts::default() }, false, 4);
+            for v in &vs {
+                assert_eq!(v.kinds[0], BuildKind::Generated);
+                assert_eq!(v.builds[0].ability, roughskin);
+                assert_eq!(v.builds[0].item == it("choicescarf"), choice, "{:?}", v.builds[0]);
+                let b = &v.builds[1];
+                assert_eq!(v.kinds[1], BuildKind::Generated);
+                assert!(!(b.item.data().is_choice || b.item == it("assaultvest")), "{:?}", b);
+            }
+        }
+    }
+
+    /// A reveal that fixes the item leaves Item Clause no replacement: the build keeps its item and the version
+    /// is marked; no replacement contradicting the reveal is given.
+    #[test]
+    fn item_clause_kept_when_a_reveal_fixes_the_item() {
+        let (r, t) = (rs(), table());
+        let mut mons = records();
+        for i in [0, 2] {
+            mons[i].seen = true;
+            mons[i].item = ItemState::Held(it("sitrusberry"));
+        }
+        let vs = run(&r, &mons, &[0, 1, 2], &t, &Opts { versions: 16, ..Opts::default() }, false, 6);
+        for v in &vs {
+            assert_eq!(v.builds[0].item, it("sitrusberry"));
+            assert_eq!(v.builds[2].item, it("sitrusberry"));
+            assert!(v.clause_broken);
+            assert!(v.replaced.iter().all(|x| x.is_none()));
+            assert!(v.builds[1].item != it("sitrusberry"));
+        }
+        // the clause holds again once one of the two shows another item
+        mons[0].item = ItemState::Held(it("lifeorb"));
+        let vs = run(&r, &mons, &[0, 1, 2], &t, &Opts { versions: 16, ..Opts::default() }, false, 6);
+        assert!(vs.iter().all(|v| !v.clause_broken && v.builds[0].item == it("lifeorb")));
+    }
+}

@@ -25,7 +25,7 @@ battle = { path = "../battle" }
 emit = { path = "../emit" }
 players = { path = "../players" }
 obs = { path = "../obs" }
-ingest = { path = "../ingest", default-features = false }
+ingest = { path = "../ingest", default-features = false, features = ["harness"] }
 
 [[bin]]
 name = "obs_env"
@@ -118,3 +118,7 @@ path = "src/doubles_session_check.rs"
 [[bin]]
 name = "doubles_replay_check"
 path = "src/doubles_replay_check.rs"
+
+[[bin]]
+name = "doubles_versions_check"
+path = "src/doubles_versions_check.rs"

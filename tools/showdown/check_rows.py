@@ -3,6 +3,7 @@
 
 usage: python tools/showdown/check_rows.py --set SET_DIR --rows DIR [--rows DIR2] [--ratings] [--turns SAMPLES]
        [--stop-overall X] [--stop-turn1 X] [--stop-reading X] [--min-tested N] [--threads N] [--max-seconds S]
+       [--cuts]
 
 Eight counts, each must be 0:
 
@@ -21,6 +22,10 @@ Eight counts, each must be 0:
 one-turn check's rates by turn and by cause; the stop numbers are proposed, and under --min-tested tested turns
 there is no verdict. --max-seconds stops between files or between chunks of 64 games: the finished counts and
 "stopped" are printed and the exit is 2, not a pass. Exit 1 when a count is not 0.
+
+--cuts lists, instead of the counts, every cut game of the first --rows folder's manifest, read again to its cut:
+its index in the set, the first step dropped, the kind (the line kind or the builder's error class, "none" for
+other causes), the turn and the cause word; nothing else.
 
 Standard library and numpy; it needs the champions_gym wheel of this repository.
 """
@@ -362,6 +367,35 @@ def print_turns(tb: dict, a) -> None:
     print("  verdict: overall %s, turn 1 %s, reading causes %s" % tuple("holds" if h else "does not hold" for h in held))
 
 
+# --------------------------------------------------------------------------------------------- cuts
+
+def cut_lines(cg, set_dir, m: dict, threads: int) -> list:
+    """(index in the set, step, kind, turn, cause) of every cut game of manifest `m`, its games read again to
+    their end."""
+    np = rw.np_module()
+    eps = [int(g["episode"]) for g in (m.get("games") or []) if g.get("cut")]
+    if not eps:
+        return []
+    rep = cg.DoublesReplays(str(set_dir), games=eps, threads=threads)
+    while rep.games:
+        _, kind = rep.pending()
+        if (np.asarray(kind) == 255).all():
+            break
+        rep.step()
+    out = []
+    for e, p in zip(np.asarray(rep.episodes).tolist(), rep.cut_places()):
+        if p is not None:
+            step, turn, kind, cause = p
+            out.append((int(e), int(step), kind or "none", int(turn), cause))
+    return out
+
+
+def print_cuts(lines: list) -> None:
+    print("cut games %d" % len(lines))
+    for e, step, kind, turn, cause in lines:
+        print("cut: index %d, step %d, kind %s, turn %d, cause %s" % (e, step, kind, turn, cause))
+
+
 # --------------------------------------------------------------------------------------------- main
 
 def parse(argv):
@@ -376,6 +410,7 @@ def parse(argv):
     p.add_argument("--min-tested", type=int, default=5000)
     p.add_argument("--threads", type=int, default=1)
     p.add_argument("--max-seconds", type=float, default=0.0)
+    p.add_argument("--cuts", action="store_true")
     a = p.parse_args(argv)
     if len(a.rows) > 2:
         p.error("--rows: one or two folders")
@@ -404,6 +439,9 @@ def main(argv=None) -> int:
     records = rw.read_records(set_dir)
     spec = rw.array_spec(cg)
     m = load_manifest(folder)
+    if a.cuts:
+        print_cuts(cut_lines(cg, set_dir, m, a.threads))
+        return 0
     names = files_of(folder)
     counts, details = {}, {}
     if len(a.rows) == 2:

@@ -1,6 +1,7 @@
 """sheets.py: sheets to teams, stat points, the team list and its reasons."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -51,6 +52,24 @@ def test_usage_spread_used_when_clear(tmp_path):
     team, sources = sh.Sheets([p], RULESET).team(mu.packed(TEAMS[0]), {})
     assert sources[0] == "usage"
     assert team[0]["evs"] == {"hp": 32, "atk": 0, "def": 0, "spa": 0, "spd": 2, "spe": 32}
+
+
+def test_same_nature_spreads_of_weight_zero_fall_to_the_rule(tmp_path, plain):
+    s0 = TEAMS[0][0]
+    nature = s0["nature"]
+    spreads = {nature + ":32/0/0/0/2/32": 0.0, nature + ":32/0/2/0/0/32": 0.0}
+    opts = SimpleNamespace(**sh.USAGE_OPTIONS)
+    ev, info = sh.ss.usage_spread({to_id(s0["species"]): spreads}, to_id(s0["species"]), to_id(nature),
+                                  sh.ss.stat_uses(plain.names, s0), opts)
+    assert ev is None and info.startswith("no clear share")
+    # also with every threshold at zero: a weight of zero is never a clear share
+    zero = SimpleNamespace(min_weight=0.0, min_share=0.0, lead=0.0)
+    assert sh.ss.usage_spread({"x": spreads}, "x", to_id(nature), {}, zero)[0] is None
+    p = tmp_path / "usage.json"
+    p.write_text(json.dumps({"data": {s0["species"]: {"Spreads": spreads}}}), encoding="utf-8")
+    team, sources = sh.Sheets([p], RULESET).team(mu.packed(TEAMS[0]), {})
+    assert sources[0].startswith("rule:")
+    assert team[0]["evs"] == plain.team(mu.packed(TEAMS[0]), {})[0][0]["evs"]
 
 
 def test_name_that_does_not_resolve(plain):

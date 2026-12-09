@@ -18,7 +18,9 @@ and beside each raw folder only, <raw>/clean-private/<set name>.json: episode ->
 Privacy checks run before anything is written: every ident-shaped or `[wisher]` field of a kept line holds a
 roster species or p1/p2 and every value of the team list comes from the engine's tables; no kept line and none
 of the game's two teams holds a player's name or nickname of that game of 4 letters or more (that is not a
-species, move, item or ability name) as a whole word, nor the replay's id or its number; the manifest holds none
+species, move, item or ability name) as a whole word outside the parts that are wholly a fixed word of the game
+(a line's kind, a known tag, a roster species, an engine name or battle word, a team's keys and table values),
+nor anywhere the replay's id or its number; the manifest holds none
 of the names of any kept game and the manifest and team list none of their ids or numbers. Any hit stops the
 run. An unreadable raw file is counted, never named; any other error is shown without its message.
 Standard library only.
@@ -116,6 +118,7 @@ IDENT_RE = re.compile(r"^(p[12])([a-d]?): (.*)$")
 SIDE_IDENT_RE = re.compile(r"^(p[12]): (.*)$")
 IDENT_INSIDE_RE = re.compile(r"\bp[12][a-d]?: ")
 TAG_RE = re.compile(r"^\[([a-z]+)\]")
+MESSAGE_RE = re.compile(r"p[12] (forfeited\.|forfeited the series\.|lost due to inactivity\.)")
 MESSAGES = ((re.compile(r"^(.+) forfeited the series\.$"), "forfeited the series.", 1),
             (re.compile(r"^(.+) forfeited\.$"), "forfeited.", 1),
             (re.compile(r"^(.+) lost due to inactivity\.$"), "lost due to inactivity.", 2))
@@ -264,8 +267,7 @@ def check_structure(lines, rosters: dict) -> int:
             bad += args not in (["p1"], ["p2"])
             continue
         if kind == "-message":
-            bad += not re.fullmatch(r"p[12] (forfeited\.|forfeited the series\.|lost due to inactivity\.)",
-                                    "|".join(args))
+            bad += not MESSAGE_RE.fullmatch("|".join(args))
             continue
         subject = IDENT_RE.match(args[0]) if kind in SUBJECT_KINDS and args else None
         for i, field in enumerate(args):
@@ -338,6 +340,58 @@ def check_team_values(team, sheets: sh.Sheets) -> int:
     return bad
 
 
+MASK = "_"
+SET_KEYS = ("species", "item", "ability", "moves", "nature", "evs", "level", "gender")
+
+
+def masked_field(field: str, allowed: set) -> str:
+    """A kept field as the name scan reads it: a known tag, a roster species in an ident and every part that is
+    wholly a known word become MASK; numbers, hp and any other text stay as written."""
+    t = TAG_RE.match(field)
+    head, body = "", field
+    if t:
+        head = ("[%s] " % MASK) if t.group(1) in KNOWN_TAGS | NAME_TAGS else t.group(0) + " "
+        body = field[t.end():].strip()
+    m = IDENT_RE.match(body)
+    if m:
+        name = MASK if known_word(m.group(3), allowed) else m.group(3)
+        return head + "%s%s: %s" % (m.group(1), m.group(2), name)
+    return head + ", ".join(MASK if known_word(p, allowed) else p for p in body.split(", "))
+
+
+def masked_line(line: str, allowed: set) -> str:
+    """A kept line as the name scan reads it: its kind, the fixed win and message forms and every field part that is
+    wholly a fixed word of the game become MASK. Server text (format, rules) stays as written."""
+    kind, args = split(line)
+    if kind in SERVER_TEXT_KINDS:
+        return line
+    if kind == "win" and args in (["p1"], ["p2"]):
+        return "|%s|%s" % (MASK, args[0])
+    if kind == "-message" and MESSAGE_RE.fullmatch("|".join(args)):
+        return "|%s|%s %s" % (MASK, args[0][:2], MASK)
+    return "|".join(["", MASK if kind in KEPT else kind] + [masked_field(f, allowed) for f in args])
+
+
+def table_values(sheets: sh.Sheets) -> set:
+    """Every text a team value may hold: the engine's species, item, ability, move and nature names, genders."""
+    n = sheets.names
+    return ({x["name"] for x in n.species.values()} | set(n.items.values()) | set(n.abilities.values())
+            | {x["name"] for x in n.moves.values()} | {x["name"] for x in n.natures.values()} | {"", "M", "F", "N"})
+
+
+def masked_team(team, table: set) -> str:
+    """A team's text as the name scan reads it: the fixed keys and every value from the engine's tables become
+    MASK; any other key or value stays as written."""
+    def value(v):
+        if isinstance(v, str):
+            return MASK if v in table else v
+        if isinstance(v, list):
+            return [value(x) for x in v]
+        return v
+    return sh.team_text([{("%s%d" % (MASK, SET_KEYS.index(k)) if k in SET_KEYS else k): value(v)
+                          for k, v in s.items()} for s in team])
+
+
 class Scanner:
     """Counts whole-word appearances of names, replay ids and their numbers in text."""
 
@@ -354,6 +408,7 @@ class Scanner:
         n = 0
         low = text.lower()
         words = Counter(to_id(w) for w in re.split(r"[\s|:,\[\]]+", text) if w)
+        numbers = None
         for name in names:
             found = len(re.findall(r"(?<![a-z0-9])" + re.escape(name.lower()) + r"(?![a-z0-9])", low))
             n += found or words[to_id(name)]
@@ -362,8 +417,13 @@ class Scanner:
                 continue
             n += low.count(rid.lower())
             num = rid.rsplit("-", 1)[-1]
-            if num.isdigit():
-                n += len(re.findall(r"(?<!\d)" + num + r"(?!\d)", text))
+            if re.fullmatch(r"\d+", num):
+                # a whole number is a whole run of digits: one pass over the text for every id
+                if numbers is None:
+                    numbers = Counter(re.findall(r"\d+", text))
+                n += numbers[num]
+            elif num.isdigit():
+                n += len(re.findall(r"(?<!\d)" + re.escape(num) + r"(?!\d)", text))
         return n
 
 
@@ -559,6 +619,7 @@ def build(raw_dirs, usage, ruleset, set_name: str):
     sheets = sh.Sheets(usage, ruleset)
     scanner = Scanner(sheets.vocabulary_ids() | {to_id(x) for x in sheets.names.species})
     allowed = allowed_words(sheets)
+    table = table_values(sheets)
     files = sh.replay_files(raw_dirs)
     read_by_format, left, causes, dropped = Counter(), Counter(), Counter(), Counter()
     kept = []
@@ -617,8 +678,11 @@ def build(raw_dirs, usage, ruleset, set_name: str):
         names = scanner.names(g["names"])
         all_names |= set(names)
         all_ids |= g["rids"]
+        # names: in the text left once the game's fixed words are masked; ids: in the text as written
+        masked = [masked_line(x, allowed) for x in g["lines"]] + [masked_team(tlist[t], table) for t in g["teams"]]
+        scan_hits += Scanner.hits("\n".join(masked), names, [])
         own_teams = "\n".join(sh.team_text(tlist[t]) for t in g["teams"])
-        scan_hits += Scanner.hits("\n".join(g["lines"]) + "\n" + own_teams, names, g["rids"])
+        scan_hits += Scanner.hits("\n".join(g["lines"]) + "\n" + own_teams, [], g["rids"])
 
     teams_text = sh.pool_text(tlist)
     struct_bad += sum(check_team_values(t, sheets) for t in tlist)

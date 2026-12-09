@@ -720,7 +720,7 @@ fn unit(h: u64) -> f64 {
 
 /// One preview index's draws over the worlds holding it: every candidate in strata order, their cumulative
 /// count shares, and per world (by its number in `worlds`' order) its point in [0, 1) and its hash.
-struct Strata {
+pub(crate) struct Strata {
     /// candidate indices: grouped by item (items by their summed count, largest first; ties: the item first
     /// in the table), then the table's order (count, largest first)
     order: Vec<usize>,
@@ -741,7 +741,7 @@ impl Strata {
     /// `holds`: per world number, (whether it holds this preview index, its weight, its hash: (completion
     /// mask, draw number)); `key` the draws' key; `scale` per candidate, the factor on its count in the draws
     /// (the damage facts' down-weighting; 1 each otherwise), not in the order.
-    fn new(cs: &[Cand], holds: &[(bool, f64, u64)], key: u64, slot: u8, scale: &[f64]) -> Strata {
+    pub(crate) fn new(cs: &[Cand], holds: &[(bool, f64, u64)], key: u64, slot: u8, scale: &[f64]) -> Strata {
         let mut by_item: Vec<(ItemId, u64, usize)> = Vec::new();
         for (k, c) in cs.iter().enumerate() {
             match by_item.iter_mut().find(|x| x.0 == c.spec.item) {
@@ -799,7 +799,7 @@ impl Strata {
     /// chain does. After `CHAIN` steps the candidates that pass share the last point by count. (the
     /// candidate, those passed over in order, each once); None when the world does not hold this index or
     /// none passes.
-    fn draw(&self, g: usize, cs: &[Cand], bad: &dyn Fn(usize) -> bool) -> Option<(usize, Vec<usize>)> {
+    pub(crate) fn draw(&self, g: usize, cs: &[Cand], bad: &dyn Fn(usize) -> bool) -> Option<(usize, Vec<usize>)> {
         let mut p = self.point.get(g).copied().flatten()?;
         if self.order.is_empty() || self.order.iter().all(|&k| bad(k)) {
             return None;
