@@ -11,7 +11,7 @@
 //!   roster index over all versions; a version's build is its draw, passing over builds the reveals exclude
 //!   or Item Clause refuses (the chain of redraws of `Strata::draw`). Members are drawn in roster order.
 //! - Item Clause: the ruleset's limit of copies of one item. Items shown on the other members (unless items
-//!   may have changed hands) and items drawn by lower indices count. A build over the limit is passed over,
+//!   may have changed hands; a shown Mega form's stone always) and items drawn by lower indices count. A build over the limit is passed over,
 //!   unless that leaves none: then it is drawn with its item replaced (`fill::rehome`), or kept and the
 //!   version marked `clause_broken`.
 //! - No build passes: the fill (`fill::fill`). A table build short of something is completed by it before the
@@ -29,7 +29,7 @@ use crate::worlds::{allocate, Strata};
 use cg_engine::sim::data::*;
 use cg_engine::sim::MonSpec;
 use ingest::follow::MonRecord;
-use ingest::reveal::{excluded, shown_item, Miss};
+use ingest::reveal::{excluded, mega_stone_of, shown_item, Miss};
 
 /// Why a build was passed over: the reveal kinds, then Item Clause.
 pub const KINDS: [&str; 5] = ["move", "mega stone", "item", "ability", "item clause"];
@@ -184,6 +184,18 @@ pub fn shown_items(m: &MonRecord) -> Vec<ItemId> {
     v
 }
 
+/// The items Item Clause counts as shown on a member: those the record shows (none while items may have
+/// changed hands) and the stone of a Mega form it shows (always: such a stone never leaves its holder).
+pub fn clause_items(m: &MonRecord, free: bool) -> Vec<ItemId> {
+    let mut v = if free { Vec::new() } else { shown_items(m) };
+    if let Some(s) = mega_stone_of(m) {
+        if !v.contains(&s) {
+            v.push(s);
+        }
+    }
+    v
+}
+
 /// The versions of one decision (see the header). Errors: not six records, two members of one species,
 /// fewer than two distinct leads, more than four members seen.
 pub fn versions(inp: &VersionsIn, table: &BuildTable, brings: Option<&Brings>, opts: &Opts, key: u64) -> Result<Vec<Version>, String> {
@@ -211,8 +223,8 @@ pub fn versions(inp: &VersionsIn, table: &BuildTable, brings: Option<&Brings>, o
         })
         .collect();
     let limit = if opts.clause { inp.ruleset.item_clause } else { 0 };
-    // items shown on each member, counted against the others' (not while items may have changed hands)
-    let shown: Vec<Vec<ItemId>> = inp.mons.iter().map(|m| if free { Vec::new() } else { shown_items(m) }).collect();
+    // items shown on each member, counted against the others' (`clause_items`)
+    let shown: Vec<Vec<ItemId>> = inp.mons.iter().map(|m| clause_items(m, free)).collect();
     let mut out: Vec<Version> = Vec::with_capacity(seq.len());
     for (g, &(f, j)) in seq.iter().enumerate() {
         let mut v = Version {
@@ -292,12 +304,12 @@ pub fn versions(inp: &VersionsIn, table: &BuildTable, brings: Option<&Brings>, o
 }
 
 /// Whether build `b` of roster index `i` breaks Item Clause in a version whose lower indices hold `lower`,
-/// against the items shown on the other members of `mons` (not counted while `free`); `limit` 0: no clause.
+/// against the items shown on the other members of `mons` (`clause_items`); `limit` 0: no clause.
 pub fn breaks_clause(limit: usize, mons: &[MonRecord], free: bool, lower: &[MonSpec], i: usize, b: &MonSpec) -> bool {
     if limit == 0 || b.item.is_none() {
         return false;
     }
-    let shown = if free { 0 } else { mons.iter().enumerate().filter(|(o, m)| *o != i && shown_items(m).contains(&b.item)).count() };
+    let shown = mons.iter().enumerate().filter(|(o, m)| *o != i && clause_items(m, free).contains(&b.item)).count();
     shown + lower.iter().filter(|x| x.item == b.item).count() + 1 > limit
 }
 

@@ -19,13 +19,10 @@ pub fn move_legal_in(rs: &Ruleset, sp: SpeciesId, mv: MoveId) -> bool {
     rs.moves.has(mv.0 as usize) && rs.learnsets.get(sp.0 as usize).and_then(|l| l.as_ref()).map_or(true, |l| l.has(mv.0 as usize))
 }
 
-/// `it` is an item `sp` may hold in `rs`: legal in the ruleset, a Mega Stone only its own.
+/// `it` is an item `sp` may hold in `rs`: what the ruleset's own team check allows (`Ruleset::item_allowed`),
+/// so another species' Mega Stone as the ruleset says.
 pub fn item_legal_in(rs: &Ruleset, sp: SpeciesId, it: ItemId) -> bool {
-    if it.is_none() {
-        return false;
-    }
-    let stones = it.data().mega_stone;
-    (stones.is_empty() || stones.iter().any(|(from, _)| *from == sp)) && rs.items.has(it.0 as usize)
+    !it.is_none() && rs.item_allowed(sp, it)
 }
 
 /// The legal moves of `sp` in `rs`: damaging first, strongest first, then by id.

@@ -4,7 +4,9 @@
 
 use crate::err;
 use battle::json::Json;
-use env::doubles::live::board::{cg_order, NoBoard, TestOfferBoard, TruthBoard, Versioner};
+use crate::doubles::versions::PyDoublesTables;
+use env::doubles::live::board::{cg_order, GuessedBoard, NoBoard, TestOfferBoard, TruthBoard, Versioner};
+use env::doubles::versions::slot::call::parse_options;
 use env::doubles::live::message::read_json;
 use env::doubles::live::reply::check_reply_text;
 use env::doubles::live::session::{played_picks, request_points, LiveConfig, LiveCore, Open, PlayerAnswer, Step};
@@ -95,13 +97,13 @@ impl PyDoublesLiveCore {
 
 #[pymethods]
 impl PyDoublesLiveCore {
-    /// `board`: `none` (no reference board until the versions are built: turn requests get no orders), or a
-    /// stand-in: `test_offer` (the offer alone, a simple target rule; tests) or `truth` (the true sheets in
-    /// `truth`; checks).
+    /// `board`: `none` (the guessed versions drawn from `tables` with `options`; without tables no reference
+    /// board: turn requests get no orders), or a stand-in: `test_offer` (the offer alone, a simple target rule;
+    /// tests) or `truth` (the true sheets in `truth`; checks).
     #[new]
-    #[pyo3(signature = (ruleset, seed = 0, player = "random", picker = "random", versions = 8, max_refusals = 32, log_dir = None, board = "none", truth = None))]
+    #[pyo3(signature = (ruleset, seed = 0, player = "random", picker = "random", versions = 8, max_refusals = 32, log_dir = None, board = "none", truth = None, tables = None, options = ""))]
     #[allow(clippy::too_many_arguments)]
-    fn new(ruleset: &str, seed: u64, player: &str, picker: &str, versions: usize, max_refusals: usize, log_dir: Option<String>, board: &str, truth: Option<&str>) -> PyResult<Self> {
+    fn new(ruleset: &str, seed: u64, player: &str, picker: &str, versions: usize, max_refusals: usize, log_dir: Option<String>, board: &str, truth: Option<&str>, tables: Option<PyRef<'_, PyDoublesTables>>, options: &str) -> PyResult<Self> {
         let mut cfg = LiveConfig::new(ruleset);
         cfg.seed = seed;
         cfg.player = player.into();
@@ -110,7 +112,14 @@ impl PyDoublesLiveCore {
         cfg.max_refusals = max_refusals;
         cfg.log_dir = log_dir.map(Into::into);
         let v: Box<dyn Versioner> = match (board, truth) {
-            ("none", _) => Box::new(NoBoard),
+            ("none", _) => match &tables {
+                Some(t) => {
+                    let opts = parse_options(options, Some(versions)).map_err(PyValueError::new_err)?;
+                    let rs = Ruleset::load(ruleset).map_err(PyValueError::new_err)?;
+                    Box::new(GuessedBoard { tables: t.t.clone(), ruleset: rs, opts })
+                }
+                None => Box::new(NoBoard),
+            },
             ("test_offer", _) => Box::new(TestOfferBoard),
             ("truth", Some(t)) => Box::new(truth_board(t, ruleset).map_err(|e| PyValueError::new_err(format!("truth: {}", e)))?),
             ("truth", None) => return Err(PyValueError::new_err("board 'truth' needs truth")),

@@ -50,6 +50,7 @@ from .doubles import DoublesLabels, DoublesObs, doubles_obs_spec, new_doubles_ob
 from .doubles import DoublesOpenObs, doubles_open_check, doubles_open_spec, new_doubles_open_obs
 from .doubles import DoublesCellOrigin, DoublesCells, doubles_cell_seed
 from .replays import DoublesReplays, ReplayLabels, ReplayResults, new_replay_labels
+from .versions import SINGLE_PAIR, DoublesTables, DoublesVersions, DoublesVersionsHistory, doubles_tables, doubles_versions
 from .obs import DTYPES, FEATURES, NATURES, SHAPES, VOCAB, Feature, OppSets, Tensors, learnset_table, new_opp_sets, new_tensors, tensors
 from .player import BUILTIN_PLAYERS, Battle, BuiltinPlayer, Player, RandomPlayer, Request, builtin_player, rule_mask
 from .runner import GameRecord, MatchResult, play_games
@@ -125,6 +126,7 @@ __all__ += ["DoublesLabels", "DoublesObs", "doubles_obs_spec", "new_doubles_obs"
 __all__ += ["DoublesOpenObs", "doubles_open_check", "doubles_open_spec", "new_doubles_open_obs"]
 __all__ += ["DoublesCellOrigin", "DoublesCells", "doubles_cell_seed"]
 __all__ += ["DoublesReplays", "ReplayLabels", "ReplayResults", "new_replay_labels"]
+__all__ += ["DoublesTables", "DoublesVersions", "DoublesVersionsHistory", "SINGLE_PAIR", "doubles_tables", "doubles_versions"]
 
 # the doubles live session, imported on first use (so that `python -m champions_gym.doubles_live` runs it once)
 _DOUBLES_LIVE = ("DoublesRequest", "DoublesSession", "VersionsError", "builtin_doubles_players", "doubles_live_spec")
