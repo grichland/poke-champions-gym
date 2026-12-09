@@ -8,7 +8,7 @@
 //!   The leads stand left and right in roster order.
 
 use cg_engine::sim::battle::STRUGGLE;
-use cg_engine::sim::doubles::{PosChoice, PosKind, PosOptions};
+use cg_engine::sim::doubles::{DSideOptions, PosChoice, PosKind, PosOptions};
 use cg_engine::sim::state::MAX_TEAM;
 use cg_engine::sim::Kind;
 
@@ -207,9 +207,150 @@ pub fn pos_mask(po: &PosOptions, side_kind: Kind, need: u8, earlier: &[PosChoice
     m
 }
 
+/// Pairs of one seat's decision: `left * 45 + right`.
+pub const N_PAIRS: usize = N_TURN * N_TURN;
+
+/// The pair of a left and a right single action.
+pub fn pair(left: u16, right: u16) -> u16 {
+    left * N_TURN as u16 + right
+}
+
+/// The left and right single actions of a pair.
+pub fn unpair(p: u16) -> (u16, u16) {
+    (p / N_TURN as u16, p % N_TURN as u16)
+}
+
+/// The left mask of a deciding side, and the rule for a right after a left choice.
+fn left_mask(side: &DSideOptions) -> [bool; N_TURN] {
+    let later = (side.pos[1].kind == PosKind::Switch) as usize;
+    pos_mask(&side.pos[0], side.kind, side.need, &[], later)
+}
+
+fn right_mask(side: &DSideOptions, left: u16) -> Option<[bool; N_TURN]> {
+    let c0 = pos_choice(&side.pos[0], left)?;
+    Some(pos_mask(&side.pos[1], side.kind, side.need, &[c0], 0))
+}
+
+/// The legal pairs of one side from its true options. A side with no decision has the one placeholder
+/// pair (pass, pass); a left with no legal right is in no pair.
+pub fn pair_mask(side: &DSideOptions) -> [bool; N_PAIRS] {
+    let mut m = [false; N_PAIRS];
+    if !matches!(side.kind, Kind::Turn | Kind::Replace) {
+        m[pair(PASS, PASS) as usize] = true;
+        return m;
+    }
+    let left = left_mask(side);
+    for l in 0..N_TURN as u16 {
+        if !left[l as usize] {
+            continue;
+        }
+        let Some(right) = right_mask(side, l) else { continue };
+        for r in 0..N_TURN as u16 {
+            if right[r as usize] {
+                m[pair(l, r) as usize] = true;
+            }
+        }
+    }
+    m
+}
+
+/// `pair_mask(side)[p]`, without building the whole mask.
+pub fn pair_legal(side: &DSideOptions, p: u16) -> bool {
+    if p as usize >= N_PAIRS {
+        return false;
+    }
+    if !matches!(side.kind, Kind::Turn | Kind::Replace) {
+        return p == pair(PASS, PASS);
+    }
+    let (l, r) = unpair(p);
+    left_mask(side)[l as usize] && right_mask(side, l).map_or(false, |m| m[r as usize])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pairs_round_trip() {
+        assert_eq!(N_PAIRS, 2025);
+        for l in 0..N_TURN as u16 {
+            for r in 0..N_TURN as u16 {
+                let p = pair(l, r);
+                assert!((p as usize) < N_PAIRS);
+                assert_eq!(unpair(p), (l, r));
+            }
+        }
+        assert_eq!(pair(0, 0), 0);
+        assert_eq!(pair(44, 44), 2024);
+        assert_eq!(pair(1, 2), 47);
+        assert_eq!(unpair(47), (1, 2));
+    }
+
+    fn move_pos(moves: [bool; 4], mega: bool, switches: [bool; MAX_TEAM]) -> PosOptions {
+        PosOptions { kind: PosKind::Move, moves, mega, switches, ..Default::default() }
+    }
+
+    fn check_legal(side: &DSideOptions) -> [bool; N_PAIRS] {
+        let m = pair_mask(side);
+        for p in 0..N_PAIRS as u16 {
+            assert_eq!(pair_legal(side, p), m[p as usize], "pair {:?}", unpair(p));
+        }
+        assert!(!pair_legal(side, N_PAIRS as u16));
+        m
+    }
+
+    #[test]
+    fn no_decision_is_one_placeholder_pair() {
+        for kind in [Kind::Wait, Kind::Done] {
+            let m = check_legal(&DSideOptions { kind, ..Default::default() });
+            assert_eq!(m.iter().filter(|x| **x).count(), 1);
+            assert!(m[pair(PASS, PASS) as usize]);
+        }
+    }
+
+    #[test]
+    fn turn_pairs_exclude_second_mega_and_same_switch() {
+        let mut sw = [false; MAX_TEAM];
+        sw[2] = true;
+        let p = move_pos([true, false, false, false], true, sw);
+        let side = DSideOptions { kind: Kind::Turn, need: 0, pos: [p, p] };
+        let m = check_legal(&side);
+        let (plain, mega, s2) = (move_action(0, 0, false), move_action(0, 0, true), SWITCH0 + 2);
+        assert!(m[pair(plain, plain) as usize] && m[pair(mega, plain) as usize] && m[pair(plain, mega) as usize]);
+        assert!(!m[pair(mega, mega) as usize], "a second Mega Evolution");
+        assert!(m[pair(s2, plain) as usize] && m[pair(plain, s2) as usize]);
+        assert!(!m[pair(s2, s2) as usize], "the same switch twice");
+        assert_eq!(m.iter().filter(|x| **x).count(), 9 - 2);
+    }
+
+    #[test]
+    fn forced_positions_have_one_action() {
+        let recharge = PosOptions { kind: PosKind::Move, forced: Some("recharge"), ..Default::default() };
+        let empty = PosOptions::default();
+        let side = DSideOptions { kind: Kind::Turn, need: 0, pos: [recharge, empty] };
+        let m = check_legal(&side);
+        assert_eq!(m.iter().filter(|x| **x).count(), 1);
+        assert!(m[pair(FORCED, PASS) as usize]);
+    }
+
+    #[test]
+    fn replace_pairs_count_switches() {
+        let mut bench = [false; MAX_TEAM];
+        bench[2] = true;
+        bench[3] = true;
+        // both flagged, one must switch (one Pokémon may pass)
+        let sw = PosOptions { kind: PosKind::Switch, switches: [true, false, true, false], pass: true, ..Default::default() };
+        let side = DSideOptions { kind: Kind::Replace, need: 1, pos: [sw, sw] };
+        let m = check_legal(&side);
+        let legal: Vec<(u16, u16)> = (0..N_PAIRS as u16).filter(|&p| m[p as usize]).map(unpair).collect();
+        let (a, c) = (SWITCH0, SWITCH0 + 2);
+        assert_eq!(legal, vec![(a, PASS), (c, PASS), (PASS, a), (PASS, c)]);
+        // one flagged, two on the bench: the left alone switches
+        let one = DSideOptions { kind: Kind::Replace, need: 1, pos: [PosOptions { kind: PosKind::Switch, switches: bench, ..Default::default() }, PosOptions::default()] };
+        let m = check_legal(&one);
+        let legal: Vec<(u16, u16)> = (0..N_PAIRS as u16).filter(|&p| m[p as usize]).map(unpair).collect();
+        assert_eq!(legal, vec![(SWITCH0 + 2, PASS), (SWITCH0 + 3, PASS)]);
+    }
 
     #[test]
     fn preview_round_trip() {

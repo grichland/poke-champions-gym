@@ -568,7 +568,9 @@ and sources: `docs/reg-md-plan.md`. Branch `reg-md` (from `obs-0.7`). Showdown r
   published M-D doubles team sheets, one published rental team and 343 ladder opponent teams from games played
   under Reg M-C (8 Nov to 1 Dec 2026), whose members never seen in battle carry builds of their species drawn in
   proportion to how often each was seen; `tools/rig/data/teams.json` keeps the 430 as they were. Doubles: 452 M-D
-  open team sheets (`tools/pools/showdown_sheets.py`); the rig keeps its 300 generated teams for engine checks.
+  open team sheets (`tools/pools/showdown_sheets.py`), since grown to 2,500 teams of 256 species, all open team
+  sheets of public M-D games made the same way, the 452 first and unchanged; the rig keeps its 300 generated teams
+  for engine checks.
 - **Rig (`8a85dddf9`):** singles 10,000 battles over the old and new pools, stage 5 and focus 5, every step
   identical, rows included; 208 scripted scenarios identical; 2,137 doubles tapes in 6 sets (new
   `tapes-regmd-pool`, 500, Commander in 39) replay identically; probability check 78 situations pass, Rock

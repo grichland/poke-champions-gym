@@ -384,6 +384,13 @@ impl Ruleset {
         Ok(())
     }
 
+    /// Whether the team check lets `sp` hold `it`: an item of the ruleset's list. No rule reads the holder, so a
+    /// Mega Stone of another species may be held (it only does not evolve its holder).
+    pub fn item_allowed(&self, sp: SpeciesId, it: ItemId) -> bool {
+        let _ = sp;
+        self.items.has(it.0 as usize)
+    }
+
     /// The legal sets as the team generators take them (team species, moves, items, abilities).
     pub fn allowed(&self) -> players::gen::Allowed {
         let flags = |b: &Bits, n: usize| Some((0..n).map(|i| b.has(i)).collect());
@@ -522,7 +529,7 @@ impl Ruleset {
         if !item.is_empty() {
             match iid {
                 None => p("item unknown", item.clone()),
-                Some(i) if !self.items.has(i.0 as usize) => p("item not legal", item.clone()),
+                Some(i) if !self.item_allowed(sid, i) => p("item not legal", item.clone()),
                 _ => {}
             }
         }

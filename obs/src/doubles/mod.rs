@@ -5,6 +5,7 @@
 //! allocation; the column tables are in `layout`.
 
 pub mod layout;
+pub mod open;
 
 use crate::{dex_hits, type_multiplier, vocab};
 use cg_engine::sim::calc::stat_from_points;
@@ -329,13 +330,13 @@ fn slot_facts(mv: MoveId, s: &mut [f32]) {
 
 // ------------------------------------------------------------------ the writer
 
-struct Ctx<'a> {
+pub(super) struct Ctx<'a> {
     v: &'a DView,
     field: FieldView,
     /// by row
     fighters: [Fighter; N_ROWS],
     /// the row at each position (fainted ones still standing included)
-    pos_row: [Option<usize>; N_POS],
+    pub(super) pos_row: [Option<usize>; N_POS],
     /// a Pokémon not fainted stands at the position
     alive: [bool; N_POS],
     /// effective speed range by position
@@ -351,7 +352,7 @@ fn mon<'a>(v: &'a DView, r: usize) -> &'a DMon {
 }
 
 impl<'a> Ctx<'a> {
-    fn new(v: &'a DView) -> Ctx<'a> {
+    pub(super) fn new(v: &'a DView) -> Ctx<'a> {
         let field = field_view(v);
         let fighters: [Fighter; N_ROWS] = std::array::from_fn(|r| fighter(v, r / ROSTER, r % ROSTER, false));
         let mut pos_row = [None; N_POS];
@@ -379,10 +380,11 @@ impl<'a> Ctx<'a> {
     }
 
     /// (lowest, highest) effective speed of a row's Pokémon: ours exact; theirs from no points and a
-    /// lowering nature to all points and a raising nature, the top x1.5 while no item is known.
+    /// lowering nature to all points and a raising nature, the top x1.5 while no item is known. An open
+    /// view: exact for both sides.
     fn speed_range(&self, r: usize) -> (f32, f32) {
         let f = &self.fighters[r];
-        if r < ROSTER {
+        if r < ROSTER || self.v.open {
             let s = speed(f, &self.field) as f32;
             return (s, s);
         }
@@ -419,7 +421,7 @@ impl<'a> Ctx<'a> {
 
     fn moves(&self, r: usize) -> &'a [MoveId] {
         let m = mon(self.v, r);
-        if r < ROSTER {
+        if r < ROSTER || self.v.open {
             &m.moves[..(m.nmoves as usize).min(4)]
         } else {
             m.moves()
@@ -444,7 +446,7 @@ impl<'a> Ctx<'a> {
         b
     }
 
-    fn row(&self, r: usize, f: &mut [f32], ids: &mut [i32]) {
+    pub(super) fn row(&self, r: usize, f: &mut [f32], ids: &mut [i32]) {
         let v = self.v;
         let own = r < ROSTER;
         let side = &v.sides[r / ROSTER];
@@ -485,7 +487,7 @@ impl<'a> Ctx<'a> {
         if let Some(i) = status_index(m.status) {
             f[R_STATUS + i] = 1.0;
         }
-        if own {
+        if own || v.open {
             for i in 0..6 {
                 f[R_STATS + i] = clip(m.stats[i] as f32 / 400.0, 0.0, 2.0);
             }
@@ -502,7 +504,10 @@ impl<'a> Ctx<'a> {
             }
         }
         f[R_MEGA] = b01(m.mega);
-        f[R_MEGA + 1] = if side.mega_used || m.mega {
+        f[R_MEGA + 1] = if v.open {
+            assert!(m.item != ItemSeen::Unknown, "an open view knows every item");
+            b01(m.can_mega.is_some() && !side.mega_used)
+        } else if side.mega_used || m.mega {
             0.0
         } else {
             match m.item {
@@ -520,7 +525,7 @@ impl<'a> Ctx<'a> {
             }
             let s = &mut f[R_MOVES + SLOT_W * k..R_MOVES + SLOT_W * (k + 1)];
             slot_facts(mv, s);
-            if own {
+            if own || v.open {
                 let max = m.max_pp[k];
                 s[S_PP] = if max > 0 { clip(m.pp[k] as f32 / max as f32, 0.0, 1.0) } else { 0.0 };
             }
@@ -530,7 +535,7 @@ impl<'a> Ctx<'a> {
         ids[1] = vocab::species(Some(m.form));
         ids[2] = item_id(m.item);
         ids[3] = vocab::ability(m.ability);
-        if own {
+        if own || v.open {
             ids[8] = vocab::ability(m.ability);
         } else {
             let mut k = 0;
@@ -544,7 +549,7 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    fn last(&self, r: usize, f: &mut [f32], ids: &mut [i32]) {
+    pub(super) fn last(&self, r: usize, f: &mut [f32], ids: &mut [i32]) {
         let side = &self.v.sides[r / ROSTER];
         let i = r % ROSTER;
         ids[1] = -1;
@@ -575,7 +580,7 @@ impl<'a> Ctx<'a> {
         f[L_MEGA] = b01(side.last_mega[i]);
     }
 
-    fn field(&self, f: &mut [f32]) {
+    pub(super) fn field(&self, f: &mut [f32]) {
         let v = self.v;
         let k = codes();
         let since = |t: u16| v.turn.saturating_sub(t) as f32;
@@ -623,7 +628,7 @@ impl<'a> Ctx<'a> {
         f[F_SEEN] = clip(self.opp_seen as f32 / 4.0, 0.0, 1.0);
     }
 
-    fn positions(&self, out: &mut [f32]) {
+    pub(super) fn positions(&self, out: &mut [f32]) {
         let k = codes();
         for p in 0..N_POS {
             let f = &mut out[p * POS..(p + 1) * POS];
@@ -689,7 +694,7 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    fn actions(&self, d: &Decision, out: &mut [f32], ids: &mut [i32]) {
+    pub(super) fn actions(&self, d: &Decision, out: &mut [f32], ids: &mut [i32]) {
         let mask = &d.mask[..N_TURN];
         let pos = (d.pos as usize).min(1);
         // switches: the incoming Pokémon against the foes on the field
@@ -724,6 +729,8 @@ impl<'a> Ctx<'a> {
         let hit_ok = |r: Option<usize>| r.filter(|&r| !mon(self.v, r).vols().contains(&conds::COMMANDING));
         let (hfoes, hally) = ([hit_ok(foes[0]), hit_ok(foes[1])], hit_ok(ally));
         let nhit = hfoes.iter().flatten().count();
+        // an open view: a locked move's one action (no target chosen) is aimed where the engine keeps it
+        let kept = if self.v.open { mon(self.v, me).kept_loc } else { 0 };
         for slot in 0..4usize {
             let Some(&mv) = moves.get(slot) else { continue };
             if mv.is_none() {
@@ -755,7 +762,7 @@ impl<'a> Ctx<'a> {
                     if !mask[a] {
                         continue;
                     }
-                    let loc = TARGET_LOCS[t];
+                    let loc = if kept != 0 && t == 2 && !mega { kept } else { TARGET_LOCS[t] };
                     let f = &mut out[a * ACTION..(a + 1) * ACTION];
                     ids[a] = vocab::mv(Some(mv));
                     // damage by target: foe left, foe right, ally

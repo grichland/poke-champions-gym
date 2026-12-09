@@ -11,6 +11,11 @@ only. The arrays come from one function, `obs::doubles::observe_doubles`, over a
 (`players::doubles::view::DView`): what that seat has been shown, never the engine's full state, and no
 guessing (no belief over hidden sets, no usage statistics, no rule masks).
 
+**Mode.** This contract describes `DoublesEnv`'s default per-position mode (one position per decision). The
+per-seat mode (`DoublesEnv(..., per_seat=True)`: one pair per seat decision, team preview answered by the
+environment) is specified in `docs/doubles-interface.md`; `observe()` and `masks()` are not available there.
+Its observation, `observe_open()`, is specified in `contracts/MODEL-DOUBLES-OPEN.md`.
+
 ## 1. What a decision is
 
 A doubles game asks one seat about one position at a time. A request has a kind and a position:
@@ -302,7 +307,7 @@ Volatile order (`rows` volatiles): aquaring, attract, charge, confusion, curse, 
 
 ```python
 import champions_gym as cg
-env = cg.DoublesEnv(None, games=1024, seed=1, threads=8)   # None: the 452 shipped teams (M-D open team sheets)
+env = cg.DoublesEnv(None, games=1024, seed=1, threads=8)   # None: the 2,500 shipped teams (M-D open team sheets)
 spec = cg.doubles_obs_spec()        # arrays, columns, id columns, vocabularies, volatile order
 obs = env.observe()                 # cg.DoublesObs of [N, ...] arrays: rows ... mask, seat, kind, pos, decision
 env.act(actions)                    # one action per game: 0..44 at turn/replace, 0..89 at preview

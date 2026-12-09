@@ -18,6 +18,7 @@ use crate::estimate::{estimate_mode, Mode};
 use crate::view::{neutral_stats, vf, Fighter, FieldView};
 use crate::Rng;
 use battle::Side;
+use cg_engine::sim::calc::stat_from_points;
 use cg_engine::sim::data::*;
 
 #[derive(Default, Clone, Copy, Debug)]
@@ -43,7 +44,8 @@ fn vol_flags(m: &DMon) -> u16 {
 }
 
 /// A Pokémon of the view as the estimate reads it (`rel` 0 own, 1 opponent); `mega`: own, as its Mega
-/// form after Mega Evolving this turn.
+/// form after Mega Evolving this turn. In an open view both sides' stats are the true ones and the Mega
+/// form's are exact.
 pub fn fighter(v: &DView, rel: usize, r: usize, mega: bool) -> Fighter {
     let m = &v.sides[rel].mons[r];
     let mut form = m.form;
@@ -51,23 +53,35 @@ pub fn fighter(v: &DView, rel: usize, r: usize, mega: bool) -> Fighter {
     let mut stats = m.stats;
     let mut ability = m.ability;
     if mega {
-        if let ItemSeen::Held(it) = m.item {
-            if let Some(f) = battle::items::mega_form(it, m.form) {
+        // an open view: the form the game itself would give (its flag, also after the stone is lost)
+        let to = match m.item {
+            _ if v.open => m.can_mega,
+            ItemSeen::Held(it) => battle::items::mega_form(it, m.form),
+            _ => None,
+        };
+        if let Some(f) = to {
+            let (b0, b1) = (m.form.data().base_stats, f.data().base_stats);
+            if v.open {
+                // exact from the set's nature and stat points (HP stays)
+                for (i, st) in [(1, Stat::Atk), (2, Stat::Def), (3, Stat::Spa), (4, Stat::Spd), (5, Stat::Spe)] {
+                    stats[i] = stat_from_points(b1[i], m.evs[i], st, m.nature);
+                }
+            } else {
                 // own stats in the new form: the change in base stats (exact for a neutral nature)
-                let (b0, b1) = (m.form.data().base_stats, f.data().base_stats);
                 for i in 1..6 {
                     stats[i] = (stats[i] as i32 + b1[i] as i32 - b0[i] as i32).max(1) as u16;
                 }
-                form = f;
-                types = f.data().types;
-                let ab = f.data().abilities[0];
-                if ab.0 != 0 {
-                    ability = Some(ab);
-                }
+            }
+            form = f;
+            types = f.data().types;
+            let ab = f.data().abilities[0];
+            if ab.0 != 0 {
+                ability = Some(ab);
             }
         }
     }
-    if rel == 1 {
+    // an open view holds the true stats
+    if rel == 1 && !v.open {
         stats = neutral_stats(form);
     }
     let magic_room = v.has_room(conds::MAGICROOM);

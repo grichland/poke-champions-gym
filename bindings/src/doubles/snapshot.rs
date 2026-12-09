@@ -4,7 +4,7 @@
 use super::view_dict;
 use crate::err;
 use env::doubles::snapshot::DSlotSave;
-use env::doubles::N_ACTIONS;
+use env::doubles::{N_ACTIONS, N_PAIRS};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use std::sync::Arc;
@@ -22,7 +22,8 @@ impl PyDoublesSnapshot {
 
 #[pymethods]
 impl PyDoublesSnapshot {
-    /// (seat, kind, position) of the pending decision; kind 0 preview, 1 turn, 2 replace.
+    /// (seat, kind, position) of the pending decision; kind 0 preview, 1 turn, 2 replace (a per-seat save:
+    /// position 0).
     #[getter]
     fn pending(&self) -> (u8, u8, u8) {
         let p = self.save.pending();
@@ -56,8 +57,12 @@ impl PyDoublesSnapshot {
         self.save.seed
     }
 
-    /// The legal actions of the pending decision.
+    /// The legal actions of the pending decision (a per-seat save: its legal pairs).
     fn legal_actions(&self) -> Vec<usize> {
+        if self.save.per_seat() {
+            let m = self.save.pair_mask();
+            return (0..N_PAIRS).filter(|&p| m[p]).collect();
+        }
         (0..N_ACTIONS).filter(|&a| self.save.mask()[a]).collect()
     }
 

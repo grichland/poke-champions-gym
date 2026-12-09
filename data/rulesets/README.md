@@ -73,7 +73,7 @@ regulation is played. Steps, from the repo root with `SHOWDOWN_DIR` set to the S
    counts it; the doubles environment stops that game). The defaults belong to M-D: `DEFAULT_SINGLES` and
    `DEFAULT_DOUBLES` in `env/src/ruleset.rs` (the only place the names are written; Python reads them as
    `cg.DEFAULT_SINGLES_RULESET` / `cg.DEFAULT_DOUBLES_RULESET`) and the packaged doubles pool
-   `python/champions_gym/data/teams_doubles.json` (452 M-D open team sheets). For a
+   `python/champions_gym/data/teams_doubles.json` (2,500 M-D open team sheets). For a
    new regulation point the defaults at its rulesets and check or replace the pool: `DoublesEnv` drops teams that
    fail its ruleset with one warning (`team_errors`), and an older regulation's teams can fail a newer one.
 
@@ -131,10 +131,10 @@ opponent teams from games played under Reg M-C (8 Nov to 1 Dec 2026), whose memb
 builds of their species drawn in proportion to how often each was seen (these 874 are undated plain lists), then
 144 dated Reg M-D ladder teams of 4-5 Dec 2026 from pcsa (`source` `pcsa-ladder`; checked by
 `tools/pools/check_export.py`, provenance in `data/pool-sources/`). The doubles pool
-`python/champions_gym/data/teams_doubles.json` holds the 452 open team sheets below; the rig keeps its own 300
+`python/champions_gym/data/teams_doubles.json` holds the 2,500 open team sheets below; the rig keeps its own 300
 generated teams (`tools/rig/data/doubles/teams.json`) for engine checks.
 `python tools/data/check_team.py`: both singles files (1018 and 430 teams) all pass `regmd-singles`;
-`tools/rig/data/doubles/teams.json` (300 teams) and `python/champions_gym/data/teams_doubles.json` (452) all pass
+`tools/rig/data/doubles/teams.json` (300 teams) and `python/champions_gym/data/teams_doubles.json` (2,500) all pass
 `regmd-doubles`. The gym's checker agrees team by team (`python/tests/test_rulesets.py`) and Showdown's validator
 (`gen9championsbssregmd`, `gen9championsvgc2026regmd`, commit 8a85dddf9) accepts the M-C teams (the 444 added singles
 teams and the 144 dated ladder teams were checked by CG's two checkers only; the ladder teams have no warning). One warning, 25
@@ -162,13 +162,16 @@ rig's M-C files' (430 singles, 300 doubles). Greninja-Bond is legal in Showdown'
 override needed); its in-game fixed set is not known, so its sets are ordinary legal sets. Base Greninja's Battle
 Bond, which Showdown also allows, is left out of these files.
 
-The packaged doubles pool is 452 teams from open team sheets of Showdown's M-D doubles
-games (`gen9championsvgc2026regmd` and its Bo3 format, uploaded 2 to 3 Dec 2026 UTC): one team per distinct six-species
-lineup, the sheet seen most often. Sheets show item, Ability, moves, nature and gender but no stat points;
-`tools/pools/showdown_sheets.py` takes them from Smogon's Reg M-C doubles usage (the most common spread with the
-sheet's nature, when it has a clear share) or else from a written rule over nature, moves, item and base stats (its
-header). Two lineups were left out: they hold Pokémon, moves or items that are not in CG's tables (Kyogre, Yveltal,
-Z-crystals, Safety Goggles and others).
+The packaged doubles pool is 2,500 teams of 256 species, all from open team sheets of public Showdown M-D doubles
+games (`gen9championsvgc2026regmd` and its Bo3 format). The first 452, unchanged and in their order, come from games
+uploaded 2 to 3 Dec 2026 UTC: one team per distinct six-species lineup, the sheet seen most often. The other 2,048
+come from other games of the same formats, read the same way: teams whose six sets (species, item, Ability, nature,
+moves, stat points) are not already a team of the pool, picked one at a time for the most species, then the most
+sets, not yet in it. Sheets show item, Ability, moves, nature and gender but no stat points;
+`tools/pools/showdown_sheets.py` takes them from Smogon's Reg M-C doubles usage (the most common
+spread with the sheet's nature, when it has a clear share) or else from a written rule over nature, moves, item and
+base stats (its header). Sheets holding Pokémon, moves or items that are not in CG's tables are left out (for the
+first 452, two lineups: Kyogre, Yveltal, Z-crystals, Safety Goggles and others).
 
 ## What reads a ruleset today, and what does not
 

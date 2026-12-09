@@ -1081,9 +1081,23 @@ impl<'a, O: Outcomes> Sim<'a, O> {
         R::True
     }
 
-    /// The Revival Blessing action of `user`: a fainted Pokémon of its side comes back with half its HP
+    /// The Revival Blessing action of `user`: a fainted Pokémon of its side comes back with half its HP. One
+    /// still in its own position (doubles: fainted this turn, not replaced) is queued last to switch back in
+    /// there; the sort before the next move brings that switch forward.
     pub fn revive(&mut self, user: Pk, slot: usize) {
         let side = user.0;
+        if self.s.pos_of((side, slot)).is_some() {
+            let mut a = Action {
+                kind: ActionKind::InstaSwitch,
+                order: super::battle::order::INSTASWITCH,
+                side: side as u8,
+                slot: slot as u8,
+                target: slot as u8,
+                ..Default::default()
+            };
+            self.resolve_speed(&mut a);
+            self.s.queue.push(a);
+        }
         let sd = &mut self.s.sides[side];
         sd.pokemon_left += 1;
         let m = &mut sd.mons[slot];

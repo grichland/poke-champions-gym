@@ -287,7 +287,7 @@ and the reference lines, and with an independent read of the change.
 The two sides do not coordinate by talking to each other (owner, 7 Dec). Everything they share is written down
 before either builds:
 
-- **The interface** is `docs/doubles-interface.md` (version D1): decisions, actions and the pair mask, every
+- **The interface** is `docs/doubles-interface.md` (version D2): decisions, actions and the pair mask, every
   array of the observation, ingested Showdown games with their labels, replay environment and files, the
   simulator calls including the bulk table call, the spec, and the outline for the ladder. Approving this plan
   approves that file.
