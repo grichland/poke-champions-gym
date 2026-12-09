@@ -107,7 +107,10 @@ fn battles(games: u64, seed: u64) -> Vec<(Battle, ReqKind)> {
 }
 
 fn mk(name: &str) -> LookaheadPlayer {
-    LookaheadPlayer::with_scorer(Config::parse(name).unwrap(), Box::new(Material::default())).unwrap()
+    let c = Config::parse(name).unwrap();
+    // the shipped pool's table is built once per process, before any decision is measured
+    env::sets::default_builds_seen(&c.filter, c.seenweight);
+    LookaheadPlayer::with_scorer(c, Box::new(Material::default())).unwrap()
 }
 
 #[test]
@@ -203,7 +206,7 @@ fn the_estimate_holds() {
 #[test]
 fn the_bound_holds() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-    let bs = battles(3, 11);
+    let bs = battles(4, 11);
     for (name, cap) in [
         ("lookahead@depth=4,worlds=8,budget_ms=0,threads=2,keeptheirs=14,mass=1,keepswitches=1,memory_mb=48", 48.0),
         ("lookahead@depth=3,worlds=24,budget_ms=0,threads=1,keepours=11,keeptheirs=14,mass=1,memory_mb=24", 24.0),

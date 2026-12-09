@@ -145,12 +145,22 @@ def test_pools_agree():
         assert cg.check_teams(str(path), ruleset="regmd-singles") == (n, [])
     # the shipped pool is the rig's 430 teams, in order, with natures and stat points repaired
     # (tools/pools/repair_spreads.py), item names spelled out and members of fewer than four moves (not Ditto)
-    # completed (moves added, an item where none was held), then 444 more teams, 352 dated ladder teams (pcsa's
+    # completed (moves added, an item where none was held), but for three dropped with sets that did not hold
+    # together (two with a Chesnaught, one with a Sharpedo); then 442 more teams, 490 dated ladder teams (pcsa's
     # O format) and 26 dated op.gg teams
     def kept(rig, shipped):
         return (rig["species"], rig["ability"], rig["gender"]) == (shipped["species"], shipped["ability"], shipped["gender"])             and CT.to_id(rig["item"]) in ("", CT.to_id(shipped["item"])) and set(rig["moves"]) <= set(shipped["moves"])             and (len(rig["moves"]) == 4) <= (rig["moves"] == shipped["moves"])
-    shipped = _load(SINGLES[0])[:430]
-    assert all(kept(r, s) for a, b in zip(_load(SINGLES[1]), shipped) for r, s in zip(a, b))
+    shipped = _load(SINGLES[0])
+    rig = _load(SINGLES[1])
+    i, dropped = 0, []
+    for a in rig:
+        if all(kept(r, s) for r, s in zip(a, shipped[i])):
+            i += 1
+        else:
+            dropped.append(a)
+    assert i == 427 and len(dropped) == 3, (i, len(dropped))
+    names = [{s["species"] for s in t} for t in dropped]
+    assert sum("Chesnaught" in x for x in names) == 2 and sum("Sharpedo" in x for x in names) == 1, names
     for path, n in zip(DOUBLES, (300, 2500)):
         teams = _load(path)
         assert len(teams) == n
@@ -217,7 +227,7 @@ def test_extra_rulesets_agree():
 def test_ruleset_names_and_paths():
     assert cg.RULESETS == ["regmd-singles", "regmd-doubles"]
     path = str(ROOT / "data/rulesets/regmd-singles.json")
-    assert cg.check_teams(str(SINGLES[0]), ruleset=path) == (1252, [])
+    assert cg.check_teams(str(SINGLES[0]), ruleset=path) == (1385, [])
     assert "regmd-singles" in _raises(ValueError, cg.check_teams, str(SINGLES[0]), ruleset="regzz-singles")
     # a field the engine cannot apply is refused, naming it
     r = _load(path)
@@ -233,7 +243,7 @@ def test_ruleset_names_and_paths():
 def test_environments_take_a_ruleset():
     # singles: no ruleset check unless asked for
     env = cg.BatchEnv(None, 2)
-    assert env.ruleset is None and env.team_count == 1252 and env.team_warnings == []
+    assert env.ruleset is None and env.team_count == 1385 and env.team_warnings == []
     env = cg.BatchEnv(None, 2, ruleset="regmd-singles")
     # one warning per warned team: 25 with a Mega's ability Showdown rewrites, the others set coherence warnings
     assert env.ruleset == "regmd-singles" and env.team_count == 1252 and len(env.team_warnings) == 103

@@ -144,13 +144,13 @@ use std::sync::{Arc, Mutex};
 /// pcsa 61dc7f7: other games, another build table), on which the one-world case differs with the options off;
 /// 0.9.0.dev11's pool still gives (0xc94f4a82291c338b, 227), (0xf1a6f7a79b5b3099, 104) and
 /// (0xb5ede91d8ef078ab, 104).
-const GOLDEN: &[(u64, usize)] = &[(0x040e501b8eb40bc1, 205), (0xaa55245df9feeeb9, 104), (0xbf16e81273f32cd2, 101)];
+const GOLDEN: &[(u64, usize)] = &[(0x66a7fb812c0eee97, 191), (0x238e01823632aca5, 114), (0x5d38528378fd7e51, 104)];
 
 /// `GOLDEN_CASES` on the shipped pool with the options that turn off what 0.9.0.dev11 added to the worlds
 /// (`berry=0,sash=0,clause=0`; `keepswitches=0` too, which changes nothing at depth 1): the digests of the
 /// shipped pool before the world quality and contract 0.7 (commit f1c2fa1; on 0.9.0.dev11's pool
 /// (0xb3672cb831f7a9ad, 227), (0x753bc1280cf4cb2f, 104) and (0xb5ede91d8ef078ab, 104)).
-const WORLDS_OFF_GOLDEN: &[(u64, usize)] = &[(0xba469181e429bf49, 205), (0x0359ae2ef3e32e0f, 104), (0xc777ff8abc5b2385, 101)];
+const WORLDS_OFF_GOLDEN: &[(u64, usize)] = &[(0xb3606f01b50970f8, 191), (0x3fb6c6876b515d7d, 114), (0x6c385b83d1191740, 104)];
 
 const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2", 30, 5), ("lookahead@threads=2,worlds=2,samples=2", 15, 6), ("lookahead@threads=2,worlds=1,unseen=1,blend=0.5,rowsfirst=1", 15, 7)];
 
@@ -159,7 +159,7 @@ const GOLDEN_CASES: &[(&str, u64, u64)] = &[("lookahead@threads=2", 30, 5), ("lo
 /// on the shipped pool with the world quality. On the 874 teams with `berry=0,sash=0,clause=0` (contract 0.7
 /// alone): (0xe807cf078afbc222, 207), (0xdc239daa09fd11dd, 108) and (0x80c720833ebe4e54, 109). On 0.9.0.dev11's
 /// pool: (0x1f5bf73d89124608, 227), (0xbd0ace72dd81c9ce, 104) and (0x53d4900d6de085c6, 104).
-const GOLDEN_CACHED: &[(u64, usize)] = &[(0x4934242d56be9568, 205), (0xaf0958d2771b2b7f, 104), (0x3db6fffa83186629, 101)];
+const GOLDEN_CACHED: &[(u64, usize)] = &[(0x528819f66b0275c5, 191), (0x9df94e0ca0a7eeeb, 114), (0x9b5d75631e50864e, 104)];
 
 /// `GOLDEN` and `GOLDEN_CACHED` are the values without the evidence of 0.9.0.dev13, now with it off
 /// (`DEV13_OFF`); `GOLDEN_13` and `GOLDEN_CACHED_13` are those with it on (the default), on 0.9.0.dev13's
@@ -177,9 +177,9 @@ const DEV14_OFF: &str = "theirmega=1,previewmega=0,theirlead=none,rewardmix=0,se
 /// 0.9.0.dev15's defaults off (`rewardmix` 0.1 and `seenweight` 5 back to 0 and 1): 0.9.0.dev14's digests
 /// (`GOLDEN_14`, `GOLDEN_CACHED_14`).
 ///
-/// Every digest here re-pinned for 0.9.0.dev15's shipped pool (874 teams, 352 pcsa-ladder teams with build
-/// alternatives and brings, 26 op.gg teams at weight 3: other games, another build table); with
-/// `DEV15_OFF` none of 0.9.0.dev14's values comes back on it. On it the one-world case digests the same
+/// Every digest here is pinned on the shipped pool (869 plain teams, 490 pcsa-ladder teams with build
+/// alternatives and brings, 26 op.gg teams at weight 3); with `DEV15_OFF` none of 0.9.0.dev14's values comes
+/// back on it. On it the one-world case digests the same
 /// with `DEV13_OFF` as without. On 0.9.0.dev13's pool (as through 0.9.0.dev14): `GOLDEN`
 /// (0x74de4a48bbde4d78, 205), (0x096bad0620ee9b8e, 99), (0x915c317480403dad, 107); `GOLDEN_CACHED`
 /// (0x455a2632050eae33, 205), (0x21d90d4c8e8c36c3, 99), (0x1b82a0a7bdb72d3f, 107); `WORLDS_OFF_GOLDEN`
@@ -191,12 +191,12 @@ const DEV14_OFF: &str = "theirmega=1,previewmega=0,theirlead=none,rewardmix=0,se
 const DEV15_OFF: &str = "rewardmix=0,seenweight=1";
 /// The one-world case moves too: its fill reads the one-sided speed facts and puts freed points into HP
 /// (on 0.9.0.dev13's pool; on 0.9.0.dev15's it does not move).
-const GOLDEN_13: &[(u64, usize)] = &[(0xaef42edbe86744ad, 205), (0x175d4e067fe5f73b, 104), (0xbf16e81273f32cd2, 101)];
-const GOLDEN_CACHED_13: &[(u64, usize)] = &[(0xd2772f426af5e690, 205), (0x8e873ceac5666b80, 104), (0x3db6fffa83186629, 101)];
+const GOLDEN_13: &[(u64, usize)] = &[(0xe1b40fafd337bb9d, 191), (0x46af4dacbf133942, 114), (0x5d38528378fd7e51, 104)];
+const GOLDEN_CACHED_13: &[(u64, usize)] = &[(0xbe8a238f1d39c8a5, 191), (0xef85fd16194f5780, 114), (0x9b5d75631e50864e, 104)];
 /// `GOLDEN_13` and `GOLDEN_CACHED_13` with 0.9.0.dev14's default `theirmega` 0.3: the two cases with worlds
 /// move (the worlds without exactly one Mega Stone holder weigh less); the one-world case is not weighted.
-const GOLDEN_14: &[(u64, usize)] = &[(0x6d326002a02aed13, 205), (0xa44da66e48b2337d, 104), (0xbf16e81273f32cd2, 101)];
-const GOLDEN_CACHED_14: &[(u64, usize)] = &[(0x893241c27a705183, 205), (0xa546d423180427a4, 104), (0x3db6fffa83186629, 101)];
+const GOLDEN_14: &[(u64, usize)] = &[(0x7a70722768a11b59, 191), (0x4adf4774e2c6f39e, 114), (0x5d38528378fd7e51, 104)];
+const GOLDEN_CACHED_14: &[(u64, usize)] = &[(0xe17124f8290b72bf, 191), (0x09771459645a2f45, 114), (0x9b5d75631e50864e, 104)];
 /// `GOLDEN_14` and `GOLDEN_CACHED_14` with 0.9.0.dev15's default `rewardmix` 0.1 (each line end's value 10%
 /// the line's built-in reward: other scores, other games); with `rewardmix=0` (`DEV15_OFF`) the `*_14` values.
 ///
@@ -209,8 +209,8 @@ const GOLDEN_CACHED_14: &[(u64, usize)] = &[(0x893241c27a705183, 205), (0xa546d4
 /// with the world options off): only its search builds its views with the rows first (a replace request sees
 /// the rows of its turn), so only it scores Battles between such a row and the replacement's `enter`; the two
 /// live-order cases meet the same rows (thousands, in the worlds searched) and do not move.
-const GOLDEN_15: &[(u64, usize)] = &[(0x9d1535ffbf22a585, 205), (0x835b4c6beffb2d47, 104), (0x7363aa9ea7f62971, 101)];
-const GOLDEN_CACHED_15: &[(u64, usize)] = &[(0xd4c430cc3a30286d, 205), (0x3459eff266def715, 104), (0xf4dc90a36a9dfd02, 101)];
+const GOLDEN_15: &[(u64, usize)] = &[(0x1f8d7f76681cb7ae, 191), (0x7cfb6168084703d5, 114), (0x67eaee7660a61270, 104)];
+const GOLDEN_CACHED_15: &[(u64, usize)] = &[(0xf247c85c1f19307a, 191), (0x8fe38d65f73ac88b, 114), (0x3ad4ed18b2705e02, 104)];
 
 /// `name` with options added.
 fn with(name: &str, extra: &str) -> String {

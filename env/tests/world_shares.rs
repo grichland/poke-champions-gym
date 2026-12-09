@@ -85,10 +85,11 @@ fn bound(ws: &[World], slot: u8) -> f64 {
 }
 
 /// The live case: the shipped pool, 16 worlds at turn 1 with Glimmora leading. The pool's Focus Sash share
-/// is 59 / 99 (60%; 53 / 92 in 0.9.0.dev13, 52 / 91 in 0.9.0.dev11, 47 / 86 before its 144 dated ladder
+/// is 60 / 101 (59%; 53 / 92 in 0.9.0.dev13, 52 / 91 in 0.9.0.dev11, 47 / 86 before its 144 dated ladder
 /// teams, which hold 5 more Glimmora, all with Focus Sash; the 9 ladder teams of 0.9.0.dev13 add one more,
-/// with Focus Sash; 0.9.0.dev15's ladder and op.gg teams 7 more, 6 with Focus Sash, 1 with Glimmoranite:
-/// Glimmoranite 32 / 99, Air Balloon 8 / 99); the worlds' share is within one world's weight of it for every
+/// with Focus Sash; 0.9.0.dev15's ladder and op.gg teams 7 more, 6 with Focus Sash, 1 with Glimmoranite;
+/// the current pool one more with Focus Sash and one more with Glimmoranite: Glimmoranite 33 / 101,
+/// Air Balloon 8 / 101); the worlds' share is within one world's weight of it for every
 /// key, and near it on average.
 #[test]
 fn glimmora_holds_focus_sash_as_often_as_the_pool() {
@@ -97,7 +98,7 @@ fn glimmora_holds_focus_sash_as_often_as_the_pool() {
     let count = |it: &str| cs.iter().filter(|c| c.spec.item == item(it)).map(|c| c.count).sum::<u32>() as f64;
     let total: f64 = cs.iter().map(|c| c.count as f64).sum();
     let (sash, stone, balloon) = (count("focussash") / total, count("glimmoranite") / total, count("airballoon") / total);
-    assert!((sash - 59.0 / 99.0).abs() < 1e-9 && (stone - 32.0 / 99.0).abs() < 1e-9 && (balloon - 8.0 / 99.0).abs() < 1e-9, "the shipped pool's Glimmora: {} {} {}", sash, stone, balloon);
+    assert!((sash - 60.0 / 101.0).abs() < 1e-9 && (stone - 33.0 / 101.0).abs() < 1e-9 && (balloon - 8.0 / 101.0).abs() < 1e-9, "the shipped pool's Glimmora: {} {} {}", sash, stone, balloon);
     let b = glimmora_leads();
     let (mut mean, keys) = (0.0, 64u64);
     for key in 0..keys {
@@ -236,8 +237,9 @@ fn item_shares_follow_the_table_in_played_games() {
                 // and no world replaced its item (0.9.0.dev11: Item Clause against a teammate's draw that left
                 // nothing else, where two members held the same item before), and no damage fact down-weighted
                 // a candidate or speed fact repaired the build (0.9.0.dev13: the draw leans away from the table
-                // by design; met on 0.9.0.dev15's shipped pool)
-                let none_over = ws.iter().flat_map(|w| w.members.iter()).filter(|x| x.slot == slot).all(|x| x.passed_over == 0 && x.replaced.is_none() && x.damage.down == 0 && x.repaired.is_none());
+                // by design; met on 0.9.0.dev15's shipped pool), and the fill topped up no build (a set without
+                // an item, as op.gg's Greninja-Bond, takes one from the fill)
+                let none_over = ws.iter().flat_map(|w| w.members.iter()).filter(|x| x.slot == slot).all(|x| x.passed_over == 0 && x.replaced.is_none() && x.damage.down == 0 && x.repaired.is_none() && !x.topped);
                 if whole && none_over {
                     let why: Vec<String> = ws.iter().flat_map(|w| w.members.iter()).filter(|x| x.slot == slot).map(|x| format!("{:?} kinds {} dropped {} speed_dropped {}", x.damage, x.kinds, x.dropped, x.speed_dropped)).collect();
                     assert!(err <= bound(&ws, slot) + 1e-9, "decision {} worlds {} slot {}: {:?} (bound {:.3}) {:?}", i, n, slot, rows, bound(&ws, slot), why);
