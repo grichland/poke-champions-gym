@@ -124,8 +124,11 @@ pub const RELATIVE_AFTER_SWAP: &str = "an ability or item order made after a fai
 /// The same where a known entry stands in another order against it (a mismatch, must be 0).
 pub const OUT_KNOWN_ORDER: &str = "a known pair of effect orders in another relative order after a failed item swap with a hidden target";
 /// The turn-start flags a lock sets (the trap, the other moves disabled) under a rampage lock taken as ended
-/// whose user fainted, was forced out or saw the game end first (proposed, still a mismatch).
-pub const PROPOSED_GONE_FLAGS: &str = "the trap and disabled flags of a rampage lock taken as ended, its user gone or the game over before its next action";
+/// whose user fainted, was forced out or saw the game end first: exempt with the lock, counted by flag.
+pub fn gone_flag_name(field: &str) -> String {
+    let flag = if field == "mon.trapped" { "trapped" } else { "disabled" };
+    format!("{}, flag {}", crate::build::fill_text(crate::build::LOCK_GONE), flag)
+}
 /// The table's rule for Substitute: full when made, exempt afterwards.
 pub const EXEMPT_SUB_HP: &str = crate::build::SUB_HIT;
 
@@ -318,8 +321,10 @@ pub(crate) fn classify(all: Vec<crate::diff::Diff>, fills: &[crate::build::Fill]
         }
         let gone_flags = (d.field == "mon.trapped" || d.field == "mon.moves.disabled")
             && fills.iter().any(|f| f.rule == crate::build::LOCK_GONE && f.mv.map_or(false, |k| at_fill(&d.at, f.side, k)));
+        // exempt with the lock taken as ended, by flag
         if cov.is_empty() && gone_flags {
-            *proposed.entry(PROPOSED_GONE_FLAGS.to_string()).or_default() += 1;
+            ex(&gone_flag_name(d.field));
+            continue;
         }
         if let Some(f) = cov.first() {
             let (side, slot) = (f.side as usize, f.at as usize);
@@ -571,7 +576,47 @@ const LOCK_PARTS: [&str; 5] = ["moves", "targets", "mega", "switches", "trapped"
 /// The options of two States compared part by part at every position. At a position where the built State's
 /// lock is a fill (a rampage use by a Pokémon already confused, its next action stopped or never come), the
 /// parts that follow from the lock (`LOCK_PARTS`) are that fill's exemption, counted by its name and the part.
+#[cfg(test)]
 pub(crate) fn options(a: &[DSideOptions; 2], b: &[DSideOptions; 2], c: &mut StateCounts, fills: &[crate::build::Fill]) -> Vec<String> {
+    options_pp(a, b, c, fills, None)
+}
+
+/// The built State with each move slot's PP that a Pressure-on-a-hidden-target fill set put at the compared
+/// State's value, where the difference lies inside the fill's bound (`None` when no such PP differs). The
+/// fill stands only where no later use of the move settled it.
+pub(crate) fn pp_settled(a: &State, b: &State, fills: &[crate::build::Fill]) -> Option<State> {
+    use crate::build::PRESSURE_UNSEEN;
+    let mut x = *a;
+    let mut any = false;
+    let mut done: Vec<(u8, u8, u8)> = Vec::new();
+    for f in fills.iter().filter(|f| f.rule == PRESSURE_UNSEEN) {
+        let Some(i) = f.mv else { continue };
+        if done.contains(&(f.side, f.at, i)) {
+            continue;
+        }
+        done.push((f.side, f.at, i));
+        let same = fills.iter().filter(|g| g.rule == PRESSURE_UNSEEN && (g.side, g.at, g.mv) == (f.side, f.at, f.mv));
+        let (above, below) = same.fold((0i64, 0i64), |(p, q), g| (p + g.bound.0 as i64, q + g.bound.1 as i64));
+        let (s, k, i) = (f.side as usize, f.at as usize, i as usize);
+        let (Some(ma), Some(mb)) = (a.sides[s].mons.get(k), b.sides[s].mons.get(k)) else { continue };
+        let (pa, pb) = (ma.moves[i].pp as i64, mb.moves[i].pp as i64);
+        if pa != pb && pa - pb <= above && pb - pa <= below {
+            x.sides[s].mons[k].moves[i].pp = mb.moves[i].pp;
+            any = true;
+        }
+    }
+    any.then_some(x)
+}
+
+/// The options parts a Pressure-on-a-hidden-target fill causes alone: named by the fill and the part.
+pub fn pressure_part_name(part: &str) -> String {
+    format!("{}, part {}", crate::build::fill_text(crate::build::PRESSURE_UNSEEN), part)
+}
+
+/// `options`, with `settled` the built State's options with its filled PP put at the compared State's
+/// (`pp_settled`): a position that differs and is equal so differs only by that PP, and each differing part is
+/// the fill's exemption, counted by part.
+pub(crate) fn options_pp(a: &[DSideOptions; 2], b: &[DSideOptions; 2], c: &mut StateCounts, fills: &[crate::build::Fill], settled: Option<&[DSideOptions; 2]>) -> Vec<String> {
     let mut parts = Vec::new();
     for side in 0..2 {
         if a[side].kind != b[side].kind || a[side].need != b[side].need {
@@ -595,10 +640,15 @@ pub(crate) fn options(a: &[DSideOptions; 2], b: &[DSideOptions; 2], c: &mut Stat
                 ("pass", x.pass == y.pass),
             ];
             let lock_fill = fills.iter().find(|f| (f.rule == crate::build::LOCK_STOPPED || f.rule == crate::build::LOCK_GONE) && f.side as usize == side && f.at as usize == pos);
+            let pp_only = lock_fill.is_none() && x != y && settled.map_or(false, |s| s[side].pos[pos] == *y);
             let mut same = true;
             for (k, ok) in checks {
                 if let (false, Some(f), true) = (ok, lock_fill, LOCK_PARTS.contains(&k)) {
                     *c.opt_exempt.entry(format!("{}, part {}", crate::build::fill_text(f.rule), k)).or_default() += 1;
+                    continue;
+                }
+                if !ok && pp_only {
+                    *c.opt_exempt.entry(pressure_part_name(k)).or_default() += 1;
                     continue;
                 }
                 if !ok {
@@ -627,6 +677,8 @@ fn oracle(req: &Json, st: &State, opts: &[DSideOptions; 2], exempt: Option<(&[cr
     let mut out = Vec::new();
     let mut skipped = Vec::new();
     let mut hidden = 0;
+    // the options with the filled PP put at the engine's (inside the fill's bound), and the engine's own
+    let settled = exempt.and_then(|(fills, truth)| Some((pp_settled(st, truth, fills)?.doubles_options(), truth.doubles_options())));
     for (side, sid) in ["p1", "p2"].iter().enumerate() {
         let Some(active) = req.get(sid).and_then(|r| r.get("active")).and_then(Json::as_arr) else { continue };
         for (pos, a) in active.iter().enumerate().take(2) {
@@ -660,7 +712,10 @@ fn oracle(req: &Json, st: &State, opts: &[DSideOptions; 2], exempt: Option<(&[cr
                 // a move disabled by a hidden effect (Imprison) shows as usable where it is not told
                 hidden += o.hidden_moves[i] as usize;
                 if disabled == (o.moves[i] || o.hidden_moves[i]) {
-                    out.push("disabled".into());
+                    // only the filled PP makes it differ, and the engine's own options agree with the request
+                    let usable = |x: &PosOptions| x.moves[i] || x.hidden_moves[i];
+                    let pp_only = settled.as_ref().map_or(false, |(s, t)| disabled != usable(&s[side].pos[pos]) && disabled != usable(&t[side].pos[pos]));
+                    out.push(if pp_only { format!("exempt {}", pressure_part_name("disabled")) } else { "disabled".into() });
                 }
                 if let Some(pp) = mj.get("pp").and_then(Json::as_i64) {
                     if pp != m.moves[i].pp as i64 {
@@ -811,7 +866,8 @@ pub fn check(t: &TapeIn, fsteps: &[Step], c: &mut StateCounts, ex: Example) {
         }
         // options, with Showdown's request as a second oracle at turn decisions
         let (ob, ot) = (built.state.doubles_options(), truth.doubles_options());
-        for p in options(&ob, &ot, c, &built.fills).into_iter().take(1) {
+        let settled = pp_settled(&built.state, truth, &built.fills).map(|s| s.doubles_options());
+        for p in options_pp(&ob, &ot, c, &built.fills, settled.as_ref()).into_iter().take(1) {
             ex("options differ".into(), format!("{} {}", label, p));
         }
         if let (Kind::Turn, Some(rec)) = (dec.kind, t.recs.get(k)) {
@@ -1211,17 +1267,108 @@ mod tests {
         assert_eq!(parts.len(), 2);
     }
 
+    /// A State with one Pokémon on each side holding four moves of 5 PP.
+    fn pp_state() -> State {
+        let mut st = State { active_n: 2, team_n: 4, ..State::default() };
+        for s in 0..2 {
+            st.sides[s].active = [0, 1];
+            st.sides[s].request = cg_engine::sim::state::Request::Move;
+            st.sides[s].mons[0].nmoves = 4;
+            for (i, ms) in st.sides[s].mons[0].moves.iter_mut().enumerate() {
+                ms.id = cg_engine::sim::data::MoveId(1 + i as u16);
+                ms.pp = 5;
+                ms.max_pp = 5;
+            }
+        }
+        st
+    }
+
     #[test]
-    fn the_flags_of_a_lock_left_open_by_a_user_gone_are_proposed_and_stay_mismatches() {
+    fn a_pp_filled_by_pressure_on_a_hidden_target_is_settled_only_inside_its_bound() {
+        use crate::build::{Fill, PRESSURE_UNSEEN};
+        let (mut a, mut b) = (pp_state(), pp_state());
+        a.sides[1].mons[0].moves[2].pp = 1;
+        b.sides[1].mons[0].moves[2].pp = 0;
+        let up = [Fill { mv: Some(2), bound: (1, 0), ..Fill::new(PRESSURE_UNSEEN, 1, 0) }];
+        let x = pp_settled(&a, &b, &up).expect("inside the bound");
+        assert_eq!(x.sides[1].mons[0].moves[2].pp, 0);
+        assert_eq!(all_diffs(&x, &b).len(), 0);
+        // the bound points the other way, another slot's fill, no fill, or two points off: nothing settled
+        let down = [Fill { mv: Some(2), bound: (0, 1), ..Fill::new(PRESSURE_UNSEEN, 1, 0) }];
+        let other = [Fill { mv: Some(1), bound: (1, 0), ..Fill::new(PRESSURE_UNSEEN, 1, 0) }];
+        assert!(pp_settled(&a, &b, &down).is_none());
+        assert!(pp_settled(&a, &b, &other).is_none());
+        assert!(pp_settled(&a, &b, &[]).is_none());
+        a.sides[1].mons[0].moves[2].pp = 2;
+        assert!(pp_settled(&a, &b, &up).is_none());
+        // two uses' fills add their bounds
+        assert!(pp_settled(&a, &b, &[up[0].clone(), up[0].clone()]).is_some());
+    }
+
+    #[test]
+    fn an_options_difference_caused_only_by_the_filled_pp_is_exempt_by_part() {
+        use crate::build::{Fill, PRESSURE_UNSEEN};
+        let (mut a, mut b) = (pp_state(), pp_state());
+        a.sides[1].mons[0].moves[2].pp = 1;
+        b.sides[1].mons[0].moves[2].pp = 0;
+        let fills = [Fill { mv: Some(2), bound: (1, 0), ..Fill::new(PRESSURE_UNSEEN, 1, 0) }];
+        let (mut oa, mut ob) = ([DSideOptions::default(); 2], [DSideOptions::default(); 2]);
+        oa[1].pos[0].moves = [true; 4];
+        ob[1].pos[0].moves = [true, true, false, true];
+        oa[1].pos[0].targets[2] = 13;
+        let mut settled = oa;
+        settled[1].pos[0].moves[2] = false;
+        settled[1].pos[0].targets[2] = 0;
+        let mut c = StateCounts::default();
+        let parts = options_pp(&oa, &ob, &mut c, &fills, Some(&settled));
+        assert!(parts.is_empty());
+        assert_eq!(c.opt_exempt.get(&pressure_part_name("moves")), Some(&1));
+        assert_eq!(c.opt_exempt.get(&pressure_part_name("targets")), Some(&1));
+        assert_eq!(c.opt_exempt.len(), 2);
+        // another cause beside the PP at that position: every part counts
+        oa[1].pos[0].mega = true;
+        settled[1].pos[0].mega = true;
+        let mut c = StateCounts::default();
+        let parts = options_pp(&oa, &ob, &mut c, &fills, Some(&settled));
+        assert_eq!((parts.len(), c.opt_exempt.len()), (3, 0));
+        // with no settled options nothing is exempt
+        let mut c = StateCounts::default();
+        assert_eq!(options(&oa, &ob, &mut c, &fills).len(), 3);
+        // the request: a move shown disabled at 0 PP, the built State at 1 inside the bound
+        let req = Json::parse(r#"{"p2":{"active":[{"moves":[{"move":"A","pp":5,"disabled":false},{"move":"B","pp":5,"disabled":false},{"move":"C","pp":0,"disabled":true},{"move":"D","pp":5,"disabled":false}]}]}}"#).unwrap();
+        let (n, bad, _, _) = oracle(&req, &a, &a.doubles_options(), Some((&fills, &b)));
+        assert!(n > 0);
+        assert!(bad.contains(&format!("exempt {}", pressure_part_name("disabled"))), "{:?}", bad);
+        assert!(!bad.contains(&"disabled".to_string()), "{:?}", bad);
+        let (_, bad, _, _) = oracle(&req, &a, &a.doubles_options(), Some((&[], &b)));
+        assert!(bad.contains(&"disabled".to_string()), "{:?}", bad);
+    }
+
+    #[test]
+    fn the_flags_of_a_lock_left_open_by_a_user_gone_are_exempt_by_flag_and_nothing_else_of_it() {
         use crate::build::{Fill, LOCK_GONE};
         let st = State::default();
         let fills = [Fill { mv: Some(2), ..Fill::new(LOCK_GONE, 1, 0) }];
-        let all = vec![d("mon.trapped", "p2 slot 2"), d("mon.moves.disabled", "p2 slot 2 move 1"), d("mon.trapped", "p2 slot 1")];
+        let all = vec![
+            d("mon.trapped", "p2 slot 2"),
+            d("mon.moves.disabled", "p2 slot 2 move 1"),
+            d("mon.moves.disabled", "p2 slot 2 move 3"),
+            d("mon.trapped", "p2 slot 1"),
+            d("mon.trap_hidden", "p2 slot 2"),
+            d("mon.moves.pp", "p2 slot 2 move 1"),
+            d("mon.trapped", "p1 slot 2"),
+        ];
         let (mut ex, mut pr) = (BTreeMap::new(), BTreeMap::new());
         let out = classify(all, &fills, &mut ex, &mut pr, &mut BTreeMap::new(), None, &st, &st);
-        assert_eq!(out.len(), 3);
-        assert!(ex.is_empty());
-        assert_eq!(pr.get(PROPOSED_GONE_FLAGS), Some(&2));
+        assert_eq!(ex.get(&gone_flag_name("mon.trapped")), Some(&1));
+        assert_eq!(ex.get(&gone_flag_name("mon.moves.disabled")), Some(&2));
+        assert_eq!(ex.len(), 2);
+        assert!(pr.is_empty());
+        // another Pokémon's flag, another field of the same Pokémon, the other side's slot: still mismatches
+        let left: Vec<(&str, &str)> = out.iter().map(|x| (x.field, x.at.as_str())).collect();
+        assert_eq!(left, vec![("mon.trapped", "p2 slot 1"), ("mon.trap_hidden", "p2 slot 2"), ("mon.moves.pp", "p2 slot 2 move 1"), ("mon.trapped", "p1 slot 2")]);
+        assert!(gone_flag_name("mon.trapped").ends_with(", flag trapped"));
+        assert!(gone_flag_name("mon.moves.disabled").ends_with(", flag disabled"));
     }
 
     #[test]

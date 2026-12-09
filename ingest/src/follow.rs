@@ -394,6 +394,9 @@ pub struct Follower {
     swap_used: Option<((u8, u8), ItemId)>,
     /// the last Revival Blessing user (side, position)
     reviver: Option<(u8, u8)>,
+    /// the member a Revival Blessing heal of this replace step revived (side, roster index): its switch back
+    /// into the position it fell at comes with the revival and is no choice
+    revived_now: Option<(u8, u8)>,
     /// per Pokémon, the record at the last turn start it stood on the field
     last_start: Vec<((u8, u8), std::sync::Arc<DBattle>)>,
     /// the turn line was read and its decision not yet played
@@ -532,6 +535,7 @@ impl Follower {
             eaten: None,
             swap_used: None,
             reviver: None,
+            revived_now: None,
             last_start: Vec::new(),
             fresh_turn: false,
             instructed: None,
@@ -765,6 +769,7 @@ impl Follower {
                 self.replace_line(d, l)?;
             } else {
                 self.replace_dec = None;
+                self.revived_now = None;
                 self.settle(d);
             }
         }
@@ -948,6 +953,7 @@ impl Follower {
         let d = self.new_decision(kind, asked);
         self.open = Some(d);
         self.replace_dec = Some(d);
+        self.revived_now = None;
         self.opened = true;
         self.fresh_turn = false;
     }
@@ -958,6 +964,10 @@ impl Follower {
             Line::Switch { who, .. } => {
                 let pos = who.pos.ok_or_else(|| self.unplaced("a switch with no position".into()))? as usize;
                 let r = self.entrant(who.side as usize, l)?;
+                // the revived member goes back to the position it fell at as part of the revival
+                if self.revived_now.take() == Some((who.side, r)) {
+                    return Ok(());
+                }
                 let dec = &mut self.decisions[d];
                 dec.asked[who.side as usize] = true;
                 dec.labels[who.side as usize][pos] = Label::new(Choice::Switch(r), Why::Shown);
@@ -974,6 +984,7 @@ impl Follower {
                     // the revival clears its user's switch flag
                     self.battle.t.leaving.retain(|x| *x != ((side as u8, u), moves::REVIVALBLESSING));
                 }
+                self.revived_now = Some((side as u8, r));
                 let dec = &mut self.decisions[d];
                 dec.asked[side] = true;
                 dec.labels[side][pos] = Label::new(Choice::Switch(r), Why::Revived);

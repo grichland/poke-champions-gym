@@ -869,7 +869,12 @@ impl Writer {
             Row::Crit { p } => out.push(Line::Crit(WhoLine { who: self.ident(p), tags: Tags::none() })),
             Row::Hp { p, before, after: a, cause, of } => {
                 let (side, slot) = (p.0 as usize, p.1 as usize);
-                if a == before && !matches!(cause, Fx::Move(_)) {
+                // Healing Wish clears the status silently before its line, which it writes at full HP too
+                let wish = cause == Fx::Cond(conds::HEALINGWISH);
+                if wish {
+                    self.tr.status[side][slot] = Status::None;
+                }
+                if a == before && !matches!(cause, Fx::Move(_)) && !wish {
                     self.counts.hp_no_line += 1;
                     return;
                 }
@@ -889,7 +894,7 @@ impl Writer {
                 }
                 let tags = self.hp_tags(rows, i, p, a > before, cause, of);
                 let line = HpLine { who: self.ident(p), hp: self.hp_of(p), tags };
-                out.push(if a > before { Line::Heal(line) } else { Line::Damage(line) });
+                out.push(if a > before || wish { Line::Heal(line) } else { Line::Damage(line) });
                 // Throat Chop's volatile starts silently on a target still standing
                 // (a second chop in the step finds it already there)
                 let chopped = rows[..i].iter().rposition(|r| matches!(*r, Row::Hp { p: q, after: x, cause: c, .. } if q == p && x > 0 && c == cause));
@@ -1466,9 +1471,9 @@ impl Writer {
             }
             Row::Revive { p } => {
                 let (side, slot) = (p.0 as usize, p.1 as usize);
-                let m = &after.sides[side].mons[slot];
                 self.tr.hp[side][slot] = self.tr.maxhp[side][slot] / 2;
-                let _ = m;
+                // the revival clears the status before its line
+                self.tr.status[side][slot] = Status::None;
                 let mut tags = Tags::none();
                 tags.push(Tag::spaced(TagKind::From, "move: Revival Blessing"));
                 out.push(Line::Heal(HpLine { who: Ident::new(p.0, None, self.name(p)), hp: self.hp_of(p), tags }));
@@ -1959,7 +1964,7 @@ impl Writer {
     /// Charge ends silently after the holder's Electric move (its onAfterMove): the line goes after the move's
     /// own lines.
     fn charge_end(&mut self, rows: &[Row], i: usize, p: Who, mv: MoveId, end: usize) {
-        if mv == moves::CHARGE || mv.data().ty != Type::Electric || !self.has_vol_now(rows, i, p, conds::CHARGE) {
+        if mv == moves::CHARGE || self.charge_type(rows, i, p, mv) != Type::Electric || !self.has_vol_now(rows, i, p, conds::CHARGE) {
             return;
         }
         // a move bounced back by Magic Bounce runs inside this one
@@ -2047,16 +2052,37 @@ impl Writer {
         let before = self.prev.as_ref().expect("start first");
         let side = p.0 as usize;
         let mut on = before.sides[side].pos_of_slot(p.1 as usize).map_or(false, |x| before.sides[side].pos[x].has_vol(c));
-        for r in &rows[..i] {
+        for (j, r) in rows[..i].iter().enumerate() {
             match *r {
                 Row::Enter { p: q, .. } | Row::Withdraw { p: q, .. } if q == p => on = false,
                 Row::Volatile { p: q, c: x, .. } if q == p && x == c => on = true,
                 Row::VolatileEnd { p: q, c: x, .. } if q == p && x == c => on = false,
-                Row::Move { p: q, mv, .. } if q == p && c == conds::CHARGE && mv != moves::CHARGE && mv.data().ty == Type::Electric => on = false,
+                Row::Move { p: q, mv, .. } if q == p && c == conds::CHARGE && mv != moves::CHARGE && self.charge_type(rows, j, p, mv) == Type::Electric => on = false,
                 _ => {}
             }
         }
         on
+    }
+
+    /// The type of `p`'s move `mv` at row `i` as Charge's end reads it: Electrify on the user, then the user's
+    /// Normalize or Galvanize.
+    fn charge_type(&self, rows: &[Row], i: usize, p: Who, mv: MoveId) -> Type {
+        // Electrify's row is a one-turn row of the Pokémon (its volatile shows no start)
+        let electrified = rows[..i].iter().any(|r| matches!(*r, Row::Once { p: Some(q), fx: Fx::Cond(c), .. } if q == p && c == conds::ELECTRIFY));
+        if electrified || self.has_vol_now(rows, i, p, conds::ELECTRIFY) {
+            return Type::Electric;
+        }
+        const NO_NORMALIZE: [&str; 9] = ["hiddenpower", "judgment", "multiattack", "naturalgift", "revelationdance", "struggle", "technoblast", "terrainpulse", "weatherball"];
+        const NO_ATE: [&str; 7] = ["judgment", "multiattack", "naturalgift", "revelationdance", "technoblast", "terrainpulse", "weatherball"];
+        let ty = mv.data().ty;
+        let ab = self.ability_now(rows, i, p);
+        if ab == abilities::NORMALIZE && !NO_NORMALIZE.contains(&mv.id()) {
+            return Type::Normal;
+        }
+        if ab == abilities::GALVANIZE && ty == Type::Normal && !NO_ATE.contains(&mv.id()) {
+            return Type::Electric;
+        }
+        ty
     }
 
     /// The move of row `i` is a locked move's (Outrage, a charging move's second turn, Uproar): the lock was
@@ -2237,10 +2263,9 @@ impl Writer {
                 ties = mon.moves().iter().map(|ms| ms.id).filter(|&x| x != m && forewarn_power(x) == forewarn_power(m)).collect();
             }
         }
-        // Symbiosis names the item it passes: the holder's
-        if let (true, Some(b)) = (ab == abilities::SYMBIOSIS, self.prev.as_ref()) {
-            let item = b.sides[p.0 as usize].mons[p.1 as usize].item;
-            args.push(item_name(item).to_string());
+        // Symbiosis names the item it passes
+        if let (true, Some(o)) = (ab == abilities::SYMBIOSIS, of) {
+            args.push(item_name(passed_item(rows, i, o, after)).to_string());
         }
         let mut tags = Tags::none();
         if let Some(o) = of {
@@ -2295,6 +2320,33 @@ impl Writer {
             Some(k) => !self.tr.active[side][k as usize],
         }).map(|p| p as u8)
     }
+}
+
+/// The item Symbiosis passed to `o` at row `i`: the item of `o`'s next item row in the step (for an item it
+/// gave in a swap, the other side's row of the swap), else the item it holds after the step.
+fn passed_item(rows: &[Row], i: usize, o: Who, after: &State) -> ItemId {
+    // the item `o` used up, whose own later rows (a resist Berry's weakening) still name it
+    let used = rows[..i].iter().rev().find_map(|r| match *r {
+        Row::Item { p, item, what: ItemWhat::Used, .. } if p == o => Some(item),
+        _ => None,
+    });
+    for j in i + 1..rows.len() {
+        match rows[j] {
+            Row::Item { item, .. } if Some(item) == used => {}
+            Row::Item { p, item, what, .. } if p == o && what != ItemWhat::Received => return item,
+            Row::Item { p, what: ItemWhat::Received, .. } if p == o => {
+                let other = [j.wrapping_sub(1), j + 1].into_iter().filter_map(|k| rows.get(k)).find_map(|r| match *r {
+                    Row::Item { p: q, item, what: ItemWhat::Received, .. } if q != o => Some(item),
+                    _ => None,
+                });
+                if let Some(x) = other {
+                    return x;
+                }
+            }
+            _ => {}
+        }
+    }
+    after.sides[o.0 as usize].mons[o.1 as usize].item
 }
 
 /// Forewarn's move of a foe: its first move of the highest warning power (Forewarn's rule).
@@ -2891,3 +2943,6 @@ fn residual_marks(before: &State, rows: &[Row], after: &State) -> (Option<usize>
         None => (Some(end), Some(end), vec![]),
     }
 }
+
+#[cfg(test)]
+mod tests;

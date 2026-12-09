@@ -478,3 +478,103 @@ fn the_contract_header_and_hp_forms_are_read() {
     assert_eq!(f.own_hp_scale_changes(), 0);
     assert_eq!(f.their_hp_not_percent(), 0);
 }
+
+/// Our lead at `game_pos` (as the game shows it) used Outrage in turn 1; the reader opened turn 2.
+fn opened_after_a_rampage(leads: [&str; 2], brought: [u8; BROUGHT], game_pos: usize) -> Follower {
+    let user = format!("p1{}: {}", ["a", "b"][game_pos], leads[game_pos]);
+    let body = ["|".to_string(), format!("|move|{}|Outrage|p2a: Incineroar", user), "|-damage|p2a: Incineroar|60/100".into(), "|".into(), "|upkeep".into(), "|turn|2".into()];
+    let body: Vec<&str> = body.iter().map(|s| s.as_str()).collect();
+    let lines = game([leads, ["Incineroar", "Sinistcha"]], &body);
+    let mut f = Follower::online(OnlineSide { side: 0, brought });
+    f.keep_records();
+    for l in &lines {
+        f.feed(l).unwrap();
+    }
+    f.open(Kind::Turn).unwrap();
+    f
+}
+
+/// The rampage lock of roster member `r` of ours in the record, and the number of uses it is believed to last.
+fn believed(rec: &DBattle, r: usize) -> (VolRecord, i8) {
+    let v = *rec.sides[0].mons[r].volatiles.iter().find(|v| v.c == conds::LOCKEDMOVE).expect("a lock");
+    let n = rec.t.drawn.iter().find(|x| x.0 == v.ep).map_or_else(|| track::least_of(&v).unwrap(), |x| x.1);
+    (v, n)
+}
+
+#[test]
+fn an_offer_with_no_lock_ends_the_lock_the_record_believes() {
+    let mut f = opened_after_a_rampage(["Garchomp", "Kingambit"], [0, 1, 4, 5], 0);
+    let before = f.record().unwrap().clone();
+    let (v, n) = believed(&before, 0);
+    assert!(v.n < n, "the record believes the lock on");
+    f.offer_locks([Some(false), None]);
+    let rec = f.record().unwrap().clone();
+    assert_eq!(believed(&rec, 0).1, v.n);
+    assert_eq!(rec.t.drawn.iter().find(|x| x.0 == v.ep), Some(&(v.ep, v.n, false)));
+    assert_eq!((f.locks_ended_by_offer(), f.lock_not_believed()), (1, 0));
+    // nothing else of the record changed, and the kept record is the one read
+    let mut back = rec.clone();
+    back.t.drawn = before.t.drawn.clone();
+    assert_eq!(back, before);
+    assert_eq!(f.take_records().last().map(|x| x.1.clone()), Some(rec));
+}
+
+#[test]
+fn an_offer_of_a_lock_where_none_is_believed_is_counted_and_changes_nothing() {
+    let mut f = opened_after_a_rampage(["Garchomp", "Kingambit"], [0, 1, 4, 5], 0);
+    let before = f.record().unwrap().clone();
+    // Kingambit at b used no move: no lock believed
+    f.offer_locks([Some(true), Some(true)]);
+    assert_eq!((f.locks_ended_by_offer(), f.lock_not_believed()), (0, 1));
+    assert_eq!(f.record(), Some(&before));
+    // no offer leaves the belief
+    f.offer_locks([None, None]);
+    assert_eq!(f.record(), Some(&before));
+    assert_eq!(f.lock_not_believed(), 1);
+}
+
+#[test]
+fn an_offer_is_read_at_the_position_the_game_shows() {
+    // our leads stood against roster order: Kingambit at a, Garchomp at b as the game shows them
+    let mut f = opened_after_a_rampage(["Kingambit", "Garchomp"], [1, 0, 4, 5], 1);
+    assert_eq!(f.own_mirror(), Some(true));
+    let before = f.record().unwrap().clone();
+    // position a of the game holds no lock: nothing to end there
+    f.offer_locks([Some(false), None]);
+    assert_eq!(f.record(), Some(&before));
+    f.offer_locks([None, Some(false)]);
+    let (v, n) = believed(f.record().unwrap(), 0);
+    assert_eq!((n, f.locks_ended_by_offer()), (v.n, 1));
+}
+
+#[test]
+fn an_offer_with_no_opened_decision_or_offline_changes_nothing() {
+    let mut f = Follower::new([[0, 1, 4, 5], [0, 1, 2, 3]]);
+    f.offer_locks([Some(false), Some(true)]);
+    assert_eq!((f.locks_ended_by_offer(), f.lock_not_believed()), (0, 0));
+    let mut g = Follower::online(OnlineSide { side: 0, brought: [0, 1, 4, 5] });
+    g.offer_locks([Some(true), Some(true)]);
+    assert_eq!((g.lock_not_believed(), g.record()), (0, None));
+}
+
+#[test]
+fn a_free_offer_where_a_recharge_is_believed_is_counted_and_changes_nothing() {
+    let body = ["|", "|move|p1a: Garchomp|Hyper Beam|p2a: Incineroar", "|-damage|p2a: Incineroar|30/100", "|-mustrecharge|p1a: Garchomp", "|", "|upkeep", "|turn|2"];
+    let lines = game([["Garchomp", "Kingambit"], ["Incineroar", "Sinistcha"]], &body);
+    let mut f = Follower::online(OnlineSide { side: 0, brought: [0, 1, 4, 5] });
+    f.keep_records();
+    for l in &lines {
+        f.feed(l).unwrap();
+    }
+    f.open(Kind::Turn).unwrap();
+    let before = f.record().unwrap().clone();
+    assert!(before.sides[0].mons[0].volatiles.iter().any(|v| v.c == conds::MUSTRECHARGE));
+    f.offer_locks([Some(false), Some(false)]);
+    assert_eq!((f.other_lock_not_offered(), f.locks_ended_by_offer(), f.lock_not_believed()), (1, 0, 0));
+    assert_eq!(f.record(), Some(&before));
+    // the recharge offered as a lock agrees
+    f.offer_locks([Some(true), None]);
+    assert_eq!((f.other_lock_not_offered(), f.lock_not_believed()), (1, 0));
+    // the kept record is the one read
+    assert_eq!(f.take_records().last().map(|x| x.1.clone()), Some(before));
+}

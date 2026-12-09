@@ -79,6 +79,24 @@ impl Follower {
         self.cur.map(|c| c.mv)
     }
 
+    /// An item used by a Pokémon already at 0 HP (the user of Explosion): an ally with Symbiosis takes its
+    /// own item and cannot give it, so the item goes back with no order (no line shows it).
+    fn symbiosis_back(&mut self, m: (u8, u8)) {
+        let gone = self.cur.map_or(false, |c| c.user == m && c.mv.data().selfdestruct == SelfDestruct::Always) || self.rec(m).hp.map_or(false, |h| h.0 == 0);
+        let Some(pos) = self.pos_of(m) else { return };
+        if !gone {
+            return;
+        }
+        let Some(r) = self.battle.alive_at(m.0 as usize, 1 - pos as usize) else { return };
+        let a = (m.0, r);
+        let ab = self.t_ab_of(a);
+        if matches!(ab, track::AbNow::Is(x) if x != abilities::SYMBIOSIS) || matches!(self.rec(a).item, ItemState::Gone(_)) {
+            return;
+        }
+        let stamp = self.rec(a).t.item_order;
+        self.battle.t.symbiosis_back.push(track::SymbiosisBack { holder: a, stamp, ab });
+    }
+
     pub(super) fn rows_of(&mut self, l: &Line) -> Result<(), Stop> {
         self.t_outcome(l)?;
         self.t_status(l)?;
@@ -461,6 +479,10 @@ impl Follower {
                     if e.tags.has(&TagKind::Eat) {
                         t.ate_berry = true;
                     }
+                    self.symbiosis_back(m);
+                } else if item == items::AIRBALLOON && e.tags.from().is_none() {
+                    // a popped Air Balloon is no use of it, but Symbiosis still answers it
+                    self.symbiosis_back(m);
                 }
                 // an Eject Button or Eject Pack used sends its holder out (not one knocked off or taken)
                 let name = item.id();
@@ -842,7 +864,7 @@ impl Follower {
             // a move at one foe that went at both pays Pressure for each foe standing
             if matches!(m.data().target, Target::Normal | Target::Any | Target::AdjacentFoe) {
                 let foe = 1 - u.0 as usize;
-                let foes: Vec<track::AbNow> = (0..POSITIONS).filter_map(|p| self.battle.alive_at(foe, p)).map(|r| self.t_ab_of((foe as u8, r))).collect();
+                let foes: Vec<track::AbNow> = (0..POSITIONS).filter_map(|p| self.battle.alive_at(foe, p)).map(|r| self.t_pressure_ab((foe as u8, r))).collect();
                 if let Some(c) = self.rec(u).t.charges.last_mut().filter(|c| c.mv == m && c.base > 0 && !c.against.is_empty()) {
                     c.against = foes;
                 }
@@ -927,8 +949,9 @@ impl Follower {
             return Ok(());
         }
         let from = h.tags.from();
-        // Healing Wish is spent on the Pokémon it heals
+        // Healing Wish is spent on the Pokémon it heals, and cures its status with no line of its own
         if from == Some("move: Healing Wish") {
+            self.rec(m).status = Status::None;
             if let Some(pos) = self.pos_of(m) {
                 self.battle.t.slots.retain(|x| !(x.c == conds::HEALINGWISH && x.side == m.0 && x.pos == pos as u8));
             }
@@ -1432,8 +1455,8 @@ impl Follower {
         let Some(x) = eff.strip_prefix("move: ") else { return Ok(()) };
         let Some(mv) = move_named(x) else { return Ok(()) };
         if let (true, Some(t)) = (mv == moves::GUARDSPLIT || mv == moves::POWERSPLIT, of_m) {
-            let (ea, eb) = (self.rec(m).t.entries, self.rec(t).t.entries);
-            self.battle.t.splits.push((mv, m, ea, t, eb));
+            let (a, b) = ((m, self.rec(m).t.stat_sets, self.rec(m).form), (t, self.rec(t).t.stat_sets, self.rec(t).form));
+            self.battle.t.splits.push((mv, a, b));
         }
         // Spite and the like: the move and the PP lost
         if e.args.len() == 2 && e.args[1].parse::<u8>().is_ok() {
