@@ -914,7 +914,18 @@ impl LiveCore {
         // an offer of exactly one pair is answered with it, without the board's versions
         let one_pair = match &offer {
             Some(of) if !r.replay => {
-                let oo = offer_options(of, o.kind, &self.b.as_ref().unwrap().team, &fr);
+                let team = &self.b.as_ref().unwrap().team;
+                let mut oo = offer_options(of, o.kind, team, &fr);
+                // a locked position plays its move's slot, as with the board
+                for p in 0..2 {
+                    if let (true, Some(_), Some(m)) = (of[p].locked, oo.pos[p].forced, last_slot(&rec, seat, team, &fr, p)) {
+                        let po = &mut oo.pos[p];
+                        po.forced = None;
+                        po.moves = [false; 4];
+                        po.moves[m as usize] = true;
+                        po.targets[m as usize] = 0;
+                    }
+                }
                 (board::mask_of(&oo).iter().filter(|x| **x).count() == 1).then_some(oo)
             }
             _ => None,

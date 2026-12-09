@@ -94,10 +94,14 @@ fn a_renamed_field_in_the_contract_is_caught() {
 
 #[test]
 fn later_sections_and_bad_arguments_exit_2() {
-    for s in ["reader", "agree", "refuse", "picker", "all"] {
+    let (code, text) = run(&["--section", "all"]);
+    assert_eq!(code, 2, "{}", text);
+    assert!(text.contains("not built yet"), "{}", text);
+    // a built section without its input
+    for (s, why) in [("reader", "unknown source  (set, engine)"), ("agree", "section agree takes --source set"), ("refuse", "--section refuse needs --teams"), ("picker", "--section picker needs --teams or --set")] {
         let (code, text) = run(&["--section", s]);
         assert_eq!(code, 2, "{}", text);
-        assert!(text.contains("not built yet"), "{}", text);
+        assert!(text.contains(why), "{}: {}", s, text);
     }
     assert_eq!(run(&["--section", "nothing"]).0, 2);
     assert_eq!(run(&["--section", "contract", "--max-seconds", "601"]).0, 2);
@@ -205,7 +209,7 @@ fn unknown_fields_are_refused_in_the_file() {
 fn a_cut_reply_with_orders_or_picks_is_caught() {
     let real = real();
     let turn = r#"{"seq":15,"notes":{"cut":true,"#;
-    let preview = r#"{"notes":{"cut":true,"kind":"preview","anomalies":1,"#;
+    let preview = r#"{"notes":{"cut":true,"kind":"preview","anomalies":0,"#;
     assert_eq!(real.matches(turn).count(), 1);
     assert_eq!(real.matches(preview).count(), 1);
     for (name, from, to) in [
@@ -213,7 +217,7 @@ fn a_cut_reply_with_orders_or_picks_is_caught() {
         ("pair", turn, r#"{"seq":15,"notes":{"pair":2024,"cut":true,"#),
         ("replayed", turn, r#"{"seq":15,"replayed":true,"notes":{"cut":true,"#),
         ("last_resort", turn, r#"{"seq":15,"notes":{"last_resort":true,"cut":true,"#),
-        ("picks", preview, r#"{"picks":[0,1,2,3],"notes":{"cut":true,"kind":"preview","anomalies":1,"#),
+        ("picks", preview, r#"{"picks":[0,1,2,3],"notes":{"cut":true,"kind":"preview","anomalies":0,"#),
     ] {
         let (code, text) = check_file(&format!("cut_{}", name), &real.replacen(from, to, 1));
         assert_eq!(code, 1, "{}: {}", name, text);
@@ -223,7 +227,7 @@ fn a_cut_reply_with_orders_or_picks_is_caught() {
     let (code, text) = check_file("cut_noted", &real.replacen(turn, r#"{"seq":15,"notes":{"replayed":true,"cut":true,"#, 1));
     assert_eq!(code, 0, "{}", text);
     // without its cut examples the file has no reply of kind cut
-    let (code, text) = check_file("nocut", &real.replace(turn, r#"{"seq":15,"notes":{"cut":false,"last_resort":true,"#).replace(preview, r#"{"picks":[0,1,2,5],"notes":{"cut":false,"kind":"preview","anomalies":1,"#));
+    let (code, text) = check_file("nocut", &real.replace(turn, r#"{"seq":15,"notes":{"cut":false,"last_resort":true,"#).replace(preview, r#"{"picks":[0,1,2,5],"notes":{"cut":false,"kind":"preview","anomalies":0,"#));
     assert_eq!(code, 1, "{}", text);
     assert!(text.contains("reply cut 0 < 1"), "{}", text);
 }
