@@ -19,6 +19,7 @@ use std::sync::Arc;
 
 mod cells;
 mod snapshot;
+pub(crate) mod versions;
 
 #[pyclass(name = "DoublesEnv", module = "champions_gym._cg")]
 pub struct PyDoublesEnv {

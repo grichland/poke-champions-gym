@@ -14,7 +14,9 @@
 //!   checks, the ruleset's faults, weights (each its four's over the four's count), the allocation, another key
 //!   drawing otherwise, the items the fill may not give, and soundness (no drawn build the reveals exclude).
 //!   Two runs at different thread counts print the same lines but the threads line: every game depends on the
-//!   seed and its number only.
+//!   seed and its number only. A shown Mega Stone counted while items may have changed hands is met on the
+//!   clean set, not on engine games: only the set run (and the unit tests) can show the Item Clause failing.
+//! - FOURS, SLOTS, FIGURES, and REVEALS and DRAW on a clean set (`--source set`): the module `more`.
 //!
 //! Exits 0 when every count that must be 0 is 0 and every unit count reaches its minimum, 1 otherwise, 2 on bad
 //! arguments, a section or source not built, or a run stopped by `--max-seconds` (checked between games).
@@ -26,7 +28,7 @@ use cg_engine::sim::options::Kind as OptKind;
 use cg_engine::sim::state::{State, MAX_ACTIVE};
 use cg_engine::sim::{MonSpec, Seeded};
 use env::complete::BuildKind;
-use env::doubles::versions::draw::{same_six, shown_items, stability, versions, Opts, Stability, Version, VersionsIn};
+use env::doubles::versions::draw::{clause_items, same_six, shown_items, stability, versions, Opts, Stability, Version, VersionsIn};
 use env::doubles::versions::fours::{Brings, FourOpts, Fours};
 use env::doubles::versions::legal::{item_legal_in, Legal};
 use env::ruleset::{Ruleset, DEFAULT_DOUBLES};
@@ -42,10 +44,13 @@ use ingest::reveal::{excluded, items_free, mega_stone_of, ITEM_ABILITIES, ITEM_M
 use ingest::write::{HpMode, Writer};
 use players::doubles::layout::{pos_choice, pos_mask};
 use players::Rng;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+#[path = "doubles_versions_check/more.rs"]
+mod more;
 
 const USAGE: &str = "usage: doubles_versions_check --section {guess|reveals|draw|fours|slots|figures|all} --source {engine|set} [--games N] [--seed S] [--teams FILE]... [--set DIR] [--builds FILE] [--brings FILE] [--versions 8,16,32] [--threads T] [--max-seconds 540] [--ruleset NAME|FILE] [--examples N]";
 
@@ -108,9 +113,11 @@ const ALLOWED: [(Variant, &[&str], &[&str]); 3] = [
             "mon.last_move_tloc",
             "mon.last_move_used_type",
             "mon.moves.disabled",
+            "mon.moves.disabled_hidden",
             "mon.moves.pp",
             "mon.moves.used",
             "mon.speed",
+            "mon.status_time",
             "mon.trap_hidden",
             "mon.trapped",
             "options",
@@ -119,7 +126,7 @@ const ALLOWED: [(Variant, &[&str], &[&str]); 3] = [
             "side.conds.order",
             "vol.data",
         ],
-        &["mon.ab_order", "mon.ability", "mon.item_order", "mon.last_move_tloc", "mon.moves.pp", "mon.speed", "options", "pos.volatiles", "side.conds.order", "vol.data"],
+        &["mon.ab_order", "mon.ability", "mon.base_moves.pp", "mon.item_order", "mon.last_move_tloc", "mon.moves.pp", "mon.speed", "options", "pos.volatiles", "side.conds.order", "vol.data"],
     ),
 ];
 
@@ -143,10 +150,17 @@ enum Section {
     Guess,
     Reveals,
     Draw,
+    Fours,
+    Slots,
+    Figures,
 }
 
 struct Args {
     section: Section,
+    /// `--source set`: the set folder
+    set: Option<String>,
+    /// FOURS: the reference file of `check_fours.py`
+    reference: Option<String>,
     games: usize,
     seed: u64,
     teams: Vec<String>,
@@ -165,6 +179,8 @@ fn args() -> Args {
     let mut source: Option<String> = None;
     let mut out = Args {
         section: Section::Draw,
+        set: None,
+        reference: None,
         games: 1_000,
         seed: 1,
         teams: Vec::new(),
@@ -196,6 +212,7 @@ fn args() -> Args {
             "--max-seconds" => out.max_seconds = num(&v),
             "--ruleset" => out.ruleset = v,
             "--examples" => out.examples = num(&v) as usize,
+            "--reference" => out.reference = Some(v),
             _ => fail(&format!("unknown argument {}", flag)),
         }
         i += 2;
@@ -205,7 +222,10 @@ fn args() -> Args {
         "guess" => Section::Guess,
         "reveals" => Section::Reveals,
         "draw" => Section::Draw,
-        "fours" | "slots" | "figures" | "all" => {
+        "fours" => Section::Fours,
+        "slots" => Section::Slots,
+        "figures" => Section::Figures,
+        "all" => {
             println!("SECTION {}: not built yet", section.to_uppercase());
             std::process::exit(2);
         }
@@ -214,15 +234,20 @@ fn args() -> Args {
     match source.as_deref() {
         Some("engine") => {}
         Some("set") => {
-            let _ = set;
-            println!("SOURCE set: not built yet (the clean-set reader is not in this tree)");
-            std::process::exit(2);
+            let Some(dir) = set else { fail("--source set needs --set DIR") };
+            if out.section == Section::Guess {
+                fail("--section guess runs on engine games only");
+            }
+            out.set = Some(dir);
         }
         Some(s) => fail(&format!("unknown source {}", s)),
         None => fail("no --source given"),
     }
-    if out.teams.is_empty() {
+    if out.teams.is_empty() && out.set.is_none() {
         fail("--source engine needs --teams FILE");
+    }
+    if matches!(out.section, Section::Fours | Section::Slots | Section::Figures) && (out.builds.is_none() || out.brings.is_none()) {
+        fail("--section fours, slots and figures need --builds FILE and --brings FILE");
     }
     if out.max_seconds > 600 {
         fail("--max-seconds is at most 600");
@@ -392,6 +417,10 @@ struct DrawV {
     /// builds the fill or Item Clause gave an item it may not give: a Choice item or Assault Vest without four
     /// damaging moves, or a Mega Stone not shown
     fill_item_bad: usize,
+    /// builds checked by the ruleset's own team check; refused, by kind; problems on what the record shows
+    team_checked: usize,
+    team_refused: BTreeMap<String, usize>,
+    team_shown: usize,
     unsound: BTreeMap<&'static str, usize>,
     kinds: BTreeMap<&'static str, usize>,
     topped: usize,
@@ -429,6 +458,11 @@ impl DrawV {
         self.other_key += o.other_key;
         self.other_key_differ += o.other_key_differ;
         self.fill_item_bad += o.fill_item_bad;
+        self.team_checked += o.team_checked;
+        for (k, v) in &o.team_refused {
+            *self.team_refused.entry(k.clone()).or_default() += v;
+        }
+        self.team_shown += o.team_shown;
         for (k, v) in &o.unsound {
             *self.unsound.entry(k).or_default() += v;
         }
@@ -453,6 +487,7 @@ impl DrawV {
             + self.four_missing
             + self.alloc_bad
             + self.fill_item_bad
+            + self.team_refused.values().sum::<usize>()
             + (self.other_key > 0 && self.other_key_differ == 0) as usize
             + self.unsound.values().sum::<usize>()
     }
@@ -525,6 +560,39 @@ fn free_cause(rec: &ingest::follow::DBattle, obs: usize) -> &'static str {
     "an item mover in our own four"
 }
 
+/// A build as a Showdown set, for the ruleset's own team check.
+fn set_json(b: &MonSpec) -> String {
+    let moves: Vec<String> = b.moves[..(b.nmoves as usize).min(4)].iter().map(|m| format!("\"{}\"", m.id())).collect();
+    let evs: Vec<String> = ["hp", "atk", "def", "spa", "spd", "spe"].iter().zip(b.evs).map(|(k, v)| format!("\"{}\":{}", k, v)).collect();
+    let nature = NATURES.get(b.nature as usize).map_or("", |n| n.id);
+    format!(r#"{{"species":"{}","item":"{}","ability":"{}","moves":[{}],"nature":"{}","evs":{{{}}}}}"#, b.species.id(), b.item.id(), b.ability.id(), moves.join(","), nature, evs.join(","))
+}
+
+type BuildKey = (SpeciesId, ItemId, AbilityId, [MoveId; 4], u8, u8, [u8; 6]);
+
+/// What the ruleset's own team check refuses in one build, warnings and the team's size aside: (kind, what).
+fn team_problems(rs: &Ruleset, b: &MonSpec, cache: &mut HashMap<BuildKey, Vec<(&'static str, String)>>) -> Vec<(&'static str, String)> {
+    let key = (b.species, b.item, b.ability, b.moves, b.nmoves, b.nature, b.evs);
+    cache
+        .entry(key)
+        .or_insert_with(|| match env::teams::Json::parse(&format!("[{}]", set_json(b))) {
+            Ok(j) => rs.check_team(&j).into_iter().filter(|p| !p.is_warning() && p.kind != "team size").map(|p| (p.kind, p.msg)).collect(),
+            Err(e) => vec![("set", e)],
+        })
+        .clone()
+}
+
+/// A problem of the team check about a move or item the record shows on the member (the record's word, as
+/// `Legal::problems_shown` takes it).
+fn on_shown(m: &ingest::follow::MonRecord, kind: &str, what: &str) -> bool {
+    let last = what.rsplit(' ').next().unwrap_or("");
+    match kind {
+        "move not legal" | "move not learnable" => m.shown.moves.iter().any(|x| x.id() == last),
+        "item not legal" => shown_items(m).iter().chain(mega_stone_of(m).iter()).any(|x| x.id() == last),
+        _ => false,
+    }
+}
+
 /// DRAW on one game.
 fn draw_game(g: &Game, sheets: &[[MonSpec; 6]; 2], picks: &[[u8; 4]; 2], k: usize, cx: &DrawCtx, c: &mut Counts) {
     let again = follow(&g.lines, &g.read).ok();
@@ -533,6 +601,7 @@ fn draw_game(g: &Game, sheets: &[[MonSpec; 6]; 2], picks: &[[u8; 4]; 2], k: usiz
     // per observer, the previous decision's members seen, free and versions per V
     let mut prev: [Option<(Vec<u8>, bool, Vec<Vec<Version>>)>; 2] = [None, None];
     let mut ex: Vec<(&'static str, String)> = Vec::new();
+    let mut team_cache: HashMap<BuildKey, Vec<(&'static str, String)>> = HashMap::new();
     for (d, s) in g.steps.iter().enumerate() {
         let (Some(dec), Some(rec)) = (&s.decision, &s.record) else { continue };
         let rec2 = again.as_ref().and_then(|a| a.get(d)).and_then(|x| x.record.as_ref());
@@ -627,7 +696,7 @@ fn draw_game(g: &Game, sheets: &[[MonSpec; 6]; 2], picks: &[[u8; 4]; 2], k: usiz
                             }
                             let holders: Vec<usize> = (0..6).filter(|&j| x.builds[j].item == it).collect();
                             if holders.len() > limit {
-                                if holders.iter().all(|&j| shown_items(&mons[j]).contains(&it)) {
+                                if holders.iter().all(|&j| clause_items(&mons[j], false).contains(&it)) {
                                     dv.clause_shown += 1;
                                 } else {
                                     dv.clause_twice += 1;
@@ -659,6 +728,16 @@ fn draw_game(g: &Game, sheets: &[[MonSpec; 6]; 2], picks: &[[u8; 4]; 2], k: usiz
                             let kind = p.split_once(": ").map_or(p.as_str(), |x| x.1).to_string();
                             ex.push(("ruleset fault", format!("{}: {}", unit("ruleset fault", Some(i)), kind)));
                             *dv.problems.entry(kind).or_default() += 1;
+                        }
+                        // the ruleset's own team check on the build
+                        dv.team_checked += 1;
+                        for (kind, what) in team_problems(cx.legal.rs, &x.builds[i], &mut team_cache) {
+                            if on_shown(&mons[i], kind, &what) {
+                                dv.team_shown += 1;
+                            } else {
+                                *dv.team_refused.entry(kind.to_string()).or_default() += 1;
+                                ex.push(("team check", unit(&format!("team check refuses: {}", kind), Some(i))));
+                            }
                         }
                         if let Some(e) = excluded(&mons[i], &x.builds[i], free) {
                             *dv.unsound.entry(e.name()).or_default() += 1;
@@ -726,7 +805,13 @@ fn reveal_kinds(steps: &[Step], c: &mut Counts) {
 }
 
 fn main() {
+    if let Some(code) = more::all() {
+        std::process::exit(code);
+    }
     let a = args();
+    if a.set.is_some() || matches!(a.section, Section::Fours | Section::Slots | Section::Figures) {
+        std::process::exit(more::main(&a));
+    }
     let start = Instant::now();
     let rs = Ruleset::load(&a.ruleset).unwrap_or_else(|e| fail(&format!("ruleset: {}", e)));
     let legal = Legal::new(&rs);
@@ -782,6 +867,7 @@ fn main() {
                                     mine.guess.merge(ingest::guess::check::game(&g.steps, pair, &order, ov, &alt, &label, a.examples), a.examples);
                                 }
                                 Section::Draw => draw_game(&g, &sheets, &picks, k, &cx, &mut mine),
+                                _ => unreachable!("run by the module more"),
                             }
                         }
                     }
@@ -816,7 +902,8 @@ fn main() {
             bad += failed + below.len() + games_short;
         }
         Section::Guess => bad += report_guess(&c.guess),
-        Section::Draw => bad += report_draw(&c, &a.versions, &table, &brings),
+        Section::Draw => bad += report_draw(&c, &a.versions, &table, &brings, &tables_name(&a.builds, &a.brings)),
+        _ => unreachable!("run by the module more"),
     }
     for (k, v) in &c.examples {
         for x in v {
@@ -914,12 +1001,24 @@ fn by_largest_remainder(w: &[f64], open: bool, total: usize) -> Vec<usize> {
     out
 }
 
+/// The tables' name: the folder holding the builds file (and the counts file's when it is elsewhere), never
+/// a path.
+fn tables_name(builds: &Option<String>, brings: &Option<String>) -> String {
+    let folder = |p: &Option<String>| p.as_ref().map(|p| std::path::Path::new(p).parent().and_then(|d| d.file_name()).map_or("(the working folder)".to_string(), |n| n.to_string_lossy().to_string()));
+    match (folder(builds), folder(brings)) {
+        (None, None) => "none".into(),
+        (Some(a), Some(b)) if a != b => format!("{} (counts from {})", a, b),
+        (Some(a), _) => a,
+        (None, Some(b)) => format!("no builds file (counts from {})", b),
+    }
+}
+
 /// DRAW's lines; the count that must be 0 (with the minimums).
-fn report_draw(c: &Counts, vs: &[usize], table: &BuildTable, brings: &Brings) -> usize {
+fn report_draw(c: &Counts, vs: &[usize], table: &BuildTable, brings: &Brings, name: &str) -> usize {
     let species = table.by.iter().filter(|x| !x.is_empty()).count();
     let builds: usize = table.by.iter().map(|x| x.len()).sum();
     let counted = (0..SPECIES.len()).filter(|&i| brings.species(SpeciesId(i as u16)).is_some()).count();
-    println!("DRAW tables: builds {} over {} species; counts for {} species", builds, species, counted);
+    println!("DRAW tables: {}; builds {} over {} species; counts for {} species", name, builds, species, counted);
     let mut bad = 0usize;
     for (vi, &v) in vs.iter().enumerate() {
         let d = &c.draw[vi];
@@ -963,6 +1062,16 @@ fn report_draw(c: &Counts, vs: &[usize], table: &BuildTable, brings: &Brings) ->
             if d.other_key > 0 && d.other_key_differ == 0 { ", none did" } else { "" }
         );
         println!("DRAW V {} builds the fill or Item Clause gave a Choice item or Assault Vest without four damaging moves, or a Mega Stone not shown {} (must be 0)", v, d.fill_item_bad);
+        println!(
+            "DRAW V {} the ruleset's own team check: builds checked {}; refused {} (must be 0); problems on a move or item the record shows {} (reported, the record's word)",
+            v,
+            d.team_checked,
+            d.team_refused.values().sum::<usize>(),
+            d.team_shown
+        );
+        for (k, n) in &d.team_refused {
+            println!("  {:70} {}", k, n);
+        }
         println!("DRAW V {} soundness: drawn builds the reveals exclude {} (must be 0)", v, d.unsound.values().sum::<usize>());
         for (k, n) in &d.unsound {
             println!("  {:70} {}", k, n);

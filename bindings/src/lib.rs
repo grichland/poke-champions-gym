@@ -1143,6 +1143,7 @@ fn _cg(m: &Bound<'_, PyModule>) -> PyResult<()> {
     game::register(m)?;
     doubles::register(m)?;
     doubles_live::register(m)?;
+    doubles::versions::register(m)?;
     replays::register(m)?;
     live::register(m)?;
     masks::register(m)?;
