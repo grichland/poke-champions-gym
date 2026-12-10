@@ -394,6 +394,14 @@ const DEV14_OFF: &str = ",theirmega=1,previewmega=0,theirlead=none,rewardmix=0,s
 /// (0xc53b7c54855b0cf7, 21); `UNSEEN_DIGESTS_14` (0x46e43dbe3808abc3, 14), (0x2b54ba588c8a8366, 12);
 /// `DIGESTS_15` (0x6845c261cb11d9ac, 14), (0x2112050ecf963e46, 22); `UNSEEN_DIGESTS_15` (0x3951ee1ae4874fb8,
 /// 15), (0xba98ed30554a9a42, 12).
+///
+/// Re-pinned with 0.9.0.dev18's belief fixes (other searches with the evidence on; with `DEV13_OFF` and
+/// the depth-3 `DIGEST_CASES` nothing moves). 0.9.0.dev17's: depth 2 of `DIGESTS_13` and
+/// `DIGESTS_KEEPSWITCHES_13` (0x580776a1bb378e69, 33), of `DIGESTS_CACHED_13` (0xceb515e7a1f609c4, 33), of
+/// `DIGESTS_14` and `DIGESTS_KEEPSWITCHES_14` (0x47907010f9bd3503, 24), of `DIGESTS_CACHED_14`
+/// (0xf3448f475edfa509, 24), of `DIGESTS_15` (0x035dc9c95c19b8cf, 17); `UNSEEN_DIGESTS_13`
+/// (0x269cb78b1ef3b08e, 15), (0x106feceb55c38b4b, 15); `UNSEEN_DIGESTS_14` (0xe4a31d43ac3e7145, 15),
+/// (0x060f21c7f356247f, 15); `UNSEEN_DIGESTS_15` (0x3947c30c6a74ddd2, 14), (0x0de86f8cea55f0fb, 15).
 const DEV15_OFF: &str = ",rewardmix=0,seenweight=1";
 
 /// With what 0.9.0.dev11 and dev13 added to the worlds turned off and `keepswitches=0`, the deeper search
@@ -429,19 +437,19 @@ const DIGESTS_KEEPSWITCHES: &[(u64, usize)] = &[(0xed9d0f1beb3cf671, 33), (0x7a0
 /// `DIGESTS_13` (0x44adc38ec21d5096, 12), (0xe7ec09a32dcbf9ce, 16); with `keepswitches=1` (0x44adc38ec21d5096,
 /// 12), (0xfbd086a75d9cfde5, 16); with `cache=1,keepswitches=1` (0x01f9d4dd30601543, 12), (0xb66e25b2bf57de1f,
 /// 16); `UNSEEN_DIGESTS_13` (0x53b51584d5ac40f6, 19), (0xb59c95e1865efc99, 19).
-const DIGESTS_13: &[(u64, usize)] = &[(0x580776a1bb378e69, 33), (0xc3e7e9261e5b5cd6, 16)];
-const DIGESTS_KEEPSWITCHES_13: &[(u64, usize)] = &[(0x580776a1bb378e69, 33), (0x312baad1e87bfa2a, 16)];
-const DIGESTS_CACHED_13: &[(u64, usize)] = &[(0xceb515e7a1f609c4, 33), (0xbff080e57fe289d4, 16)];
+const DIGESTS_13: &[(u64, usize)] = &[(0x37131626bc1a95fb, 33), (0xc3e7e9261e5b5cd6, 16)];
+const DIGESTS_KEEPSWITCHES_13: &[(u64, usize)] = &[(0x37131626bc1a95fb, 33), (0x312baad1e87bfa2a, 16)];
+const DIGESTS_CACHED_13: &[(u64, usize)] = &[(0x7bc48e398f68f524, 33), (0xbff080e57fe289d4, 16)];
 /// `UNSEEN_DIGESTS` with the evidence of 0.9.0.dev13 on.
-const UNSEEN_DIGESTS_13: [(u64, usize); 2] = [(0x269cb78b1ef3b08e, 15), (0x106feceb55c38b4b, 15)];
+const UNSEEN_DIGESTS_13: [(u64, usize); 2] = [(0x64cbe2b30ef17698, 15), (0x358cafa996cee345, 15)];
 
 /// `DIGESTS_13`, `DIGESTS_KEEPSWITCHES_13`, `DIGESTS_CACHED_13` and `UNSEEN_DIGESTS_13` with 0.9.0.dev14's
 /// default `theirmega` 0.3 (the worlds whose three does not hold exactly one Mega Stone holder weigh less:
 /// other scores, other games); with `theirmega=1` (`DEV14_OFF`) the `*_13` values come back.
-const DIGESTS_14: &[(u64, usize)] = &[(0x47907010f9bd3503, 24), (0xdf50697702a7d863, 16)];
-const DIGESTS_KEEPSWITCHES_14: &[(u64, usize)] = &[(0x47907010f9bd3503, 24), (0x7b71b9dc42092b54, 16)];
-const DIGESTS_CACHED_14: &[(u64, usize)] = &[(0xf3448f475edfa509, 24), (0x771119548e3bcebc, 16)];
-const UNSEEN_DIGESTS_14: [(u64, usize); 2] = [(0xe4a31d43ac3e7145, 15), (0x060f21c7f356247f, 15)];
+const DIGESTS_14: &[(u64, usize)] = &[(0xc84ca5e1e3a3fc6c, 24), (0xdf50697702a7d863, 16)];
+const DIGESTS_KEEPSWITCHES_14: &[(u64, usize)] = &[(0xc84ca5e1e3a3fc6c, 24), (0x7b71b9dc42092b54, 16)];
+const DIGESTS_CACHED_14: &[(u64, usize)] = &[(0x877b50068f7f4bb4, 24), (0x771119548e3bcebc, 16)];
+const UNSEEN_DIGESTS_14: [(u64, usize); 2] = [(0x7881985b792b7100, 15), (0xcc3f8708bc8386b5, 15)];
 
 /// `DIGESTS_14` and `UNSEEN_DIGESTS_14` with 0.9.0.dev15's default `rewardmix` 0.1 (each line end's value 10%
 /// its line's built-in reward: other scores, other games); with `rewardmix=0` (`DEV15_OFF`) the `*_14` values.
@@ -449,8 +457,8 @@ const UNSEEN_DIGESTS_14: [(u64, usize); 2] = [(0xe4a31d43ac3e7145, 15), (0x060f2
 /// Every digest in this file re-pinned 7 Dec 2026 to what d96ed56 gives (commit 2af6f4b's code): the
 /// values pinned with 0.9.0.dev15 were not what its committed code gives (the same decision counts, other
 /// search values, every option set alike; old values in the commit that re-pinned them).
-const DIGESTS_15: &[(u64, usize)] = &[(0x035dc9c95c19b8cf, 17), (0xa21fe936b543336c, 16)];
-const UNSEEN_DIGESTS_15: [(u64, usize); 2] = [(0x3947c30c6a74ddd2, 14), (0x0de86f8cea55f0fb, 15)];
+const DIGESTS_15: &[(u64, usize)] = &[(0x12fdf65eddf818ae, 17), (0xa21fe936b543336c, 16)];
+const UNSEEN_DIGESTS_15: [(u64, usize); 2] = [(0xb2e863cf43640930, 14), (0x5a673eac5f1606b6, 15)];
 
 /// pcsa's shape under the default options: `unseen=1` (their switches to any member of a world's three),
 /// depth 3, three worlds, no budget, so that `keepswitches=1` keeps switches the odds did not.

@@ -221,6 +221,11 @@ fn without_playouts_the_preview_is_unchanged() {
 /// 0xa846_277d_6c04_3c4a, `DIGEST_DEV14_RULES` 0xe951_ee44_6437_53e9, `DIGEST_DEV14` 0x11cd_9278_58a9_0c3a,
 /// `DIGEST_DEV13` 0xeafa_3b1e_1eab_3306, `DIGEST_DEV11` 0x254a_7a7e_d8f6_59e3, `DIGEST_WORLDS_OFF`
 /// 0x4428_4f80_e4ff_aff7.
+///
+/// Every digest here re-pinned with 0.9.0.dev18's belief fixes (other previews' notes and picks, with the
+/// options off too). 0.9.0.dev17's: `DIGEST_DEV15` 0xf37f_4b75_044d_8e45, `DIGEST_DEV14_RULES`
+/// 0x6a7f_85cb_4ee5_b771, `DIGEST_DEV14` 0x640e_c4af_2fcd_0ffe, `DIGEST_DEV13` 0xb9d6_6450_2cbd_c45d,
+/// `DIGEST_DEV11` 0xd8bb_2d79_8a29_65fb, `DIGEST_WORLDS_OFF` 0xe43d_68a4_eac4_6a19.
 const DEV15_OFF: &str = ",rewardmix=0,seenweight=1";
 
 /// The owner's team preview rules on their worlds (0.9.0.dev14, 7 Dec 2026) off: `theirlead` and
@@ -308,28 +313,28 @@ fn preview_digest(extra: &str, strip: u8) -> u64 {
 /// 0x82b8_d675_53f6_670f, as to 0.9.0.dev10 (with pcsa's 1bfb9a1 export of the ladder teams: 0xf06d_8613_77f8_fdf1).
 /// Re-pinned for 0.9.0.dev13's shipped pool (874 teams with 42 sets repaired and 153 dated ladder teams of
 /// pcsa 61dc7f7); 0.9.0.dev11's pool still gives 0xb95d_bca1_752d_236d.
-const DIGEST_WORLDS_OFF: u64 = 0xe43d_68a4_eac4_6a19;
+const DIGEST_WORLDS_OFF: u64 = 0x5270_2d96_da44_937b;
 
 /// The same at 0.9.0.dev11, on its shipped pool: the notes name two more evidence kinds in every member's
 /// `reasons` (and `can_mega`), and the new facts and Item Clause's replacement can change a build (on the 874
 /// teams alone 0x760e_26da_f558_0251). On 0.9.0.dev13's shipped pool; 0.9.0.dev11's still gives
 /// 0x7355_e918_0b4e_461d.
-const DIGEST_DEV11: u64 = 0xd8bb_2d79_8a29_65fb;
+const DIGEST_DEV11: u64 = 0x6004_496c_f3d9_4ac0;
 
 /// The same at 0.9.0.dev13: every member's `reasons` names `damage` too (team preview has no fact yet). On
 /// 0.9.0.dev13's shipped pool; on 0.9.0.dev12's pool 0xaf13_9f48_c42d_5071 (the evidence branch's pin).
-const DIGEST_DEV13: u64 = 0xb9d6_6450_2cbd_c45d;
+const DIGEST_DEV13: u64 = 0x3b3b_1e78_bb04_73a2;
 
 /// The same at 0.9.0.dev14: `theirmega` at its default 0.3 weights the worlds whose three does not hold
 /// exactly one Mega Stone holder, and the notes' worlds carry `holders` and `theirmega`. With `theirmega=1`
 /// the previews digest as `DIGEST_DEV13`. Since the owner's preview rules (7 Dec 2026) with them off
 /// (`RULES_OFF`).
-const DIGEST_DEV14: u64 = 0x640e_c4af_2fcd_0ffe;
+const DIGEST_DEV14: u64 = 0x1845_4997_b57e_e5b2;
 
 /// The same with the owner's preview rules on, as by default (7 Dec 2026): `theirlead` keeps the worlds a
 /// listed species leads when it is among their six, `previewmega` leaves out the threes without a Mega
 /// Stone holder, and the notes carry `theirlead` and `previewmega`.
-const DIGEST_DEV14_RULES: u64 = 0x6a7f_85cb_4ee5_b771;
+const DIGEST_DEV14_RULES: u64 = 0x931d_1762_4584_4a70;
 
 /// The same with 0.9.0.dev15's defaults (`rewardmix` 0.1, `seenweight` 5); with them off (`DEV15_OFF`)
 /// `DIGEST_DEV14_RULES`.
@@ -338,7 +343,7 @@ const DIGEST_DEV14_RULES: u64 = 0x6a7f_85cb_4ee5_b771;
 /// values pinned with 0.9.0.dev15 were not what its committed code gives (the same decision counts, other
 /// search values, every option set alike; old values in the commit that re-pinned them). Re-pinned for
 /// 0.9.0.dev17's pool (1,385 teams), as every digest here (old values above `DEV15_OFF`).
-const DIGEST_DEV15: u64 = 0xf37f_4b75_044d_8e45;
+const DIGEST_DEV15: u64 = 0x8087_b32a_1d4d_eedc;
 
 /// With the material scorer (uniform odds, no `ours`: our side the built-in one-turn worst case) and
 /// `previewturns=200`, the playouts reach the game's end; every playout is accounted for. Previews 0, 1 and 5
