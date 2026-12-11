@@ -70,6 +70,10 @@ team-preview playouts, removing Showdown and poke-env from `pcsa` and research.
 - **Processes:** check a process's full command line before stopping it; never stop one we did not start.
 - **Keep** every generated result, log and test output. Commit early and often: files have vanished from
   this machine before.
+- **Logs are UTF-8.** Never write a committed log with PowerShell's `Tee-Object` or `>` (they write UTF-16,
+  which git treats as binary and text searches skip). In PowerShell use `| Out-File -Encoding utf8 log.txt`
+  or `Set-Content -Encoding utf8`; in Git Bash use `| tee log.txt`. Before committing a log, replace the
+  Windows account name in paths with `<name>` (`C:\Users\<name>\...`, `/c/Users/<name>/...`).
 - **No model training** without the user's say.
 - **Code:** short comments, no dated history in code. Finished side branches are merged and removed.
 - **Our own code (D17):** new CG code is written from Showdown's source and the audit, never copied or

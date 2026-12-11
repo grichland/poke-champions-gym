@@ -283,7 +283,7 @@ fn damage_check_attacker_abilities() {
     }
 }
 
-/// What the evidence of 0.9.0.dev13 adds to the Battle (printed: the README's figure).
+/// What the evidence of 0.9.0.dev13 adds to the Battle (printed: the figure in CHANGELOG.md).
 #[test]
 fn battle_size() {
     use std::mem::size_of;
