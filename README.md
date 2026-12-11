@@ -1,10 +1,13 @@
 # champions-gym (CG)
 
-CG is a simulator of Pokémon Champions Ranked Singles, written in Rust. The format is Showdown's
-`[Gen 9 Champions] BSS Reg M-D`: bring 3 of 6, level 50, Mega Evolution, Item Clause. CG comes with a batched
-Python environment for reinforcement learning, and it also runs Regulation M-D doubles. Every random event goes
-through one outcome source, so a game is reproducible from a seed, can be forked, and can list every outcome
-of a step with its probability.
+CG is a simulator of Pokémon Champions ranked battles, singles and doubles, written in Rust, with a batched
+Python environment for reinforcement learning and a live-play interface for both.
+
+- **Singles:** Showdown's `[Gen 9 Champions] BSS Reg M-D`: bring 3 of 6, level 50, Mega Evolution, Item Clause.
+- **Doubles:** Showdown's `[Gen 9 Champions] VGC 2026 Reg M-D`: bring 4 of 6, two Pokémon active per side.
+
+Every random event goes through one outcome source, so a game is reproducible from a seed and can be forked.
+In singles, a step can also list every possible outcome with its probability.
 
 Licence: MIT (`LICENSE`). Third-party notices: `THIRD_PARTY_NOTICES.md`. Changes by version: `CHANGELOG.md`.
 
@@ -55,7 +58,7 @@ the doubles example.
 
 ## What is in the box
 
-- **Engine** (`engine/`): the full rules of the format for every legal Pokémon, move, item and ability
+- **Engine** (`engine/`): the full rules of both formats for every legal Pokémon, move, item and ability
   (392 species, 515 moves, 166 items, 318 abilities, 82 Megas). The battle state is one plain value of
   about 2.6 KB that can be copied to fork a game.
 - **Battle** (`battle/`): what one player knows, built only from battle-log events (`contracts/LIVE.md`):
@@ -81,8 +84,9 @@ the doubles example.
 
   Training labels (the opponent's action, the true hidden sets) are never inputs. Unknown values are -1;
   the oracle (or the caller's `opp_sets`) fills them.
-- **Doubles** (`cg.DoublesEnv`): Regulation M-D doubles with its own observations and built-in players
-  (see "Doubles" below).
+- **Doubles** (`cg.DoublesEnv`, `cg.DoublesSession`): Regulation M-D doubles with its own batched
+  environment, observations, built-in players and live session (`contracts/LIVE-DOUBLES.md`); see
+  "Doubles" below.
 
 The game data is generated from Pokémon Showdown's `champions` mod at commit `c0845f33d`
 (`data/SOURCE.json`). Showdown is used only as a test reference by the development tools under `tools/`;
@@ -932,7 +936,8 @@ what the tapes cover.
 
 **Not in doubles.**
 
-- No doubles phone or live play: the `Battle`, live session and LIVE contract are singles only.
+- Live doubles play goes through `cg.DoublesSession` and its own contract, `contracts/LIVE-DOUBLES.md`
+  (version 0.1); the singles `Battle`, live session and `LIVE.md` are not used for doubles.
 - No lookahead, trees, pilots or game views for doubles.
 - No opponent labels in the doubles observation (the singles `opp_action`, `opp_prior` and truth labels).
 - Effects that had no legal holder in Reg M-C, when the tapes were recorded, are written after Showdown but
