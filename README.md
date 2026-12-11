@@ -59,8 +59,8 @@ the doubles example.
 ## What is in the box
 
 - **Engine** (`engine/`): the full rules of both formats for every legal Pokémon, move, item and ability
-  (392 species, 515 moves, 166 items, 318 abilities, 82 Megas). The battle state is one plain value of
-  about 2.6 KB that can be copied to fork a game.
+  (Reg M-D: 414 species, 525 moves, 178 items, 317 abilities, 88 Megas). The battle state is one plain value
+  of about 3.3 KB that can be copied to fork a game.
 - **Battle** (`battle/`): what one player knows, built only from battle-log events (`contracts/LIVE.md`):
   its own team in full, and of the opponent only what has been shown. Players and the observation read a
   Battle, never the engine's state.
@@ -88,7 +88,7 @@ the doubles example.
   environment, observations, built-in players and live session (`contracts/LIVE-DOUBLES.md`); see
   "Doubles" below.
 
-The game data is generated from Pokémon Showdown's `champions` mod at commit `c0845f33d`
+The game data is generated from Pokémon Showdown's `champions` mod at commit `8a85dddf9`
 (`data/SOURCE.json`). Showdown is used only as a test reference by the development tools under `tools/`;
 nothing in the engine or the package needs it.
 
@@ -117,8 +117,11 @@ bash tools/build/python-ext.sh
 "/c/Program Files/Python312/python.exe" tools/build/wheel.py
 ```
 
-`python-ext.sh` builds the extension for `C:\Program Files\Python312\python.exe` (or the Python given as
-its argument) and copies it into `python/champions_gym/`. `wheel.py` writes
+`python-ext.sh` builds the extension for one Python and copies it into `python/champions_gym/`. It takes the
+Python given as its argument, else `$PYO3_PYTHON`, else `C:\Program Files\Python312\python.exe`. When
+`PYO3_PYTHON` is not set, `source tools/build/env.sh` sets it: to the per-user Python 3.12
+(`%LOCALAPPDATA%\Programs\Python\Python312\python.exe`) if there is one, else to
+`C:\Program Files\Python312\python.exe`. The extension is built for that Python's version. `wheel.py` writes
 `dist/champions_gym-0.9.0.dev19-cp312-cp312-win_amd64.whl`. Install it into a virtual environment:
 
 ```
@@ -254,49 +257,31 @@ A teams file (teams.json) is a list of teams. A team is a list of six sets, or a
 ```
 
 `date` is an ISO date (`2026-12-05`) or date-time (`2026-12-05T01:34:08`, a space for the `T`, seconds,
-fractions and a zone allowed; compared as written, the day first); `source` and `id` are free text; `added`
-(0.9.0.dev15, optional, an ISO date) is the day the team joined CG's pool, which `date` (when it was played or
-posted) is not; readers ignore it. A team written as a plain list is undated and counts as the oldest. Every
-reader of a pool takes both (`BatchEnv`, `DoublesEnv`, `check_teams`, `team_problems`, the rulesets,
-`players_run --teams`, a `builds=` file that is a list of teams); a bad date makes that team not accepted,
-with the reason. The shipped pool mixes both (0.9.0.dev11; 0.9.0.dev13's counts): its first 874 teams are
-plain lists, undated (they entered CG in two commits, 2026-11-18 and 2026-12-02, dates of entry that are not
-when the teams were played; the 343 ladder teams among them are from Reg M-C games of 8 Nov to 1 Dec 2026,
-undated one by one), then 153 dated objects, `source` `pcsa-ladder`: Reg M-D ladder teams pcsa met on 4 and 5
-Dec 2026, `id` the battle's, each member the reviewed build pcsa's builds table gives it (per member
-provenance, what the battle confirmed and where the rest came from:
-`data/pool-sources/pcsa-ladder-2026-12-04.md` and `-05.md`, kept out of the wheel). A tool reading the file
-itself takes a team's sets as `t["team"] if isinstance(t, dict) else t`. `recent=153` (or
-`since="2026-12-04"`) keeps exactly the ladder teams: `lookahead@recent=153` builds its table from them alone.
+fractions and a zone allowed; compared as written, the day first); `source` and `id` are free text. `added`
+(optional, an ISO date) is the day the team joined CG's pool, which `date` (when it was played or posted) is
+not; readers ignore it. A team written as a plain list is undated and counts as the oldest. Every reader of a
+pool takes both (`BatchEnv`, `DoublesEnv`, `check_teams`, `team_problems`, the rulesets, `players_run --teams`,
+a `builds=` file that is a list of teams). A bad date makes that team not accepted, with the reason. A tool
+reading the file itself takes a team's sets as `t["team"] if isinstance(t, dict) else t`.
 
-0.9.0.dev15 (7 Dec 2026, the owner): the `pcsa-ladder` teams are now pcsa's O-format export
-(`network/trainer/data/seen_teams_o.json` at pcsa 429b61b): 352 teams from all 360 battles of 4-7 Dec (the 153
-shipped before and 207 newer; the same six met again is one team), each member's build alternatives with
-shares and `confirmed` parts, and each battle's `brings` (351 teams; one battle ended before any member past
-preview was seen); `check_export.py`: all accepted, one coherence warning. Reviewers also read the on-screen
-messages of final and skipped turns. Every dated team carries `added`, the day it joined CG's pool: a ladder
-team the earliest of its battles' (2026-12-05 or -06 for the 153 shipped before, from git history; 2026-12-07
-for the rest). Live sightings first, the owner's order (live 5, op.gg 3, the plain pool 1): `seenweight`'s
-default is 5, so in lookahead's table each brought member's builds count 5 times their shares per battle on
-top of the team's own count. pcsa drops `builds=` with this version, so this table is live play's. Then 26
-dated objects, `source` `opgg`, `added` 2026-12-07, `"weight": 3`: every op.gg "replica team"
-(https://op.gg/pokemon-champions/replica-teams, singles) posted from 2 Dec (Reg M-D) to 7 Dec 2026 with
-complete sets (5 posted with sets missing moves or stat points left out), `date` the day posted, `id` `opgg-`
-and op.gg's team code; a Mega form posted as such is its base species holding its stone with the ability the
-pool gives that species most often (op.gg writes the Mega's), op.gg's `scolipedite` and `staraptorite` are
-Scolipite and Staraptite, gender M where the species may be either (op.gg has none). The weight 3 puts them
-above a plain pool team and below pcsa's live sightings (the owner's order). Scraper and converter:
-`data/pool-sources/opgg-2026-12-07.md`. The pool was then 1,252 teams: 874 plain, 352 `pcsa-ladder` (4-7 Dec),
-26 `opgg` (2-7 Dec).
+The shipped pool has 1,385 teams:
 
-0.9.0.dev17 (9 Dec 2026): the `pcsa-ladder` teams are pcsa's O-format export again (`seen_teams_o.json` of 9
-Dec, pcsa commit 527fd42, the builds sweep of 7-9 Dec): 490 teams, the 352 shipped before (348 unchanged, 4
-with updated builds, each keeping its `added`) and 138 new (`added` 2026-12-09); per-battle records
-`data/pool-sources/pcsa-ladder-2026-12-07.md` (replacing the one that stopped at 12:52 pm), `-08.md`,
-`-09.md`. Five plain teams whose sets did not hold together are dropped (pcsa's sweep, 9 Dec): two with a
-Chesnaught running Belly Drum and Focus Punch with no Attack points, one with a Hardy Sharpedo with 11 points
-in every stat, two with a Calm Archaludon with three special attacks and no Special Attack points. The pool is
-1,385 teams: 869 plain, 490 `pcsa-ladder` (4-9 Dec), 26 `opgg` (2-7 Dec).
+- **869 plain lists, undated.** Reg M-C ladder teams (games of 8 Nov to 1 Dec 2026, not dated one by one),
+  then teams for M-D's new Pokémon.
+- **490 dated objects, `source` `pcsa-ladder`.** Reg M-D ladder teams pcsa met from 4 to 9 Dec 2026, from
+  pcsa's O-format export. `id` is the battle's. Each member carries its build alternatives with shares and
+  `confirmed` parts, and each team the battles it was seen in (`brings`). The same six met again is one team.
+  Every one carries `added`.
+- **26 dated objects, `source` `opgg`, `"weight": 3`.** The op.gg "replica teams" (singles) posted from 2 to
+  7 Dec 2026 with complete sets. `date` is the day posted; `id` is `opgg-` and op.gg's team code. A Mega form
+  posted as such is its base species holding its stone, with the ability the pool gives that species most
+  often. The gender is M where the species may be either.
+
+Draw weights and table counts follow the order live 5, op.gg 3, plain 1: the op.gg teams have weight 3, and
+`lookahead`'s `seenweight` (default 5) counts each live sighting of a `pcsa-ladder` team on top of its own
+count ("Weighted teams, build alternatives and brings" below). Provenance of every dated team (per member, what
+the battle confirmed and where the rest came from; the op.gg scraper and converter) is in `data/pool-sources/`,
+kept out of the wheel.
 
 A builds file (`lookahead@builds=FILE`) of species may date each set's sightings:
 
@@ -311,7 +296,7 @@ A builds file (`lookahead@builds=FILE`) of species may date each set's sightings
 
 `dates` has one date per sighting; `count` then defaults to their number, and a `count` given is spread over
 them (above, one sighting worth 10). `first` and `last` with `count`: that many sightings spread evenly over
-the days from first to last. A set with neither has `count` undated sightings (default 1), as before.
+the days from first to last. A set with neither has `count` undated sightings (default 1).
 
 `recent=N` keeps the N most recent teams (by date, the latest first; ties in file order; undated last) or, in
 a builds file of species, the N most recent sightings over the whole file, a set's count in proportion to its
@@ -331,7 +316,7 @@ print(env.team_count, env.team_filtered, env.team_dates[:3])
 
 Pool indices number the teams kept (`team_file_index` gives each one's index in the file) and `team_weights`
 stay one per team in the file. A filter that leaves fewer than two teams is refused. Without `recent` and
-`since` every pool and file is read as before.
+`since` every pool and file is read whole.
 
 Checking a dated file before it joins the pool (pcsa's `exports/cg-pool/YYYY-MM-DD.json`):
 `PYTHONPATH=python python tools/pools/check_export.py FILE... [--json summary.json]` reads each file (plain or
@@ -340,13 +325,11 @@ dated teams), changes nothing, and reports the teams accepted and rejected with 
 with team and set (the set coherence warnings of `env/src/coherence.rs` among them), the duplicates of the
 shipped pool (a team with the same six sets in any order; the sets already in it, compared by species, item,
 ability, nature, stat points and moves in any order) and teams repeated across the files, and the date range
-and sources. Exit status 1 when a team is rejected. The 4 and 5 December files: 131 teams, 37 rejected, all
-for the Item Clause, none a duplicate (`bench/results/2026-12-05-pool-coherence.md`).
+and sources. Exit status 1 when a team is rejected.
 
 ### Weighted teams, build alternatives and brings
 
-pcsa's request O (5 Dec 2026). A team object may carry three more fields; a file without them reads, draws and
-plays exactly as before.
+A team object may carry three more fields. A file without them reads, draws and plays as plain teams do.
 
 ```json
 {"date": "2026-12-04", "source": "pcsa-ladder", "id": "bellibolt-gyarados-...", "weight": 3,
@@ -396,11 +379,9 @@ fallback's first pick among the three (never another battle's lead). A team with
 fallback's picks exactly. The fallback is seeded random picks, or a built-in player's with `"observed:NAME"`
 (`picker=("observed:tower", "random")`). `play_games(..., picker=...)` takes it too.
 
-A built-in player used as a preview picker (`picker="NAME"`, or the fallback of `"observed:NAME"`) now reads
-the environment's pool with its dates and alternatives (as a built-in player reading the pool always did), not
-the bare sets: so a `lookahead@recent=N` or `@since=` picker on a dated pool builds its table from the teams
-those keep, where before 0.9.0.dev13 it ignored the dates (a different, now correct, table). On an undated
-pool, or without `recent`/`since`, the table is as before.
+A built-in player used as a preview picker (`picker="NAME"`, or the fallback of `"observed:NAME"`) reads the
+environment's pool with its dates and alternatives, as any built-in player reading the pool does, not the bare
+sets. So a `lookahead@recent=N` or `@since=` picker on a dated pool builds its table from the teams those keep.
 
 A member lists at most 127 builds (its drawn index is an int8); more is an error.
 
@@ -409,15 +390,15 @@ A member lists at most 127 builds (its drawn index is an int8); more is an error
 the `confirmed` parts (`confirmed`, an error) and Item Clause over the combinations;
 `tools/pools/check_export.py` reports them with the counts.
 
-lookahead's table and `seenweight`: drawn from the pool in use (or the shipped pool), a team counts once: a
-plain member as before, a member with builds each build at its share. A team whose `source` is `pcsa-ladder`
-adds, per battle in its `brings`, `seenweight` (default 5 since 0.9.0.dev15, 1 before) times each brought
-member's build shares (a plain set: W x 1); members never brought add nothing, and a ladder team without
-`brings` counts once. When a weight is not whole the counts are the weights x 1000. With `builds=` the file is
-the table, as before (a builds file that is a list of O-format teams counts each once, builds at their shares,
-its brings ignored) and `seenweight` is ignored. Since 0.9.0.dev15 a team's `weight` is its own count in the
-table too (a weight-3 team's sets count 3 times; its sightings, if any, on top; weight 0: its sightings only).
-Notes `table` gain `seenweight` (null with `builds=`) and `seen` (brought members counted).
+lookahead's table and `seenweight`: drawn from the pool in use (or the shipped pool), a team counts by its
+`weight` (default 1): a plain member's set that many times, a member with builds each build at its share times
+that. A weight-3 team's sets count 3 times; weight 0 leaves only its sightings. A team whose `source` is
+`pcsa-ladder` adds, per battle in its `brings`, `seenweight` (default 5) times each brought member's build
+shares (a plain set: W x 1). Members never brought add nothing, and a ladder team without `brings` counts by
+its weight alone. When a weight is not whole the counts are the weights x 1000. With `builds=` the file is the
+table and `seenweight` is ignored (a builds file that is a list of O-format teams counts each once, builds at
+their shares, its brings ignored). Notes `table` carry `seenweight` (null with `builds=`) and `seen` (brought
+members counted).
 
 ## Oracle observation and `opp_sets`
 
@@ -568,11 +549,11 @@ a team pool where an option asks for one (`sets=pool`, `lookahead@worlds=N`).
 | `pilot_stall`, `pilot_pivot`, `pilot_sweeper`, `pilot_substitute`, `pilot_status`, `pilot_screens`, `pilot_trickroom` | a common core (free KOs, no Pokémon thrown away, no move that does nothing, Protect only with a reason, an endgame search) then a style playbook taken with probability `p_style`, then tower; team preview by style role |
 | `lookahead` | a search of `depth` turns (default 2, in at least 5 worlds: guesses of the opponent's three and their builds, one per possible three at least) on an engine State built from its Battle: every legal action (a move both plain and with Mega Evolution when both are legal) against every opposing action, outcomes sampled, each line scored by its rewards (Pokémon standing and their HP, the game's result); keeps the action whose worst replies are best, as the worlds' weighted mean (`worlds`, `brings`). Preview: the three with the best worst-case matchup |
 
-`lookahead` builds the State from complete opposing builds (0.9.0.dev6): in every world each opposing Pokémon
-has four moves (fewer only when its species has fewer legal moves), an item, an ability, a nature and stat
-points, none against what it revealed: a build of the table, one matched by function (`movefix`), or one the
-fill makes from the table's usage of the species and public species data (its placeholders: a STAB move per
-type and one coverage move); see 0.9.0.dev6 in CHANGELOG.md. A position is worth, per side, for each Pokémon
+`lookahead` builds the State from complete opposing builds: in every world each opposing Pokémon has four
+moves (fewer only when its species has fewer legal moves), an item, an ability, a nature and stat points, none
+against what it revealed: a build of the table, one matched by function (`movefix`), or one the fill makes
+from the table's usage of the species and public species data (its placeholders: a STAB move per type and one
+coverage move; `env/src/complete.rs`). A position is worth, per side, for each Pokémon
 not fainted, its HP fraction plus a standing value 10 x (share + (1 - share) x sqrt(HP fraction)), ours less
 theirs, and +100 or -100 once the game is won or lost; unshown opposing Pokémon stand at full HP. A turn's
 reward is the change of that value over the turn; a line scores the sum of its rewards, a gain at turn t
@@ -590,7 +571,7 @@ times its accuracy). Options follow the name after `@`, separated by commas
 | `share` | 0..1 (0.25) | part of the standing value lost only at the faint (1: 10 per Pokémon standing, whatever its HP); with a scorer used only by the pruning's guard and fallback ranking (depth 3 and up) |
 | `discount` | above 0 to 1 (0.9) | factor per turn on gains; 1 scores the last position less the first |
 | `onehit` | 0, 1 (1) | the strongest next hit taken at the end of each line |
-| `worlds` | 1..64 (5) | 1: one world, every build the caller does not give made by the fill above, the unseen brought Pokémon the lowest unseen preview indices and no opposing switch to one it has not shown; N: the search runs in max(N, possible threes) worlds, at least one per possible three (those entered plus a choice of unseen preview members: 10 once only the lead is out, 4 after a second, 1 after the third), the rest shared by the threes' weights (`brings`); in each world a build for each opposing Pokémon whose build is unknown, from the builds that agree with what it revealed (moves, item, ability, Mega; a form the table has no builds of, such as Vivillon-Pokeball, takes its base species' builds when its stats, types and abilities are the same, from 9 Dec 2026), in proportion to count and stratified over the worlds (a build's share of the worlds' weight is its count share within about one world's weight), no item another of theirs holds, had or was drawn (`clause`); any number of Mega Stone holders, of which the engine lets one Mega Evolve per side (after their first, the others keep their stones in their base forms; `theirmega` weights the worlds by their holders); when none agrees with the revealed moves, those that agree by function (`movefix`); a species with none gets the fill's complete build. The opponent switches only to those that have entered (`unseen`). Action scores are the worlds' weighted mean. A world keeps its builds through a battle (drawn from the battle's key, see below) until a reveal or check excludes one, or an opposing Pokémon enters (the draws are made again over the worlds left). The search notes give each opposing Pokémon's item shares across the worlds next to the table's (`item_shares`) |
+| `worlds` | 1..64 (5) | 1: one world, every build the caller does not give made by the fill above, the unseen brought Pokémon the lowest unseen preview indices and no opposing switch to one it has not shown; N: the search runs in max(N, possible threes) worlds, at least one per possible three (those entered plus a choice of unseen preview members: 10 once only the lead is out, 4 after a second, 1 after the third), the rest shared by the threes' weights (`brings`); in each world a build for each opposing Pokémon whose build is unknown, from the builds that agree with what it revealed (moves, item, ability, Mega; a form the table has no builds of, such as Vivillon-Pokeball, takes its base species' builds when its stats, types and abilities are the same), in proportion to count and stratified over the worlds (a build's share of the worlds' weight is its count share within about one world's weight), no item another of theirs holds, had or was drawn (`clause`); any number of Mega Stone holders, of which the engine lets one Mega Evolve per side (after their first, the others keep their stones in their base forms; `theirmega` weights the worlds by their holders); when none agrees with the revealed moves, those that agree by function (`movefix`); a species with none gets the fill's complete build. The opponent switches only to those that have entered (`unseen`). Action scores are the worlds' weighted mean. A world keeps its builds through a battle (drawn from the battle's key, see below) until a reveal or check excludes one, or an opposing Pokémon enters (the draws are made again over the worlds left). The search notes give each opposing Pokémon's item shares across the worlds next to the table's (`item_shares`) |
 | `brings` | a file path without commas (none) | bring rates weighting the possible threes: a JSON object of species id to a rate 0..1 (`{"garchomp": 0.8, "rotomwash": 0.35}`); a three weighs the product of rate for its unseen members and 1 - rate for the unseen ones left out, normalised; a species missing from the file has 0.5. Without it all threes weigh the same. Needs `worlds` 2 or more |
 | `builds` | a file path without commas (none) | the table `worlds` draws from: a JSON object of species names, each a list of sets in teams.json's format with an optional `count` (`{"Garchomp": [{"count": 12, "item": "Choice Scarf", "ability": "Rough Skin", "moves": [...], "nature": "Jolly", "evs": {...}}]}`) and dates (`dates`, or `first` and `last`: "Dated teams and builds" above), or a plain teams.json (each distinct set counted by how often it appears). Counts are followed as written, large ones included. Without it: the pool in use (`players_run --teams`, `BatchEnv`, `play_games(teams=)`), else the shipped pool (a live Session). Needs `worlds` 2 or more |
 | `recent` | 1..100000000 (none) | the table keeps only the N most recent teams (the pool in use, the shipped pool, a builds file that is a list of teams) or sightings (a builds file of species, over the whole file), by date, the latest first, ties in file order, undated last; a set's count in proportion to its sightings kept |
@@ -598,43 +579,43 @@ times its accuracy). Options follow the name after `@`, separated by commas
 | `since` | `YYYY-MM-DD` (none) | the table keeps only the teams or sightings dated on or after that day (undated ones are left out); with `recent`, the N most recent of those. A builds file left with no build is refused; the notes' `table` says what was kept |
 | `unseen` | 0, 1 (0) | with `worlds` 2 or more: 0, the opponent in the search switches only to those that have entered (its forced replacement still offers the unseen ones when nothing else is left, as with one world); 1, to any member of its world. Why 0: with the built-in reward replies are judged by the worst ones, and an unseen full-HP switch-in in every world made the player 3 to 4 points weaker against three built-in opponents; `unseen=1` remains for callers whose scoring weighs replies by likelihood |
 | `onemega` | 0, 1 (0) | team preview: only threes with exactly one Mega Stone holder (our set's item is a Mega Stone of its species) are compared, when our team has one and such a three exists; with no opposing preview shown, max damage's picks are adjusted the same way |
-| `theirmega` | 0..1 (0.3) | with `worlds` 2 or more, in the turn search and at team preview with a scorer: a world whose three does not hold exactly one Mega Stone holder (a member that Mega Evolved, or whose item shown, else whose drawn build, is a Mega Stone of its species, as `onemega` tests ours) weighs W times as much, the worlds' weights renormalised to their sum; 0 leaves those worlds out unless none would be left; nothing changes when no world, or every world, holds exactly one. A weight, not a mask: of pcsa's 121 Reg M-D battles with all three of theirs seen, their three held one holder in 80%, none in 15%, two in 5% (pcsa request P). The default 0.3 was fitted on those battles (7 Dec 2026): best log-likelihood of the real three at W = 0.45 (95% interval 0.24 to 0.79), flat within 1 nat from 0.30 to 0.65, 0.26 with the holders known; W = 0 would have ruled out 11 of the 121 real threes. At team preview W acts on the weighted mean only: the worst term counts every world kept in full, whatever its weight (so 0, which leaves them out, is a different rule from a small W), and with `previewms` the lightest worlds are the first not built. The builds are drawn first, so below 1 the worlds' item shares (`item_shares`) no longer follow the table's counts for a species seen with and without its stone, and the effective bring rates no longer follow `brings`; the weight acts on the builds drawn, so when a stone build is rare the few worlds that drew it take the weight; a world weighted down costs the search as much as another. Below 1 each world of `notes.search` (turns and team preview) gains `holders` and `theirmega` (true: weighted; false: only renormalised; null: the rule did not act on its worlds), and the rule count `theirmega` counts the decisions searched in worlds and the team previews with a scorer where it acted. 1 is off (`worlds::THEIRMEGA_DEFAULT` holds the default); not with `worlds` 1, whose single world and per-three fill are unchanged (0.9.0.dev14) |
+| `theirmega` | 0..1 (0.3) | with `worlds` 2 or more, in the turn search and at team preview with a scorer: a world whose three does not hold exactly one Mega Stone holder (a member that Mega Evolved, or whose item shown, else whose drawn build, is a Mega Stone of its species, as `onemega` tests ours) weighs W times as much, the worlds' weights renormalised to their sum; 0 leaves those worlds out unless none would be left; nothing changes when no world, or every world, holds exactly one. A weight, not a mask: of pcsa's 121 Reg M-D battles with all three of theirs seen, their three held one holder in 80%, none in 15%, two in 5% (pcsa request P). The default 0.3 was fitted on those battles: best log-likelihood of the real three at W = 0.45 (95% interval 0.24 to 0.79), flat within 1 nat from 0.30 to 0.65, 0.26 with the holders known; W = 0 would have ruled out 11 of the 121 real threes. At team preview W acts on the weighted mean only: the worst term counts every world kept in full, whatever its weight (so 0, which leaves them out, is a different rule from a small W), and with `previewms` the lightest worlds are the first not built. The builds are drawn first, so below 1 the worlds' item shares (`item_shares`) no longer follow the table's counts for a species seen with and without its stone, and the effective bring rates no longer follow `brings`; the weight acts on the builds drawn, so when a stone build is rare the few worlds that drew it take the weight; a world weighted down costs the search as much as another. Below 1 each world of `notes.search` (turns and team preview) gains `holders` and `theirmega` (true: weighted; false: only renormalised; null: the rule did not act on its worlds), and the rule count `theirmega` counts the decisions searched in worlds and the team previews with a scorer where it acted. 1 is off (`worlds::THEIRMEGA_DEFAULT` holds the default); it does not act with `worlds` 1, whose single world and per-three fill it leaves alone |
 | `lead` | species ids joined by `+` (none) | team preview: the first listed species (as brought, so a Mega by its base species) that is among the three chosen leads; the three are unchanged. An unknown id is refused |
-| `theirlead` | species ids joined by `+`, or `none` (`grimmsnarl+ninetales+ninetalesalola`) | team preview with a scorer, their side (the owner's rule of 7 Dec 2026): when one of their six (as shown at preview) is listed, their worlds keep only the (world, lead) entries led by a listed species present (any of them when several are), the rest left out; nothing changes when none is listed among their six, or when it would leave nothing. Applied before `previewmega`; the turn search is not changed. Notes `theirlead` (`{"leads", "removed"}`, null when it removed nothing), rule count `theirlead`. `none`: off. An unknown id is refused (0.9.0.dev14) |
-| `previewmega` | 0, 1 (1) | team preview with a scorer, their side (the owner's rule of 7 Dec 2026): their (world, lead) entries whose three holds no Mega Stone holder (as `theirmega` counts them) are left out, unless that would leave nothing; threes with two or more stay. With `previewdraws` every draw, with `worlds` 1 the fill's threes too. The weights kept are not renormalised (the weighted mean divides by their sum); the worst term sees only the entries kept. Notes `previewmega` (entries removed, null when none), rule count `previewmega` (0.9.0.dev14) |
+| `theirlead` | species ids joined by `+`, or `none` (`grimmsnarl+ninetales+ninetalesalola`) | team preview with a scorer, their side: when one of their six (as shown at preview) is listed, their worlds keep only the (world, lead) entries led by a listed species present (any of them when several are), the rest left out; nothing changes when none is listed among their six, or when it would leave nothing. Applied before `previewmega`; the turn search is not changed. Notes `theirlead` (`{"leads", "removed"}`, null when it removed nothing), rule count `theirlead`. `none`: off. An unknown id is refused |
+| `previewmega` | 0, 1 (1) | team preview with a scorer, their side: their (world, lead) entries whose three holds no Mega Stone holder (as `theirmega` counts them) are left out, unless that would leave nothing; threes with two or more stay. With `previewdraws` every draw, with `worlds` 1 the fill's threes too. The weights kept are not renormalised (the weighted mean divides by their sum); the worst term sees only the entries kept. Notes `previewmega` (entries removed, null when none), rule count `previewmega` |
 | `seed` | any (0) | mixed into the draws |
 | `fill` | 1, 2 (2) | the placeholders the fill tries after the species' moves in the table: 2 a STAB move per type and a coverage move, 1 without the coverage move; either way the fill completes four moves |
-| `megaonly` | 0, 1 (0) | 0: with Mega Evolution offered, each move is searched both plain and with Mega Evolution (an exact tie goes to the Mega one); 1: at the first turn the Mega variants only (the rule before 0.9.0.dev2) |
-| `checks` | 0, 1 (1) | with worlds: builds are also excluded by what the battle showed without a reveal (`battle/src/facts.rs`), recorded only while the battle has had no gap, unread row or anomaly (from the first one on, nothing for the rest of the battle); 0 turns every evidence check off; when no build passes every fact, the fewest facts that leave one are dropped and named in `notes.search` (`dropped`), except the item-effect facts (`leftovers`, `life_orb`, `rocky_helmet`, `sitrus_berry`, `focus_sash`), which are never dropped: the build is drawn as usual and its item replaced by one that agrees with every fact, as Item Clause does (`replaced`, its `why` the fact) (9 Dec 2026; before, facts were dropped in bit order until a build passed, item-effect ones too) |
+| `megaonly` | 0, 1 (0) | 0: with Mega Evolution offered, each move is searched both plain and with Mega Evolution (an exact tie goes to the Mega one); 1: at the first turn the Mega variants only |
+| `checks` | 0, 1 (1) | with worlds: builds are also excluded by what the battle showed without a reveal (`battle/src/facts.rs`), recorded only while the battle has had no gap, unread row or anomaly (from the first one on, nothing for the rest of the battle); 0 turns every evidence check off; when no build passes every fact, the fewest facts that leave one are dropped and named in `notes.search` (`dropped`), except the item-effect facts (`leftovers`, `life_orb`, `rocky_helmet`, `sitrus_berry`, `focus_sash`), which are never dropped: the build is drawn as usual and its item replaced by one that agrees with every fact, as Item Clause does (`replaced`, its `why` the fact) |
 | `choice_lock` | 0, 1 (1) | it chose two different moves in one stay: no Choice item (a Klutz build passes); overrides `checks` in any order |
 | `entry` | 0, 1 (1) | it came in without the announcement its ability or item would make then (Intimidate, Pressure, Mold Breaker, Slow Start, Supreme Overlord, Frisk, the weather and Grassy or Psychic terrain setters, Air Balloon, Grassy or Psychic Seed), where the engine writes it and the phone's log carries it; overrides `checks` |
 | `leftovers` | 0, 1 (1) | it ended a turn on the field below full HP with no Leftovers row: no Leftovers (a Klutz build passes; silent under Magic Room, Heal Block, an ability change, when it fainted or entered late); overrides `checks` |
 | `life_orb` | 0, 1 (1) | its damaging move hit ours with no Life Orb row after it: no Life Orb (Magic Guard and Klutz builds pass, Sheer Force on a move with a secondary effect; silent for status moves, Struggle, a called move whose row names its caller, a hit into our Substitute, a user that fainted, a Red Card row, Magic Room); overrides `checks` |
 | `rocky_helmet` | 0, 1 (1) | our contact move hit it with no Rocky Helmet row: no Rocky Helmet (a Klutz build passes; silent when either fainted, with Long Reach or Magic Guard on ours, a hit into a Substitute); overrides `checks` |
-| `berry` | 0, 1 (1) | it was on the field from one action row (or the turn's start) to the next action row or the turn's end and ended it at 48% HP or less (above 0, its HP known) with no Sitrus Berry row: no Sitrus Berry (a Klutz build passes; silent when it left, fainted or entered in that span, with our Unnerve or As One on the field, Heal Block, Embargo or Magic Room, an ability change or Transform, its item shown or gone); overrides `checks` (0.9.0.dev11) |
-| `sash` | 0, 1 (1) | our damaging move's first HP row took it from surely full HP (no HP lost row of it in the battle) to 0 and it fainted with no Focus Sash row: no Focus Sash (a Klutz build passes; only a critical hit, effectiveness, hit count or our own ability and type rows may come before that row, so a multi-hit move's first hit must be the KO; silent for called moves, Struggle, future moves, under Magic Room or Embargo, a hit into a Substitute); overrides `checks` (0.9.0.dev11) |
-| `speed` | 0, 1 (1) | turn order against speed: it moved first while every speed the build can have there is below ours, or second while every one is above (`battle/src/speed.rs`); a tie never excludes alone: a build that explains a fact only by a speed tie has its share of the draws halved per such fact, and when every build has three or more ties all won (or all lost), the ties count as a contradiction (`speedfix` repairs the Speed) (9 Dec 2026); recorded only when both sides' first action is a plain move of the same priority, and never under Trick Room, Encore that turn, a Quick Claw or Quick Draw row, Transform, a possible Illusion, after Speed Swap, with an order-changing ability or item on our side, a Mega Evolution that turn from an order-changing ability (Stall, Prankster, ...: the order was fixed before it), a status a silent Natural Cure may have ended (0.9.0.dev13), or after any gap, unread row or anomaly in the battle; overrides `checks` |
+| `berry` | 0, 1 (1) | it was on the field from one action row (or the turn's start) to the next action row or the turn's end and ended it at 48% HP or less (above 0, its HP known) with no Sitrus Berry row: no Sitrus Berry (a Klutz build passes; silent when it left, fainted or entered in that span, with our Unnerve or As One on the field, Heal Block, Embargo or Magic Room, an ability change or Transform, its item shown or gone); overrides `checks` |
+| `sash` | 0, 1 (1) | our damaging move's first HP row took it from surely full HP (no HP lost row of it in the battle) to 0 and it fainted with no Focus Sash row: no Focus Sash (a Klutz build passes; only a critical hit, effectiveness, hit count or our own ability and type rows may come before that row, so a multi-hit move's first hit must be the KO; silent for called moves, Struggle, future moves, under Magic Room or Embargo, a hit into a Substitute); overrides `checks` |
+| `speed` | 0, 1 (1) | turn order against speed: it moved first while every speed the build can have there is below ours, or second while every one is above (`battle/src/speed.rs`); a tie never excludes alone: a build that explains a fact only by a speed tie has its share of the draws halved per such fact, and when every build has three or more ties all won (or all lost), the ties count as a contradiction (`speedfix` repairs the Speed); recorded only when both sides' first action is a plain move of the same priority, and never under Trick Room, Encore that turn, a Quick Claw or Quick Draw row, Transform, a possible Illusion, after Speed Swap, with an order-changing ability or item on our side, a Mega Evolution that turn from an order-changing ability (Stall, Prankster, ...: the order was fixed before it), a status a silent Natural Cure may have ended, or after any gap, unread row or anomaly in the battle; overrides `checks` |
 | `speedfix` | 0, 1 (1) | with `speed`: when every build that passes the other tests fails the speed facts, the build drawn gets the nearest nature and Speed points that fit them (item, ability and moves kept; points taken from stats its moves do not use), marked `repaired` in `notes.search`; when nothing fits, the speed facts are dropped and named in `dropped`; overrides `checks` |
-| `speed_one` | 0, 1 (1) | with `speed`: one-sided turn-order facts too: their first action was a plain move and ours, whose recorded choice was a plain move of the same priority, was stopped before acting (it fainted in their move's rows, or flinched, was fully paralysed, asleep, frozen or infatuated after their move row): they were faster. The same silences as `speed`; none when a row of ours corrected our recorded choice that turn (rule 31), and none unless every move of ours has at least their move's priority (a stopped turn shows no move of ours, so a mis-recorded choice cannot be put right: whatever we chose then either moved first, which its row would show, or tied); "we KO'd them first" gives nothing. Kept apart from the two-sided facts (two per Pokemon). Overrides `checks` (0.9.0.dev13) |
-| `scarf` | 0, 1 (1) | with `speedfix`: when no nature and points fit the speed facts, a build drawn whose item was not shown, with four damaging moves, of a species the table shows with a Choice item, and with no Choice Scarf known on another of theirs (Item Clause), is given a Choice Scarf (then repaired by nature and points if still needed) before the speed facts are dropped; `notes.search` member `repaired` gains `item_before` and `item`. Overrides `checks` (0.9.0.dev13) |
-| `speedhp` | 0, 1 (1) | with `speedfix`: the points a repair frees (fewer Speed points than before) go to HP, then Def, then SpD (32 at most each), so the build keeps its total. Overrides `checks` (0.9.0.dev13) |
-| `damage` | 0, 1 (1) | damage facts (`battle/src/facts_damage.rs`, `env/src/damage.rs`): each damaging hit between the actives (its first HP row; ours exact, theirs in percent within one point) with its context (forms, types, stages, abilities and items shown, status, HP, screens including Aurora Veil, weather, terrain, Gravity, Wonder and Magic Room), the newest four per Pokemon; a candidate build that cannot deal or take it by CG's damage estimate over the whole roll range has its count in the draws multiplied by 0.05 per hit it fails (a KO or an endured hit is a lower bound). No verdict for a critical hit, moves with power rules the estimate does not follow, abilities and items it does not follow (Parental Bond, Disguise, the Ruin abilities, Protosynthesis, Champions' Aura Guard, Eviolite, ...; from 9 Dec 2026 an attacker's ability that acts on some hits only where it acts: Liquid Voice on a sound move not already Water, Steely Spirit on a Steel move, Fire Mane on a Fire move, Electromorphosis and Wind Power on an Electric one, Piercing Drill on a contact move, Merciless into a poisoned target; Sniper, Battery, Power Spot, Plus and Minus nowhere, as they change no singles hit without a crit), Mold Breaker (the target's ability left out), a target whose last move was Glaive Rush, that roosted that turn, is charging a two-turn move or Minimized, types set by a row, a pinch ability near its threshold, Knock Off into an item that does not act, raised evasion against a move that doubles on Minimize, our Pokemon in a Mega form whose nature and points were not read, a status a silent Natural Cure may have ended; nothing recorded while an Illusion is possible. When no candidate that passes the other checks explains every hit, `dropped` names `damage` (the factor still counts the hits each fails). Overrides `checks` (0.9.0.dev13) |
-| `damage_hard` | 0, 1 (0) | with `damage`: a build that fails a damage fact is excluded (`reasons.damage`) instead of down-weighted, while another passes them all. Not touched by `checks` (0.9.0.dev13) |
+| `speed_one` | 0, 1 (1) | with `speed`: one-sided turn-order facts too: their first action was a plain move and ours, whose recorded choice was a plain move of the same priority, was stopped before acting (it fainted in their move's rows, or flinched, was fully paralysed, asleep, frozen or infatuated after their move row): they were faster. The same silences as `speed`; none when a row of ours corrected our recorded choice that turn (rule 31), and none unless every move of ours has at least their move's priority (a stopped turn shows no move of ours, so a mis-recorded choice cannot be put right: whatever we chose then either moved first, which its row would show, or tied); "we KO'd them first" gives nothing. Kept apart from the two-sided facts (two per Pokemon). Overrides `checks` |
+| `scarf` | 0, 1 (1) | with `speedfix`: when no nature and points fit the speed facts, a build drawn whose item was not shown, with four damaging moves, of a species the table shows with a Choice item, and with no Choice Scarf known on another of theirs (Item Clause), is given a Choice Scarf (then repaired by nature and points if still needed) before the speed facts are dropped; `notes.search` member `repaired` gains `item_before` and `item`. Overrides `checks` |
+| `speedhp` | 0, 1 (1) | with `speedfix`: the points a repair frees (fewer Speed points than before) go to HP, then Def, then SpD (32 at most each), so the build keeps its total. Overrides `checks` |
+| `damage` | 0, 1 (1) | damage facts (`battle/src/facts_damage.rs`, `env/src/damage.rs`): each damaging hit between the actives (its first HP row; ours exact, theirs in percent within one point) with its context (forms, types, stages, abilities and items shown, status, HP, screens including Aurora Veil, weather, terrain, Gravity, Wonder and Magic Room), the newest four per Pokemon; a candidate build that cannot deal or take it by CG's damage estimate over the whole roll range has its count in the draws multiplied by 0.05 per hit it fails (a KO or an endured hit is a lower bound). No verdict for a critical hit, moves with power rules the estimate does not follow, abilities and items it does not follow (Parental Bond, Disguise, the Ruin abilities, Protosynthesis, Champions' Aura Guard, Eviolite, ...; an attacker's ability that acts on some hits only where it acts: Liquid Voice on a sound move not already Water, Steely Spirit on a Steel move, Fire Mane on a Fire move, Electromorphosis and Wind Power on an Electric one, Piercing Drill on a contact move, Merciless into a poisoned target; Sniper, Battery, Power Spot, Plus and Minus nowhere, as they change no singles hit without a crit), Mold Breaker (the target's ability left out), a target whose last move was Glaive Rush, that roosted that turn, is charging a two-turn move or Minimized, types set by a row, a pinch ability near its threshold, Knock Off into an item that does not act, raised evasion against a move that doubles on Minimize, our Pokemon in a Mega form whose nature and points were not read, a status a silent Natural Cure may have ended; nothing recorded while an Illusion is possible. When no candidate that passes the other checks explains every hit, `dropped` names `damage` (the factor still counts the hits each fails). Overrides `checks` |
+| `damage_hard` | 0, 1 (0) | with `damage`: a build that fails a damage fact is excluded (`reasons.damage`) instead of down-weighted, while another passes them all. Not touched by `checks` |
 | `movefix` | 0, 1 (1) | when no build of the table agrees with the revealed moves: 1, the builds that agree by function (a damaging move for a damaging move of its type, a non-damaging move for a non-damaging one; each revealed move in its own slot of that function, the rest kept; item, ability and Mega must agree), marked `build: "matched"` with the swaps in `movefix` in `notes.search`; 0, the fill's complete build instead (never an incomplete one). Not touched by `checks` |
-| `clause` | 0, 1 (1) | Item Clause without exception, in every world: no member holds an item another of theirs holds or had (shown, used up, knocked off, its Mega Stone) while items cannot have changed hands (its holder holds it in every world; once items may have moved, that part is dropped when it leaves nothing, as before), nor one a teammate drew in that world (always: the draws are the team as brought); when every build that passes the checks breaks it, the build drawn keeps its moves, ability (unless only its Mega form has it), nature and points and its item is replaced by the fill's next choice that agrees with the evidence and speed facts (a speed repair is made again for the new item; when none fits, the speed facts are dropped) (`notes.search` member `replaced`); 0, the rule of 0.9.0.dev9 to dev10 (dropped when it leaves nothing). Not touched by `checks` (0.9.0.dev11) |
+| `clause` | 0, 1 (1) | Item Clause without exception, in every world: no member holds an item another of theirs holds or had (shown, used up, knocked off, its Mega Stone) while items cannot have changed hands (its holder holds it in every world; once items may have moved, that part is dropped when it leaves nothing), nor one a teammate drew in that world (always: the draws are the team as brought); when every build that passes the checks breaks it, the build drawn keeps its moves, ability (unless only its Mega form has it), nature and points and its item is replaced by the fill's next choice that agrees with the evidence and speed facts (a speed repair is made again for the new item; when none fits, the speed facts are dropped) (`notes.search` member `replaced`); 0, Item Clause only while it leaves a build that passes (dropped when it leaves nothing). Not touched by `checks` |
 | `blend` | 0..1 (0.8) | with a scorer: the share of an action's score taken from its values weighted by the opponent's odds; the rest is its worst value |
-| `innerblend` | 0..1 (`blend`) | with a scorer at depth 2 and up: the blend of the values backed up below the root (the second turn on: each position of ours searched further, and the opponent's replacements in its lines); the root keeps `blend`. Above `blend` it keeps the root's caution without applying the worst-case term again at every turn; it changes no position asked, so it costs nothing (SCORER.md 0.7.2 section 2.1 step 6; 0.9.0.dev13) |
-| `rewardmix` | 0..1 (0.1) | with a scorer: the share W of the built-in reward in each line end's value, (1 − W) × the scorer's value + W × f(R), R the line's built-in reward from the root (`share`, `discount`, `onehit`), f(R) = mid + half × tanh(R / `rewardscale`) on the scorer's scale; 0: the scorer's value alone (as before bit for bit), 1: the reward alone on the scorer's tree; the notes then carry `score_scorer` and `score_reward` (contracts/SCORER.md section 2.1 step 6) |
+| `innerblend` | 0..1 (`blend`) | with a scorer at depth 2 and up: the blend of the values backed up below the root (the second turn on: each position of ours searched further, and the opponent's replacements in its lines); the root keeps `blend`. Above `blend` it keeps the root's caution without applying the worst-case term again at every turn; it changes no position asked, so it costs nothing (SCORER.md 0.7.2 section 2.1 step 6) |
+| `rewardmix` | 0..1 (0.1) | with a scorer: the share W of the built-in reward in each line end's value, (1 − W) × the scorer's value + W × f(R), R the line's built-in reward from the root (`share`, `discount`, `onehit`), f(R) = mid + half × tanh(R / `rewardscale`) on the scorer's scale; 0: the scorer's value alone, 1: the reward alone on the scorer's tree; the notes then carry `score_scorer` and `score_reward` (contracts/SCORER.md section 2.1 step 6) |
 | `rewardscale` | above 0 to 1000 (11) | with `rewardmix` above 0: the reward that maps to tanh(1) of the scorer's half range (11: one full Pokémon) |
 | `rootkeep` | 1..11 (3) | with a scorer at depth 3 and up: the root actions searched deeper, the best by their one-turn score; only they can be chosen (the others keep their one-turn score in `notes.search`, for information: it is not compared with the deeper scores) |
-| `rootmargin` | 0..1000 (0) | with a scorer where the root is pruned: besides the best `rootkeep`, every root action whose one-turn score is within this of the best one-turn score (on the scorer's scale) is searched deeper too and can be chosen, the best first, up to `rootmax` in all; `notes.search` counts them (`root_margin_added`); 0: the best `rootkeep` alone (SCORER.md 0.7.2 section 2.1 step 5; 0.9.0.dev13) |
+| `rootmargin` | 0..1000 (0) | with a scorer where the root is pruned: besides the best `rootkeep`, every root action whose one-turn score is within this of the best one-turn score (on the scorer's scale) is searched deeper too and can be chosen, the best first, up to `rootmax` in all; `notes.search` counts them (`root_margin_added`); 0: the best `rootkeep` alone (SCORER.md 0.7.2 section 2.1 step 5) |
 | `rootmax` | 1..11 (6) | with `rootmargin`: at most this many root actions searched deeper in all (never fewer than `rootkeep`) |
 | `keeptheirs` | 1..14 (3) | with a scorer at depth 3 and up: at most this many opposing choices kept at each position searched further, likeliest first by that position's odds ... |
 | `mass` | above 0 to 1 (0.9) | ... until their odds reach this share; plus, per action of ours kept, its worst reply by the built-in reward one step ahead (the guard, which uses `share`) |
 | `keepours` | 1..11 (2) | with a scorer at depth 3 and up: our actions kept at each position below the root, the best by the scorer's odds of our actions (`ours`); without them, by the built-in one-turn worst case |
-| `keepswitches` | 0, 1 (0) | with a scorer, at every pruned position (depth 3 and up, depth 2's level 2 when the budget prunes it; the root included): every switch of the opponent is kept besides the replies `keeptheirs`, `mass` and the guard keep, each with its own odds in the blend; 0: switches pruned as moves (the search before SCORER.md 0.7); costs about 2.8 times the positions at depth 3 with pcsa's options (3.3 at depth 4); the default 1 of 0.9.0.dev11 is 0 again from 0.9.0.dev12, until tuning shows it helps |
+| `keepswitches` | 0, 1 (0) | with a scorer, at every pruned position (depth 3 and up, depth 2's level 2 when the budget prunes it; the root included): every switch of the opponent is kept besides the replies `keeptheirs`, `mass` and the guard keep, each with its own odds in the blend; 0: switches pruned as moves. 1 costs about 2.8 times the positions at depth 3 with pcsa's options (3.3 at depth 4); the default stays 0 until tuning shows it helps |
 | `keepourswitches` | 0, 1 (0) | with a scorer, at pruned positions below the root: our switches are kept besides our `keepours` best actions |
-| `memory_mb` | 0..1048576 (`CG_LOOKAHEAD_MEMORY_MB` when set, else 4096) | with a scorer: the memory a decision's turn search may take, in MiB, its scorer's calls included (the scorer's `memory_per_position`, else 160 KiB a position for a Python scorer): estimated before each call and checked while a level is built, a level that would not fit is pruned (depth 2) or dropped as the time budget does, a first call that would not fit leaves out its lowest-weight worlds; `notes.search.budget` says so (`cut_reason` "memory"), `scorer_memory` counts it; team preview and its playouts are not covered (SCORER.md 0.7.1 section 2.1 step 10); 0 no limit (0.9.0.dev12) |
+| `memory_mb` | 0..1048576 (`CG_LOOKAHEAD_MEMORY_MB` when set, else 4096) | with a scorer: the memory a decision's turn search may take, in MiB, its scorer's calls included (the scorer's `memory_per_position`, else 160 KiB a position for a Python scorer): estimated before each call and checked while a level is built, a level that would not fit is pruned (depth 2) or dropped as the time budget does, a first call that would not fit leaves out its lowest-weight worlds; `notes.search.budget` says so (`cut_reason` "memory"), `scorer_memory` counts it; team preview and its playouts are not covered (SCORER.md 0.7.1 section 2.1 step 10); 0 no limit |
 | `threads` | 1..64 (`CG_LOOKAHEAD_THREADS` when set, else the machine's threads less one, at most 8) | with a scorer: threads building the turn search's positions, the worlds side by side (the same search on any number); 1 builds on the calling thread; pass 1 (or set `CG_LOOKAHEAD_THREADS=1`) when many players run side by side, as in a tuning sweep |
 | `cache` | 0, 1 (0) | with a scorer: 1, a position reached again in a world within one call of a decision, on the same line of `between` positions (`prev`) and from the same parent, is asked once and searched once (the same scores; fewer positions, `notes.search.cache`); for scorers that read only the arrays and the windows (history, `prev`, `parent`), not a position's per-line fields (`ours`, `our_action`, ...) |
 | `budget_ms` | 0..3600000 (7000) | with a scorer: a decision's time limit, kept by predicting the scorer's time from its earlier calls (per position and per call) with a margin (a tenth, at least 100 ms, at most half): a turn predicted not to fit is not searched (depth 2 first prunes its second turn as depth 3 does), the first call is always made, and `notes.search.budget` says what was cut (SCORER.md 0.5.1 section 2.1 step 7); 7000 is for live play: pass 50 to 200 in training and simulation; 0 no limit, the only setting that makes a deeper search repeatable for a seed (with a budget the depth reached depends on the machine) |
@@ -664,8 +645,7 @@ worlds (their threes and draw numbers) and the table. Per opposing Pokémon its 
 weight (in an order of their own) and its builds by count, grouped by item; a world takes the build under the
 middle of its length, and when that build fails a check, the place inside that build's interval is read on [0, 1)
 again, until one passes. So a build's share of the worlds' weight is its count share among the builds that
-pass, within about one world's weight (0.9.0.dev8 and before ran an exponential race per world, whose shares
-could stray far with a few worlds). A world's id is `c<three preview indices>-d<draw>-r<builds passed over>`
+pass, within about one world's weight. A world's id is `c<three preview indices>-d<draw>-r<builds passed over>`
 (then `-s` and four hex digits after a speed repair, `-m` and four after a function match): it changes exactly
 when a reveal replaces one of its builds. In a live Session each reply `lookahead` answers carries its search
 in `notes.search` (worlds with their builds and weights, the opponent's choices, the one-turn matrix, the
@@ -693,12 +673,12 @@ the odds of the opponent's 14 actions; an action's score in a world is `blend` (
 weighted by the root's odds + the rest x its worst value (`bench/results/2026-12-04-lookahead-scorer.md`).
 With `depth` 2 to 4 the leaves that are positions of ours are searched further the same way, one call per
 level, each with its own odds; depth 2 unpruned, from depth 3 pruned by `rootkeep`, `keeptheirs`, `mass`, a
-worst-reply guard, `keepswitches` (every opposing switch kept, off by default since 0.9.0.dev12) and
+worst-reply guard, `keepswitches` (every opposing switch kept, off by default) and
 `keepours` (with the scorer's optional odds of our own actions), built on `threads` threads with an optional
 transposition cache (`cache`; SCORER.md 0.7), and `budget_ms` (default 7000 for live play: pass 50 to 200 in
 simulation, 0 for a repeatable search) bounds the time (SCORER.md section 2.1; cost in
-`bench/results/2026-12-04-scorer-depth.md`). With a scorer the team preview is the scorer's too (0.9.0.dev7,
-SCORER.md section 2.2): every three and lead of ours against every three and lead of theirs (weighted by
+`bench/results/2026-12-04-scorer-depth.md`). With a scorer the team preview is the scorer's too
+(SCORER.md section 2.2): every three and lead of ours against every three and lead of theirs (weighted by
 `brings`, builds as the search draws them), each pairing our first turn request, one call, the same `blend`;
 `previewms` bounds its building, `previewscorer=0` keeps the matchup preview, and its reply carries
 `notes.search` with `"preview": true`. `previewplayouts=1` then plays the options out to the end of the game
@@ -769,7 +749,7 @@ Struggle only is not asked.
 
 ## Doubles
 
-`cg.DoublesEnv(teams=None, games=N, seed=0, threads=1, max_steps=1000, ruleset="regmd-doubles", per_seat=False, picker=None)`
+`cg.DoublesEnv(teams=None, games=1, seed=0, threads=1, max_steps=1000, strict_teams=False, stop_on_unimplemented=True, ruleset="regmd-doubles", recent=None, since=None, per_seat=False, picker=None)`
 runs N doubles games of Regulation M-D (Showdown `[Gen 9 Champions] VGC 2026 Reg M-D`: bring 4 of 6, two
 leads, level 50, one Mega Evolution per side; `teams` None: `cg.DOUBLES_TEAMS`, 2,500 legal doubles teams of
 256 species, all open team sheets from Showdown's M-D doubles games with stat points chosen by
@@ -925,10 +905,14 @@ per-seat mode of `docs/doubles-interface.md` (the interface the doubles network 
   and one seat's observation per cell for K x K tables (K = 4, 8, 16) and depth 2, with the bytes per cell.
 
 **Exactness.** The doubles rules were checked against Showdown by replaying recorded Showdown battles with
-every random event forced to Showdown's draw: 4,637 doubles battles replay identically (200 ladder-team and
-400 doubles-pool battles, 37 scripted scenarios, held-out batches of 1,000, 1,000 and 2,000 battles), as
-`tools/rig/results/doubles-heldout.md` records. Five sets (1,637 battles) are kept, compressed, in
-`tools/rig/data/doubles/`; the rest are made again by the commands in that file. To rerun the kept sets:
+every random event forced to Showdown's draw. Under Reg M-C, 4,637 doubles battles replay identically (200
+ladder-team and 400 doubles-pool battles, 37 scripted scenarios, held-out batches of 1,000, 1,000 and 2,000
+battles), as `tools/rig/results/doubles-heldout.md` records. Under Reg M-D, 500 more battles on generated
+coverage teams (M-D's new Pokémon, items and Megas, Commander teams among them) replay identically too. Six
+sets (2,137 battles) are kept, compressed, in `tools/rig/data/doubles/`: the five Reg M-C sets that were kept
+(1,637 battles), recorded again under Reg M-D with the same commands and seeds, and `tapes-regmd-pool` (500
+battles). Every kept tape replays identically. The other batches are made again by the commands in
+`doubles-heldout.md`; the kept sets are listed in `tools/rig/data/doubles/README.md`. To rerun the kept sets:
 `python tools/rig/doubles_unpack.py` (unpacks them into `target/`), then
 `cargo test --offline --release --workspace` (the tape test replays them) or
 `./target/release/rig_doubles.exe target/doubles-<set> --quiet` for one set. Exactness is claimed only for
@@ -938,11 +922,11 @@ what the tapes cover.
 
 - Live doubles play goes through `cg.DoublesSession` and its own contract, `contracts/LIVE-DOUBLES.md`
   (version 0.1); the singles `Battle`, live session and `LIVE.md` are not used for doubles.
-- No lookahead, trees, pilots or game views for doubles.
+- No lookahead player or style pilots for doubles. Trees (`DoublesEnv.expand`, `DoublesCells`) and
+  snapshots with their own views (`DoublesSnapshot.view`, `.fork`) are above.
 - No opponent labels in the doubles observation (the singles `opp_action`, `opp_prior` and truth labels).
-- Effects that had no legal holder in Reg M-C, when the tapes were recorded, are written after Showdown but
-  not checked by any tape: Costar, Propeller Tail, Storm Drain, Dancer, Lunar Dance, Eject Pack. Reg M-D gives
-  Costar (Flamigo) and Storm Drain (Tatsugiri) legal holders.
+- Propeller Tail, Dancer, Lunar Dance and Eject Pack are written after Showdown but not checked by any tape:
+  no legal team in the tape sets holds them. Costar and Storm Drain come up in the `tapes-regmd-pool` set.
 
 `./target/release/doubles_run.exe --a max_damage --b random --games 20000 --threads 16` prints a one-line
 summary (win rates by seat, turns, truncations by cause, refusals, battles/s, decisions/s);
@@ -1035,7 +1019,7 @@ pcsa plays live slows pcsa down. Every scorer player it builds gets `threads=1` 
 (`contracts/SCORER.md` 0.7). A small budget reaches less depth than live play (results may not transfer); the
 measured cost and the tuning plan are in bench/results/2026-12-05-tuning.md.
 
-`rewardmix` (0.9.0.dev15) is tuned the same way, e.g. `sweep --grid "rewardmix=0,0.1,0.2,0.3"`: it adds no
+`rewardmix` is tuned the same way, e.g. `sweep --grid "rewardmix=0,0.1,0.2,0.3"`: it adds no
 position, so the budget reaches the same depth at every W, and only the values change (from depth 3 also which
 root actions are searched deeper). Each decision's notes say which part decided (`score_scorer` and
 `score_reward` per action); a W that helps in replays of pcsa's losses should still be checked here against W =
@@ -1071,7 +1055,8 @@ as counters that must be zero):
 
 ## Speed
 
-Measured on 18 Nov 2026 on an Intel i9-14900HX with 4,096 games in one `BatchEnv`, through Python:
+Singles, measured 18 Nov 2026 (before doubles) on a 24-thread laptop CPU with 4,096 games in one `BatchEnv`,
+through Python:
 
 | Threads | Decisions/s without observations | Decisions/s with observations |
 |---|---|---|
@@ -1085,9 +1070,9 @@ Measured on 18 Nov 2026 on an Intel i9-14900HX with 4,096 games in one `BatchEnv
 | `engine/` | Rust: the rules, the battle state, the outcome source, the generated data tables |
 | `battle/` | Rust: the Battle and its builder from events; legal actions from a Battle |
 | `emit/` | Rust: turns the engine's log rows into each seat's events |
-| `players/` | Rust: the scripted built-in players (random, max damage, tower and the seven ports) |
+| `players/` | Rust: the scripted singles players (random, max damage, tower, best matchup, disciplined, endgame and the four strategy pilots in `pilots.rs`) and the shared damage estimate; `players/src/doubles/` the doubles random, max damage and tower |
 | `obs/` | Rust: the observation and the learnset table |
-| `env/` | Rust: the batched environment, labels, outcome enumeration, team pool; the `lookahead` player and the by-name registry of every built-in (`env/src/builtin.rs`) |
+| `env/` | Rust: the batched environment, labels, outcome enumeration, team pool; the `lookahead` player (`lookahead.rs`, `lookahead/`), the seven style pilots (`style/`), the doubles environment (`doubles/`) and the by-name registry of every built-in (`env/src/builtin.rs`) |
 | `bindings/` | Rust + pyo3: the `_cg` extension |
 | `python/champions_gym/` | the Python package; `data/teams.json` is the shipped singles pool of 1385 teams (legal in M-D: 869 undated, Reg M-C ladder teams, then teams for M-D's new Pokémon adapted from published doubles team sheets, a published rental team and ladder opponent teams whose members never seen in battle carry builds of their species drawn in proportion to how often each was seen; then 490 dated Reg M-D ladder teams of 4-9 Dec 2026 from pcsa with build alternatives and brings, and 26 dated op.gg teams of 2-7 Dec 2026 at weight 3, their provenance in `data/pool-sources/`); `data/teams_doubles.json` the shipped doubles pool of 2,500 open team sheets |
 | `python/tests/` | Python tests |

@@ -18,6 +18,17 @@ What changed in each version of champions-gym, newest first. `champions_gym.__ve
 
 - **Belief fixes**: Liquid Voice verdicts, item facts never dropped, generated spreads for bulky fills,
   speed ties, form fallback.
+  - `checks`: when no build passes every fact, the fewest facts that leave one are dropped. The item-effect
+    facts (`leftovers`, `life_orb`, `rocky_helmet`, `sitrus_berry`, `focus_sash`) are never dropped: the
+    item is replaced instead. Before, facts were dropped in bit order until a build passed, item-effect ones
+    too.
+  - `speed`: a build that explains a fact only by a speed tie has its share of the draws halved per such fact.
+    When every build has three or more ties all won (or all lost), the ties count as a contradiction.
+  - `damage`: an attacker's ability that acts on some hits only now gives no verdict only where it acts
+    (Liquid Voice on a sound move not already Water, Steely Spirit, Fire Mane, Electromorphosis, Wind Power,
+    Piercing Drill, Merciless). Sniper, Battery, Power Spot, Plus and Minus never block a verdict.
+  - `worlds`: a form the table has no builds of (such as Vivillon-Pokeball) takes its base species' builds when
+    its stats, types and abilities are the same.
 - **Pivot observation fixes**: the decision block at pivot replacements (a reflected Parting Shot, a
   confusion self-hit).
 - Singles only; no doubles in this build.
@@ -27,6 +38,13 @@ What changed in each version of champions-gym, newest first. `champions_gym.__ve
 - **Pool: 1,385 teams** (pcsa's builds sweep of 7-9 Dec; README "Dated teams"): 490 `pcsa-ladder` teams (138
   new, 4 updated), 869 plain (five teams with incoherent sets dropped), 26 `opgg`. Defaults and weights as in
   0.9.0.dev15 (live 5, op.gg 3, plain 1).
+  - The `pcsa-ladder` teams are pcsa's O-format export of 9 Dec. Of the 352 shipped before, 348 are unchanged
+    and 4 have updated builds; each keeps its `added`. The 138 new ones have `added` 2026-12-09. Per-battle
+    records: `data/pool-sources/pcsa-ladder-2026-12-07.md` (replacing the one that stopped early), `-08.md`,
+    `-09.md`.
+  - The five plain teams dropped: two with a Chesnaught running Belly Drum and Focus Punch with no Attack
+    points, one with a Hardy Sharpedo with 11 points in every stat, two with a Calm Archaludon with three
+    special attacks and no Special Attack points.
 - **Fairy Aura in the damage estimate**: the estimate behind the worlds, the observation's damage features and
   the built-in players now applies Fairy Aura (and Dark Aura) on either active Pokemon, x5448/4096 on a Fairy
   (Dark) move, x3072/4096 with Aura Break, as the engine does. Before, Mega Floette's Moonblast was estimated
@@ -82,6 +100,27 @@ one hit at every line end), so a line that ends earlier can look better than a d
 0.8); `one_hit` is pessimistic and ignores the foe's pending Mega (`onehit=0`, `discount=1` are knobs); `score`
 is no longer a win estimate. Cost: per leaf one `position` and one `one_hit` (about 1 to 3 µs). Tests:
 `env/tests/scorer_rewardmix.rs` and `rewardmix_equals_a_brute_force_recursion` in `env/tests/scorer_depth.rs`.
+
+The shipped pool (7 Dec 2026), 1,252 teams: 874 plain, 352 `pcsa-ladder` (4-7 Dec), 26 `opgg` (2-7 Dec).
+
+- **`pcsa-ladder` teams in O format.** They are now pcsa's O-format export (`seen_teams_o.json` at pcsa
+  429b61b): 352 teams from all 360 battles of 4-7 Dec (the 153 shipped before and 207 newer; the same six met
+  again is one team), each member's build alternatives with shares and `confirmed` parts, and each battle's
+  `brings` (351 teams; one battle ended before any member past preview was seen). `check_export.py`: all
+  accepted, one coherence warning. Reviewers also read the on-screen messages of final and skipped turns.
+- **`added`.** Every dated team carries `added`, the day it joined CG's pool: for a ladder team the earliest of
+  its battles' (2026-12-05 or -06 for the 153 shipped before, from git history; 2026-12-07 for the rest).
+- **Live sightings first** (live 5, op.gg 3, the plain pool 1): `seenweight`'s default is 5 (was 1), so in
+  lookahead's table each brought member's builds count 5 times their shares per battle on top of the team's
+  own count. A team's `weight` is now its own count in the table too (a weight-3 team's sets count 3 times;
+  weight 0: its sightings only). pcsa drops `builds=` with this version, so this table is live play's.
+- **26 `opgg` teams**, `added` 2026-12-07, `"weight": 3`: every op.gg "replica team"
+  (https://op.gg/pokemon-champions/replica-teams, singles) posted from 2 Dec (Reg M-D) to 7 Dec 2026 with
+  complete sets (5 posted with sets missing moves or stat points were left out). `date` is the day posted,
+  `id` `opgg-` and op.gg's team code. A Mega form posted as such is its base species holding its stone with the
+  ability the pool gives that species most often (op.gg writes the Mega's); op.gg's `scolipedite` and
+  `staraptorite` are Scolipite and Staraptite; gender M where the species may be either (op.gg has none).
+  Scraper and converter: `data/pool-sources/opgg-2026-12-07.md`.
 
 ## 0.9.0.dev14
 
@@ -342,7 +381,8 @@ set. They are warnings (kinds starting with "warning"): no team is rejected, so 
 was 25; `DOUBLES_TEAMS`: 33, was none). The rules and what is deliberately not flagged: `env/src/coherence.rs`; the shipped pool's audit:
 `bench/results/2026-12-05-pool-coherence.md` (113 sets in 108 teams, nothing repaired). New tools:
 `tools/pools/check_export.py` checks pcsa's dated pool files before they join the pool ("Dated teams and
-builds"), `tools/pools/pool_coherence.py` audits a pool.
+builds"), `tools/pools/pool_coherence.py` audits a pool. On pcsa's first 4 and 5 December files it reported 131
+teams, 37 rejected, all for the Item Clause, none a duplicate (`bench/results/2026-12-05-pool-coherence.md`).
 
 The shipped pool gains 144 reviewed ladder teams (the owner's decision of 5 Dec): pcsa's
 `exports/cg-pool/2026-12-04.json` (52 teams) and `2026-12-05.json` (92) at pcsa commit bebd4a0 (the corrected export:
