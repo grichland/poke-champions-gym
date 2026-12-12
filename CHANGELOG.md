@@ -2,6 +2,20 @@
 
 What changed in each version of champions-gym, newest first. `champions_gym.__version__` tells builds apart.
 
+## 0.9.0.dev20
+
+- **Pool: 1,550 teams** (pcsa's builds sweep of 9-11 Dec, pcsa 5ccd7b2): 655 `pcsa-ladder` teams (165 new),
+  869 plain, 26 `opgg`. Defaults and weights unchanged (live 5, op.gg 3, plain 1).
+  - The `pcsa-ladder` teams are pcsa's O-format export of 11 Dec, its records reviewed by deduction (each
+    brought Pokemon's last searched decision replayed through `lookahead@depth=1,worlds=64`, builds kept by
+    world weight). Of the 490 shipped before, 484 keep the same members' builds; 6 have updated builds and 5
+    a later `date`; each keeps its `added`. The 165 new ones have `added` 2026-12-11.
+  - Battle ids, outcomes, our team and ratings are neutral tags or null, as in 0.9.0.dev19: battles b0505 to
+    b0683 are new. Per-battle records: `data/pool-sources/pcsa-ladder-2026-12-09.md` (now the whole day),
+    `-10.md`, `-11.md`.
+  - `check_export.py`: 216 teams of 9-11 Dec, all accepted. The pool: 1,550 accepted; one new team with a
+    coherence warning (a Scolipede build with Swords Dance and Baton Pass, Adamant with 32 Attack points).
+
 ## 0.9.0.dev19
 
 - **Doubles**: a doubles simulator with per-seat and per-position observations, a shipped pool of 2,500 open
