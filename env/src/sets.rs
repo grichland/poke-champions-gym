@@ -375,7 +375,16 @@ impl BuildTable {
                 (Some(x), Some(l)) => decay(x - l),
                 _ => 1.0,
             };
-            let base = if weighted { w.opgg.unwrap_or_else(|| ts.and_then(|t| t.weight).unwrap_or(1.0)) } else { ts.and_then(|t| t.weight).unwrap_or(1.0) };
+            let own = ts.and_then(|t| t.weight);
+            let base = if weighted {
+                w.opgg.unwrap_or_else(|| own.unwrap_or(1.0))
+            } else if ladder {
+                w.ladder.unwrap_or_else(|| own.unwrap_or(1.0))
+            } else if own.is_none() {
+                w.plain.unwrap_or(1.0)
+            } else {
+                own.unwrap_or(1.0)
+            };
             let species: Vec<SpeciesId> = teams[i].iter().map(|s| s.species).collect();
             let shared_all = species.iter().filter(|sp| w.preview.contains(sp)).count();
             for m in 0..6 {
@@ -431,7 +440,248 @@ impl BuildTable {
         t.info = TableInfo::of_teams("pool", &kept_dates, filter);
         t.info.seen = seen;
         t.info.scaled = !whole;
-        t.sorted()
+        let t = t.sorted();
+        match &w.backoff {
+            Some(bo) => t.backoff(bo),
+            None => t,
+        }
+    }
+    /// The table backed off to the parts of its builds (`Backoff`; `lookahead` option `backoff`,
+    /// world-accuracy branch, 14 Dec 2026). Per species, with its builds' shares P(t) and L (`Backoff::lambda`,
+    /// or with `Backoff::k` above 0, N / (N + k), N the species' weight in teams): each build t weighs L P(t),
+    /// and 1 - L goes to builds made from one with one part changed, a third each:
+    /// - its item, to item i at P(t) Pi(i | species, t's attacking class): the species' count of i among its
+    ///   builds of that class plus `alpha` times the share of i among all species' builds of the class, over
+    ///   the species' builds of the class plus `alpha` (items it may hold only, `complete::item_legal`);
+    /// - its ability, to a of the species at P(t) (count + `alpha` / its abilities) / (builds + `alpha`);
+    /// - one of its moves (a quarter each), to a legal move m it lacks at P(t) Pm(m | species, the three kept):
+    ///   (count of m + `alpha` times the share of all builds holding m) times, per move o kept, (builds with m and o + 1)
+    ///   over (count of m x count of o / builds + 1), normalised over the moves tried.
+    /// Only the `items` items, `moves` moves per changed slot most likely (and the `fresh` most likely of the
+    /// moves the species was never seen with) are made; the made builds of a
+    /// species are kept by weight, at most `cap` (the table's own are all kept). The outcome that changes
+    /// nothing (the same item, ability) falls back to t. Counts are weights times 10^6 (at least 1).
+    pub fn backoff(&self, bo: &Backoff) -> BuildTable {
+        use std::collections::HashMap;
+        let unit = if self.info.scaled { SCALE } else { 1.0 };
+        let class = |c: &MonSpec| -> usize {
+            c.moves[..(c.nmoves as usize).min(4)].iter().fold(0usize, |k, m| match m.data().category {
+                Category::Physical => k | 1,
+                Category::Special => k | 2,
+                _ => k,
+            })
+        };
+        // all species: item counts per class, move counts, builds
+        let mut g_item: [HashMap<u16, f64>; 4] = Default::default();
+        let mut g_item_n = [0.0f64; 4];
+        let mut g_move: HashMap<u16, f64> = HashMap::new();
+        let mut g_n = 0.0f64;
+        for v in &self.by {
+            for c in v {
+                let x = c.count as f64;
+                let k = class(&c.spec);
+                *g_item[k].entry(c.spec.item.0).or_default() += x;
+                g_item_n[k] += x;
+                for m in &c.spec.moves[..(c.spec.nmoves as usize).min(4)] {
+                    *g_move.entry(m.0).or_default() += x;
+                }
+                g_n += x;
+            }
+        }
+        // the moves by share of all builds, most used first (the candidates beyond the species' own)
+        let mut g_moves: Vec<(u16, f64)> = g_move.iter().map(|(k, v)| (*k, *v / g_n.max(1.0))).collect();
+        g_moves.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
+        let g_items_sorted: Vec<Vec<(u16, f64)>> = (0..4)
+            .map(|k| {
+                let mut v: Vec<(u16, f64)> = g_item[k].iter().map(|(i, x)| (*i, *x / g_item_n[k].max(1.0))).collect();
+                v.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
+                v
+            })
+            .collect();
+        let key = |c: &MonSpec| -> (u16, u16, u8, [u8; 6], [u16; 4]) {
+            let mut mv = [0u16; 4];
+            for (j, m) in c.moves[..(c.nmoves as usize).min(4)].iter().enumerate() {
+                mv[j] = m.0;
+            }
+            mv.sort();
+            (c.item.0, c.ability.0, c.nature, c.evs, mv)
+        };
+        let mut out = BuildTable { by: Vec::with_capacity(self.by.len()), prior: OnceLock::new(), info: self.info.clone() };
+        for (si, v) in self.by.iter().enumerate() {
+            if v.is_empty() {
+                out.by.push(Vec::new());
+                continue;
+            }
+            let sp = SpeciesId(si as u16);
+            let n: f64 = v.iter().map(|c| c.count as f64).sum();
+            let lambda = if bo.k > 0.0 { (n / unit) / (n / unit + bo.k) } else { bo.lambda };
+            // `alpha` in counts
+            let a = bo.alpha * unit;
+            // the species' counts
+            let mut s_item: [HashMap<u16, f64>; 4] = Default::default();
+            let mut s_item_n = [0.0f64; 4];
+            let mut s_ab: HashMap<u16, f64> = HashMap::new();
+            let mut s_move: HashMap<u16, f64> = HashMap::new();
+            let mut s_pair: HashMap<(u16, u16), f64> = HashMap::new();
+            for c in v {
+                let x = c.count as f64;
+                let k = class(&c.spec);
+                *s_item[k].entry(c.spec.item.0).or_default() += x;
+                s_item_n[k] += x;
+                *s_ab.entry(c.spec.ability.0).or_default() += x;
+                let ms = &c.spec.moves[..(c.spec.nmoves as usize).min(4)];
+                for (a, m) in ms.iter().enumerate() {
+                    *s_move.entry(m.0).or_default() += x;
+                    for o in &ms[a + 1..] {
+                        let pk = if m.0 < o.0 { (m.0, o.0) } else { (o.0, m.0) };
+                        *s_pair.entry(pk).or_default() += x;
+                    }
+                }
+            }
+            let abilities: Vec<AbilityId> = sp.data().abilities.iter().copied().filter(|a| a.0 != 0).collect();
+            // the item model per class: (item, probability), most likely first
+            let item_model: Vec<Vec<(ItemId, f64)>> = (0..4)
+                .map(|k| {
+                    let mut cand: Vec<u16> = s_item[k].keys().copied().collect();
+                    cand.extend(g_items_sorted[k].iter().take(40).map(|x| x.0));
+                    cand.sort();
+                    cand.dedup();
+                    let mut v: Vec<(ItemId, f64)> = cand
+                        .into_iter()
+                        .map(ItemId)
+                        .filter(|&i| crate::complete::item_legal(sp, i))
+                        .map(|i| {
+                            let g = g_item[k].get(&i.0).copied().unwrap_or(0.0) / g_item_n[k].max(1.0);
+                            (i, (s_item[k].get(&i.0).copied().unwrap_or(0.0) + a * g) / (s_item_n[k] + a).max(1e-12))
+                        })
+                        .collect();
+                    let z: f64 = v.iter().map(|x| x.1).sum();
+                    if z > 0.0 {
+                        for x in v.iter_mut() {
+                            x.1 /= z;
+                        }
+                    }
+                    v.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0 .0.cmp(&b.0 .0)));
+                    v
+                })
+                .collect();
+            let ab_model: Vec<(AbilityId, f64)> = {
+                let na = abilities.len().max(1) as f64;
+                let mut v: Vec<(AbilityId, f64)> = abilities.iter().map(|&x| (x, s_ab.get(&x.0).copied().unwrap_or(0.0) + a / na)).collect();
+                let z: f64 = v.iter().map(|x| x.1).sum();
+                for x in v.iter_mut() {
+                    x.1 /= z.max(1e-12);
+                }
+                v
+            };
+            // moves tried: the species' own, then the most used of all builds it may learn
+            let mut tried: Vec<u16> = s_move.keys().copied().collect();
+            tried.extend(g_moves.iter().map(|x| x.0).filter(|&m| crate::complete::move_legal(sp, MoveId(m))).take(40));
+            tried.sort();
+            tried.dedup();
+            tried.retain(|&m| crate::complete::move_legal(sp, MoveId(m)) || s_move.contains_key(&m));
+            let gshare = |m: u16| g_move.get(&m).copied().unwrap_or(0.0) / g_n.max(1.0);
+            let base_m: HashMap<u16, f64> = tried.iter().map(|&m| (m, s_move.get(&m).copied().unwrap_or(0.0) + a * gshare(m))).collect();
+            // (build, weight): the table's at L P(t), then the made ones
+            let mut rows: Vec<(MonSpec, f64)> = v.iter().map(|c| (c.spec, lambda * c.count as f64 / n)).collect();
+            let mut at: HashMap<(u16, u16, u8, [u8; 6], [u16; 4]), usize> = HashMap::new();
+            for (j, r) in rows.iter().enumerate() {
+                at.entry(key(&r.0)).or_insert(j);
+            }
+            let own_n = rows.len();
+            let mut add = |rows: &mut Vec<(MonSpec, f64)>, s: MonSpec, x: f64| {
+                if x <= 0.0 {
+                    return;
+                }
+                match at.get(&key(&s)) {
+                    Some(&j) => rows[j].1 += x,
+                    None => {
+                        at.insert(key(&s), rows.len());
+                        rows.push((s, x));
+                    }
+                }
+            };
+            let mu = (1.0 - lambda) / 3.0;
+            for c in v {
+                let pt = c.count as f64 / n;
+                let k = class(&c.spec);
+                // the item
+                let im = &item_model[k];
+                let mut left = 1.0;
+                for &(i, p) in im.iter().take(bo.items) {
+                    left -= p;
+                    let s2 = MonSpec { item: i, ..c.spec };
+                    add(&mut rows, s2, mu * pt * p);
+                }
+                // what the items not made would have taken stays with t
+                if left > 0.0 {
+                    add(&mut rows, c.spec, mu * pt * left);
+                }
+                // the ability
+                if ab_model.is_empty() {
+                    add(&mut rows, c.spec, mu * pt);
+                }
+                for &(a, p) in &ab_model {
+                    add(&mut rows, MonSpec { ability: a, ..c.spec }, mu * pt * p);
+                }
+                // one move
+                let nm = (c.spec.nmoves as usize).min(4);
+                if nm == 0 {
+                    add(&mut rows, c.spec, mu * pt);
+                    continue;
+                }
+                let ms: Vec<MoveId> = c.spec.moves[..nm].to_vec();
+                for j in 0..nm {
+                    let kept: Vec<u16> = ms.iter().enumerate().filter(|(q, _)| *q != j).map(|(_, m)| m.0).collect();
+                    let mut sc: Vec<(u16, f64)> = tried
+                        .iter()
+                        .filter(|m| !ms.iter().any(|x| x.0 == **m) || **m == ms[j].0)
+                        .map(|&m| {
+                            let nmv = s_move.get(&m).copied().unwrap_or(0.0);
+                            let lift: f64 = kept
+                                .iter()
+                                .map(|&o| {
+                                    let pk = if m < o { (m, o) } else { (o, m) };
+                                    let no = s_move.get(&o).copied().unwrap_or(0.0);
+                                    (s_pair.get(&pk).copied().unwrap_or(0.0) / unit + 1.0) / (nmv * no / n.max(1e-12) / unit + 1.0)
+                                })
+                                .product();
+                            (m, base_m.get(&m).copied().unwrap_or(0.0) * lift)
+                        })
+                        .collect();
+                    let z: f64 = sc.iter().map(|x| x.1).sum();
+                    if !(z > 0.0) {
+                        add(&mut rows, c.spec, mu * pt / nm as f64);
+                        continue;
+                    }
+                    sc.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap().then(a.0.cmp(&b.0)));
+                    // the `moves` most likely, and the `fresh` most likely of those the species was never seen with
+                    let mut pick: Vec<(u16, f64)> = sc.iter().take(bo.moves).copied().collect();
+                    pick.extend(sc.iter().skip(bo.moves).filter(|x| !s_move.contains_key(&x.0)).take(bo.fresh).copied());
+                    let mut left = 1.0;
+                    for &(m, x) in pick.iter() {
+                        let p = x / z;
+                        left -= p;
+                        let mut s2 = c.spec;
+                        s2.moves[j] = MoveId(m);
+                        add(&mut rows, s2, mu * pt / nm as f64 * p);
+                    }
+                    if left > 0.0 {
+                        add(&mut rows, c.spec, mu * pt / nm as f64 * left);
+                    }
+                }
+            }
+            // the made builds, by weight, at most `cap`
+            let mut made: Vec<(MonSpec, f64)> = rows.split_off(own_n);
+            made.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+            made.truncate(bo.cap);
+            rows.extend(made);
+            let mut cands: Vec<Cand> = rows.into_iter().map(|(s, x)| Cand { spec: s, count: ((x * 1e6).round().min(u32::MAX as f64) as u32).max(1) }).collect();
+            cands.sort_by(|a, b| b.count.cmp(&a.count));
+            out.by.push(cands);
+        }
+        out.info.scaled = true;
+        out
     }
     /// `of` over the teams `filter` keeps (each team's date in `dates`, None undated).
     pub fn of_dated(teams: &[[MonSpec; 6]], dates: &[Option<String>], filter: &crate::teams::DateFilter) -> BuildTable {
@@ -662,12 +912,43 @@ pub struct Weigh {
     /// `opggweight`: the own count of a team that gives a `weight` and is not a ladder team (op.gg's 3);
     /// None: its weight
     pub opgg: Option<f64>,
+    /// `ladderweight`: the own count of a "pcsa-ladder" team (None: its weight, else 1)
+    pub ladder: Option<f64>,
+    /// `plainweight`: the own count of a team that is not a ladder team and gives no weight (None: 1)
+    pub plain: Option<f64>,
+    /// `backoff`: the table backed off to its builds' parts (`BuildTable::backoff`)
+    pub backoff: Option<Backoff>,
+}
+
+/// `BuildTable::backoff`'s parameters.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Backoff {
+    /// the table's own builds' share (when `k` is 0)
+    pub lambda: f64,
+    /// above 0: L per species, N / (N + k), N its weight in teams
+    pub k: f64,
+    /// the weight of all species' shares in a species' item, ability and move models, in teams (a prior
+    /// count: a species seen in few teams leans on it more)
+    pub alpha: f64,
+    /// items and moves made per build (and per slot)
+    pub items: usize,
+    pub moves: usize,
+    /// moves made per slot beyond `moves` among those the species was never seen with
+    pub fresh: usize,
+    /// made builds kept per species
+    pub cap: usize,
+}
+
+impl Default for Backoff {
+    fn default() -> Self {
+        Backoff { lambda: 0.8, k: 0.0, alpha: 1.0, items: 6, moves: 4, fresh: 0, cap: 120 }
+    }
 }
 
 impl Weigh {
     /// Whether any part acts.
     pub fn is_off(&self) -> bool {
-        self.before.is_none() && (self.decay <= 0.0 || self.day.is_none()) && self.teammates <= 0.0 && self.opgg.is_none()
+        self.before.is_none() && (self.decay <= 0.0 || self.day.is_none()) && self.teammates <= 0.0 && self.opgg.is_none() && self.ladder.is_none() && self.plain.is_none() && self.backoff.is_none()
     }
 }
 

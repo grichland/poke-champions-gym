@@ -85,6 +85,19 @@
 //!   attacking class of their moves (none, physical, special, both), then by move set, each group by its
 //!   summed count, then the spreads by count (`Strata::new`), so that evenly spaced points reach the move
 //!   sets before the spreads; a candidate's expected share of the worlds is its count share either way.
+//! - Coverage draws (`Checks::cover` T, off by default; world-accuracy branch, 14 Dec 2026): per preview index
+//!   the strata are laid by a proposal flatter than the counts (`cover_ratios`: item shares and, within an
+//!   item, build counts raised to T; with `coverfloor` F an item of count share F or more gets at least one
+//!   world's share), and each world's weight is multiplied by its drawn builds' count share over proposal
+//!   share (importance weights), then all scaled to sum as before. More distinct builds are drawn; a world
+//!   weighted down costs the search as much as any other.
+//! - Their choices (`Checks::choices` T, off by default; same branch): each world's weight times, per member
+//!   drawn from the table, `damage::choice_likelihood` (a softmax with `choicebeta` over its build's moves'
+//!   damage at each recorded hit of theirs: a build whose other moves would have done much more than the one
+//!   they chose explains the choice less) at least `CHOICE_FLOOR`, to the power T, then all scaled to sum as
+//!   before. A stand-in for an opponent policy.
+//! - `worlds_scaled`: the same with a factor on each candidate's count in the draws (the accuracy audit's
+//!   trained predictor); `worlds` is it with none.
 //!
 //! To add a check: record its fact in `battle::facts` (a bit, the events that set it, where it stays
 //! silent), give it an `Exclusion` kind and a `Checks` switch here, test it in `fact_excludes`, and add its
@@ -221,7 +234,27 @@ pub struct Checks {
     /// that give the hit, at least `damage::SOFT` (`damage::likelihood`; option `likelihood`, default off),
     /// instead of `SOFT` per fact failed and 1 per fact met
     pub likelihood: bool,
+    /// coverage draws (`cover`, world-accuracy branch, 14 Dec 2026; 0: off): per preview index the draws
+    /// follow a proposal flatter than the counts, the items' shares and each item's builds' shares raised to
+    /// this power (0 < T <= 1), and every item with a count share of at least `coverfloor` given at least one
+    /// world's share; each world's weight is then multiplied by its builds' count share over proposal share
+    /// (importance weights), all then scaled to sum as before (`cover_ratios`)
+    pub cover: f64,
+    /// with `cover`: the count share above which an item is given at least one world's share (0: none)
+    pub coverfloor: f64,
+    /// their choices as evidence (`choices` T, world-accuracy branch, 14 Dec 2026; 0: off): each world's
+    /// weight times, per member drawn from the table, `damage::choice_likelihood` (at least `CHOICE_FLOOR`) to
+    /// the power T, all then scaled to sum as before
+    pub choices: f64,
+    /// with `choices`: the softmax's sharpness over the damage shares (`damage::choice_likelihood`)
+    pub choicebeta: f64,
 }
+
+/// The least `damage::choice_likelihood` counts at (`Checks::choices`).
+pub const CHOICE_FLOOR: f64 = 0.05;
+
+/// The default of `Checks::choicebeta`.
+pub const CHOICEBETA_DEFAULT: f64 = 8.0;
 
 impl Checks {
     /// `checks=0`: no evidence check; the rules (`movefix`, `clause`) stay on.
@@ -245,6 +278,10 @@ impl Checks {
         theirmega: THEIRMEGA_DEFAULT,
         archetype: false,
         likelihood: false,
+        cover: 0.0,
+        coverfloor: 0.0,
+        choices: 0.0,
+        choicebeta: CHOICEBETA_DEFAULT,
     };
     pub const ALL: Checks = Checks {
         choice_lock: true,
@@ -266,6 +303,10 @@ impl Checks {
         theirmega: THEIRMEGA_DEFAULT,
         archetype: false,
         likelihood: false,
+        cover: 0.0,
+        coverfloor: 0.0,
+        choices: 0.0,
+        choicebeta: CHOICEBETA_DEFAULT,
     };
     /// The default of 0.9.0.dev11 and dev12: without the evidence of 0.9.0.dev13
     /// (`speed_one=0,scarf=0,speedhp=0,damage=0`) and with 0.9.0.dev14's `theirmega` off (`theirmega=1`).
@@ -1202,13 +1243,90 @@ pub fn item_shares(b: &Battle, table: &BuildTable, ws: &[(f64, &[Member])], give
 /// `movefix`. Every member's build is complete (`complete::problems`; asserted in debug builds).
 #[allow(clippy::too_many_arguments)]
 pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, key: u64, fill: u8, given: &dyn Fn(u8) -> bool, checks: Checks) -> Vec<World> {
+    worlds_scaled(b, table, n, rates, key, fill, given, checks, None)
+}
+
+/// A factor on a candidate's count in the draws, per preview index and build (`worlds_scaled`).
+pub type Scale<'a> = &'a dyn Fn(u8, &MonSpec) -> f64;
+
+/// `Checks::cover`: per candidate of one preview index's `cs` (its count times `scale`, those that `pass`),
+/// the factor on its count that gives the proposal, and its importance ratio (its count share over its
+/// proposal share among those that pass; 1 for the others). The proposal: the items' count shares raised to
+/// `tau`, an item whose share is at least `floor` (when above 0) given at least 1/`m` (`m` the worlds holding
+/// the index), normalised; within an item, its builds' counts raised to `tau`, normalised to the item's share.
+pub fn cover_ratios(cs: &[Cand], scale: &[f64], pass: &[bool], tau: f64, floor: f64, m: usize) -> (Vec<f64>, Vec<f64>) {
+    let n = cs.len();
+    let p: Vec<f64> = (0..n).map(|k| if pass[k] { cs[k].count.max(1) as f64 * scale.get(k).copied().unwrap_or(1.0) } else { 0.0 }).collect();
+    let total: f64 = p.iter().sum();
+    let (mut r, mut ratio) = (vec![1.0; n], vec![1.0; n]);
+    if !(total > 0.0) {
+        return (r, ratio);
+    }
+    // items in the order first met: (item, count share, proposal share, sum of p^tau)
+    let mut items: Vec<(ItemId, f64, f64, f64)> = Vec::new();
+    for k in (0..n).filter(|&k| pass[k] && p[k] > 0.0) {
+        let it = cs[k].spec.item;
+        match items.iter_mut().find(|x| x.0 == it) {
+            Some(x) => {
+                x.1 += p[k] / total;
+                x.3 += p[k].powf(tau);
+            }
+            None => items.push((it, p[k] / total, 0.0, p[k].powf(tau))),
+        }
+    }
+    let qs: f64 = items.iter().map(|x| x.1.powf(tau)).sum();
+    for x in items.iter_mut() {
+        x.2 = x.1.powf(tau) / qs;
+    }
+    if floor > 0.0 && m > 0 {
+        let least = 1.0 / m as f64;
+        let mut fixed = vec![false; items.len()];
+        for _ in 0..4 {
+            for (j, x) in items.iter().enumerate() {
+                if x.1 >= floor && x.2 < least {
+                    fixed[j] = true;
+                }
+            }
+            let nf = fixed.iter().filter(|f| **f).count() as f64;
+            let left = 1.0 - nf * least;
+            if nf == 0.0 || left <= 0.0 {
+                break;
+            }
+            let rest: f64 = items.iter().zip(&fixed).filter(|(_, f)| !**f).map(|(x, _)| x.2).sum();
+            for (j, x) in items.iter_mut().enumerate() {
+                x.2 = if fixed[j] { least } else if rest > 0.0 { x.2 * left / rest } else { 0.0 };
+            }
+        }
+    }
+    for k in (0..n).filter(|&k| pass[k] && p[k] > 0.0) {
+        let x = items.iter().find(|x| x.0 == cs[k].spec.item).unwrap();
+        let q = x.2 * p[k].powf(tau) / x.3;
+        let own = p[k] / total;
+        if q > 0.0 {
+            r[k] = q / own;
+            ratio[k] = own / q;
+        }
+    }
+    (r, ratio)
+}
+
+/// `worlds` with `scale`, a factor on each candidate's count in the draws (None: `worlds`, bit for bit).
+#[allow(clippy::too_many_arguments)]
+pub fn worlds_scaled(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, key: u64, fill: u8, given: &dyn Fn(u8) -> bool, checks: Checks, scale_by: Option<Scale>) -> Vec<World> {
     let opp = &b.sides[1];
     let free = items_may_move(b);
     let hard = hard_clause(b, checks, free);
     let comps = completions(b, rates);
     let prior = table.prior();
-    let Prep { slots, facts, speed, why_static, rehome: rehome_static, kinds, fails, scale, damage } = prep(b, table, given, checks, free);
+    let Prep { slots, facts, speed, why_static, rehome: rehome_static, kinds, fails, mut scale, damage } = prep(b, table, given, checks, free);
     let cands: Vec<&[Cand]> = slots.iter().map(|s| &s.cands[..]).collect();
+    if let Some(f) = scale_by {
+        for i in 0..6usize {
+            for (k, c) in cands[i].iter().enumerate() {
+                scale[i][k] *= f(i as u8, &c.spec);
+            }
+        }
+    }
     let drawable = |i: u8| why_static[i as usize].iter().any(|w| w.is_none());
     let open: Vec<bool> = comps.iter().map(|c| c.slots.iter().any(|&i| drawable(i))).collect();
     let weights: Vec<f64> = comps.iter().map(|c| c.weight).collect();
@@ -1217,19 +1335,35 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
     let speed_facts: Vec<Vec<SpeedFact>> = (0..6usize).map(|i| speed_facts(b, i, checks, free)).collect();
     // the worlds by number: (completion, draw)
     let seq: Vec<(usize, usize)> = per.iter().enumerate().flat_map(|(ci, &k)| (0..k).map(move |j| (ci, j))).collect();
-    // per preview index, the strata its worlds draw from
+    // per preview index, the strata its worlds draw from (`cover`: from the proposal, with each candidate's
+    // importance ratio)
+    let mut ratios: Vec<Vec<f64>> = vec![Vec::new(); 6];
     let strata: Vec<Strata> = (0..6u8)
         .map(|i| {
             let holds: Vec<(bool, f64, u64)> = seq.iter().map(|&(ci, j)| (comps[ci].slots.contains(&i), comps[ci].weight / per[ci] as f64, mix(comps[ci].mask(), j as u64))).collect();
+            if checks.cover > 0.0 {
+                let pass: Vec<bool> = why_static[i as usize].iter().map(|w| w.is_none()).collect();
+                let m = holds.iter().filter(|h| h.0).count();
+                let (r, ratio) = cover_ratios(cands[i as usize], &scale[i as usize], &pass, checks.cover.min(1.0), checks.coverfloor, m);
+                ratios[i as usize] = ratio;
+                let sc: Vec<f64> = scale[i as usize].iter().zip(&r).map(|(a, b)| a * b).collect();
+                return Strata::new(cands[i as usize], &holds, key, i, &sc, checks.archetype);
+            }
             Strata::new(cands[i as usize], &holds, key, i, &scale[i as usize], checks.archetype)
         })
         .collect();
+    // `choices`: the damage facts where they hit ours, per preview index, and the likelihoods met so far
+    let reweigh = checks.cover > 0.0 || checks.choices > 0.0;
+    let theirs: Vec<Vec<battle::facts_damage::DamageFact>> = (0..6usize).map(|i| if checks.choices > 0.0 && !free { b.damage.of(i).filter(|f| f.by_them).copied().collect() } else { Vec::new() }).collect();
+    let mut lik_cache: Vec<(u8, MonSpec, f64)> = Vec::new();
+    let mut factors: Vec<f64> = Vec::new();
     let mut out = Vec::with_capacity(per.iter().sum());
     let mut g = 0usize;
     for (ci, comp) in comps.iter().enumerate() {
         let mut by_index = comp.slots.clone();
         by_index.sort();
         for j in 0..per[ci] {
+            let mut factor = 1.0f64;
             let mut drawn: Vec<ItemId> = Vec::new();
             let mut members: Vec<Member> = Vec::with_capacity(3);
             for &slot in &by_index {
@@ -1314,6 +1448,20 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
                             }
                         }
                         mem.repaired = fix;
+                        if let Some(x) = ratios[slot as usize].get(k) {
+                            factor *= x;
+                        }
+                        if !theirs[slot as usize].is_empty() {
+                            let l = match lik_cache.iter().find(|c| c.0 == slot && c.1 == s) {
+                                Some(c) => c.2,
+                                None => {
+                                    let l = crate::damage::choice_likelihood(b, &theirs[slot as usize], slot, &s, checks.choicebeta).max(CHOICE_FLOOR).powf(checks.choices);
+                                    lik_cache.push((slot, s, l));
+                                    l
+                                }
+                            };
+                            factor *= l;
+                        }
                         if mem.damage.facts > 0 {
                             mem.damage.fails = Some(fails[slot as usize][k]);
                         }
@@ -1348,7 +1496,20 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
             members.sort_by_key(|x| comp.slots.iter().position(|&s| s == x.slot));
             let holders = stone_holders(b, &members);
             out.push(World { completion: ci, three: comp.digits(), draw: j as u32, weight: comp.weight / per[ci] as f64, members, holders, theirmega: None });
+            factors.push(factor);
             g += 1;
+        }
+    }
+    if reweigh {
+        // every world's weight times its factor, then all by one number so that they sum as before (not per
+        // completion: a completion of one or two worlds would cancel its own ratios, and its draws from the
+        // proposal would stand uncorrected)
+        let before: f64 = out.iter().map(|w| w.weight).sum();
+        let after: f64 = out.iter().zip(&factors).map(|(w, f)| w.weight * f).sum();
+        if after > 0.0 && after.is_finite() {
+            for (w, f) in out.iter_mut().zip(&factors) {
+                w.weight = w.weight * f * before / after;
+            }
         }
     }
     one_mega(&mut out, checks.theirmega);

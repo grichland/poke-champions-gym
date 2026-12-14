@@ -13,7 +13,13 @@
 //! of earlier days only), as are the options' tables; `leaky` uses the full pool. Configurations
 //! (`CG_ACC_CONFIGS`, comma-separated; each a `+`-joined list of tokens): `base` (time split, the live
 //! settings), `leaky`, `arch` (`archetype`), `lik` (`likelihood`), `tmW` (`teammates` W), `decD` (`decay`
-//! D), `swW` (`seenweight` W), `opggW` (`opggweight` W). Battles `CG_ACC_FROM`..`CG_ACC_TO` of the sorted
+//! D), `swW` (`seenweight` W), `opggW` (`opggweight` W); 14 Dec 2026: `covT`, `cfF` (`cover`, `coverfloor`), `chT`,
+//! `cbB` (`choices`, `choicebeta`), `boL`, `bkK`, `baA`, `biN`, `bmN`, `bfN`, `bcN` (`backoff`: L, k, alpha,
+//! items, moves, fresh, cap), `lwX`, `pwX` (`ladderweight`, `plainweight`), `fit` (the source weights fitted per
+//! day, `CG_ACC_FIT`), `modelE` (the trained predictor's factor to the power E, `CG_ACC_MODEL`), `wN`. A field
+//! `ess` per decision: the worlds' effective sample size. `CG_ACC_EXPORT`: the rows the fit and the predictor
+//! read (the pool's teams, per battle its six and lead, per seen member its truth and the day's sources'
+//! counts of it, per decision what each member had shown). Battles `CG_ACC_FROM`..`CG_ACC_TO` of the sorted
 //! list (to split the run); one line per battle, configuration, field and stage to `CG_ACC_OUT` (tab
 //! separated: config, battle index, field, stage, n, sum p, sum log score, zeros, sum Brier), then per
 //! configuration the decisions and microseconds building the worlds, and building tables. Run (ignored by
@@ -47,10 +53,30 @@ struct Conf {
     checks: Checks,
     /// worlds (`wN`; None: `CG_ACC_WORLDS`, else 16)
     worlds: Option<usize>,
+    /// `ladderweight` (`lwX`) and `plainweight` (`pwX`)
+    ladder: Option<f64>,
+    plain: Option<f64>,
+    /// `backoff` (`boL`, with `bkK`, `baA`, `biN`, `bmN`, `bcN`)
+    backoff: Option<env::sets::Backoff>,
+    /// the source weights fitted per day (`fit`: `CG_ACC_FIT`)
+    fit: bool,
+    /// the trained predictor's factor on the candidates, to this power (`modelE`: `CG_ACC_MODEL`)
+    model: Option<f64>,
+    /// `mratioE`: the predictor's probabilities over the table's own shares for the species (item, ability,
+    /// each move's odds), to the power E: the table's marginals replaced by the predictor's
+    mratio: Option<f64>,
+    /// `mitemE`: `mratio` on the item and ability only
+    mitem: bool,
+    /// `sharpE`: each candidate's count share to the power E (a control: the table sharpened, nothing learnt)
+    sharp: Option<f64>,
+}
+
+fn bo(c: &mut Conf) -> &mut env::sets::Backoff {
+    c.backoff.get_or_insert_with(env::sets::Backoff::default)
 }
 
 fn conf(name: &str) -> Conf {
-    let mut c = Conf { name: name.to_string(), leaky: false, seenweight: 5.0, teammates: 0.0, decay: 0.0, opgg: None, checks: Checks::default(), worlds: None };
+    let mut c = Conf { name: name.to_string(), leaky: false, seenweight: 5.0, teammates: 0.0, decay: 0.0, opgg: None, checks: Checks::default(), worlds: None, ladder: None, plain: None, backoff: None, fit: false, model: None, mratio: None, mitem: false, sharp: None };
     for t in name.split('+') {
         let num = |p: &str| t[p.len()..].parse::<f64>().unwrap_or_else(|_| panic!("config token {:?}", t));
         match t {
@@ -58,6 +84,27 @@ fn conf(name: &str) -> Conf {
             "leaky" => c.leaky = true,
             "arch" => c.checks.archetype = true,
             "lik" => c.checks.likelihood = true,
+            "fit" => c.fit = true,
+            _ if t.starts_with("cov") => c.checks.cover = num("cov"),
+            _ if t.starts_with("cf") => c.checks.coverfloor = num("cf"),
+            _ if t.starts_with("ch") => c.checks.choices = num("ch"),
+            _ if t.starts_with("cb") => c.checks.choicebeta = num("cb"),
+            _ if t.starts_with("bo") => bo(&mut c).lambda = num("bo"),
+            _ if t.starts_with("bk") => bo(&mut c).k = num("bk"),
+            _ if t.starts_with("ba") => bo(&mut c).alpha = num("ba"),
+            _ if t.starts_with("bi") => bo(&mut c).items = num("bi") as usize,
+            _ if t.starts_with("bm") => bo(&mut c).moves = num("bm") as usize,
+            _ if t.starts_with("bc") => bo(&mut c).cap = num("bc") as usize,
+            _ if t.starts_with("bf") => bo(&mut c).fresh = num("bf") as usize,
+            _ if t.starts_with("lw") => c.ladder = Some(num("lw")),
+            _ if t.starts_with("pw") => c.plain = Some(num("pw")),
+            _ if t.starts_with("model") => c.model = Some(num("model")),
+            _ if t.starts_with("mratio") => c.mratio = Some(num("mratio")),
+            _ if t.starts_with("mitem") => {
+                c.mratio = Some(num("mitem"));
+                c.mitem = true;
+            }
+            _ if t.starts_with("sharp") => c.sharp = Some(num("sharp")),
             _ if t.starts_with("tm") => c.teammates = num("tm"),
             _ if t.starts_with("dec") => c.decay = num("dec"),
             _ if t.starts_with("sw") => c.seenweight = num("sw"),
@@ -161,13 +208,214 @@ impl Acc {
 
 /// The fields scored, then why an item or move had p = 0: not in any build of the species' table, in some
 /// but none that agrees with what was revealed at the decision, or in some that agree but drawn by no world.
-const FIELDS: [&str; 9] = ["item", "ability", "move", "brought", "item0_absent", "item0_excluded", "item0_undrawn", "move0_absent", "move0_other"];
+/// `ess`: per decision (n), the effective sample size of the worlds' weights (sum p: (sum w)^2 / sum w^2) and
+/// that over the worlds' number (sum log score).
+const FIELDS: [&str; 10] = ["item", "ability", "move", "brought", "item0_absent", "item0_excluded", "item0_undrawn", "move0_absent", "move0_other", "ess"];
+const NF: usize = FIELDS.len();
+
+/// The trained predictor's output for one opposing member at one decision (`CG_ACC_MODEL`): per item,
+/// ability and move id its probability.
+#[derive(Default)]
+struct Pred {
+    item: HashMap<u16, f64>,
+    ability: HashMap<u16, f64>,
+    moves: HashMap<u16, f64>,
+}
+
+fn read_model(path: &str) -> HashMap<(usize, usize, u8), Pred> {
+    let mut out = HashMap::new();
+    for line in std::fs::read_to_string(path).unwrap().lines() {
+        let Ok(j) = Json::parse(line) else { continue };
+        let num = |k: &str| j.get(k).and_then(|x| x.as_f64()).unwrap() as usize;
+        let map = |k: &str| -> HashMap<u16, f64> {
+            match j.get(k) {
+                Some(Json::Obj(o)) => o.iter().filter_map(|(id, p)| Some((id.parse::<u16>().ok()?, p.as_f64()?))).collect(),
+                _ => HashMap::new(),
+            }
+        };
+        out.insert((num("b"), num("d"), num("s") as u8), Pred { item: map("item"), ability: map("ab"), moves: map("mv") });
+    }
+    out
+}
+
+/// The predictor's factor on build `c` (to the power `e`): its item's and ability's probabilities, and per
+/// move its odds, each at least 0.001 (a field the predictor does not give: 1).
+fn model_factor(p: &Pred, c: &cg_engine::sim::MonSpec, e: f64) -> f64 {
+    model_factor_with(p, c, e, true)
+}
+
+/// `model_factor`, the moves left out unless `moves`.
+fn model_factor_with(p: &Pred, c: &cg_engine::sim::MonSpec, e: f64, moves: bool) -> f64 {
+    let fl = |x: f64| x.max(1e-3);
+    let mut f = 1.0;
+    if !p.item.is_empty() {
+        f *= fl(p.item.get(&c.item.0).copied().unwrap_or(0.0));
+    }
+    if !p.ability.is_empty() {
+        f *= fl(p.ability.get(&c.ability.0).copied().unwrap_or(0.0));
+    }
+    if moves && !p.moves.is_empty() {
+        for m in &c.moves[..(c.nmoves as usize).min(4)] {
+            let q = p.moves.get(&m.0).copied().unwrap_or(0.0).clamp(1e-3, 0.999);
+            f *= q / (1.0 - q);
+        }
+    }
+    f.powf(e)
+}
+
+/// The table's own shares for one species' candidates `cs` in the predictor's form (item, ability, each move's
+/// share of the builds).
+fn table_marginals(cs: &[env::sets::Cand]) -> Pred {
+    let mut p = Pred::default();
+    let n: f64 = cs.iter().map(|c| c.count as f64).sum();
+    if n <= 0.0 {
+        return p;
+    }
+    for c in cs {
+        let x = c.count as f64 / n;
+        *p.item.entry(c.spec.item.0).or_default() += x;
+        *p.ability.entry(c.spec.ability.0).or_default() += x;
+        for m in &c.spec.moves[..(c.spec.nmoves as usize).min(4)] {
+            *p.moves.entry(m.0).or_default() += x;
+        }
+    }
+    p
+}
+
+/// The source weights fitted per day (`CG_ACC_FIT`): day, ladder team, sighting, op.gg, plain, and the
+/// shrinkage k (`backoff`'s per-species L; 0: none).
+fn read_fit(path: &str) -> HashMap<i64, [f64; 5]> {
+    let mut out = HashMap::new();
+    for line in std::fs::read_to_string(path).unwrap().lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        let f: Vec<f64> = line.split('\t').take(6).map(|x| x.trim().parse::<f64>().unwrap()).collect();
+        out.insert(f[0] as i64, [f[1], f[2], f[3], f[4], f.get(5).copied().unwrap_or(0.0)]);
+    }
+    out
+}
 
 fn stage(turn: u16) -> usize {
     match turn {
         0..=3 => 0,
         4..=8 => 1,
         _ => 2,
+    }
+}
+
+/// The day's tables of one source each (the time split before `day`), for the fit of the source weights:
+/// ladder teams' own counts, their live sightings, op.gg teams, CG's plain teams; then the live mix.
+fn source_tables(pool: &env::teams::TeamPool, day: Option<i64>) -> Vec<BuildTable> {
+    let f = env::teams::DateFilter::default();
+    let w = |l: f64, o: f64, p: f64| Weigh { before: day, ladder: Some(l), opgg: Some(o), plain: Some(p), ..Weigh::default() };
+    vec![
+        BuildTable::of_pool_weighed(&pool.teams, &pool.dates, &pool.sets, &f, 0.0, &w(1.0, 0.0, 0.0)),
+        BuildTable::of_pool_weighed(&pool.teams, &pool.dates, &pool.sets, &f, 1.0, &w(0.0, 0.0, 0.0)),
+        BuildTable::of_pool_weighed(&pool.teams, &pool.dates, &pool.sets, &f, 0.0, &w(0.0, 1.0, 0.0)),
+        BuildTable::of_pool_weighed(&pool.teams, &pool.dates, &pool.sets, &f, 0.0, &w(0.0, 0.0, 1.0)),
+        BuildTable::of_pool_weighed(&pool.teams, &pool.dates, &pool.sets, &f, 5.0, &Weigh { before: day, ..Weigh::default() }),
+    ]
+}
+
+fn ids<T: Copy>(v: &[T], f: impl Fn(T) -> u16) -> String {
+    v.iter().map(|x| f(*x).to_string()).collect::<Vec<_>>().join(",")
+}
+
+/// The pool's teams for the predictor: index, its first day met (or dated; -1 none), kind, and per member
+/// species:item:ability:moves.
+fn export_pool(e: &mut dyn Write, pool: &env::teams::TeamPool) {
+    for (i, team) in pool.teams.iter().enumerate() {
+        let ts = pool.sets.get(i);
+        let tday = pool.dates.get(i).cloned().flatten().and_then(|d| env::teams::day_of(&d));
+        let first = ts.and_then(|t| t.sightings.iter().filter_map(|s| s.0).min()).or(tday).unwrap_or(-1);
+        let kind = match ts {
+            Some(t) if t.ladder => "ladder",
+            Some(t) if t.weight.is_some() => "opgg",
+            _ => "plain",
+        };
+        let mons: Vec<String> = team.iter().map(|m| format!("{}:{}:{}:{}", m.species.0, m.item.0, m.ability.0, ids(&m.moves[..(m.nmoves as usize).min(4)], |x: MoveId| x.0))).collect();
+        writeln!(e, "team\t{}\t{}\t{}\t{}", i, first, kind, mons.join(" ")).unwrap();
+    }
+}
+
+/// Per seen member of a battle, its truth (for the predictor) and, per item, ability and move it showed, the
+/// day's sources' counts of it and of the species (in teams), and its share among all species' builds of the
+/// live mix (the fit of the source weights).
+fn export_truth(e: &mut dyn Write, bi: usize, day: Option<i64>, end: &Battle, truth: &[Truth], seen_end: &[bool], tabs: &[BuildTable]) {
+    let opp = &end.sides[1];
+    let six: Vec<u16> = opp.team.iter().map(|m| m.preview.or(m.species).map_or(0, |s| s.0)).collect();
+    let lead = opp.team.iter().position(|m| m.was_lead).map_or(-1, |x| x as i64);
+    writeln!(e, "battle\t{}\t{}\t{}\t{}", bi, day.unwrap_or(-1), ids(&six, |x| x), lead).unwrap();
+    let unit = |t: &BuildTable| if t.info.scaled { env::sets::SCALE } else { 1.0 };
+    // the live mix over all species: item shares, move shares of builds
+    let all = &tabs[4];
+    let (mut gi, mut gm, mut gn): (HashMap<u16, f64>, HashMap<u16, f64>, f64) = (HashMap::new(), HashMap::new(), 0.0);
+    for v in &all.by {
+        for c in v {
+            *gi.entry(c.spec.item.0).or_default() += c.count as f64;
+            for m in &c.spec.moves[..(c.spec.nmoves as usize).min(4)] {
+                *gm.entry(m.0).or_default() += c.count as f64;
+            }
+            gn += c.count as f64;
+        }
+    }
+    for i in 0..6 {
+        if !seen_end[i] {
+            continue;
+        }
+        let m = &opp.team[i];
+        let Some(sp) = m.species.or(m.preview) else { continue };
+        let tr = &truth[i];
+        writeln!(e, "truth\t{}\t{}\t{}\t{}\t{}\t{}\t{}", bi, day.unwrap_or(-1), i, sp.0, tr.item.map_or(0, |x| x.0), tr.ability.map_or(0, |x| x.0), ids(&tr.moves, |x: MoveId| x.0)).unwrap();
+        let mut rows: Vec<(&str, u16)> = Vec::new();
+        if let Some(it) = tr.item {
+            rows.push(("item", it.0));
+        }
+        if let Some(ab) = tr.ability {
+            rows.push(("ability", ab.0));
+        }
+        for mv in &tr.moves {
+            rows.push(("move", mv.0));
+        }
+        let nab = sp.data().abilities.iter().filter(|a| a.0 != 0).count().max(1) as f64;
+        for (field, x) in rows {
+            let mut line = format!("obs\t{}\t{}\t{}\t{}\t{}\t{}", bi, day.unwrap_or(-1), i, field, sp.0, x);
+            for t in tabs {
+                let cs = t.get(sp);
+                let u = unit(t);
+                let n: f64 = cs.iter().map(|c| c.count as f64).sum::<f64>() / u;
+                let hit: f64 = cs
+                    .iter()
+                    .filter(|c| match field {
+                        "item" => c.spec.item.0 == x,
+                        "ability" => c.spec.ability.0 == x,
+                        _ => c.spec.moves[..(c.spec.nmoves as usize).min(4)].iter().any(|m| m.0 == x),
+                    })
+                    .map(|c| c.count as f64)
+                    .sum::<f64>()
+                    / u;
+                line.push_str(&format!("\t{:.4}\t{:.4}", hit, n));
+            }
+            let g = match field {
+                "item" => gi.get(&x).copied().unwrap_or(0.0) / gn.max(1.0),
+                "ability" => 1.0 / nab,
+                _ => gm.get(&x).copied().unwrap_or(0.0) / gn.max(1.0),
+            };
+            line.push_str(&format!("\t{:.6}", g));
+            writeln!(e, "{}", line).unwrap();
+        }
+    }
+}
+
+/// One decision's rows for the predictor: per member seen by the end, what it had shown then.
+fn export_decision(e: &mut dyn Write, bi: usize, di: usize, day: Option<i64>, b: &Battle, truth: &[Truth], seen_end: &[bool]) {
+    let opp = &b.sides[1];
+    for i in 0..6 {
+        if !seen_end[i] {
+            continue;
+        }
+        let m = &opp.team[i];
+        let Some(sp) = m.species.or(m.preview) else { continue };
+        let _ = truth;
+        writeln!(e, "dec\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", bi, di, day.unwrap_or(-1), b.turn, i, sp.0, m.seen as u8, shown_item(m).map_or(0, |x| x.0), shown_ability(m).map_or(0, |x| x.0), ids(&shown_moves(m), |x: MoveId| x.0)).unwrap();
     }
 }
 
@@ -204,7 +452,17 @@ fn world_accuracy() {
     let mut table_us = vec![0u128; confs.len()];
     let mut world_us = vec![0u128; confs.len()];
     let mut decisions = 0u64;
-    let mut totals: Vec<[[Acc; 3]; 9]> = vec![[[Acc::default(); 3]; 9]; confs.len()];
+    let mut totals: Vec<[[Acc; 3]; NF]> = vec![[[Acc::default(); 3]; NF]; confs.len()];
+    let fits = std::env::var("CG_ACC_FIT").ok().map(|p| read_fit(&p));
+    let preds = std::env::var("CG_ACC_MODEL").ok().map(|p| read_model(&p));
+    // the predictor's training rows and the sources' counts of the truth (`export`)
+    let mut export: Option<Box<dyn Write>> = std::env::var("CG_ACC_EXPORT").ok().map(|p| Box::new(std::io::BufWriter::new(std::fs::OpenOptions::new().create(true).append(true).open(p).unwrap())) as Box<dyn Write>);
+    if let Some(e) = export.as_mut() {
+        if from == 0 {
+            export_pool(e.as_mut(), &pool);
+        }
+    }
+    let mut src_tables: HashMap<Option<i64>, Arc<Vec<BuildTable>>> = HashMap::new();
     for (bi, path) in files.iter().enumerate().take(to).skip(from) {
         let ins = inputs(path);
         // the truth: replayed to the end
@@ -224,20 +482,40 @@ fn world_accuracy() {
         let three_known = seen_end.iter().filter(|&&s| s).count() == 3;
         let day = battle_day(path.parent().unwrap());
         let preview: Vec<SpeciesId> = end.sides[1].team.iter().filter_map(|m| m.preview.or(m.species)).collect();
-        let mut sums: Vec<[[Acc; 3]; 9]> = vec![[[Acc::default(); 3]; 9]; confs.len()];
+        let mut sums: Vec<[[Acc; 3]; NF]> = vec![[[Acc::default(); 3]; NF]; confs.len()];
         // the tables
         let mut tabs: Vec<Arc<BuildTable>> = Vec::with_capacity(confs.len());
         for (ci, c) in confs.iter().enumerate() {
-            let w = Weigh { before: if c.leaky { None } else { day }, day: if c.decay > 0.0 { day } else { None }, decay: c.decay, teammates: c.teammates, preview: if c.teammates > 0.0 { preview.clone() } else { Vec::new() }, opgg: c.opgg };
+            let mut w = Weigh { before: if c.leaky { None } else { day }, day: if c.decay > 0.0 { day } else { None }, decay: c.decay, teammates: c.teammates, preview: if c.teammates > 0.0 { preview.clone() } else { Vec::new() }, opgg: c.opgg, ladder: c.ladder, plain: c.plain, backoff: c.backoff };
+            let mut sw = c.seenweight;
+            if c.fit {
+                // the weights fitted on the days before this one (none fitted: the live ones)
+                if let Some(f) = day.and_then(|d| fits.as_ref().unwrap().get(&d)) {
+                    w.ladder = Some(f[0]);
+                    sw = f[1];
+                    w.opgg = Some(f[2]);
+                    w.plain = Some(f[3]);
+                    if f[4] > 0.0 {
+                        if let Some(b) = w.backoff.as_mut() {
+                            b.k = f[4];
+                        }
+                    }
+                }
+            }
             let key = (ci, if c.teammates > 0.0 { Some(-(bi as i64) - 1) } else { day });
             let t0 = std::time::Instant::now();
-            let t = tables.entry(key).or_insert_with(|| Arc::new(BuildTable::of_pool_weighed(&pool.teams, &pool.dates, &pool.sets, &env::teams::DateFilter::default(), c.seenweight, &w))).clone();
+            let t = tables.entry(key).or_insert_with(|| Arc::new(BuildTable::of_pool_weighed(&pool.teams, &pool.dates, &pool.sets, &env::teams::DateFilter::default(), sw, &w))).clone();
             table_us[ci] += t0.elapsed().as_micros();
             tabs.push(t);
         }
         tables.retain(|k, _| k.1.map_or(true, |d| d >= 0));
+        if let Some(e) = export.as_mut() {
+            let tabs = src_tables.entry(day).or_insert_with(|| Arc::new(source_tables(&pool, day))).clone();
+            export_truth(e.as_mut(), bi, day, &end, &truth, &seen_end, &tabs);
+        }
         // the decisions
         let mut bld = Builder::new();
+        let mut di = 0usize;
         for (x, is_turn) in &ins {
             bld.apply(x);
             if !*is_turn {
@@ -245,17 +523,49 @@ fn world_accuracy() {
             }
             let b = &bld.battle;
             decisions += 1;
+            di += 1;
             let st = stage(b.turn);
             let key = env::teams::mix(b.key, 0);
+            if let Some(e) = export.as_mut() {
+                export_decision(e.as_mut(), bi, di - 1, day, b, &truth, &seen_end);
+            }
             for (ci, c) in confs.iter().enumerate() {
                 let t0 = std::time::Instant::now();
-                let ws = env::lookahead::opponent_worlds_with(b, 2, &tabs[ci], c.worlds.unwrap_or(n_worlds), rates.as_deref(), key, c.checks);
+                let n_w = c.worlds.unwrap_or(n_worlds);
+                let tab = &tabs[ci];
+                let cands_of = |slot: u8| -> &[env::sets::Cand] { b.sides[1].team[slot as usize].species.or(b.sides[1].team[slot as usize].preview).map_or(&[][..], |sp| tab.get(sp)) };
+                let ws = if let (Some(e), Some(pr)) = (c.model, preds.as_ref()) {
+                    let f = |slot: u8, spec: &cg_engine::sim::MonSpec| pr.get(&(bi, di - 1, slot)).map_or(1.0, |p| model_factor(p, spec, e));
+                    env::lookahead::opponent_worlds_scaled(b, 2, tab, n_w, rates.as_deref(), key, c.checks, Some(&f))
+                } else if let (Some(e), Some(pr)) = (c.mratio, preds.as_ref()) {
+                    let margs: Vec<Option<Pred>> = (0..6u8).map(|i| pr.get(&(bi, di - 1, i)).map(|_| table_marginals(cands_of(i)))).collect();
+                    let f = |slot: u8, spec: &cg_engine::sim::MonSpec| match (pr.get(&(bi, di - 1, slot)), &margs[slot as usize]) {
+                        (Some(p), Some(t)) => model_factor_with(p, spec, e, !c.mitem) / model_factor_with(t, spec, e, !c.mitem),
+                        _ => 1.0,
+                    };
+                    env::lookahead::opponent_worlds_scaled(b, 2, tab, n_w, rates.as_deref(), key, c.checks, Some(&f))
+                } else if let Some(e) = c.sharp {
+                    let tot: Vec<f64> = (0..6u8).map(|i| cands_of(i).iter().map(|x| x.count as f64).sum()).collect();
+                    let f = |slot: u8, spec: &cg_engine::sim::MonSpec| match cands_of(slot).iter().find(|x| x.spec == *spec) {
+                        Some(x) => (x.count as f64 / tot[slot as usize]).powf(e),
+                        None => 1.0,
+                    };
+                    env::lookahead::opponent_worlds_scaled(b, 2, tab, n_w, rates.as_deref(), key, c.checks, Some(&f))
+                } else {
+                    env::lookahead::opponent_worlds_with(b, 2, tab, n_w, rates.as_deref(), key, c.checks)
+                };
                 let free = env::from_battle::items_may_move(b);
                 world_us[ci] += t0.elapsed().as_micros();
                 let total: f64 = ws.iter().map(|w| w.weight).sum();
                 if total <= 0.0 {
                     continue;
                 }
+                let sq: f64 = ws.iter().map(|w| w.weight * w.weight).sum();
+                let ess = total * total / sq;
+                let a = &mut sums[ci][9][st];
+                a.n += 1;
+                a.p += ess;
+                a.log += ess / ws.len() as f64;
                 for i in 0..6usize {
                     let m = &b.sides[1].team[i];
                     let holding: Vec<(f64, &env::from_battle::OppGuess)> = ws.iter().filter_map(|w| w.members.iter().find(|x| x.slot as usize == i).map(|x| (w.weight, &x.guess))).collect();

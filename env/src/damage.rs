@@ -306,3 +306,46 @@ pub fn roll_share(b: &Battle, f: &DamageFact, slot: u8, c: &MonSpec) -> Option<f
 pub fn likelihood(b: &Battle, facts: &[DamageFact], slot: u8, c: &MonSpec) -> f64 {
     facts.iter().filter_map(|f| roll_share(b, f, slot, c)).map(|x| x.max(SOFT)).product()
 }
+
+/// `Checks::choices` (world-accuracy branch, 14 Dec 2026; off by default): how well build `c` of opposing
+/// preview index `slot` explains the moves it chose, a stand-in for an opponent policy. For each damage fact
+/// where it hit ours (`by_them`, the newest `DAMAGE_SLOTS` per Pokemon) with a verdict (`range`), the
+/// estimate's mean damage of each move of the build against ours as the hit found it, as a share of the HP ours
+/// had (at most 1), a status move counted as good as the move chosen; the chance of the move chosen under a
+/// softmax with `beta` over the build's moves. The product over those facts (1 with none).
+pub fn choice_likelihood(b: &Battle, facts: &[DamageFact], slot: u8, c: &MonSpec, beta: f64) -> f64 {
+    let mut out = 1.0;
+    for f in facts.iter().filter(|f| f.by_them) {
+        if range(b, f, slot, c).is_none() || f.before == 0 {
+            continue;
+        }
+        let ours = own_fighter(b, f);
+        let theirs = opp_fighter(f, slot, c);
+        let field = field_of(f);
+        let hp = f.before as f64;
+        let value = |mv: MoveId| -> Option<f64> {
+            if mv.data().category == Category::Status {
+                return None;
+            }
+            let mut def = ours;
+            if MOLD_BREAKERS.contains(&theirs.ab()) || mv.data().ignore_ability {
+                def.ability = None;
+            }
+            let h = estimate_mode(&field, &theirs, mv, &def, None, Mode::default());
+            let mean = (h.min as f64 + h.max as f64) / 2.0 * (h.hits.max(1.0) as f64) * h.accuracy.clamp(0.0, 1.0) as f64;
+            Some((mean / hp).min(1.0))
+        };
+        let Some(chosen) = value(f.mv) else { continue };
+        let moves = &c.moves[..(c.nmoves as usize).min(4)];
+        let mut z = 0.0;
+        for &m in moves {
+            let v = if m == f.mv { chosen } else { value(m).unwrap_or(chosen) };
+            z += (beta * (v - chosen)).exp();
+        }
+        if !moves.contains(&f.mv) {
+            z += 1.0;
+        }
+        out *= 1.0 / z.max(1.0);
+    }
+    out
+}

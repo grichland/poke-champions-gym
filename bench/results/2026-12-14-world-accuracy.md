@@ -270,3 +270,309 @@ file gets one tab-separated line per battle, configuration, field and stage: con
 stage, n, sum p, sum log score, zeros, sum Brier. The battle index is the position in the sorted list, not
 an id. Then one `#time` line per configuration. The test prints totals per configuration. The deltas and
 standard errors above were taken from that file by summing per battle.
+
+
+## Phase 2: five ways of drawing and weighting the worlds (14 Dec 2026)
+
+The owner asked for five approaches to be tried and measured. Each is an option that is off by default, and
+nothing live changes. Same harness, same 1,044 battles and 9,871 turn decisions, same time split. Each table
+gives `base` in absolute numbers, then each configuration's difference from it at the same world count: mean p /
+log score / p = 0, ± two standard errors of the paired difference clustered by battle. A negative log score is
+better. `ESS` is the mean per decision of the worlds' effective sample size, (Σw)² / Σw², and in brackets that
+over the world count. The base is below 16 because the completions' weights differ. `ms` is the time to build
+the worlds per decision. `table` is the per-battle share of the table builds, about 4 ms per table, 55 ms with
+`backoff`, one table per day.
+
+The harness already scores with the worlds' weights: p is the weight of the worlds that hold the truth over the
+weight of those that hold the member. So importance weights and evidence weights count as they would in the
+search.
+
+### What was built
+
+1. **Coverage draws with importance weights** (`lookahead@cover=T`, `coverfloor=F`; `Checks::cover`,
+   `worlds::cover_ratios`). Per preview index the strata are laid out by a proposal q flatter than the counts p.
+   Each item's share is raised to T and normalised, and so are each item's builds' counts within it. With F,
+   every item whose count share is at least F gets at least 1/m of the proposal (m: the worlds holding the
+   member), so the evenly spaced points give it a world. Each world's weight is multiplied by Π over its drawn
+   members of p̃/q̃, both normalised over the candidates that pass the checks, and then all weights are scaled
+   to sum as before. They are scaled together, not per completion: a completion of one or two worlds would
+   cancel its own ratios and leave its draws from q uncorrected. A first version scaled per completion and lost
+   0.03 of mean p. The search's cost is unchanged per world, but ESS drops.
+2. **Whole builds plus parts (backoff)** (`lookahead@backoff=L`, `backoffk=K`; `sets::BuildTable::backoff`,
+   `sets::Backoff`). Per species, each table build t keeps L·P(t). The other 1 - L goes, a third each, to t with
+   one part changed:
+   - its item, by P(i | species, t's attacking class): the species' counts plus alpha (1 team) times the share
+     of all species' builds of that class, legal items only;
+   - its ability, smoothed the same way;
+   - one move (a quarter each), by the species' move count plus alpha times its share of all builds, times a
+     pair-co-occurrence lift with each of the three kept, legal moves only. `fresh` (harness `bfN`) adds the N
+     best moves the species was never seen with.
+
+   Only the top `items` (6) items and `moves` (4) moves per slot are made, at most `cap` (120) made builds per
+   species. With K above 0, L = N / (N + K) per species. Partial reveals need no special code: the worlds'
+   checks drop every candidate that contradicts the battle, so the backed-off distribution is conditioned on
+   the reveals.
+3. **Fitted source weights** (`lookahead@ladderweight=X`, `plainweight=X`, with the existing `seenweight` and
+   `opggweight`; `sets::Weigh::ladder`, `plain`; script `bench/python/world_accuracy_fit.py`). For every member
+   seen in a battle and every item, ability and move it showed, the harness exports its count in four one-source
+   tables of that battle's day: ladder teams' own counts, their live sightings, op.gg teams and CG's plain
+   teams. The table is linear in the four weights, so the held-out log-likelihood is
+   Σ ln max(Σ θ_s n_s(x) / Σ θ_s n_s, 0.001), with the ladder weight fixed at 1. The weights used on day D are
+   fitted (L-BFGS) on the observations of days before D only, and the live weights are used while fewer than
+   300 exist. `--kappa` also fits a per-species shrinkage κ toward all species' shares. The harness reads the
+   per-day weights with token `fit`.
+4. **Their choices as evidence** (`lookahead@choices=T`, `choicebeta=B`; `damage::choice_likelihood`). Each
+   world's weight is multiplied, per member drawn from the table, by max(L, 0.05)^T, then all are scaled to sum
+   as before. L is a stand-in policy: at each recorded hit of theirs (the battle's damage facts, the newest 4
+   per Pokémon, with a verdict), take each of the build's moves' estimated mean damage as a share of our HP
+   (capped at 1). A status move counts as good as the move they chose. L is the probability of the chosen move
+   under a softmax with sharpness B. A build whose other moves would have done much more than the one they
+   chose explains the choice less.
+   - **Why not pcsa's network.** Its opponent head is reachable only through CG's scorer contract
+     (contracts/SCORER.md sections 3 to 5): `odds` per world root, over 14 actions. The roots, and each world's
+     15-request history, are built inside the lookahead search, and Python calls the search through
+     `champions_gym` (bench/python/soak_scorer.py replays logs this way). Two things would be needed:
+     - Evidence for worlds at decision t: their action at each earlier turn scored under the builds of worlds
+       drawn at t. That means re-observing every earlier root with each new world, a new batch builder.
+     - Running the search with the network on CPU over 9,871 decisions, which is hours of several threads
+       while the live phone run shares this machine.
+
+     Neither fits in a few hours at low load, so the stand-in was used. Nothing in pcsa was run.
+5. **A small trained predictor** (`bench/python/world_accuracy_predictor.py`; harness tokens `modelE`,
+   `mratioE`, `mitemE`, `sharpE`).
+   - **Model.** Logistic regression on 2^17 hashed one-hot features: species; the other five preview species;
+     their lead; the revealed item, ability and moves; the turn stage; each crossed with the species. It has
+     a softmax over items, a softmax over abilities and a sigmoid per move, trained with Adagrad for 3 epochs
+     (torch and numpy from cg-venv; nothing installed).
+   - **Training data.** For each battle day D it is retrained from scratch on two sources only: every turn
+     decision of the battles of earlier days, labelled with what the battle showed by its end (a move not shown
+     is a weak negative, weight 0.3); and the pool's teams first met or dated before D, plus CG's undated
+     plain teams, as preview rows with full sets.
+   - **Use.** It writes, for each decision of day D, each member's item, ability and move probabilities. The
+     harness multiplies each candidate's count by a factor (`worlds::worlds_scaled`, `lookahead::opponent_worlds_scaled`):
+     - `modelE`: P(item)·P(ability)·Π odds(move), to the power E;
+     - `mratioE`: that over the same product from the table's own shares for the species, so the predictor's
+       marginals replace the table's;
+     - `mitemE`: `mratioE` on the item and ability only;
+     - `sharpE`, a control that learns nothing: the count share to the power E, the table sharpened.
+   - Spread class was not modelled: the logs never show it and the harness does not score it.
+
+### Results at 16 worlds (32 where noted)
+
+**1. Coverage.**
+
+| config | item mean p | item log | item p=0 | ability log | move mean p | move log | move p=0 | brought log | ESS |
+|---|---|---|---|---|---|---|---|---|---|
+| base (16) | 0.637 | 1.101 | 0.090 | 0.369 | 0.615 | 1.323 | 0.125 | 0.400 | 13.4 (0.84) |
+| cover 0.5 | -0.021 ±0.007 | +0.091 ±0.052 | -0.014 ±0.010 | +0.023 ±0.027 | -0.008 ±0.005 | +0.067 ±0.032 | -0.008 ±0.006 | +0.045 ±0.008 | 7.2 (0.45) |
+| cover 0.7 | -0.006 ±0.005 | +0.007 ±0.043 | -0.011 ±0.008 | +0.018 ±0.037 | -0.007 ±0.005 | +0.027 ±0.036 | -0.005 ±0.006 | +0.013 ±0.004 | 10.4 (0.65) |
+| cover 0.85 | -0.003 ±0.004 | +0.002 ±0.041 | -0.003 ±0.008 | -0.011 ±0.029 | -0.004 ±0.004 | +0.018 ±0.033 | -0.001 ±0.006 | +0.003 ±0.002 | 12.5 (0.78) |
+| cover 0.7, floor 0.02 | -0.011 ±0.007 | +0.054 ±0.055 | -0.008 ±0.010 | +0.030 ±0.031 | -0.008 ±0.005 | +0.066 ±0.038 | -0.002 ±0.007 | +0.020 ±0.006 | 9.4 (0.59) |
+| cover 1, floor 0.05 (floor only) | -0.002 ±0.004 | -0.005 ±0.036 | -0.006 ±0.007 | +0.016 ±0.028 | +0.000 ±0.003 | +0.013 ±0.019 | +0.001 ±0.003 | +0.002 ±0.002 | 12.7 (0.79) |
+| base (32) | 0.637 | 0.994 | 0.065 | 0.362 | 0.612 | 1.222 | 0.100 | 0.399 | 27.3 (0.85) |
+| cover 0.7, 32 | -0.002 ±0.004 | +0.002 ±0.031 | -0.007 ±0.006 | -0.010 ±0.017 | +0.001 ±0.003 | -0.023 ±0.022 | -0.010 ±0.004 | +0.004 ±0.003 | 20.6 (0.64) |
+| cover 0.85, 32 | -0.001 ±0.003 | -0.003 ±0.019 | -0.003 ±0.004 | +0.009 ±0.021 | +0.000 ±0.003 | -0.027 ±0.020 | -0.008 ±0.004 | +0.000 ±0.001 | 25.4 (0.79) |
+
+- Coverage does what it is meant to do: true items drawn by no world fall from 5.2% to 3.8% (cover 0.5), and
+  at 32 worlds from 2.6% to 1.2%.
+- The log score does not improve at 16 worlds. A rare build drawn with its small importance weight still
+  scores near the floor, while the common builds' weights become noisier. ESS falls from 0.84 to 0.45-0.78 of
+  the world count.
+- At 32 worlds, T 0.7-0.85 lowers the move log score by 0.02-0.03 (about one standard error) and the move
+  p = 0 share by 0.8-1.0 points.
+- The brought log score gets worse: the importance weights move weight between completions.
+- Cost: none in building the worlds (0.09-0.10 ms per decision).
+
+**2. Backoff.** It closes the table's gaps: true items in no build of the species' table fall from 3.5% to 2.4%
+(about a third closed), and with `fresh` 3, alpha 10 and cap 300, true moves fall from 4.3% to 3.6% (a sixth).
+Moves new to a species are hard: their median share of all builds is 1.4%, far below the species' own moves,
+so even a made build carrying one gets little weight.
+
+| config | item mean p | item log | item p=0 | ability log | move mean p | move log | move p=0 | item in no build | move in no build |
+|---|---|---|---|---|---|---|---|---|---|
+| backoff 0.5 | +0.000 ±0.003 | -0.024 ±0.025 | -0.004 ±0.005 | -0.006 ±0.058 | -0.002 ±0.004 | -0.002 ±0.030 | -0.001 ±0.006 | 0.024 | 0.043 |
+| backoff 0.8 | -0.001 ±0.003 | -0.017 ±0.021 | -0.004 ±0.004 | -0.008 ±0.041 | -0.001 ±0.003 | -0.004 ±0.024 | -0.001 ±0.004 | 0.024 | 0.043 |
+| backoff 0.95 | -0.001 ±0.002 | -0.001 ±0.012 | +0.000 ±0.002 | -0.012 ±0.026 | -0.002 ±0.003 | +0.005 ±0.022 | +0.000 ±0.004 | 0.024 | 0.043 |
+| backoffk 10 | -0.000 ±0.002 | -0.002 ±0.013 | +0.000 ±0.002 | -0.016 ±0.025 | +0.001 ±0.002 | -0.010 ±0.023 | -0.001 ±0.004 | 0.024 | 0.043 |
+| backoff 0.8, fresh 2 | -0.001 ±0.003 | -0.019 ±0.018 | -0.004 ±0.003 | -0.011 ±0.042 | -0.001 ±0.003 | -0.000 ±0.024 | +0.000 ±0.004 | 0.024 | 0.042 |
+| backoff 0.8, fresh 3, alpha 10, cap 300 | -0.002 ±0.003 | -0.004 ±0.022 | -0.002 ±0.004 | +0.015 ±0.056 | -0.002 ±0.004 | +0.010 ±0.031 | +0.002 ±0.005 | 0.023 | 0.036 |
+| backoff 0.8, fresh 2, alpha 5, 32 worlds | -0.000 ±0.002 | -0.016 ±0.017 | -0.004 ±0.004 | -0.016 ±0.028 | -0.001 ±0.002 | -0.019 ±0.020 | -0.004 ±0.004 | 0.023 | 0.041 |
+
+- In the worlds it changes little. Item log score falls by 0.02 (one standard error), item p = 0 by 0.4 points,
+  and mean p costs at most 0.002.
+- The builds it makes are rare, so 16 worlds seldom draw them: the "in no build" misses become "undrawn" misses
+  (item undrawn 5.2% to 6.2%).
+- λ tuned on the first half of the days (battles before 9 Dec): λ 0.5-0.8 best on items, nothing significant.
+  On the later half, backoff 0.8 with fresh 2 gives item log -0.003 ±0.024 and move log -0.015 ±0.030.
+- Cost: about 50 ms more per table build (once per battle live), and the worlds take 0.20 ms per decision
+  instead of 0.10 (more candidates per species).
+
+**3. Fitted source weights.**
+
+| day fitted for | ladder team | sighting | op.gg team | plain team | κ (with `--kappa`) | observations |
+|---|---|---|---|---|---|---|
+| 4-5 Dec | live (1) | live (5) | live (3) | live (1) | - | fewer than 300 |
+| 6 Dec | 1 | 0.00 | 0.03 | 0.04 | 0.00 | 988 |
+| 8 Dec | 1 | 0.00 | 0.43 | 0.11 | 0.12 | 2,542 |
+| 10 Dec | 1 | 0.00 | 2.11 | 0.17 | 0.10 | 3,525 |
+| 12 Dec | 1 | 0.52 | 2.86 | 0.24 | 0.11 | 4,514 |
+| 14 Dec | 1 | 1.91 | 3.81 | 0.40 | 0.18 | 6,478 |
+
+| config | item mean p | item log | item p=0 | ability log | move mean p | move log | move p=0 |
+|---|---|---|---|---|---|---|---|
+| fit, 16 | -0.008 ±0.004 | +0.025 ±0.033 | +0.001 ±0.006 | +0.007 ±0.027 | +0.001 ±0.004 | +0.032 ±0.030 | +0.006 ±0.005 |
+| fit, 32 | -0.007 ±0.003 | +0.026 ±0.026 | +0.003 ±0.005 | -0.008 ±0.010 | +0.004 ±0.003 | +0.026 ±0.020 | +0.005 ±0.004 |
+| fit with κ, backoff 0.8 | -0.009 ±0.004 | +0.008 ±0.034 | -0.003 ±0.006 | +0.015 ±0.032 | +0.001 ±0.004 | +0.027 ±0.032 | +0.005 ±0.005 |
+
+- The fitted weights drift. Early on they put nearly everything on the ladder teams' own counts. As the
+  sightings pile up, their weight rises (0 to 1.9 against the live 5), op.gg settles near 3.8 (live 3) and
+  CG's plain teams near 0.4 (live 1).
+- Scored in the worlds, the fitted weights are slightly worse than the live ones (item mean p -0.008 ±0.004),
+  for two reasons. A fit on the past lags a drifting optimum. And the fit's objective, each battle's parts
+  before any reveal, is not the harness's score, which conditions on the reveals.
+- The shrinkage κ comes out near 0.1 teams, almost none, so per-species shrinkage toward all species' shares
+  is not supported by the data.
+- The live 7 Dec choice (5 and 3) stands.
+
+**4. Their choices (stand-in policy).**
+
+| config | item mean p | item log | ability log | move mean p | move log | brought log | ESS |
+|---|---|---|---|---|---|---|---|
+| choices 0.5 | +0.000 ±0.000 | -0.001 ±0.001 | +0.001 ±0.001 | -0.000 ±0.000 | +0.002 ±0.001 | +0.001 ±0.001 | 13.2 (0.83) |
+| choices 1 | +0.000 ±0.001 | +0.000 ±0.003 | +0.002 ±0.002 | -0.001 ±0.001 | +0.006 ±0.003 | +0.003 ±0.002 | 12.8 (0.80) |
+| choices 2 | +0.000 ±0.002 | +0.005 ±0.006 | +0.005 ±0.006 | -0.002 ±0.002 | +0.021 ±0.006 | +0.008 ±0.004 | 12.0 (0.75) |
+| choices 2, beta 20 | +0.000 ±0.002 | +0.009 ±0.007 | +0.007 ±0.008 | -0.002 ±0.002 | +0.029 ±0.008 | +0.011 ±0.005 | 12.0 (0.75) |
+| choices 2, 32 worlds | -0.001 ±0.002 | +0.014 ±0.009 | +0.001 ±0.004 | -0.001 ±0.001 | +0.018 ±0.007 | +0.004 ±0.002 | 24.3 (0.76) |
+
+- The stand-in makes the moves slightly worse, and more so the harder it is pushed (move log +0.02 to +0.03 at
+  T 2, beyond noise). It never changes p = 0, since it only reweights the worlds drawn.
+- Their move choices are not well explained by "the most damage now". A build whose unrevealed move would have
+  hit harder is not less likely: players switch-predict, set up and keep coverage moves for other targets.
+- The evidence is also thin. Only hits with a damage verdict count, at most the newest 4 per Pokémon.
+- A policy that knows the game (pcsa's opponent head, top-1 50% on held-out rows) is the version worth
+  building, as a CG-side batch of earlier roots per world. That is the plumbing described above.
+- Cost: none measurable (0.09 ms per decision).
+
+**5. Trained predictor.**
+
+| config | item mean p | item log | item p=0 | ability log | move mean p | move log | move p=0 | item undrawn |
+|---|---|---|---|---|---|---|---|---|
+| model 0.5 (product) | +0.081 ±0.012 | +0.056 ±0.085 | +0.036 ±0.014 | +0.026 ±0.046 | +0.052 ±0.007 | +0.198 ±0.053 | +0.054 ±0.009 | 0.088 |
+| model 1 (product) | +0.091 ±0.015 | +0.218 ±0.103 | +0.069 ±0.017 | +0.047 ±0.056 | +0.065 ±0.009 | +0.327 ±0.062 | +0.083 ±0.010 | 0.121 |
+| sharp 0.25 (control) | +0.012 ±0.005 | +0.027 ±0.050 | +0.008 ±0.009 | +0.017 ±0.036 | +0.006 ±0.004 | +0.059 ±0.032 | +0.011 ±0.006 | 0.060 |
+| sharp 0.5 (control) | +0.020 ±0.006 | +0.072 ±0.055 | +0.018 ±0.010 | +0.050 ±0.053 | +0.011 ±0.004 | +0.110 ±0.033 | +0.022 ±0.006 | 0.069 |
+| ratio 0.5 (all fields) | +0.051 ±0.013 | +0.009 ±0.085 | +0.019 ±0.014 | +0.039 ±0.054 | +0.004 ±0.009 | +0.057 ±0.047 | +0.012 ±0.007 | 0.070 |
+| ratio 0.5, item and ability only | +0.051 ±0.011 | -0.062 ±0.078 | +0.005 ±0.012 | +0.012 ±0.048 | +0.002 ±0.004 | +0.033 ±0.034 | +0.006 ±0.006 | 0.057 |
+| ratio 0.75, item and ability only | +0.060 ±0.014 | -0.007 ±0.090 | +0.020 ±0.014 | +0.011 ±0.052 | +0.002 ±0.005 | +0.054 ±0.040 | +0.010 ±0.007 | 0.071 |
+| ratio 0.5, item and ability only, 32 | +0.050 ±0.009 | -0.032 ±0.052 | +0.011 ±0.008 | +0.005 ±0.040 | +0.004 ±0.003 | +0.006 ±0.025 | +0.002 ±0.005 | |
+
+- **Mean p is not a proper score.** Any sharpening of the worlds toward the likeliest item raises it. The
+  product forms (`model`) multiply the table's counts by a predictor that already knows each species' item
+  shares, so they sharpen twice. They raise mean p a lot (+0.08 to +0.09 items) but raise p = 0 and the log
+  score even more.
+- The control `sharp` shows the size of pure sharpening: +0.012 item mean p at E 0.25, for a worse log score.
+- **The predictor knows something about items.** Its item and ability marginals in place of the table's
+  (`ratio … item and ability only`, E 0.5) raise item mean p by +0.051 ±0.011, four times the control, at an
+  equal or better log score (-0.062 ±0.078) and nearly the same p = 0.
+- It gets better with data. E was chosen on the first half of the days (battles before 9 Dec), where mean p
+  rose +0.028 ±0.014 (log -0.026). On the later half it gives +0.067 ±0.016 (log -0.086 ±0.117).
+- Its move predictions do not help: only the moves shown are labels, so it learns "shown by the end", not
+  "held".
+- Cost: 0.11 ms per decision in the harness. The predictor runs in Python, offline: about 30 s to retrain for
+  all eleven days, 2 threads.
+
+### The best combination
+
+1 + 2 + 5 (`mitem0.5+cov0.85+bo0.8+bf2`): the predictor's item and ability marginals, coverage at 0.85,
+backoff 0.8 with fresh 2. Adding 3 (fitted weights) or 4 (choices 0.5) does not help.
+
+| worlds | config | item mean p | item log | item p=0 | ability log | move mean p | move log | move p=0 | brought log | ESS |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 16 | best | +0.048 ±0.011 | -0.081 ±0.072 | -0.003 ±0.011 | -0.016 ±0.061 | -0.001 ±0.005 | +0.013 ±0.036 | -0.001 ±0.006 | +0.002 ±0.003 | 12.1 (0.75) |
+| 16 | best + fit | +0.047 ±0.011 | -0.099 ±0.072 | -0.009 ±0.011 | -0.004 ±0.064 | +0.003 ±0.005 | +0.027 ±0.035 | +0.000 ±0.006 | +0.002 ±0.003 | 12.0 (0.75) |
+| 16 | best + choices 0.5 | +0.047 ±0.011 | -0.080 ±0.072 | -0.003 ±0.011 | -0.015 ±0.062 | -0.002 ±0.005 | +0.015 ±0.036 | -0.001 ±0.006 | +0.002 ±0.003 | 11.9 (0.74) |
+| 32 | best | +0.049 ±0.009 | -0.083 ±0.053 | -0.003 ±0.009 | -0.017 ±0.058 | +0.003 ±0.004 | -0.022 ±0.028 | -0.008 ±0.005 | -0.001 ±0.002 | 24.5 (0.77) |
+| 64 | best | +0.048 ±0.009 | -0.077 ±0.045 | -0.006 ±0.007 | -0.031 ±0.051 | +0.003 ±0.003 | -0.005 ±0.021 | -0.007 ±0.004 | -0.001 ±0.002 | 49.3 (0.77) |
+| 16 | best, later half of the days | +0.068 ±0.014 | -0.119 ±0.107 | -0.003 ±0.016 | -0.064 ±0.090 | +0.003 ±0.006 | +0.012 ±0.048 | +0.001 ±0.008 | +0.001 ±0.005 | 12.0 (0.75) |
+
+Without the predictor, the best that `lookahead` can run today is 32 worlds with `cover=0.85`, optionally with
+`backoff=0.8`. Against 32 worlds alone it gives move log -0.021 to -0.027 (±0.020-0.024) and move p = 0 -0.8
+points, at an ESS of 0.76-0.79.
+
+### Summary
+
+- **The world count is still the largest lever.** Going from 16 to 32 worlds lowers item log by 0.107 and move
+  log by 0.101. No approach here comes near that at a fixed count.
+- **The one clear new signal is the predictor's items.** It raises item mean p by +0.05 (+0.07 on the later
+  days, growing with data) without hurting the log score. Using it live means porting a small linear model
+  (hashed features, three heads) to Rust or calling it from Python. It is a baseline for what pcsa's network
+  could do with an item head.
+- **Coverage trades ESS for fewer zero-probability misses.** At 32 worlds it is a small gain on moves. At 16
+  worlds it is neutral.
+- **Backoff, fitted weights and the choices stand-in do not pay at 16 worlds.** Backoff closes a third of the
+  table's item gap, but the builds it adds are too rare to be drawn.
+- **Recommendation: no live change.** If anything goes to a tower match first, take
+  `worlds=32,cover=0.85` (with or without `backoff=0.8`) against `worlds=32`, to see whether the move gain and
+  the lower ESS show in play.
+
+### Leaks
+
+- The bring rates file was counted over all battles (as in phase 1), so "brought" stays optimistic in every
+  configuration.
+- A kept team's build shares and `confirmed` parts may have been revised after a later sighting (phase 1).
+  The predictor's pool rows read those same sets.
+- The predictor's exponent E, backoff's λ and coverage's T were chosen by looking at these battles. E and λ were
+  chosen on the first half of the days, and the later half is reported for them. T's table is in-sample.
+- The fitted weights and the predictor use only days before the scored battle. The battle's day is its UTC
+  day, so a battle late on day D-1 (local time) can share D's UTC date. Same-day battles are excluded, as in
+  phase 1.
+
+### Checks that option-off is unchanged
+
+Every new path is off by default:
+- `cover`, `coverfloor` and `choices` are 0 in `Checks::NONE`, `ALL` and the defaults.
+- `backoff`, `ladderweight` and `plainweight` are None in `Weigh::default()` and in `lookahead::Config`.
+- `worlds` is `worlds_scaled` with no scale.
+
+The checks run:
+- New: `complete_builds::world_accuracy_options_off_are_as_before`. Over 20 games, the worlds with each option
+  off, with `worlds_scaled` given no scale or a scale of 1, are the same as `worlds`, to the Debug print. And
+  `cover` 1 with no floor (the counts as the proposal) gives the same builds and the same weights within 1e-9.
+  `backoff` with λ 1 keeps the table's builds at their shares and makes none.
+- `weighed_table_off_is_the_plain_table` still passes.
+- The digest tests (`lookahead`, `scorer_depth`, `world_shares`, `scorer_budget`, `scorer_playouts`) print, to
+  the line, the same results as phase 1's run of this branch at 90a10f6. That includes the 14 tests that fail
+  there on the dev21 pool's re-pinning, which is on main and not on this branch.
+- `evidence`, `world_quality` and `complete_builds` pass.
+
+### To run phase 2 again
+
+```
+source tools/build/env.sh
+R=C:/Users/<name>/Code/pcsa/output/runs B=C:/Users/<name>/Code/pcsa/assets/sets/lookahead_brings.json
+# the export, once (base scores too)
+CG_PCSA_RUNS=$R CG_ACC_BRINGS=$B CG_ACC_CONFIGS=base,base+w32 CG_ACC_OUT=base.tsv CG_ACC_EXPORT=export.tsv \
+  cargo test --offline --release -p env --test world_accuracy -- --ignored world_accuracy --nocapture
+# 3 and 5, offline (cg-venv: numpy, torch)
+cg-venv/Scripts/python.exe bench/python/world_accuracy_fit.py export.tsv fit.tsv
+cg-venv/Scripts/python.exe bench/python/world_accuracy_predictor.py export.tsv model.jsonl
+# any configurations, then the deltas
+CG_PCSA_RUNS=$R CG_ACC_BRINGS=$B CG_ACC_FIT=fit.tsv CG_ACC_MODEL=model.jsonl CG_ACC_OUT=acc.tsv \
+CG_ACC_CONFIGS=base,cov0.85,bo0.8+bf2,fit,ch1,mitem0.5,mitem0.5+cov0.85+bo0.8+bf2,base+w32,cov0.85+w32 \
+  cargo test --offline --release -p env --test world_accuracy -- --ignored world_accuracy --nocapture
+python bench/python/world_accuracy_deltas.py base acc.tsv --gaps
+```
+
+New tokens (`+`-joined as before):
+
+| token | meaning |
+|---|---|
+| `covT`, `cfF` | `cover` T, `coverfloor` F |
+| `chT`, `cbB` | `choices` T, `choicebeta` B |
+| `boL`, `bkK`, `baA`, `biN`, `bmN`, `bfN`, `bcN` | `backoff` λ, per-species K, alpha, items, moves, fresh moves, cap |
+| `lwX`, `pwX` | `ladderweight`, `plainweight` |
+| `fit` | the per-day source weights of `CG_ACC_FIT` (and its κ as `backoffk` with a `bo` token) |
+| `modelE`, `mratioE`, `mitemE`, `sharpE` | the predictor of `CG_ACC_MODEL` as a product, as a ratio to the table's marginals, the ratio on the item and ability only; the sharpening control |
+
+The whole set of runs above takes a few minutes on one thread. The output gains a field `ess` (n: decisions;
+sum p: the ESS; sum log: the ESS over the world count).

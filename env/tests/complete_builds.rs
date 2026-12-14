@@ -10,7 +10,7 @@ use cg_engine::sim::data::*;
 use env::batch::preview_action;
 use env::builtin::by_name;
 use env::complete::BuildKind;
-use env::lookahead::{opponent_worlds_with, world_problems, Config, LookaheadPlayer};
+use env::lookahead::{opponent_worlds_scaled, opponent_worlds_with, world_problems, Config, LookaheadPlayer};
 use env::ruleset::Ruleset;
 use env::sets::BuildTable;
 use env::teams::{Json, TeamMode, TeamPool};
@@ -447,5 +447,39 @@ fn a_build_the_rules_refuse_is_mended() {
         assert!(!m.guess.moves.contains(&mv("earthquake")) && m.guess.moves.contains(&mv("sludgebomb")));
         assert!(sp("gengar").data().abilities.contains(&m.guess.ability.unwrap()));
         assert_eq!(m.guess.points, Some([2, 0, 0, 32, 0, 32]), "its legal nature and points kept");
+    }
+}
+
+#[test]
+fn world_accuracy_options_off_are_as_before() {
+    // the world-accuracy branch's options (14 Dec 2026): off, the worlds as before; `cover` 1 without a floor
+    // is the counts themselves as the proposal (every importance ratio 1), so the same builds and weights
+    let t = table_before_ladder();
+    let bs = battles(20, 7);
+    let mut n = 0;
+    for (i, (b, _)) in bs.iter().enumerate() {
+        let base = opponent_worlds_with(b, 2, &t, 16, None, i as u64, Checks::ALL);
+        let off = format!("{:?}", base);
+        assert_eq!(off, format!("{:?}", opponent_worlds_scaled(b, 2, &t, 16, None, i as u64, Checks::ALL, None)));
+        assert_eq!(off, format!("{:?}", opponent_worlds_scaled(b, 2, &t, 16, None, i as u64, Checks::ALL, Some(&|_, _| 1.0))));
+        assert_eq!(off, format!("{:?}", opponent_worlds_with(b, 2, &t, 16, None, i as u64, Checks { choices: 0.0, cover: 0.0, choicebeta: 3.0, coverfloor: 0.2, ..Checks::ALL })));
+        let cov = opponent_worlds_with(b, 2, &t, 16, None, i as u64, Checks { cover: 1.0, ..Checks::ALL });
+        assert_eq!(base.len(), cov.len());
+        for (x, y) in base.iter().zip(&cov) {
+            assert_eq!(format!("{:?}", x.members), format!("{:?}", y.members));
+            assert!((x.weight - y.weight).abs() < 1e-9, "{} {}", x.weight, y.weight);
+        }
+        n += 1;
+    }
+    assert!(n > 100);
+    // `backoff` with L 1: the table's own builds at their shares, nothing made
+    let bo = t.backoff(&env::sets::Backoff { lambda: 1.0, ..Default::default() });
+    for (a, b) in t.by.iter().zip(&bo.by) {
+        assert_eq!(a.len(), b.len());
+        let (na, nb): (f64, f64) = (a.iter().map(|c| c.count as f64).sum(), b.iter().map(|c| c.count as f64).sum());
+        for (x, y) in a.iter().zip(b) {
+            assert_eq!(x.spec, y.spec);
+            assert!((x.count as f64 / na - y.count as f64 / nb).abs() < 1e-5);
+        }
     }
 }
