@@ -576,3 +576,173 @@ New tokens (`+`-joined as before):
 
 The whole set of runs above takes a few minutes on one thread. The output gains a field `ess` (n: decisions;
 sum p: the ESS; sum log: the ESS over the world count).
+
+
+## Phase 3: build predictors (14 Dec 2026)
+
+The owner asked for a stronger model of each opposing member's build at every decision, with the battle's
+evidence as features, measured with the same harness. The work ran under a hard time limit, so the scope was
+cut: the trees model against the logistic baseline, standalone and in the worlds (items and abilities). **Not
+done:** the MLP with species embeddings, pretraining on simulated games, a spread/nature target, a trees model
+for moves, and ablations beyond one (evidence on/off). Nothing live changes.
+
+### Dataset
+
+`world_accuracy` with `CG_ACC_EXPORT` now also writes one `ev` row per (decision, opposing member seen by the
+end) (`export_evidence`), computed from the Battle as a live decision has it:
+- our active's species, the member's fact bits (`facts.mons`: choice lock, the entry announcements, Leftovers,
+  Life Orb, Rocky Helmet, Sitrus, Sash), whether it Mega Evolved, its HP percent, its entries;
+- damage: for each recorded damage fact with a verdict (`damage::range`), ln(HP taken / the estimate's mid roll)
+  against the time-split table's most common build for the species, and against that build with no item; the
+  means for its hits on ours and for ours on it, and their counts;
+- speed: per speed fact, ln(our speed / its speed with neutral nature and no points in the fact's context:
+  stage, status, weather, terrain, Tailwind); the highest among turns it moved first, the lowest among turns it
+  moved second, their counts, and ln of its fastest raw speed (+Spe, 32 points) over the neutral one.
+
+Sizes (1,044 battles, 9,871 decisions): 27,934 (decision, member) rows over 2,878 members seen. Labels shown by
+the end: item 15,886 rows (1,542 members), of which 5,844 scored (not yet shown at the decision); ability 8,326
+(848 members), 2,813 scored; moves 49,107 move labels (1.57 shown per member). 16,149 rows have a damage fact,
+11,933 a speed fact. Plus 11,310 pool members as preview-only rows (marked `pool`), those first met or dated
+before the scored day and CG's undated plain teams.
+
+**Label bias.** A field counts only if the battle showed it. Items show more often when they act (berries,
+Sash, Life Orb, Choice items seen through a lock are not shown), so the item labels lean to items with rows.
+Abilities show mostly when they announce. Shown moves are the moves used, so a move head learns "used by the
+end", not "held": the logistic model's move probabilities score -0.253 mean p and +0.78 log against the table
+standalone (below). That is why no move head was trained for the trees.
+
+### Models (retrained per battle day D on days before D only)
+
+- (a) `lr`: the phase 2 logistic model, unchanged (`world_accuracy_predictor.py`).
+- (b) `gb`: LightGBM 4.7.0 (installed into cg-venv with pip; nothing else), `bench/python/world_accuracy_builds.py`.
+  One multiclass model per head (item, ability), classes with at least 3 training counts. Each row's
+  `init_score` is ln of the species' smoothed prior (counts per member and battle, plus the pool members, with
+  one pseudo-count spread by the global shares), so the trees learn corrections to the table-like prior from:
+  stage, turn, the lead's and our active's species, revealed item, ability and move count, `pool`, and the
+  evidence above. 60 rounds, learning rate 0.05, 15 leaves, at least 40 rows per leaf, L2 5, 3 threads.
+  `gb30`: 30 rounds. `gbnoev`: no evidence columns (our species kept). The first day (fewer than 500 rows
+  before it) gets no prediction.
+- `blend`: the mean of `lr`'s and `gb`'s item and ability distributions.
+
+### Standalone (`bench/python/world_accuracy_standalone.py`)
+
+Each field not shown at the decision and shown by the end. Reference: the time-split live table's share of the
+truth for the species (the export's `obs` rows). It is **not** conditioned on the decision's reveals (the
+harness's worlds are), so it is a weaker reference than the worlds. Mean p / log score / p = 0, ±2 SE clustered by
+battle; decisions every model covers (5,670 item, 2,678 ability samples).
+
+| field | stage | reference | lr - ref | gb - ref | gb30 - ref | gbnoev - ref | blend - ref |
+|---|---|---|---|---|---|---|---|
+| item | 1-3 | 0.592 / 0.958 / 0.029 | -0.012 ±0.016 / +0.169 ±0.064 | +0.049 ±0.010 / +0.036 ±0.047 | +0.042 ±0.008 / +0.005 ±0.041 | +0.040 ±0.010 / +0.036 ±0.045 | +0.018 ±0.011 / -0.009 ±0.046 |
+| item | 4-8 | 0.604 / 0.959 / 0.033 | -0.022 ±0.023 / +0.251 ±0.108 | +0.061 ±0.016 / +0.040 ±0.074 | +0.051 ±0.013 / +0.006 ±0.064 | +0.048 ±0.016 / +0.059 ±0.072 | +0.019 ±0.017 / +0.014 ±0.075 |
+| item | 9+ | 0.636 / 0.827 / 0.040 | -0.012 ±0.076 / +0.259 ±0.268 | +0.096 ±0.036 / -0.115 ±0.102 | +0.079 ±0.028 / -0.119 ±0.089 | +0.085 ±0.034 / -0.105 ±0.103 | +0.042 ±0.046 / -0.086 ±0.113 |
+| item | all | 0.599 / 0.949 / 0.031 | -0.015 ±0.019 / +0.203 ±0.080 | +0.056 ±0.012 / +0.026 ±0.052 | +0.048 ±0.010 / -0.004 ±0.046 | +0.046 ±0.012 / +0.034 ±0.051 | +0.020 ±0.013 / -0.007 ±0.053 |
+| ability | all | 0.887 / 0.283 / 0.019 | -0.099 ±0.024 / +0.243 ±0.081 | +0.029 ±0.011 / -0.037 ±0.042 | +0.020 ±0.009 / -0.033 ±0.036 | +0.026 ±0.011 / -0.034 ±0.040 | -0.035 ±0.015 / +0.040 ±0.043 |
+| move (lr only) | all | 0.593 / 1.022 / 0.044 | -0.253 ±0.011 / +0.778 ±0.051 | | | | |
+
+p = 0 changes are within ±0.02 everywhere (models give every class some mass). Standalone, the trees raise mean
+p on items by +0.05 and on abilities by +0.03 with an equal log score; the logistic model alone is worse than
+the reference on the log score (its value in the worlds comes from the ratio to the table, which cancels its
+miscalibration).
+
+### In the worlds (harness, against `base` at the same world count)
+
+`mionlyE`: the predictor's item over the table's item marginal, to the power E (new token); `mitemE`: item and
+ability (phase 2); `mratioE`: with moves (for `gb`, which has no move head, this divides by the table's move odds
+and is not a valid configuration).
+
+| model | worlds | config | item mean p | item log | item p=0 | ability log | move log |
+|---|---|---|---|---|---|---|---|
+| lr | 16 | mionly0.25 | +0.030 ±0.006 | -0.068 ±0.049 | -0.001 ±0.008 | +0.038 ±0.041 | +0.020 ±0.030 |
+| lr | 16 | mionly0.5 | +0.048 ±0.011 | -0.079 ±0.072 | +0.001 ±0.011 | +0.006 ±0.034 | +0.024 ±0.034 |
+| lr | 16 | mionly0.75 | +0.056 ±0.013 | -0.025 ±0.087 | +0.014 ±0.014 | +0.026 ±0.037 | +0.038 ±0.040 |
+| lr | 16 | mitem0.5 | +0.051 ±0.011 | -0.062 ±0.078 | +0.005 ±0.012 | +0.012 ±0.048 | +0.033 ±0.034 |
+| lr | 16 | mratio0.5 (moves too) | +0.051 ±0.013 | +0.009 ±0.085 | +0.019 ±0.014 | +0.039 ±0.054 | +0.057 ±0.047 |
+| gb | 16 | mionly0.25 | +0.022 ±0.005 | -0.029 ±0.044 | +0.003 ±0.007 | +0.009 ±0.024 | +0.020 ±0.027 |
+| gb | 16 | mionly0.5 | +0.037 ±0.007 | -0.035 ±0.062 | +0.007 ±0.010 | +0.018 ±0.035 | +0.027 ±0.031 |
+| gb | 16 | mionly0.75 | +0.047 ±0.009 | -0.003 ±0.067 | +0.016 ±0.011 | +0.014 ±0.030 | +0.038 ±0.031 |
+| gb | 16 | mitem0.5 | +0.039 ±0.007 | -0.040 ±0.062 | +0.006 ±0.010 | -0.007 ±0.043 | +0.023 ±0.030 |
+| gb30 | 16 | mitem0.5 | +0.030 ±0.006 | -0.025 ±0.051 | +0.006 ±0.009 | -0.010 ±0.039 | +0.016 ±0.028 |
+| blend | 16 | mionly0.5 | +0.042 ±0.007 | -0.084 ±0.062 | +0.000 ±0.010 | +0.009 ±0.034 | +0.021 ±0.029 |
+| blend | 16 | mitem0.5 | +0.044 ±0.007 | -0.081 ±0.063 | +0.001 ±0.011 | -0.017 ±0.043 | +0.015 ±0.030 |
+| lr | 32 | mionly0.5 | +0.048 ±0.009 | -0.051 ±0.046 | +0.007 ±0.007 | +0.009 ±0.025 | +0.002 ±0.023 |
+| lr | 32 | mitem0.5 | +0.050 ±0.009 | -0.032 ±0.052 | +0.011 ±0.008 | +0.005 ±0.040 | +0.006 ±0.025 |
+| gb | 32 | mionly0.5 | +0.036 ±0.006 | +0.006 ±0.046 | +0.015 ±0.008 | -0.004 ±0.010 | +0.011 ±0.022 |
+| gb | 32 | mitem0.5 | +0.035 ±0.006 | +0.012 ±0.046 | +0.016 ±0.008 | -0.030 ±0.025 | +0.009 ±0.023 |
+| gb30 | 32 | mitem0.5 | +0.030 ±0.005 | -0.003 ±0.040 | +0.012 ±0.007 | -0.029 ±0.015 | +0.000 ±0.020 |
+| blend | 32 | mionly0.5 | +0.040 ±0.006 | -0.046 ±0.038 | +0.009 ±0.007 | +0.003 ±0.023 | -0.000 ±0.020 |
+| blend | 32 | mitem0.5 | +0.041 ±0.006 | -0.045 ±0.040 | +0.009 ±0.007 | -0.016 ±0.033 | -0.004 ±0.018 |
+
+Later battles only (index 520 and up, about the second half in time), 16 worlds, `mionly0.5`: lr +0.069 ±0.017 /
+-0.119 ±0.116; gb +0.047 ±0.012 / -0.038 ±0.098; gb30 +0.032 ±0.010 / -0.018 ±0.073; blend +0.054 ±0.012 / -0.100
+±0.102 (item mean p / log). E was not tuned on early days in this phase: 0.5 is phase 2's choice, and the E sweep
+above is in-sample.
+
+### What drives it
+
+LightGBM gain on the last day's models: item: lead species 17,042; fastest/neutral speed ratio 7,285 (a
+numeric stand-in for the species' base Speed); species 5,277; stage 4,200; our species 2,946; turn 2,812; HP
+1,218; damage on it vs the item-less reference 600 and vs the reference 571; entries 568; then the pool flag,
+revealed move count, fact bits 13 (Sitrus), speed upper bound, fact bit 8, speed lower bound, their damage ratio.
+Ability: speed ratio 1,876, lead 1,339, species 776, turn 711, stage 569, ours 398.
+
+- The trees lean on **who is on the field and when** (lead, our species, stage, turn), not on the evidence.
+- The evidence ablation (`gbnoev`) costs only +0.010 item mean p and -0.008 log (within noise), more in turns
+  9+ (+0.011 mean p), where more damage and speed facts exist. The damage ratios and speed bounds are the
+  evidence features the trees use most, but their gain is small.
+- In the worlds the evidence matters even less: the worlds' own checks (damage, speed, item facts) already
+  condition on the same evidence, so the predictor's item shares and the checks overlap.
+
+### Pretraining on simulated games
+
+Not done (cut for time).
+
+### Costs
+
+`gb`: 18 s training and 4.7 s prediction for all ten days together (3 threads, low priority), about 0.5 ms per
+(decision, member) to predict in batch. `lr`: about 32 s for eleven days, 2 threads. The export is about 8 s
+(1,044 battles). In the harness, the factor costs about 0.01 ms per decision.
+
+### Leaks
+
+- The brings file is not a feature. It reaches only the harness's "brought" field, as before.
+- The pool's revised shares and `confirmed` parts reach the pool rows (as in phase 2) and the damage reference
+  (the time-split table's most common build, whose parts may have been revised later).
+- The trees' hyperparameters and the strength E were set while looking at these battles (in-sample); 60 vs 30
+  rounds is the only choice compared.
+- Training uses only days before the scored battle's UTC day, as in phase 2.
+
+### Conclusion
+
+- **Best model: the blend of lr and gb** at `mionly0.5` (item only): item log -0.084 ±0.062 at 16 worlds,
+  -0.046 ±0.038 at 32, with mean p +0.04 and p = 0 unchanged. The trees alone are no better than the logistic
+  model in the worlds, though they are better standalone.
+- **None beats 32 worlds alone** (item log -0.107 ±0.054, move log -0.101 ±0.026 against 16 worlds). No model
+  improves moves.
+- **Use live:** the trees are a LightGBM model of a few hundred trees per head: a Rust port would read the
+  dumped model (`Booster.dump_model` JSON) and walk the trees, with the features as `export_evidence` computes
+  them from the Battle (they are all Battle state) and the species prior from the table; or the session calls
+  Python once per decision (about 1 ms per member in batch, more per call). Either needs a daily retrain. Given
+  the gain, no live change is recommended.
+
+### To run phase 3 again
+
+```
+source tools/build/env.sh
+R=C:/Users/<name>/Code/pcsa/output/runs B=C:/Users/<name>/Code/pcsa/assets/sets/lookahead_brings.json
+CG_PCSA_RUNS=$R CG_ACC_BRINGS=$B CG_ACC_CONFIGS=base CG_ACC_OUT=base.tsv CG_ACC_EXPORT=export.tsv \
+  cargo test --offline --release -p env --test world_accuracy -- --ignored world_accuracy --nocapture
+P=cg-venv/Scripts/python.exe   # numpy, torch, lightgbm 4.7.0
+$P bench/python/world_accuracy_predictor.py export.tsv lr.jsonl
+$P bench/python/world_accuracy_builds.py export.tsv gb            # gb.jsonl, gb.std.tsv, gb.imp.tsv
+$P bench/python/world_accuracy_builds.py export.tsv gbnoev --noev
+$P bench/python/world_accuracy_standalone.py export.tsv lr=lr.jsonl gb=gb.jsonl gbnoev=gbnoev.jsonl
+CG_PCSA_RUNS=$R CG_ACC_BRINGS=$B CG_ACC_MODEL=gb.jsonl CG_ACC_OUT=acc-gb.tsv \
+CG_ACC_CONFIGS=base,mionly0.5,mitem0.5,base+w32,mionly0.5+w32,mitem0.5+w32 \
+  cargo test --offline --release -p env --test world_accuracy -- --ignored world_accuracy --nocapture
+$P bench/python/world_accuracy_deltas.py base acc-gb.tsv --only=base,mionly0.5,mitem0.5
+$P bench/python/world_accuracy_deltas.py base+w32 acc-gb.tsv --only=base+w32,mionly0.5+w32,mitem0.5+w32
+```
+
+The blend is the mean of the two files' item and ability distributions per (battle, decision, slot). Feature
+files hold battle indices only and stay outside the repository.

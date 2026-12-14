@@ -16,7 +16,8 @@
 //! D), `swW` (`seenweight` W), `opggW` (`opggweight` W); 14 Dec 2026: `covT`, `cfF` (`cover`, `coverfloor`), `chT`,
 //! `cbB` (`choices`, `choicebeta`), `boL`, `bkK`, `baA`, `biN`, `bmN`, `bfN`, `bcN` (`backoff`: L, k, alpha,
 //! items, moves, fresh, cap), `lwX`, `pwX` (`ladderweight`, `plainweight`), `fit` (the source weights fitted per
-//! day, `CG_ACC_FIT`), `modelE` (the trained predictor's factor to the power E, `CG_ACC_MODEL`), `wN`. A field
+//! day, `CG_ACC_FIT`), `modelE` (the trained predictor's factor to the power E, `CG_ACC_MODEL`), `wN`. Phase 3: `mionlyE` (the
+//! predictor's item over the table's, the item only), and `ev` rows in the export (`export_evidence`). A field
 //! `ess` per decision: the worlds' effective sample size. `CG_ACC_EXPORT`: the rows the fit and the predictor
 //! read (the pool's teams, per battle its six and lead, per seen member its truth and the day's sources'
 //! counts of it, per decision what each member had shown). Battles `CG_ACC_FROM`..`CG_ACC_TO` of the sorted
@@ -67,6 +68,8 @@ struct Conf {
     mratio: Option<f64>,
     /// `mitemE`: `mratio` on the item and ability only
     mitem: bool,
+    /// `mionlyE` (phase 3): `mratio` on the item only
+    mionly: bool,
     /// `sharpE`: each candidate's count share to the power E (a control: the table sharpened, nothing learnt)
     sharp: Option<f64>,
 }
@@ -76,7 +79,7 @@ fn bo(c: &mut Conf) -> &mut env::sets::Backoff {
 }
 
 fn conf(name: &str) -> Conf {
-    let mut c = Conf { name: name.to_string(), leaky: false, seenweight: 5.0, teammates: 0.0, decay: 0.0, opgg: None, checks: Checks::default(), worlds: None, ladder: None, plain: None, backoff: None, fit: false, model: None, mratio: None, mitem: false, sharp: None };
+    let mut c = Conf { name: name.to_string(), leaky: false, seenweight: 5.0, teammates: 0.0, decay: 0.0, opgg: None, checks: Checks::default(), worlds: None, ladder: None, plain: None, backoff: None, fit: false, model: None, mratio: None, mitem: false, mionly: false, sharp: None };
     for t in name.split('+') {
         let num = |p: &str| t[p.len()..].parse::<f64>().unwrap_or_else(|_| panic!("config token {:?}", t));
         match t {
@@ -100,6 +103,11 @@ fn conf(name: &str) -> Conf {
             _ if t.starts_with("pw") => c.plain = Some(num("pw")),
             _ if t.starts_with("model") => c.model = Some(num("model")),
             _ if t.starts_with("mratio") => c.mratio = Some(num("mratio")),
+            _ if t.starts_with("mionly") => {
+                c.mratio = Some(num("mionly"));
+                c.mitem = true;
+                c.mionly = true;
+            }
             _ if t.starts_with("mitem") => {
                 c.mratio = Some(num("mitem"));
                 c.mitem = true;
@@ -419,6 +427,76 @@ fn export_decision(e: &mut dyn Write, bi: usize, di: usize, day: Option<i64>, b:
     }
 }
 
+/// Phase 3 (build predictors): one decision's evidence per member seen by the end, as numbers a live decision
+/// has (`ev` rows): our species on the field, its fact bits, Mega Evolved, HP percent, entries, the damage facts
+/// against the time-split table's most common build (`ref`) and that build without its item, as mean ln of the
+/// HP taken over the estimate's mid roll (their hits, our hits on it) and their counts, and the speed bounds:
+/// the most ln(our speed / theirs with neutral nature and no points, in the fact's context) among the turns it
+/// moved first, the least among those it moved second, their counts, and ln of its fastest raw speed over that
+/// one (+Spe nature, 32 points).
+fn export_evidence(e: &mut dyn Write, bi: usize, di: usize, b: &Battle, seen_end: &[bool], tab: &BuildTable) {
+    let opp = &b.sides[1];
+    let ours = b.active(Side::Own).map_or(0, |w| b.mon(w).form.or(b.mon(w).species).unwrap_or(b.sets[w.slot as usize].species).0);
+    for i in 0..6 {
+        if !seen_end[i] {
+            continue;
+        }
+        let m = &opp.team[i];
+        let Some(sp) = m.species.or(m.preview) else { continue };
+        let mega = m.form.map_or(false, |f| f.data().is_mega) as u8;
+        // damage
+        let (mut dt, mut nt, mut du, mut nu, mut dt0, mut du0) = (0.0f64, 0u32, 0.0f64, 0u32, 0.0f64, 0.0f64);
+        if let Some(c) = tab.get(sp).first() {
+            let mut c0 = c.spec;
+            c0.item = ItemId::NONE;
+            for f in b.damage.of(i) {
+                let (Some(r), r0) = (env::damage::range(b, f, i as u8, &c.spec), env::damage::range(b, f, i as u8, &c0)) else { continue };
+                let obs = |r: (u32, u32, i64, Option<i64>)| -> Option<f64> {
+                    let mid = (r.0 as f64 + r.1 as f64) / 2.0;
+                    let o = r.3.map_or(r.2 as f64, |hi| (r.2 + hi) as f64 / 2.0);
+                    (mid > 0.0 && o > 0.0).then(|| (o / mid).ln().clamp(-3.0, 3.0))
+                };
+                let Some(x) = obs(r) else { continue };
+                let x0 = r0.and_then(obs).unwrap_or(x);
+                if f.by_them {
+                    dt += x;
+                    dt0 += x0;
+                    nt += 1;
+                } else {
+                    du += x;
+                    du0 += x0;
+                    nu += 1;
+                }
+            }
+        }
+        // speed
+        let base = sp.data().base_stats[5] as f64;
+        let raw0 = (base + 20.0).floor();
+        let rmax = ((base + 52.0) * 1.1).floor();
+        let (mut lo, mut hi, mut nlo, mut nhi) = (f64::NEG_INFINITY, f64::INFINITY, 0u32, 0u32);
+        for f in b.speed.of_with(i, true) {
+            let x = battle::speed::SpeedIn { raw: raw0 as u16, stage: f.stage, ability: AbilityId::NONE, item: ItemId::NONE, status: f.status, weather: f.weather, terrain: f.terrain, tailwind: f.flags & battle::speed::ff::TAILWIND != 0, slow_start: false, unburden: false, booster: false };
+            let s0 = battle::speed::speed(&x).max(1) as f64;
+            let r = (f.ours.max(1) as f64 / s0).ln();
+            if f.first {
+                lo = lo.max(r);
+                nlo += 1;
+            } else {
+                hi = hi.min(r);
+                nhi += 1;
+            }
+        }
+        let num = |x: f64| if x.is_finite() { format!("{:.4}", x) } else { "nan".into() };
+        let mean = |s: f64, n: u32| if n > 0 { format!("{:.4}", s / n as f64) } else { "nan".into() };
+        writeln!(
+            e,
+            "ev\t{}\t{}\t{}\t{}\t{}\t{}\t{:.1}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.4}",
+            bi, di, i, ours, b.facts.mons[i], mega, m.hp, m.entries, mean(dt, nt), mean(dt0, nt), nt, mean(du, nu), mean(du0, nu), nu, num(lo), num(hi), nlo, nhi, (rmax / raw0).ln()
+        )
+        .unwrap();
+    }
+}
+
 #[test]
 #[ignore]
 fn world_accuracy() {
@@ -528,6 +606,8 @@ fn world_accuracy() {
             let key = env::teams::mix(b.key, 0);
             if let Some(e) = export.as_mut() {
                 export_decision(e.as_mut(), bi, di - 1, day, b, &truth, &seen_end);
+                let st = src_tables.get(&day).unwrap().clone();
+                export_evidence(e.as_mut(), bi, di - 1, b, &seen_end, &st[4]);
             }
             for (ci, c) in confs.iter().enumerate() {
                 let t0 = std::time::Instant::now();
@@ -540,6 +620,10 @@ fn world_accuracy() {
                 } else if let (Some(e), Some(pr)) = (c.mratio, preds.as_ref()) {
                     let margs: Vec<Option<Pred>> = (0..6u8).map(|i| pr.get(&(bi, di - 1, i)).map(|_| table_marginals(cands_of(i)))).collect();
                     let f = |slot: u8, spec: &cg_engine::sim::MonSpec| match (pr.get(&(bi, di - 1, slot)), &margs[slot as usize]) {
+                        (Some(p), Some(t)) if c.mionly => {
+                            let fl = |x: Option<&f64>| x.copied().unwrap_or(0.0).max(1e-3);
+                            if p.item.is_empty() || t.item.is_empty() { 1.0 } else { (fl(p.item.get(&spec.item.0)) / fl(t.item.get(&spec.item.0))).powf(e) }
+                        }
                         (Some(p), Some(t)) => model_factor_with(p, spec, e, !c.mitem) / model_factor_with(t, spec, e, !c.mitem),
                         _ => 1.0,
                     };
