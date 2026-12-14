@@ -876,7 +876,22 @@ pub fn read_team_full(t: &Json) -> Result<ReadTeam, String> {
             out.sets.brought[s as usize] += 1;
         }
     }
+    // each recorded battle's day, from the team's `battles` list by battle id (read only by the per-battle
+    // weighting, `sets::Weigh`; a battle without a date there is undated)
+    let days: Vec<(String, i64)> = match t.get("battles") {
+        Some(Json::Arr(v)) => v.iter().filter_map(|x| Some((x.get("battle")?.as_str()?.to_string(), day_of(x.get("date")?.as_str()?)?))).collect(),
+        _ => Vec::new(),
+    };
+    out.sets.sightings = out.brings.iter().map(|b| (b.battle.as_ref().and_then(|id| days.iter().find(|d| &d.0 == id).map(|d| d.1)), b.brought.iter().fold(0u8, |m, &s| m | 1 << s))).collect();
     Ok(out)
+}
+
+/// The day of an ISO date or date-time (its first ten characters) as days from 1970-01-01; None when it is
+/// not one.
+pub fn day_of(s: &str) -> Option<i64> {
+    let d = check_date(s).ok()?;
+    let (y, m, dd) = (d.get(0..4)?.parse().ok()?, d.get(5..7)?.parse().ok()?, d.get(8..10)?.parse().ok()?);
+    Some(days_from_civil(y, m, dd))
 }
 
 /// The `source` of the teams pcsa met on the ladder: their recorded brings count in lookahead's build table

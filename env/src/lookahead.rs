@@ -284,6 +284,17 @@ pub struct Config {
     /// shares on top of the team's own count (`sets::BuildTable::of_pool`; default 5, `SEENWEIGHT_DEFAULT`,
     /// since 0.9.0.dev15 (1 before: a sighting counted as a pool team); 0: none). Ignored with `builds` (the file is the table)
     pub seenweight: f64,
+    /// `teammates` W (0..100, default 0: off): per battle, a ladder or op.gg team's counts for a member times
+    /// 1 + W x the species of the team other than the member's own in the opponent's preview
+    /// (`sets::Weigh::teammates`); the table is then made per battle from the pool (ignored with `builds`)
+    pub teammates: f64,
+    /// `decay` D in days (0..1000, default 0: off): per battle, a dated team's own count and each of its live
+    /// sightings times exp(-age / D), ages from today's date (UTC) (`sets::Weigh::decay`; ignored with
+    /// `builds`)
+    pub decay: f64,
+    /// `opggweight` (0..100; default None: each team's own `weight`, op.gg's 3): the own count of a non-ladder
+    /// team that gives a weight (`sets::Weigh::opgg`; ignored with `builds`)
+    pub opggweight: Option<f64>,
     /// with a scorer at team preview: section 2.2's pick, then our options played out against their worlds
     /// by the scorer as the policy of both sides, successive halving within `previewms` (contracts/SCORER.md
     /// section 2.3; `playouts.rs`); default 0, section 2.2's preview alone
@@ -320,7 +331,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), theirlead: THEIRLEAD_DEFAULT.to_vec(), previewmega: true, rules: crate::masks::Rules::default(), blend: 0.8, innerblend: None, rewardmix: REWARDMIX_DEFAULT, rewardscale: 11.0, rowsfirst: false, rootkeep: 3, rootmargin: 0.0, rootmax: 6, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), seenweight: SEENWEIGHT_DEFAULT, threads: 0, cache: false, keepswitches: false, keepourswitches: false, memory_mb: default_memory_mb(), given: Vec::new(), checks: crate::worlds::Checks::default() }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), theirlead: THEIRLEAD_DEFAULT.to_vec(), previewmega: true, rules: crate::masks::Rules::default(), blend: 0.8, innerblend: None, rewardmix: REWARDMIX_DEFAULT, rewardscale: 11.0, rowsfirst: false, rootkeep: 3, rootmargin: 0.0, rootmax: 6, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), seenweight: SEENWEIGHT_DEFAULT, teammates: 0.0, decay: 0.0, opggweight: None, threads: 0, cache: false, keepswitches: false, keepourswitches: false, memory_mb: default_memory_mb(), given: Vec::new(), checks: crate::worlds::Checks::default() }
     }
 }
 
@@ -336,7 +347,7 @@ pub const REWARDMIX_DEFAULT: f64 = 0.1;
 pub const THEIRLEAD_DEFAULT: [SpeciesId; 3] = [species::GRIMMSNARL, species::NINETALES, species::NINETALESALOLA];
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, seenweight 0..1000, megaonly 0|1, unseen 0|1, onemega 0|1, theirmega 0..1, lead=SPECIES[+SPECIES...], theirlead=SPECIES[+SPECIES...]|none, previewmega 0|1, checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, speed_one 0|1, scarf 0|1, speedhp 0|1, damage 0|1, damage_hard 0|1, movefix 0|1, clause 0|1, blend 0..1, innerblend 0..1, rewardmix 0..1, rewardscale above 0 to 1000, rowsfirst 0|1, rootkeep 1..11, rootmargin 0..1000, rootmax 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1, keepourswitches 0|1 and memory_mb 0..1048576 (with a scorer); and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE and brings=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, seenweight 0..1000, teammates 0..100, decay 0..1000, opggweight 0..100, megaonly 0|1, unseen 0|1, onemega 0|1, theirmega 0..1, lead=SPECIES[+SPECIES...], theirlead=SPECIES[+SPECIES...]|none, previewmega 0|1, checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, speed_one 0|1, scarf 0|1, speedhp 0|1, damage 0|1, damage_hard 0|1, archetype 0|1, likelihood 0|1, movefix 0|1, clause 0|1, blend 0..1, innerblend 0..1, rewardmix 0..1, rewardscale above 0 to 1000, rowsfirst 0|1, rootkeep 1..11, rootmargin 0..1000, rootmax 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1, keepourswitches 0|1 and memory_mb 0..1048576 (with a scorer); and sets, oracle";
 
 /// Deepest search with a scorer.
 pub const MAX_SCORER_DEPTH: u8 = 4;
@@ -372,13 +383,14 @@ impl Config {
     /// `parse` with the reason a name is refused. Options: `depth`, `width`, `samples`, `replies`, `seed`,
     /// `fill`, `share`, `discount`, `onehit`, `worlds`, `builds` and `brings` (file paths without commas,
     /// read here), `recent` and `since` (the table's date filter; a builds file it leaves empty is refused),
-    /// `seenweight` (live sightings in the pool's table, 0..1000; ignored with `builds`),
+    /// `seenweight` (live sightings in the pool's table, 0..1000; ignored with `builds`), `teammates`,
+    /// `decay` and `opggweight` (the table weighed per battle, `sets::Weigh`; ignored with `builds`),
     /// `megaonly`, `unseen`, `onemega`, `theirmega` (0..1, `worlds::Checks::theirmega`), `lead` (species ids
     /// joined by `+`), `theirlead` (species ids joined by `+`, or `none`) and `previewmega` (0|1; both team
     /// preview's rules on their worlds); `checks` (every
     /// evidence check), then `choice_lock`, `entry`, `leftovers`, `life_orb`, `rocky_helmet`, `berry`,
     /// `sash`, `speed`, `speedfix`, `speed_one`, `scarf`, `speedhp` and `damage` (each, whatever their order);
-    /// `movefix`, `clause` and `damage_hard` (not touched by `checks`); with a scorer `blend`, `innerblend`,
+    /// `movefix`, `clause`, `damage_hard`, `archetype` and `likelihood` (not touched by `checks`); with a scorer `blend`, `innerblend`,
     /// `rewardmix`, `rewardscale`, `rowsfirst`, `rootkeep`, `rootmargin`, `rootmax`, `keeptheirs`, `mass`, `keepours`, `budget_ms`, `previewscorer`, `previewms`, `previewdraws`,
     /// `previewplayouts`, `previewturns`, `threads`, `cache`, `keepswitches`, `keepourswitches` and `memory_mb`;
     /// the rule masks (`masks::KEYS`,
@@ -395,6 +407,7 @@ impl Config {
         let mut masks: Vec<(&str, &str)> = Vec::new();
         let (mut all, mut each): (Option<bool>, [Option<bool>; 13]) = (None, [None; 13]);
         let (mut movefix, mut clause, mut damage_hard): (Option<bool>, Option<bool>, Option<bool>) = (None, None, None);
+        let (mut archetype, mut likelihood): (Option<bool>, Option<bool>) = (None, None);
         let mut theirmega: Option<f64> = None;
         let (mut recent, mut since): (Option<usize>, Option<String>) = (None, None);
         for kv in opts.split(',').filter(|s| !s.trim().is_empty()) {
@@ -436,6 +449,8 @@ impl Config {
                 "speedhp" => each[11] = Some(int(0, 1)? == 1),
                 "damage" => each[12] = Some(int(0, 1)? == 1),
                 "damage_hard" => damage_hard = Some(int(0, 1)? == 1),
+                "archetype" => archetype = Some(int(0, 1)? == 1),
+                "likelihood" => likelihood = Some(int(0, 1)? == 1),
                 "movefix" => movefix = Some(int(0, 1)? == 1),
                 "clause" => clause = Some(int(0, 1)? == 1),
                 "rowsfirst" => c.rowsfirst = int(0, 1)? == 1,
@@ -451,6 +466,9 @@ impl Config {
                 "previewdraws" => c.previewdraws = int(1, 8)? as u8,
                 "recent" => recent = Some(int(1, 100_000_000)? as usize),
                 "seenweight" => c.seenweight = real(&|x| (0.0..=1000.0).contains(&x), "a number 0..1000")?,
+                "teammates" => c.teammates = real(&|x| (0.0..=100.0).contains(&x), "a number 0..100")?,
+                "decay" => c.decay = real(&|x| (0.0..=1000.0).contains(&x), "a number of days 0..1000")?,
+                "opggweight" => c.opggweight = Some(real(&|x| (0.0..=100.0).contains(&x), "a number 0..100")?),
                 "since" => {
                     crate::teams::DateFilter::new(None, Some(v)).map_err(|_| bad("a day YYYY-MM-DD"))?;
                     since = Some(v.to_string());
@@ -517,6 +535,8 @@ impl Config {
             damage: each[12].or(all).unwrap_or(d.damage),
             damage_hard: damage_hard.unwrap_or(d.damage_hard),
             theirmega: theirmega.unwrap_or(d.theirmega),
+            archetype: archetype.unwrap_or(d.archetype),
+            likelihood: likelihood.unwrap_or(d.likelihood),
         };
         for (name, given) in [("builds", c.builds.is_some()), ("brings", c.brings.is_some())] {
             if given && c.worlds < 2 {
@@ -901,6 +921,10 @@ pub struct LookaheadPlayer {
     est: Estimator,
     /// the builds file's table, else the pool's (set by `use_pool`), else the shipped pool's
     table: Option<Arc<BuildTable>>,
+    /// with `teammates`, `decay` or `opggweight`: the pool in use (`use_pool_sets`; None: the shipped pool),
+    /// and the last battle's weighed table with its weighting (`table_for`)
+    weigh_pool: Option<Arc<(Vec<[MonSpec; 6]>, Vec<Option<String>>, Vec<players::TeamSets>)>>,
+    weighed: Option<(crate::sets::Weigh, Arc<BuildTable>)>,
     /// the brings file's rates
     rates: Option<Arc<Rates>>,
     last: Option<Box<Last>>,
@@ -980,7 +1004,7 @@ impl LookaheadPlayer {
     pub fn new(cfg: Config) -> LookaheadPlayer {
         let table = cfg.builds.as_deref().and_then(|p| crate::sets::builds_file_filtered(p, &cfg.filter).ok());
         let rates = cfg.brings.as_deref().and_then(|p| crate::worlds::rates_file(p).ok());
-        LookaheadPlayer { cfg, fallback: MaxDamagePlayer::default(), est: Estimator::default(), table, rates, last: None, fired: Fired::new(RULES), mask_fired: Fired::new(crate::masks::FIRED), scorer: None, scorer_counts: Fired::new(SCORER_COUNTS), requests: Default::default(), tick: 0, answered: None, preview_notes: None, timing: ScorerTiming::default(), pool: None }
+        LookaheadPlayer { cfg, fallback: MaxDamagePlayer::default(), est: Estimator::default(), table, rates, weigh_pool: None, weighed: None, last: None, fired: Fired::new(RULES), mask_fired: Fired::new(crate::masks::FIRED), scorer: None, scorer_counts: Fired::new(SCORER_COUNTS), requests: Default::default(), tick: 0, answered: None, preview_notes: None, timing: ScorerTiming::default(), pool: None }
     }
 
     /// The player with a caller's scorer in place of the built-in reward (contracts/SCORER.md): depth 1
@@ -1070,6 +1094,42 @@ impl LookaheadPlayer {
         let (f, w) = (self.cfg.filter.clone(), self.cfg.seenweight);
         self.table.get_or_insert_with(|| crate::sets::default_builds_seen(&f, w)).clone()
     }
+    /// Whether the table is weighed per battle (`teammates`, `decay` or `opggweight` given, no `builds`).
+    fn weighs(&self) -> bool {
+        self.cfg.builds.is_none() && (self.cfg.teammates > 0.0 || self.cfg.decay > 0.0 || self.cfg.opggweight.is_some())
+    }
+    /// `table`, or with `teammates`, `decay` or `opggweight` the pool's (else the shipped pool's) weighed for
+    /// Battle `b` (`sets::BuildTable::of_pool_weighed`: its preview six, today's date), kept while the
+    /// weighting stays the same.
+    fn table_for(&mut self, b: &Battle) -> Arc<BuildTable> {
+        if !self.weighs() {
+            return self.table();
+        }
+        let w = crate::sets::Weigh {
+            before: None,
+            day: (self.cfg.decay > 0.0).then(today),
+            decay: self.cfg.decay,
+            teammates: self.cfg.teammates,
+            preview: if self.cfg.teammates > 0.0 { b.sides[1].team.iter().filter_map(|m| m.preview.or(m.species)).collect() } else { Vec::new() },
+            opgg: self.cfg.opggweight,
+        };
+        if let Some((k, t)) = &self.weighed {
+            if *k == w {
+                return t.clone();
+            }
+        }
+        let t = Arc::new(match &self.weigh_pool {
+            Some(p) => BuildTable::of_pool_weighed(&p.0, &p.1, &p.2, &self.cfg.filter, self.cfg.seenweight, &w),
+            None => crate::sets::shipped_weighed(&self.cfg.filter, self.cfg.seenweight, &w),
+        });
+        self.weighed = Some((w, t.clone()));
+        t
+    }
+}
+
+/// Today's date (UTC) as days from 1970-01-01 (`decay`).
+fn today() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| (d.as_secs() / 86_400) as i64)
 }
 
 /// One side's choices at a State: `None` alone when it does not choose.
@@ -2649,12 +2709,12 @@ impl LookaheadPlayer {
 
     fn worlds_inner(&mut self, b: &Battle) -> (Vec<World>, Option<[bool; TEAM]>) {
         if self.cfg.worlds < 2 {
-            let table = self.table();
+            let table = self.table_for(b);
             let w = single_world(b, self.cfg.fill, &table, self.cfg.checks);
             let shown = opponent_three(b, self.cfg.fill).1;
             return (vec![w], Some(shown));
         }
-        let table = self.table();
+        let table = self.table_for(b);
         let key = mix(b.key, self.cfg.seed);
         let worlds = opponent_worlds_with(b, self.cfg.fill, &table, self.cfg.worlds as usize, self.rates.as_deref(), key, self.cfg.checks);
         // each fact dropped for a Pokemon, once per decision
@@ -3768,7 +3828,7 @@ impl LookaheadPlayer {
     /// (ties in that order); then the owner's rules cut those entries (`preview_rules`). (world, lead,
     /// weight), and what the rules removed.
     fn preview_worlds(&mut self, b: &Battle) -> (Vec<(World, u8, f64)>, PreviewCut) {
-        let table = self.table();
+        let table = self.table_for(b);
         let ws: Vec<World> = if self.cfg.worlds >= 2 {
             let key = mix(b.key, self.cfg.seed);
             let n = self.cfg.previewdraws.max(1) as usize;
@@ -4257,12 +4317,20 @@ impl Player for LookaheadPlayer {
         // the pool's table, unless a builds file was given
         if self.cfg.builds.is_none() && !teams.is_empty() {
             self.table = Some(crate::sets::builds_for_dated(teams, dates, &self.cfg.filter));
+            if self.weighs() {
+                self.weigh_pool = Some(Arc::new((teams.to_vec(), dates.to_vec(), vec![players::TeamSets::default(); teams.len()])));
+                self.weighed = None;
+            }
         }
     }
     fn use_pool_sets(&mut self, teams: &[[MonSpec; 6]], dates: &[Option<String>], sets: &[players::TeamSets]) {
         // the pool's table with its alternatives and live sightings (`seenweight`), unless a builds file was given
         if self.cfg.builds.is_none() && !teams.is_empty() {
             self.table = Some(crate::sets::builds_for_pool(teams, dates, sets, &self.cfg.filter, self.cfg.seenweight));
+            if self.weighs() {
+                self.weigh_pool = Some(Arc::new((teams.to_vec(), dates.to_vec(), sets.to_vec())));
+                self.weighed = None;
+            }
         }
     }
 }

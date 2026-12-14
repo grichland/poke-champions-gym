@@ -336,6 +336,103 @@ impl BuildTable {
         t.info.scaled = !whole;
         t.sorted()
     }
+    /// `of_pool` weighed for one battle (`Weigh`: `lookahead` options `teammates`, `decay` and `opggweight`,
+    /// and the accuracy audit's time split, env/tests/world_accuracy.rs). With every part of `w` off
+    /// (`Weigh::default()`) the same counts as `of_pool`. Counts are the weights times `SCALE` (rounded, at
+    /// least 1) unless every weight is a whole number. Not used by `lookahead` while its options are off.
+    pub fn of_pool_weighed(teams: &[[MonSpec; 6]], dates: &[Option<String>], sets: &[players::TeamSets], filter: &crate::teams::DateFilter, seenweight: f64, w: &Weigh) -> BuildTable {
+        let keep: Vec<usize> = if filter.is_none() { (0..teams.len()).collect() } else { filter.select(dates) };
+        // per species, its rows in the order first met (the order `of_pool` keeps within a species)
+        let mut rows: Vec<Vec<(MonSpec, f64)>> = vec![Vec::new(); SPECIES.len()];
+        let mut seen = 0u64;
+        let mut kept_dates: Vec<Option<String>> = Vec::new();
+        let decay = |age: i64| if w.decay > 0.0 { (-(age.max(0) as f64) / w.decay).exp() } else { 1.0 };
+        let ok_day = |d: Option<i64>| match w.before {
+            None => true,
+            Some(b) => d.map_or(false, |d| d < b),
+        };
+        for &i in &keep {
+            let ts = sets.get(i);
+            let tday = dates.get(i).cloned().flatten().and_then(|d| crate::teams::day_of(&d));
+            let ladder = ts.map_or(false, |t| t.ladder);
+            let weighted = ts.map_or(false, |t| t.weight.is_some()) && !ladder;
+            // its sightings: (day, brought mask); the counts alone when the days were not read
+            let sightings: Vec<(Option<i64>, u8)> = match ts {
+                Some(t) if t.sightings.len() as u32 == t.battles => t.sightings.clone(),
+                _ => Vec::new(),
+            };
+            let days: Vec<i64> = sightings.iter().filter_map(|s| s.0).collect();
+            // the time split: a dated team only when it was met (or, never met, dated) before the day
+            if w.before.is_some() && (tday.is_some() || !days.is_empty()) {
+                let first = days.iter().copied().min().or(tday);
+                if !ok_day(first) {
+                    continue;
+                }
+            }
+            // its latest day known by the battle: its latest sighting kept, else its date
+            let last = days.iter().copied().filter(|&d| ok_day(Some(d)) && w.day.map_or(true, |x| d <= x)).max().or(tday);
+            let age_factor = match (w.day, last) {
+                (Some(x), Some(l)) => decay(x - l),
+                _ => 1.0,
+            };
+            let base = if weighted { w.opgg.unwrap_or_else(|| ts.and_then(|t| t.weight).unwrap_or(1.0)) } else { ts.and_then(|t| t.weight).unwrap_or(1.0) };
+            let species: Vec<SpeciesId> = teams[i].iter().map(|s| s.species).collect();
+            let shared_all = species.iter().filter(|sp| w.preview.contains(sp)).count();
+            for m in 0..6 {
+                let plain = [(teams[i][m], 1.0)];
+                let alts: &[(MonSpec, f64)] = match ts {
+                    Some(t) if !t.members[m].is_empty() => &t.members[m],
+                    _ => &plain,
+                };
+                let mut extra = 0.0;
+                if let Some(t) = ts.filter(|t| t.ladder && seenweight > 0.0) {
+                    if sightings.is_empty() {
+                        if w.before.is_none() {
+                            extra = t.brought[m] as f64 * seenweight;
+                            seen += t.brought[m] as u64;
+                        }
+                    } else {
+                        for s in sightings.iter().filter(|s| s.1 & (1 << m) != 0 && ok_day(s.0)) {
+                            extra += seenweight * match (w.day, s.0) {
+                                (Some(x), Some(d)) => decay(x - d),
+                                _ => 1.0,
+                            };
+                            seen += 1;
+                        }
+                    }
+                }
+                let mate = if w.teammates > 0.0 && (ladder || weighted) {
+                    let own = w.preview.contains(&species[m]) as usize;
+                    1.0 + w.teammates * shared_all.saturating_sub(own) as f64
+                } else {
+                    1.0
+                };
+                let total = (base * age_factor + extra) * mate;
+                for (sp, share) in alts {
+                    let x = share * total;
+                    if x <= 0.0 || sp.nmoves == 0 || sp.species.0 as usize >= SPECIES.len() {
+                        continue;
+                    }
+                    let r = &mut rows[sp.species.0 as usize];
+                    match r.iter_mut().find(|c| same_build(&c.0, sp)) {
+                        Some(c) => c.1 += x,
+                        None => r.push((*sp, x)),
+                    }
+                }
+            }
+            kept_dates.push(dates.get(i).cloned().flatten());
+        }
+        let whole = rows.iter().flatten().all(|r| r.1.fract() == 0.0 && r.1 <= u32::MAX as f64);
+        let mut t = BuildTable::default();
+        for (s, x) in rows.iter().flatten() {
+            let c = if whole { *x as u32 } else { ((x * SCALE).round().min(u32::MAX as f64) as u32).max(1) };
+            t.add(s, c);
+        }
+        t.info = TableInfo::of_teams("pool", &kept_dates, filter);
+        t.info.seen = seen;
+        t.info.scaled = !whole;
+        t.sorted()
+    }
     /// `of` over the teams `filter` keeps (each team's date in `dates`, None undated).
     pub fn of_dated(teams: &[[MonSpec; 6]], dates: &[Option<String>], filter: &crate::teams::DateFilter) -> BuildTable {
         let keep: Vec<usize> = if filter.is_none() { (0..teams.len()).collect() } else { filter.select(dates) };
@@ -541,6 +638,45 @@ pub fn default_builds_seen(filter: &crate::teams::DateFilter, seenweight: f64) -
         c.remove(0);
     }
     c.push((key, t.clone()));
+    t
+}
+
+/// One battle's weighting of a pool's build table (`BuildTable::of_pool_weighed`). Every part off by default:
+/// then the table is `of_pool`'s.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Weigh {
+    /// the time split (the accuracy audit; not a `lookahead` option): only what is dated before this day
+    /// (days from 1970-01-01): undated teams kept, a dated team only when one of its recorded battles (none
+    /// recorded: its own date) is on an earlier day, and of its sightings only those of earlier days
+    pub before: Option<i64>,
+    /// the battle's day, which `decay` measures ages from (None: no decay)
+    pub day: Option<i64>,
+    /// `decay` D in days (0: off): a dated team's own count times exp(-age / D), its age the battle's day
+    /// less its latest sighting by then (else its date); each sighting times exp(-its age / D)
+    pub decay: f64,
+    /// `teammates` W (0: off): a ladder or weighted (op.gg) team's counts for a member, its own and its
+    /// sightings, times 1 + W x the species of the team other than the member's own that are in `preview`
+    pub teammates: f64,
+    /// the opponent's preview six (`teammates`)
+    pub preview: Vec<SpeciesId>,
+    /// `opggweight`: the own count of a team that gives a `weight` and is not a ladder team (op.gg's 3);
+    /// None: its weight
+    pub opgg: Option<f64>,
+}
+
+impl Weigh {
+    /// Whether any part acts.
+    pub fn is_off(&self) -> bool {
+        self.before.is_none() && (self.decay <= 0.0 || self.day.is_none()) && self.teammates <= 0.0 && self.opgg.is_none()
+    }
+}
+
+/// The shipped pool's table over the teams `filter` keeps, with live sightings at `seenweight`, weighed by
+/// `w` (`BuildTable::of_pool_weighed`; not cached).
+pub fn shipped_weighed(filter: &crate::teams::DateFilter, seenweight: f64, w: &Weigh) -> BuildTable {
+    let p = shipped_pool();
+    let mut t = BuildTable::of_pool_weighed(&p.teams, &p.dates, &p.sets, filter, seenweight, w);
+    t.info.from = "shipped";
     t
 }
 

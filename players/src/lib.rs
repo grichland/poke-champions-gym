@@ -95,6 +95,10 @@ pub struct TeamSets {
     /// the team's `weight` (None: not given, 1): a build table counts its sets that many times
     /// (0.9.0.dev15)
     pub weight: Option<f64>,
+    /// per recorded battle (`brings`, in order): its day (days from 1970-01-01, from the team's `battles`
+    /// list by battle id; None when not dated) and the members brought, one bit per slot. Read only by the
+    /// table's per-battle weighting (`env::sets::Weigh`: `lookahead` options `teammates` and `decay`)
+    pub sightings: Vec<(Option<i64>, u8)>,
 }
 
 impl TeamSets {

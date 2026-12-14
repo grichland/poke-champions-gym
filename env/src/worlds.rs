@@ -55,9 +55,11 @@
 //!   candidates its draws passed over, excluded now, over its three), as `c013-d0-r2`.
 //! - Evidence (`Checks`): the facts the Battle recorded about a Pokemon without a reveal
 //!   (`battle::facts`) exclude builds too, each kind only when its check is on. When no candidate that
-//!   passes the reveals passes every fact, facts are dropped one at a time in fact-bit order (`choice_lock`,
-//!   then the entry announcements in `battle::facts::ENTRY` order) until one passes; `Member::dropped` names
-//!   them.
+//!   passes the reveals passes every fact, the fewest facts that leave one candidate passing all the others
+//!   are dropped (ties: the lowest fact bits; `usable_facts`, 0.9.0.dev18); the item-effect facts
+//!   (`ITEM_FACTS`: Leftovers, Life Orb, Rocky Helmet, Sitrus Berry, Focus Sash) are never dropped: when no
+//!   candidate passes them the build drawn has its item replaced instead (`item_rehome`, `complete::rehome`).
+//!   `Member::dropped` names the facts dropped.
 //! - Speed (`Checks::speed`, `battle::speed`, `speedfix`): a build whose speed interval contradicts a turn's
 //!   order is excluded. When every candidate passing the other checks fails it: with `speedfix`, each world
 //!   draws among the candidates that pass the other checks (and Item Clause, then without) and can be
@@ -76,7 +78,13 @@
 //!   the damage facts it cannot explain; soft (default) each multiplies its count in the draws by
 //!   `damage::SOFT` (`Strata`); `Checks::damage_hard` excludes it (`Exclusion::Damage`). When no candidate
 //!   passing the other checks explains them all, `damage_hard` excludes nothing and the facts are named
-//!   dropped (soft: the factors still count the facts each fails).
+//!   dropped (soft: the factors still count the facts each fails). `Checks::likelihood` (off by default):
+//!   soft, each fact weighs a build by the share of the 16 rolls that give the hit, at least `damage::SOFT`
+//!   (`damage::likelihood`).
+//! - Archetypes (`Checks::archetype`, off by default): within an item the strata order the builds by the
+//!   attacking class of their moves (none, physical, special, both), then by move set, each group by its
+//!   summed count, then the spreads by count (`Strata::new`), so that evenly spaced points reach the move
+//!   sets before the spreads; a candidate's expected share of the worlds is its count share either way.
 //!
 //! To add a check: record its fact in `battle::facts` (a bit, the events that set it, where it stays
 //! silent), give it an `Exclusion` kind and a `Checks` switch here, test it in `fact_excludes`, and add its
@@ -205,6 +213,14 @@ pub struct Checks {
     /// the factor on the weight of a world whose three does not hold exactly one Mega Stone holder, 0..=1
     /// (`one_mega`; 1 off; a rule, not evidence: `checks` leaves it; 0.9.0.dev14)
     pub theirmega: f64,
+    /// the strata grouped by archetype within an item (`Strata::new`; option `archetype`, default off): the
+    /// item's builds by attacking class of their moves, then by move set, then spread by count, so that the
+    /// worlds' points cover the move sets before the spreads (world-accuracy branch, 14 Dec 2026)
+    pub archetype: bool,
+    /// with `damage` (soft): a build's count in the draws times, per damage fact, the share of the 16 rolls
+    /// that give the hit, at least `damage::SOFT` (`damage::likelihood`; option `likelihood`, default off),
+    /// instead of `SOFT` per fact failed and 1 per fact met
+    pub likelihood: bool,
 }
 
 impl Checks {
@@ -227,6 +243,8 @@ impl Checks {
         damage: false,
         damage_hard: false,
         theirmega: THEIRMEGA_DEFAULT,
+        archetype: false,
+        likelihood: false,
     };
     pub const ALL: Checks = Checks {
         choice_lock: true,
@@ -246,6 +264,8 @@ impl Checks {
         damage: true,
         damage_hard: false,
         theirmega: THEIRMEGA_DEFAULT,
+        archetype: false,
+        likelihood: false,
     };
     /// The default of 0.9.0.dev11 and dev12: without the evidence of 0.9.0.dev13
     /// (`speed_one=0,scarf=0,speedhp=0,damage=0`) and with 0.9.0.dev14's `theirmega` off (`theirmega=1`).
@@ -763,6 +783,23 @@ pub(crate) struct Strata {
     scale: Vec<f64>,
 }
 
+/// A build's attacking class (`Checks::archetype`): 0 no damaging move, 1 physical only, 2 special only, 3
+/// both.
+fn attack_class(c: &MonSpec) -> u8 {
+    c.moves[..(c.nmoves as usize).min(4)].iter().fold(0, |k, m| match m.data().category {
+        Category::Physical => k | 1,
+        Category::Special => k | 2,
+        _ => k,
+    })
+}
+
+/// A build's moves in id order (`Checks::archetype`).
+fn sorted_moves(c: &MonSpec) -> Vec<MoveId> {
+    let mut v = c.moves[..(c.nmoves as usize).min(4)].to_vec();
+    v.sort();
+    v
+}
+
 /// Most steps of a draw's chain before the candidates that pass share its last point by count.
 const CHAIN: usize = 64;
 
@@ -770,7 +807,7 @@ impl Strata {
     /// `holds`: per world number, (whether it holds this preview index, its weight, its hash: (completion
     /// mask, draw number)); `key` the draws' key; `scale` per candidate, the factor on its count in the draws
     /// (the damage facts' down-weighting; 1 each otherwise), not in the order.
-    pub(crate) fn new(cs: &[Cand], holds: &[(bool, f64, u64)], key: u64, slot: u8, scale: &[f64]) -> Strata {
+    pub(crate) fn new(cs: &[Cand], holds: &[(bool, f64, u64)], key: u64, slot: u8, scale: &[f64], archetype: bool) -> Strata {
         let mut by_item: Vec<(ItemId, u64, usize)> = Vec::new();
         for (k, c) in cs.iter().enumerate() {
             match by_item.iter_mut().find(|x| x.0 == c.spec.item) {
@@ -780,10 +817,41 @@ impl Strata {
         }
         let rank = |it: ItemId| by_item.iter().find(|x| x.0 == it).map_or((0, 0), |x| (x.1, x.2));
         let mut order: Vec<usize> = (0..cs.len()).collect();
-        order.sort_by(|&a, &b| {
-            let (ra, rb) = (rank(cs[a].spec.item), rank(cs[b].spec.item));
-            rb.0.cmp(&ra.0).then(ra.1.cmp(&rb.1)).then(a.cmp(&b))
-        });
+        if archetype {
+            // within an item: by attacking class (summed count), then by move set (summed count), then the
+            // table's order; ties by the first met
+            let class: Vec<u8> = cs.iter().map(|c| attack_class(&c.spec)).collect();
+            let moveset: Vec<Vec<MoveId>> = cs.iter().map(|c| sorted_moves(&c.spec)).collect();
+            // per candidate: (summed count, first index) of its item's builds of its class, and of its move set
+            let mut keys: Vec<((u64, usize), (u64, usize), (u64, usize))> = Vec::with_capacity(cs.len());
+            for k in 0..cs.len() {
+                let it = cs[k].spec.item;
+                let (mut c1, mut f1, mut c2, mut f2) = (0u64, usize::MAX, 0u64, usize::MAX);
+                for j in 0..cs.len() {
+                    if cs[j].spec.item != it {
+                        continue;
+                    }
+                    if class[j] == class[k] {
+                        c1 += cs[j].count.max(1) as u64;
+                        f1 = f1.min(j);
+                    }
+                    if moveset[j] == moveset[k] {
+                        c2 += cs[j].count.max(1) as u64;
+                        f2 = f2.min(j);
+                    }
+                }
+                keys.push((rank(it), (c1, f1), (c2, f2)));
+            }
+            order.sort_by(|&a, &b| {
+                let (ka, kb) = (&keys[a], &keys[b]);
+                kb.0 .0.cmp(&ka.0 .0).then(ka.0 .1.cmp(&kb.0 .1)).then(kb.1 .0.cmp(&ka.1 .0)).then(ka.1 .1.cmp(&kb.1 .1)).then(kb.2 .0.cmp(&ka.2 .0)).then(ka.2 .1.cmp(&kb.2 .1)).then(a.cmp(&b))
+            });
+        } else {
+            order.sort_by(|&a, &b| {
+                let (ra, rb) = (rank(cs[a].spec.item), rank(cs[b].spec.item));
+                rb.0.cmp(&ra.0).then(ra.1.cmp(&rb.1)).then(a.cmp(&b))
+            });
+        }
         let w = |k: usize| cs[k].count.max(1) as f64 * scale.get(k).copied().unwrap_or(1.0);
         let total: f64 = order.iter().map(|&k| w(k)).sum();
         let mut run = 0.0;
@@ -1066,7 +1134,10 @@ fn prep<'a>(b: &Battle, table: &'a BuildTable, given: &dyn Fn(u8) -> bool, check
         let mut down = 0;
         if !dmg[i].is_empty() {
             for k in 0..n {
-                if !checks.damage_hard && fails[i][k] > 0 {
+                if !checks.damage_hard && checks.likelihood {
+                    // the share of the rolls that give each hit (a fact failed: `SOFT`, as below)
+                    sc[k] *= crate::damage::likelihood(b, &dmg[i], i as u8, &eff_spec(cands[i], &speed[i], k));
+                } else if !checks.damage_hard && fails[i][k] > 0 {
                     sc[k] *= crate::damage::SOFT.powi(fails[i][k] as i32);
                 }
             }
@@ -1150,7 +1221,7 @@ pub fn worlds(b: &Battle, table: &BuildTable, n: usize, rates: Option<&Rates>, k
     let strata: Vec<Strata> = (0..6u8)
         .map(|i| {
             let holds: Vec<(bool, f64, u64)> = seq.iter().map(|&(ci, j)| (comps[ci].slots.contains(&i), comps[ci].weight / per[ci] as f64, mix(comps[ci].mask(), j as u64))).collect();
-            Strata::new(cands[i as usize], &holds, key, i, &scale[i as usize])
+            Strata::new(cands[i as usize], &holds, key, i, &scale[i as usize], checks.archetype)
         })
         .collect();
     let mut out = Vec::with_capacity(per.iter().sum());

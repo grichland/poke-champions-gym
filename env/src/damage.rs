@@ -281,3 +281,28 @@ pub fn range(b: &Battle, f: &DamageFact, slot: u8, c: &MonSpec) -> Option<(u32, 
 pub fn failures(b: &Battle, facts: &[DamageFact], slot: u8, c: &MonSpec) -> u32 {
     facts.iter().filter(|f| fits(b, f, slot, c) == Some(false)).count() as u32
 }
+
+/// The share of the 16 damage rolls (85% to 100%) with which candidate build `c` of opposing preview index
+/// `slot` gives the hit of fact `f` (`range`; the rolls laid evenly between the estimate's lowest and highest,
+/// rounded down); None without a verdict. A hit the range fits by its ends only counts one roll.
+pub fn roll_share(b: &Battle, f: &DamageFact, slot: u8, c: &MonSpec) -> Option<f64> {
+    let (min, max, lo, hi) = range(b, f, slot, c)?;
+    let fits = max as i64 >= lo && hi.map_or(true, |hi| min as i64 <= hi);
+    if !fits {
+        return Some(0.0);
+    }
+    let n = (0..16)
+        .filter(|&r| {
+            let d = min as i64 + ((max as i64 - min as i64) * r) / 15;
+            d >= lo && hi.map_or(true, |hi| d <= hi)
+        })
+        .count();
+    Some(n.max(1) as f64 / 16.0)
+}
+
+/// `Checks::likelihood`: the factor on candidate `c`'s count in the draws from the damage facts `facts`, the
+/// product over the facts with a verdict of its roll share (`roll_share`), each at least `SOFT` (a fact it
+/// fails counts `SOFT`, as without the option).
+pub fn likelihood(b: &Battle, facts: &[DamageFact], slot: u8, c: &MonSpec) -> f64 {
+    facts.iter().filter_map(|f| roll_share(b, f, slot, c)).map(|x| x.max(SOFT)).product()
+}

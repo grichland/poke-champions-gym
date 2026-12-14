@@ -219,7 +219,7 @@ pub fn versions(inp: &VersionsIn, table: &BuildTable, brings: Option<&Brings>, o
     let strata: Vec<Strata> = (0..6u8)
         .map(|i| {
             let cs = table.get(inp.roster[i as usize]);
-            Strata::new(cs, &holds, key, i, &vec![1.0; cs.len()])
+            Strata::new(cs, &holds, key, i, &vec![1.0; cs.len()], false)
         })
         .collect();
     let limit = if opts.clause { inp.ruleset.item_clause } else { 0 };
