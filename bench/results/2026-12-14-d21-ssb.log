@@ -1,0 +1,16 @@
+== 2026-12-14T10:17:25  [C:\Users\grich\Code\poke-champions-gym]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d21-ssb.sh
+   Compiling env v0.1.0 (C:\Users\grich\Code\poke-champions-gym\env)
+    Finished `release` profile [optimized + debuginfo] target(s) in 6.64s
+     Running tests\search_speed.rs (target\release\build\env/5b6ffc48db5167ef\out\search_speed-5b6ffc48db5167ef.exe)
+
+running 6 tests
+test every_opposing_switch_is_kept ... ok
+test moves_are_still_pruned ... ok
+test our_switches_are_kept_when_asked ... ok
+test cached_batches_keep_the_invariants ... ok
+test the_options ... ok
+test the_cache_changes_only_the_positions ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 50.30s
+
+== exit 0 after 58 s

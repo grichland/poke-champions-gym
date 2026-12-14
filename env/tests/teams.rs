@@ -12,11 +12,13 @@ fn shipped_text() -> String {
 #[test]
 fn shipped_pool_is_all_accepted() {
     let p = TeamPool::from_json_strict(&shipped_text()).unwrap();
-    // 869 undated teams, then 490 dated pcsa-ladder teams of 4-9 Dec 2026 with build alternatives and brings
-    // and 26 dated op.gg teams at weight 3 (0.9.0.dev17; 874 and 352 ladder teams of 4-7 Dec in 0.9.0.dev15;
+    // 869 undated teams, then 990 dated pcsa-ladder teams of 4-14 Dec 2026 with build alternatives and brings
+    // and 26 dated op.gg teams at weight 3 (0.9.0.dev21; 655 ladder teams of 4-11 Dec in 0.9.0.dev20's pool
+    // (1,550 teams); 490 ladder teams of 4-9 Dec in 0.9.0.dev17's pool (1,385 teams); 874 and 352 ladder teams
+    // of 4-7 Dec in 0.9.0.dev15;
     // 153 plain ladder teams of 4-5 Dec in 0.9.0.dev13, 144 in 0.9.0.dev11)
-    assert_eq!((p.teams.len(), p.file_count, p.errors.len()), (1385, 1385, 0));
-    assert_eq!(p.file_index, (0..1385).collect::<Vec<_>>());
+    assert_eq!((p.teams.len(), p.file_count, p.errors.len()), (1885, 1885, 0));
+    assert_eq!(p.file_index, (0..1885).collect::<Vec<_>>());
 }
 
 /// The shipped pool's 869 plain teams (one plain list per line) as a pool of their own: no weight, no

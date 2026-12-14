@@ -43,16 +43,18 @@ def test_shipped_pool_accepted_fast():
     t0 = time.perf_counter()
     n, errs = cg.check_teams(TEAMS)
     dt = time.perf_counter() - t0
-    # 869 undated teams, then 490 dated pcsa-ladder teams of 4-9 Dec 2026 in pcsa's O format (build
-    # alternatives, brings) and 26 dated op.gg teams at weight 3 (0.9.0.dev17; 874 and 352 ladder teams of 4-7
-    # Dec in 0.9.0.dev15; 153 plain ladder teams of 4-5 Dec in 0.9.0.dev13, 144 in 0.9.0.dev11)
-    assert (n, errs) == (1385, []), (n, errs[:3])
+    # 869 undated teams, then 990 dated pcsa-ladder teams of 4-14 Dec 2026 in pcsa's O format (build
+    # alternatives, brings) and 26 dated op.gg teams at weight 3 (0.9.0.dev21; 655 ladder teams of 4-11 Dec in
+    # 0.9.0.dev20's pool (1,550 teams); 490 ladder teams of 4-9 Dec in 0.9.0.dev17's pool (1,385 teams); 874 and
+    # 352 ladder teams of 4-7 Dec in 0.9.0.dev15; 153 plain ladder teams of 4-5 Dec in 0.9.0.dev13, 144 in
+    # 0.9.0.dev11)
+    assert (n, errs) == (1885, []), (n, errs[:3])
     assert dt < 1.0, dt
     with open(TEAMS, encoding="utf-8") as f:
-        assert cg.check_teams(f.read()) == (1385, [])
+        assert cg.check_teams(f.read()) == (1885, [])
     env = cg.BatchEnv(TEAMS, 2)
-    assert env.team_count == 1385 and env.team_file_count == 1385 and env.team_errors == []
-    assert env.team_file_index == list(range(1385))
+    assert env.team_count == 1885 and env.team_file_count == 1885 and env.team_errors == []
+    assert env.team_file_index == list(range(1885))
 
 
 def _bad_teams():
@@ -174,7 +176,7 @@ def test_dropped_teams_have_reasons():
 # the ingest alone gives dafab058..., 6aa52f0c..., b6b2e0a1...; live 51f17326..., f6b02d8d..., 9430cf7f...;
 # 0.9.0.dev11's pool still gives 7f0209a1..., 501499cf..., 68bc6dd8...; live c9805859..., 080dd946...,
 # 96c57f56...).
-# Since 0.9.0.dev15 the shipped pool (1252 teams; 1385 since 0.9.0.dev17) draws by its teams' own weights
+# Since 0.9.0.dev15 the shipped pool (1252 teams; 1385 since 0.9.0.dev17; 1550 since 0.9.0.dev20; 1885 since 0.9.0.dev21) draws by its teams' own weights
 # (op.gg teams at 3), so the unweighted stream is pinned on its plain teams as a pool of their own (_plain_file;
 # the same 874 as in 0.9.0.dev13, 42 sets repaired then, so not dev1's 36ffd2e9..., 3cbb022a..., 92a6e3ed...;
 # live 6c07566e..., 2f41065d..., d8944d5f...). The 1027-team pool's values above were 41944fed... (seed 7), bc5a18fd... (123),
@@ -229,10 +231,11 @@ GOLDEN_LIVE = {
 
 # the shipped pool as it draws by default, seed 7: the rows-first order and the live order, the same at one
 # thread and at four. Re-pinned for 0.9.0.dev17's pool (1,385 teams); 0.9.0.dev15's 1252-team pool gave
-# 6ed5c8ca... and 393585f5....
+# 6ed5c8ca... and 393585f5.... Re-pinned for 0.9.0.dev21's pool (1,885 teams; never pinned on 0.9.0.dev20's);
+# 0.9.0.dev17's pool (1,385 teams) gave 65cf095c... and e1c0576c....
 GOLDEN_SHIPPED = {
-    False: "65cf095ce20ef7443020a1ca7d8fd01b040d35d606e478feff61052b79a86bbe",
-    True: "e1c0576c901e669290ccb0322da417060d206b6c250cd765339dd55742e2c39a",
+    False: "ea137275e9689160ceab1a99ebf3f826b6a538217ae3227d669e810d090b07a8",
+    True: "745e0d895479bebf6d9bec329cdd21abe953de2224adfc9ce003d931786bc3a5",
 }
 
 
@@ -262,15 +265,15 @@ def test_shipped_stream_pinned():
 
 def test_weights_are_validated():
     # weights given replace the shipped teams' own
-    n = 1385
+    n = 1885
     good = [1.0] * n
     cases = [
-        ([1.0] * 5, "5 weights for 1385 teams"),
+        ([1.0] * 5, "5 weights for 1885 teams"),
         (good[:-1] + [-1.0], "negative"),
-        (good[:-1] + [float("nan")], "team 1384 is NaN"),
-        (good[:-1] + [float("inf")], "team 1384 is inf"),
+        (good[:-1] + [float("nan")], "team 1884 is NaN"),
+        (good[:-1] + [float("inf")], "team 1884 is inf"),
         ([0.0] * n, "no accepted team has a positive weight"),
-        ([0.0] * (n - 1) + [2.0], "only team 1384"),
+        ([0.0] * (n - 1) + [2.0], "only team 1884"),
         (["a"] * n, "need numbers"),
         ((good, [0.0] * n), "team_weights[1]: no accepted team"),
         (([1.0] + [0.0] * (n - 1), [1.0] + [0.0] * (n - 1)), "the second seat can draw only team 0"),
@@ -299,7 +302,7 @@ def test_weighted_draws_follow_weights():
     """The agent's seat draws team 5 with weight 0.6 (agent seat alternating by game); the other seat
     draws uniformly among the rest (the weights given replace the shipped teams' own); a second file index map
     is honoured when teams are dropped."""
-    n = 1385
+    n = 1885
     w_agent = [0.4 / (n - 1)] * n
     w_agent[5] = 0.6
     agent = [g % 2 for g in range(2048)]

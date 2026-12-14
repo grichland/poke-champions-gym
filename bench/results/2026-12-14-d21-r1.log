@@ -1,0 +1,214 @@
+== 2026-12-14T10:23:32  [C:\Users\grich\Code\poke-champions-gym]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d21-r1.sh
+   Compiling env v0.1.0 (C:\Users\grich\Code\poke-champions-gym\env)
+    Finished `release` profile [optimized + debuginfo] target(s) in 33.56s
+     Running unittests src\lib.rs (target\release\build\env/60895038aac9b5e0\out\env-60895038aac9b5e0.exe)
+
+running 43 tests
+test coherence::tests::choice_and_assault_vest_with_status_moves ... ok
+test coherence::tests::attacks_with_no_investment ... ok
+test coherence::tests::nature_lowers_the_only_attacking_stat ... ok
+test coherence::tests::nature_raises_a_stat_with_no_points ... ok
+test coherence::tests::nature_raises_an_unused_stat ... ok
+test coherence::tests::points_in_an_unused_stat ... ok
+test complete::tests::bulky_sets_are_support ... ok
+test complete::tests::moves_match_by_function ... ok
+test complete::tests::spreads_are_legal ... ok
+test doubles::live::board::tests::cg_order_sorts_the_leads_and_the_rest ... ok
+test doubles::live::picker::tests::only_the_three_names_are_built_in ... ok
+test doubles::live::picker::tests::random_picks_are_four_distinct ... ok
+test complete::tests::ditto_has_one_move ... ok
+test doubles::tests::per_seat_constructor_refuses ... ok
+test doubles::tests::per_seat_builtins_answer_inside_the_mask ... ok
+test doubles::tests::per_seat_restore_plays_on_as_the_original ... ok
+test doubles::tests::random_games_run_and_threads_agree ... ok
+test doubles::twin::tests::twins_long ... ignored
+test doubles::twin::tests::twins_see_the_same ... ok
+test from_battle::tests::a_guess_against_the_shown_item_is_counted_unless_items_may_move ... ok
+test from_battle::tests::a_mega_ability_needs_its_stone ... ok
+test from_battle::tests::a_megas_shown_ability_is_not_the_brought_one ... ok
+test from_battle::tests::a_revealed_move_outside_four_guessed_falls_back ... ok
+test from_battle::tests::duplicate_guessed_moves_are_counted ... ok
+test lookahead::playouts::tests::an_options_score_is_the_blend_over_its_worlds ... ok
+test lookahead::playouts::tests::halving_keeps_the_better_half_rounded_up ... ok
+test lookahead::tests::a_build_must_agree_with_the_reveals ... ok
+test lookahead::tests::a_pokemon_is_worth_its_hp_and_standing ... ok
+test lookahead::tests::a_reason_is_at_most_200_characters ... ok
+test lookahead::tests::gains_are_discounted_and_losses_are_not ... ok
+test ruleset::tests::embedded_rulesets_read ... ok
+test ruleset::tests::files_made_against_other_tables_or_changed_handlers_are_refused ... ok
+test ruleset::tests::generated_teams_from_the_legal_sets ... ok
+test ruleset::tests::overrides_applied_or_refused ... ok
+test ruleset::tests::overrides_reach_the_state ... ok
+test ruleset::tests::team_problems ... ok
+test speedfix::tests::check_both_ways ... ok
+test speedfix::tests::freed_points_go_to_hp ... ok
+test speedfix::tests::nature_change ... ok
+test speedfix::tests::same_nature_smallest_change ... ok
+test speedfix::tests::scarf_fallback ... ok
+test speedfix::tests::speed_ties ... ok
+test doubles::tests::per_seat_random_pairs_stay_legal_and_threads_agree ... ok
+
+test result: ok. 42 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.74s
+
+     Running tests\evidence.rs (target\release\build\env/15f873f81d9b64a6\out\evidence-15f873f81d9b64a6.exe)
+
+running 6 tests
+test an_item_fact_is_never_dropped_the_item_is_replaced ... ok
+test each_fact_excludes_only_builds_it_contradicts ... ok
+test a_fact_that_leaves_no_build_is_dropped_and_reported ... ok
+test options_switch_the_checks ... ok
+test only_the_needed_facts_are_dropped ... ok
+test speed_ties_weigh_and_three_one_way_are_repaired ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests\evidence_dev13.rs (target\release\build\env/45812f46d7c159d3\out\evidence_dev13-45812f46d7c159d3.exe)
+
+running 9 tests
+test battle_size ... ok
+test case_1_dragapult_outsped_a_scarf_garchomp ... ok
+test case_3_primarina_took_37_percent ... ok
+test damage_check_attacker_abilities ... ok
+test damage_check_verdicts ... ok
+test estimate_iron_ball_and_unnerve ... ok
+test case_4_gyarados_earthquake_and_lucario ... ok
+test scarf_fallback_respects_the_choice_lock ... ok
+test options_and_old_behaviour ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests\evidence_items.rs (target\release\build\env/f89ecb67977dd50f\out\evidence_items-f89ecb67977dd50f.exe)
+
+running 6 tests
+test leftovers_fact_excludes_leftovers_only ... ok
+test item_facts_have_their_own_exclusion_kinds_before_item_clause ... ok
+test life_orb_facts_and_the_abilities_that_explain_them ... ok
+test rocky_helmet_fact_excludes_rocky_helmet_only ... ok
+test sitrus_and_sash_facts_exclude_their_item_only ... ok
+test switches_mask_their_facts ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\from_battle.rs (target\release\build\env/b48990f342db65a2\out\from_battle-b48990f342db65a2.exe)
+
+running 4 tests
+test built_states_keep_ability_counters ... ok
+test built_states_match_the_truth ... ok
+test stale_replace_after_a_refusal_offers_what_the_battle_offers ... ok
+test built_states_on_mechanics_pools ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.74s
+
+     Running tests\labels.rs (target\release\build\env/5f0ebd51814d369d\out\labels-5f0ebd51814d369d.exe)
+
+running 2 tests
+test locked_opponents_are_forced ... ok
+test labels_match_what_was_played ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.20s
+
+     Running tests\masks.rs (target\release\build\env/018eece614820d1c\out\masks-018eece614820d1c.exe)
+
+running 22 tests
+test a_closed_move_is_not_searched ... ok
+test a_fallback_answer_stays_open ... ok
+test a_turn_without_an_action_leaves_the_run ... ok
+test hazards_weather_and_terrain_already_up ... ok
+test emergency_exit_and_eject_button_count ... ok
+test moves_that_do_nothing ... ok
+test never_all_closed ... ok
+test live_nasty_plot_into_sucker_punch ... ok
+test options_parse_and_bad_values_are_refused ... ok
+test pivots_count_towards_the_switch_limit ... ok
+test protect_twice ... ok
+test setup_and_recovery_runs ... ok
+test setup_into_a_knockout ... ok
+test setup_into_sucker_punch ... ok
+test status_free_mirrors ... ok
+test status_that_cannot_land ... ok
+test switches_in_a_row_and_a_replacement ... ok
+test the_same_move_against_a_new_target_starts_a_new_run ... ok
+test the_same_move_needs_another_move_open ... ok
+test the_same_move_with_its_mega_copy ... ok
+test wasted_self_moves ... ok
+test no_closed_action_is_played ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.05s
+
+     Running tests\preview_rules.rs (target\release\build\env/64065ca788b6f73d\out\preview_rules-64065ca788b6f73d.exe)
+
+running 10 tests
+test a_cut_to_weight_zero_changes_nothing ... ok
+test both_off_is_the_preview_as_before ... ok
+test previewmega_leaves_out_the_threes_without_a_holder ... ok
+test previewmega_without_a_holder_changes_nothing ... ok
+test the_options_parse ... ok
+test previewmega_with_one_world ... ok
+test the_turn_search_is_unchanged ... ok
+test theirlead_keeps_the_entries_it_leads ... ok
+test theirlead_with_two_present_lets_either_lead ... ok
+test the_playouts_use_the_entries_kept ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.49s
+
+     Running tests\scorer.rs (target\release\build\env/3e8cfad424a3f083\out\scorer-3e8cfad424a3f083.exe)
+
+running 10 tests
+test a_scorer_searches_one_turn ... ok
+test a_panic_keeps_the_scorer ... ok
+test a_searched_step_gives_the_real_next_observation ... ok
+test an_interrupt_is_not_counted ... ok
+test a_scripted_scorer_gives_the_scores_by_hand ... ok
+test history_and_lines_played_on ... ok
+test played_on_to_the_next_turn_request_in_both_orders ... FAILED
+test reply_odds_and_the_blend_by_hand ... ok
+test the_material_scorer_plays_games ... ok
+test history_store_on_a_rerun_and_both_seats ... ok
+
+failures:
+
+---- played_on_to_the_next_turn_request_in_both_orders stdout ----
+replace before rows false: compared 2747 turn requests (624 through replacements) and 328 replace requests of ours between, under a disguise 10, differences 0
+replace before rows true: compared 2875 turn requests (616 through replacements) and 330 replace requests of ours between, under a disguise 4, differences 2
+  rbr true seed 0 ep 17 replace after step 2: Battle differs
+  rbr true seed 0 ep 17 replace after step 2: arrays differ: ["mask"]
+
+thread 'played_on_to_the_next_turn_request_in_both_orders' (8412) panicked at env\tests\scorer.rs:530:9:
+2 differences
+
+
+failures:
+    played_on_to_the_next_turn_request_in_both_orders
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.80s
+
+error: test failed, to rerun pass `-p env --test scorer`
+     Running tests\scorer_rewardmix.rs (target\release\build\env/8e7d9a1904279fc6\out\scorer_rewardmix-8e7d9a1904279fc6.exe)
+
+running 6 tests
+test a_finished_game_keeps_its_end_value ... ok
+test a_tiny_mix_keeps_the_choice ... ok
+test at_one_the_values_do_not_count ... ok
+test the_notes_carry_both_parts ... ok
+test the_same_positions_and_steps ... ok
+test the_cache_and_the_threads_change_nothing ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.47s
+
+     Running tests\theirmega.rs (target\release\build\env/a55e049c3255e04a\out\theirmega-a55e049c3255e04a.exe)
+
+running 8 tests
+test a_revealed_mega_counts_once ... ok
+test nothing_changes_without_a_world_of_one ... ok
+test the_item_shown_wins_over_the_build ... ok
+test the_option_parses ... ok
+test off_changes_nothing ... ok
+test worlds_without_exactly_one_holder_weigh_w ... ok
+test zero_leaves_them_out ... ok
+test the_player_notes_and_counts_it ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+error: 1 target failed:
+    `-p env --test scorer`
+== exit 101 after 102 s

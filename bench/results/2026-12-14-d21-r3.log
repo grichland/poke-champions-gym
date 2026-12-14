@@ -1,0 +1,135 @@
+== 2026-12-14T10:29:30  [C:\Users\grich\Code\poke-champions-gym]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d21-r3.sh
+   Compiling env v0.1.0 (C:\Users\grich\Code\poke-champions-gym\env)
+    Finished `release` profile [optimized + debuginfo] target(s) in 32.63s
+     Running tests\game.rs (target\release\build\env/40f7a308a73fae3b\out\game-40f7a308a73fae3b.exe)
+
+running 2 tests
+test forks_with_other_seeds_diverge ... ok
+test snapshot_and_same_seed_fork_continue_identically ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests\map_some_games.rs (target\release\build\env/fe1121acb9b4ec6c\out\map_some_games-fe1121acb9b4ec6c.exe)
+
+running 1 test
+test subsets_match_the_full_map ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+     Running tests\mechanics.rs (target\release\build\env/05dc5146a70fc814\out\mechanics-05dc5146a70fc814.exe)
+
+running 13 tests
+test abilities_changed_kept_and_restored ... ok
+test called_and_copied_moves ... ok
+test charges_with_delayed_attacks_and_self_hits ... ok
+test field_and_side_counts ... ok
+test imprison_with_copied_moves ... ok
+test item_moves_and_abilities ... ok
+test items_abilities_and_types_exchanged ... ok
+test pp_and_volatiles ... ok
+test stages_swapped_and_reset ... ok
+test trapping_abilities_never_shown_are_refused ... ok
+test traps_and_self_locks ... ok
+test write_pools ... ignored
+test turn_end_before_the_turn_row ... ok
+
+test result: ok. 12 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.51s
+
+     Running tests\observe.rs (target\release\build\env/70d4fd4553450c7f\out\observe-70d4fd4553450c7f.exe)
+
+running 4 tests
+test manual_pickers_wait_at_preview ... ok
+test batch_entries_equal_single_observations ... ok
+test wrong_lengths_are_refused ... ok
+test random_picks_do_not_depend_on_threads ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
+
+     Running tests\oracle.rs (target\release\build\env/0f14a50a21514c96\out\oracle-0f14a50a21514c96.exe)
+
+running 9 tests
+test bad_sets_fall_back_and_are_counted ... ok
+test a_revealed_move_left_out_is_counted ... ok
+test damage_and_speed_come_from_the_truth ... ok
+test game_views_equal_the_batch_oracle ... ok
+test oracle_mask_length_is_checked ... ok
+test off_is_unchanged_and_nothing_stays ... ok
+test oracle_stats_are_the_other_seats_own_stats ... ok
+test revealed_battle_agrees_with_the_state ... ok
+test true_sets_give_the_oracle_arrays ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.33s
+
+     Running tests\ports.rs (target\release\build\env/99e5fac3baf381cf\out\ports-99e5fac3baf381cf.exe)
+
+running 4 tests
+test best_matchup_rules_fire ... ok
+test disciplined_rules_fire ... ok
+test endgame_rules_fire ... ok
+test pilot_rules_fire_on_their_pools ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.40s
+
+     Running tests\replace_order.rs (target\release\build\env/4393111325401dbf\out\replace_order-4393111325401dbf.exe)
+
+running 3 tests
+test both_orders_give_the_same_battles_on_the_shipped_pool ... ok
+test live_order_checks_hold ... ok
+test both_orders_give_the_same_battles_on_the_mechanics_pools ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+
+     Running tests\restore.rs (target\release\build\env/f568df879aa565eb\out\restore-f568df879aa565eb.exe)
+
+running 5 tests
+test restore_into_a_game_its_pickers_just_started ... ok
+test restore_refuses_what_it_cannot_do ... ok
+test restored_games_pass_every_check ... ok
+test restoring_leaves_the_other_slots_alone ... ok
+test same_save_and_seed_give_the_same_game_in_any_slot_and_thread_count ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.14s
+
+     Running tests\sets_mega.rs (target\release\build\env/8049f69d5a5db3c2\out\sets_mega-8049f69d5a5db3c2.exe)
+
+running 1 test
+test a_megas_shown_ability_keeps_the_common_build ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s
+
+     Running tests\speed_check.rs (target\release\build\env/19ed26e7e2e5a46f\out\speed_check-19ed26e7e2e5a46f.exe)
+
+running 3 tests
+test speed_chain_agrees ... ok
+test worlds_use::excludes_and_repairs ... ok
+test speed_facts_keep_truth ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+     Running tests\style_pilots.rs (target\release\build\env/8da5a421556eb075\out\style_pilots-8da5a421556eb075.exe)
+
+running 12 tests
+test c1_takes_a_free_ko ... ok
+test c2_switches_out_of_a_ko ... ok
+test c3_drops_moves_that_do_nothing ... ok
+test filled_no_item_is_not_an_unburden_loss ... ok
+test c4_never_protects_twice_in_a_row ... ok
+test hidden_information_only_with_oracle ... ok
+test names_and_options ... ok
+test plain_names_unchanged_by_the_wrapper ... ok
+test pool_view_fills_unrevealed_sets_and_keeps_revealed_ones ... ok
+test legal_with_every_check_across_pools_and_replace_orders ... ok
+test usage_table_counts_the_pool ... ok
+test same_choices_for_any_thread_count ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.79s
+
+     Running tests\threads.rs (target\release\build\env/b654dc91fd76d52a\out\threads-b654dc91fd76d52a.exe)
+
+running 2 tests
+test threads_give_the_same_checks ... ok
+test threads_give_the_same_games ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.08s
+
+== exit 0 after 98 s

@@ -1,0 +1,11 @@
+== 2026-12-14T10:18:26  [C:\Users\grich\Code\poke-champions-gym]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d21-ssa.sh
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.02s
+     Running tests\search_speed.rs (target\release\build\env/5b6ffc48db5167ef\out\search_speed-5b6ffc48db5167ef.exe)
+
+running 1 test
+test threads_give_the_same_search has been running for over 60 seconds
+test threads_give_the_same_search ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 300.84s
+
+== exit 0 after 302 s

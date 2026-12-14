@@ -1,0 +1,44 @@
+== 2026-12-14T10:15:17  [C:\Users\grich\Code\poke-champions-gym]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d21-sra.sh
+   Compiling env v0.1.0 (C:\Users\grich\Code\poke-champions-gym\env)
+    Finished `release` profile [optimized + debuginfo] target(s) in 7.62s
+     Running tests\scorer_depth.rs (target\release\build\env/5635cfca5d7af9f9\out\scorer_depth-5635cfca5d7af9f9.exe)
+
+running 18 tests
+test depth_and_options ... ok
+test deeper_search_is_deterministic ... ok
+test depth_one_ignores_the_new_options ... ok
+test depth_one_with_the_world_options_off_is_as_before ... ok
+test depth_three_plays_games ... ok
+test depth_two_equals_a_brute_force_recursion ... ok
+test inner_blend_backs_up_below_the_root ... ok
+test measure_root_margin ... ignored
+test missing_our_odds_fall_back ... ok
+test depth_one_is_unchanged ... ok
+test pruning_bounds_and_our_odds ... ok
+test rewardmix_equals_a_brute_force_recursion ... ok
+test root_margin_keeps_near_ties ... ok
+test the_budget_stops_at_a_level ... ok
+test the_guard_keeps_the_worst_reply ... ok
+test the_mass_rule ... ok
+test the_root_margin_rule ... ok
+test one_call_per_level ... ok
+
+test result: ok. 17 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 42.10s
+
+     Running tests\scorer_preview.rs (target\release\build\env/56a7f3d6c06088ba\out\scorer_preview-56a7f3d6c06088ba.exe)
+
+running 10 tests
+test a_failed_preview_falls_back_to_the_matchup_preview ... ok
+test a_preview_without_a_budget_is_deterministic ... ok
+test one_call_with_every_option_against_every_world ... ok
+test lead_and_onemega_options ... ok
+test previewdraws_draws_more_builds_per_three ... ok
+test the_budget_cuts_worlds_in_weight_order ... ok
+test turn_one_gives_the_real_first_turn_request ... ok
+test the_blend_chooses_as_by_hand ... ok
+test without_a_scorer_the_preview_is_unchanged ... ok
+test weights_from_a_brings_file ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.61s
+
+== exit 0 after 56 s

@@ -1,0 +1,151 @@
+== 2026-12-14T10:16:16  [C:\Users\grich\Code\poke-champions-gym]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d21-t1.sh
+   Compiling env v0.1.0 (C:\Users\grich\Code\poke-champions-gym\env)
+    Finished `release` profile [optimized + debuginfo] target(s) in 10.45s
+     Running tests\complete_builds.rs (target\release\build\env/a2a52f04bb668a85\out\complete_builds-a2a52f04bb668a85.exe)
+
+running 12 tests
+test a_short_build_from_a_file_is_topped_up ... ok
+test a_build_the_rules_refuse_is_mended ... ok
+test an_illusion_users_moves_are_kept ... ok
+test ditto_keeps_one_move ... ok
+test charizard_y_with_heat_wave ... ok
+test item_clause_in_the_fill ... ok
+test movefix_0_matches_as_before_where_nothing_is_matched ... ok
+test one_world_is_complete ... ok
+test rhyperior_without_a_build ... ok
+test the_ladder_teams_hold_the_live_cases ... ok
+test torkoal_with_scorching_sands ... ok
+test every_build_is_complete_and_legal ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.73s
+
+     Running tests\dated_teams.rs (target\release\build\env/120d3dd2fde84bbe\out\dated_teams-120d3dd2fde84bbe.exe)
+
+running 8 tests
+test a_pool_keeps_the_most_recent_teams ... ok
+test bad_team_objects_are_refused_with_a_reason ... ok
+test builds_file_sightings_and_filters ... ok
+test a_team_object_reads_as_its_list ... ok
+test large_counts_read_as_written ... ok
+test the_filter_orders_by_date ... ok
+test lookahead_takes_the_filter ... ok
+test the_shipped_pool_mixes_undated_and_dated_teams ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.52s
+
+     Running tests\memory.rs (target\release\build\env/4d16e4672100708e\out\memory-4d16e4672100708e.exe)
+
+running 7 tests
+test a_kept_leaf ... ok
+test a_player_does_not_grow ... ok
+test memory_cuts_do_not_depend_on_threads ... FAILED
+test the_bound_holds ... ok
+test the_estimate_holds ... ok
+test the_option ... ok
+test the_lightest_worlds_are_left_out ... ok
+
+failures:
+
+---- memory_cuts_do_not_depend_on_threads stdout ----
+bound 12 decision 2: worlds left out 2 on one thread, 3 on three
+bound 24 decision 6: cut None on one thread, Some("dropped_level_2") on three
+bound 48 decision 4: cut Some("dropped_level_3") on one thread, Some("dropped_level_2") on three
+memory cuts: 16, decisions with other worlds left out: 1, with another cut: 2
+
+thread 'memory_cuts_do_not_depend_on_threads' (12884) panicked at env\tests\memory.rs:349:5:
+16 1 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    memory_cuts_do_not_depend_on_threads
+
+test result: FAILED. 6 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.32s
+
+error: test failed, to rerun pass `-p env --test memory`
+     Running tests\order_agreement.rs (target\release\build\env/8863c1b64ddc141c\out\order_agreement-8863c1b64ddc141c.exe)
+
+running 6 tests
+test confusion_self_hit_before_our_pivot ... ok
+test emergency_exit_against_a_pivot ... ok
+test magic_bounce_reflects_parting_shot ... ok
+test decision_type_agrees ... ok
+test oracle_prior_holds_every_choice ... ok
+test speed_and_turn_order_agree ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.13s
+
+     Running tests\request_o.rs (target\release\build\env/c9ceca8c6123577e\out\request_o-c9ceca8c6123577e.exe)
+
+running 11 tests
+test a_teams_weight_counts_its_sets ... ok
+test alternatives_are_checked ... ok
+test joint_draws_follow_the_product_of_shares ... ok
+test observed_picker_in_the_environment ... ok
+test observed_picks_follow_the_brings ... ok
+test past_the_cap_draws_are_redraws ... ok
+test seenweight_counts_the_brought_members ... ok
+test equal_weights_and_no_new_fields_draw_as_before ... ok
+test team_weights_draw_in_proportion ... ok
+test the_real_export_reads_and_draws_by_seed ... ok
+test the_shipped_table_counts_a_sighting_five_times ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.86s
+
+     Running tests\teams.rs (target\release\build\env/68934bf15f4ee3fa\out\teams-68934bf15f4ee3fa.exe)
+
+running 5 tests
+test dropped_teams_keep_index_and_reason ... ok
+test unweighted_draw_stream_is_unchanged ... ok
+test shipped_pool_is_all_accepted ... ok
+test weights_are_validated ... ok
+test weighted_draws_match_the_weights ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+
+     Running tests\world_quality.rs (target\release\build\env/d0375bf460415ff2\out\world_quality-d0375bf460415ff2.exe)
+
+running 11 tests
+test a_replaced_item_meets_the_speed_facts ... ok
+test an_item_shown_is_its_holders_in_every_world ... ok
+test audit_pcsa_runs ... ignored
+test item_clause_holds_against_a_spent_item ... ok
+test latios_fell_from_full_without_a_sash ... ok
+test a_teammate_keeps_its_stone_after_a_mega_and_cannot_evolve ... ok
+test notes_say_whether_a_stone_holder_can_still_evolve ... ok
+test primarina_ate_no_sitrus_at_29_percent ... ok
+test regidrago_after_a_swift_swim_mega_swampert ... ok
+test two_stone_holders_before_a_mega_one_evolves ... ok
+test notes_name_replaced_items_and_counts_follow ... ok
+
+test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.55s
+
+     Running tests\world_shares.rs (target\release\build\env/ef7c357c28351dea\out\world_shares-ef7c357c28351dea.exe)
+
+running 5 tests
+test a_builds_file_with_counts_is_followed ... ok
+test a_glimmoranite_three_is_weighted ... ok
+test glimmora_holds_focus_sash_as_often_as_the_pool ... ok
+test the_draws_are_a_function_of_the_key ... ok
+test item_shares_follow_the_table_in_played_games ... FAILED
+
+failures:
+
+---- item_shares_follow_the_table_in_played_games stdout ----
+2286 member-decisions, 1328 checked against the bound; mean error 0.0866, worst 0.667
+
+thread 'item_shares_follow_the_table_in_played_games' (17712) panicked at env\tests\world_shares.rs:259:5:
+0.08661079371357606
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    item_shares_follow_the_table_in_played_games
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+error: test failed, to rerun pass `-p env --test world_shares`
+error: 2 targets failed:
+    `-p env --test memory`
+    `-p env --test world_shares`
+== exit 101 after 56 s

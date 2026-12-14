@@ -218,8 +218,9 @@ fn a_teams_weight_counts_its_sets() {
 
 /// The shipped pool's table at the default `seenweight` (5, 0.9.0.dev15): a ladder team met in one battle
 /// counts each member it brought at (1 + 5) x each build's share, each member it did not at its share
-/// alone (counts the weights times `SCALE`, each build rounded); over the whole pool its 1381 brought
-/// members are the table's `seen`.
+/// alone (counts the weights times `SCALE`, each build rounded); over the whole pool its 2878 brought
+/// members are the table's `seen` (1854 on 0.9.0.dev20's pool of 1,550 teams; 1381 of 1,385 teams on
+/// 0.9.0.dev17's pool).
 #[test]
 fn the_shipped_table_counts_a_sighting_five_times() {
     let w = env::lookahead::Config::default().seenweight;
@@ -246,7 +247,7 @@ fn the_shipped_table_counts_a_sighting_five_times() {
     let all = env::sets::default_builds_seen(&f, w);
     let mine = BuildTable::of_pool(&s.teams, &s.dates, &s.sets, &f, w);
     assert_eq!(format!("{:?}", all.by), format!("{:?}", mine.by));
-    assert_eq!((all.info.n, all.info.seen, all.info.scaled), (1385, 1381, true));
+    assert_eq!((all.info.n, all.info.seen, all.info.scaled), (1885, 2878, true));
 }
 
 /// Two members whose builds share items: the joint draw follows the product of shares over the combinations

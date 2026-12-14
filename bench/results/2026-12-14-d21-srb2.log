@@ -1,0 +1,22 @@
+== 2026-12-14T10:13:31  [C:\Users\grich\Code\poke-champions-gym]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d21-srb.sh
+   Compiling env v0.1.0 (C:\Users\grich\Code\poke-champions-gym\env)
+    Finished `release` profile [optimized + debuginfo] target(s) in 5.19s
+     Running tests\scorer_playouts.rs (target\release\build\env/e686e1f29aafe5b0\out\scorer_playouts-e686e1f29aafe5b0.exe)
+
+running 11 tests
+test a_failing_scorer_falls_back_to_section_2_2s_pick ... ok
+test halving_keeps_the_better_half_and_the_cap_takes_the_value ... ok
+test both_sides_follow_the_scorers_odds ... ok
+test one_call_per_playout_turn_with_every_playout_in_flight ... ok
+test playouts_without_a_time_limit_are_deterministic ... ok
+test the_options_parse ... ok
+test the_time_limit_holds ... ok
+test ties_and_no_result_keep_section_2_2s_pick ... ok
+test playouts_reach_the_end_of_the_game ... ok
+test without_the_world_options_the_preview_is_as_before ... ok
+test without_playouts_the_preview_is_unchanged has been running for over 60 seconds
+test without_playouts_the_preview_is_unchanged ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 99.72s
+
+== exit 0 after 106 s

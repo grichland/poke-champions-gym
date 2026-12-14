@@ -1,0 +1,38 @@
+== 2026-12-14T10:00:27  [C:\Users\grich\Code\poke-champions-gym]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d21-t4.sh
+   Compiling env v0.1.0 (C:\Users\grich\Code\poke-champions-gym\env)
+    Finished `release` profile [optimized + debuginfo] target(s) in 5.60s
+     Running tests\lookahead.rs (target\release\build\env/256ef22661383604\out\lookahead-256ef22661383604.exe)
+
+running 28 tests
+test a_restart_gives_the_same_worlds ... ok
+test a_reveal_replaces_only_the_build_it_contradicts ... ok
+test a_battle_and_a_seed_decide ... ok
+test a_world_per_possible_three ... ok
+test bring_rates_weight_the_threes ... ok
+test builds_files ... ok
+test candidates_hold_both_versions ... ok
+test depth_two_and_options_play ... ok
+test depth_three_and_four_play_and_repeat ... ok
+test keeps_the_mega_when_the_base_form_is_faster ... ok
+test lead_puts_the_named_pokemon_first ... ok
+test hidden_information_does_not_decide ... ok
+test mega_evolves_when_the_mega_is_faster ... ok
+test names_and_options ... ok
+test no_state_falls_back_to_a_legal_choice ... ok
+test onemega_brings_one_stone_holder ... ok
+test legal_choices_with_checks_on ... ok
+test same_seed_same_games ... ok
+test seenweight_in_the_table_and_its_notes ... ok
+test search_notes_are_valid_json ... ok
+test the_one_hit ... ok
+test the_opponent_may_switch_to_an_unseen_member ... ok
+test the_default_plays_and_repeats ... ok
+test works_from_threads_in_any_order ... ok
+test unseen_0_keeps_the_opponent_to_those_entered ... ok
+test worlds_respect_reveals_and_items_and_repeat ... ok
+test worlds_stay_through_a_battle ... ok
+test worlds_play_and_repeat ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.74s
+
+== exit 0 after 20 s

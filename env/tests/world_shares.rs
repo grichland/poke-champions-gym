@@ -85,7 +85,9 @@ fn bound(ws: &[World], slot: u8) -> f64 {
 }
 
 /// The live case: the shipped pool, 16 worlds at turn 1 with Glimmora leading. The pool's Focus Sash share
-/// is 60 / 101 (59%; Glimmoranite 33 / 101, Air Balloon 8 / 101 on 0.9.0.dev17's pool: one more Glimmora with
+/// is 74 / 115 (64%; Glimmoranite 33 / 115, Air Balloon 8 / 115 on 0.9.0.dev21's pool: 6 more Glimmora, all
+/// with Focus Sash, than 0.9.0.dev20's pool (1,550 teams): 68 / 109, 33 / 109, 8 / 109, 8 more Glimmora, all
+/// with Focus Sash, than 0.9.0.dev17's pool (1,385 teams): 60 / 101, 33 / 101, 8 / 101, one more Glimmora with
 /// Focus Sash and one more with Glimmoranite than 0.9.0.dev15's 59 / 99, 32 / 99, 8 / 99; 53 / 92 in
 /// 0.9.0.dev13, 52 / 91 in 0.9.0.dev11, 47 / 86 before its 144 dated ladder teams, which hold 5 more Glimmora,
 /// all with Focus Sash; the 9 ladder teams of 0.9.0.dev13 add one more, with Focus Sash; 0.9.0.dev15's ladder
@@ -98,7 +100,7 @@ fn glimmora_holds_focus_sash_as_often_as_the_pool() {
     let count = |it: &str| cs.iter().filter(|c| c.spec.item == item(it)).map(|c| c.count).sum::<u32>() as f64;
     let total: f64 = cs.iter().map(|c| c.count as f64).sum();
     let (sash, stone, balloon) = (count("focussash") / total, count("glimmoranite") / total, count("airballoon") / total);
-    assert!((sash - 60.0 / 101.0).abs() < 1e-9 && (stone - 33.0 / 101.0).abs() < 1e-9 && (balloon - 8.0 / 101.0).abs() < 1e-9, "the shipped pool's Glimmora: {} {} {}", sash, stone, balloon);
+    assert!((sash - 74.0 / 115.0).abs() < 1e-9 && (stone - 33.0 / 115.0).abs() < 1e-9 && (balloon - 8.0 / 115.0).abs() < 1e-9, "the shipped pool's Glimmora: {} {} {}", sash, stone, balloon);
     let b = glimmora_leads();
     let (mut mean, keys) = (0.0, 64u64);
     for key in 0..keys {

@@ -65,12 +65,13 @@ def test_check_teams_reports_dates():
         assert n == 2 and d["first"] == "2026-12-04" and d["filtered"] == 4
         n, _, d = cg.check_teams(path, since="2026-12-03", dates=True)
         assert n == 3 and d["undated"] == 0
-        # the shipped pool (0.9.0.dev17): 869 undated teams, then 490 dated pcsa-ladder teams of 4-9 Dec 2026 and
-        # 26 dated op.gg teams of 2-7 Dec
+        # the shipped pool (0.9.0.dev21): 869 undated teams, then 990 dated pcsa-ladder teams of 4-14 Dec 2026 and
+        # 26 dated op.gg teams of 2-7 Dec (0.9.0.dev20's pool (1,550 teams): 655 ladder teams of 4-11 Dec, 681 dated;
+        # 0.9.0.dev17's pool (1,385 teams): 490 ladder teams of 4-9 Dec, 516 dated)
         n, _, d = cg.check_teams(cg.TEAMS, dates=True)
-        assert n == 1385 and d == {"dated": 516, "undated": 869, "first": "2026-12-02", "last": "2026-12-09", "filtered": 0}
-        n, _, d = cg.check_teams(cg.TEAMS, recent=516, dates=True)
-        assert n == 516 and d == {"dated": 516, "undated": 0, "first": "2026-12-02", "last": "2026-12-09", "filtered": 869}
+        assert n == 1885 and d == {"dated": 1016, "undated": 869, "first": "2026-12-02", "last": "2026-12-14", "filtered": 0}
+        n, _, d = cg.check_teams(cg.TEAMS, recent=1016, dates=True)
+        assert n == 1016 and d == {"dated": 1016, "undated": 0, "first": "2026-12-02", "last": "2026-12-14", "filtered": 869}
         bad = _write([{"date": "5 Dec", "team": teams[0]}] + teams[1:])
         try:
             n, errs = cg.check_teams(bad)
@@ -115,10 +116,10 @@ def test_batch_env_keeps_the_most_recent():
 def test_shipped_pool_unchanged_without_a_filter():
     a = cg.BatchEnv(None, 3, seed=11)
     dated = [t["date"] for t in _load(cg.TEAMS) if isinstance(t, dict)]
-    assert len(dated) == 516 and set(dated) == {"2026-12-0%d" % d for d in range(2, 10)}
-    assert a.team_count == 1385 and a.team_filtered == 0 and a.team_dates == [None] * 869 + dated
+    assert len(dated) == 1016 and set(dated) == {"2026-12-%02d" % d for d in range(2, 15)}
+    assert a.team_count == 1885 and a.team_filtered == 0 and a.team_dates == [None] * 869 + dated
     s = cg.BatchEnv(None, 3, seed=11, since="2026-12-02")
-    assert s.team_count == 516 and s.team_file_index == list(range(869, 1385)) and s.team_filtered == 869
+    assert s.team_count == 1016 and s.team_file_index == list(range(869, 1885)) and s.team_filtered == 869
     b = cg.BatchEnv(None, 3, seed=11, recent=None, since=None)
     _run(a, 40)
     _run(b, 40)

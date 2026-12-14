@@ -1,0 +1,45 @@
+== 2026-12-14T10:03:19  [C:\Users\grich\Code\poke-champions-gym]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d21-sb2b.sh
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.02s
+     Running tests\scorer_budget.rs (target\release\build\env/39be81a712e7da7a\out\scorer_budget-39be81a712e7da7a.exe)
+
+running 1 test
+test every_switch_kept_is_pinned ... FAILED
+
+failures:
+
+---- every_switch_kept_is_pinned stdout ----
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=0,threads=1 -> 0x1e8deb41c91e371d over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=0,threads=4 -> 0x1e8deb41c91e371d over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,threads=1 -> 0x1e8deb41c91e371d over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,threads=4 -> 0x1e8deb41c91e371d over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,threads=1 -> 0x1868331345a968e3 over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,threads=4 -> 0x1868331345a968e3 over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,rewardmix=0,seenweight=1,threads=1 -> 0x9a6c73a9892a9417 over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,rewardmix=0,seenweight=1,threads=4 -> 0x9a6c73a9892a9417 over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,rewardmix=0,seenweight=1,threads=1 -> 0xc54ba177b1203661 over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,rewardmix=0,seenweight=1,threads=4 -> 0xc54ba177b1203661 over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=1 -> 0xa12ffd132e8568b4 over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=4 -> 0xa12ffd132e8568b4 over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=1 -> 0x2ed68c4ab226fe72 over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=4 -> 0x2ed68c4ab226fe72 over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=0,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=1 -> 0x32a4f506e1ce14c8 over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=0,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=4 -> 0x32a4f506e1ce14c8 over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=1 -> 0x32a4f506e1ce14c8 over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=4 -> 0x32a4f506e1ce14c8 over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=1 -> 0x7269de5e608db5eb over 15 decisions
+lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=4 -> 0x7269de5e608db5eb over 15 decisions
+
+thread 'every_switch_kept_is_pinned' (24320) panicked at env\tests\scorer_budget.rs:519:5:
+["lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=0,threads=1", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=0,threads=4", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,threads=1", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,threads=4", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,threads=1", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,threads=4", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,rewardmix=0,seenweight=1,threads=1", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,rewardmix=0,seenweight=1,threads=4", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,rewardmix=0,seenweight=1,threads=1", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,rewardmix=0,seenweight=1,threads=4", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=1", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=4", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=1", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=4", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=0,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=1", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=0,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=4", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=1", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=4", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=1", "lookahead@threads=2,depth=3,worlds=3,unseen=1,budget_ms=0,previewscorer=0,keepswitches=1,speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1,threads=4"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    every_switch_kept_is_pinned
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 7 filtered out; finished in 67.48s
+
+error: test failed, to rerun pass `-p env --test scorer_budget`
+error: 1 target failed:
+    `-p env --test scorer_budget`
+== exit 101 after 68 s

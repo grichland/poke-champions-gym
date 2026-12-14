@@ -465,8 +465,11 @@ fn without_a_scorer_the_preview_is_unchanged() {
 /// 0.9.0.dev15 (352 pcsa-ladder teams with build alternatives and brings, 26 op.gg teams at weight 3: other
 /// previews drawn); 0.9.0.dev13's pool gave 0xa8fd_8730_a02f_a526. Re-pinned for 0.9.0.dev17's pool (1,385
 /// teams: 869 plain, 490 pcsa-ladder teams, 26 op.gg teams; other previews drawn); 0.9.0.dev15's pool gave
-/// 0x250e_ac72_fc09_9882.
-const PREVIEW_DIGEST_DEV11: u64 = 0x028d_d081_dd03_b049;
+/// 0x250e_ac72_fc09_9882. Re-pinned for 0.9.0.dev20's pool (1,550 teams: 869 plain, 655 pcsa-ladder teams,
+/// 26 op.gg teams; other previews drawn); 0.9.0.dev17's pool (1,385 teams) gave 0x028d_d081_dd03_b049.
+/// Re-pinned for 0.9.0.dev21's pool (1,885 teams: 869 plain, 990 pcsa-ladder teams, 26 op.gg teams; other
+/// previews drawn); 0.9.0.dev20's pool (1,550 teams) gave 0xd848_9494_a5a3_37d5.
+const PREVIEW_DIGEST_DEV11: u64 = 0x27cd_aecd_dad9_d4fb;
 
 /// With `previewms=0` a preview is a pure function of the Battle and the options: two players give equal
 /// batches, picks and notes (but the times).

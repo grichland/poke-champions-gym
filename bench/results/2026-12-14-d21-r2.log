@@ -1,0 +1,353 @@
+== 2026-12-14T10:25:22  [C:\Users\grich\Code\poke-champions-gym]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d21-r2.sh
+   Compiling env v0.1.0 (C:\Users\grich\Code\poke-champions-gym\env)
+    Finished `release` profile [optimized + debuginfo] target(s) in 50.17s
+     Running tests\batch.rs (target\release\build\env/0fac9fe75fb494d5\out\batch-0fac9fe75fb494d5.exe)
+
+running 5 tests
+test preview_layout_round_trips ... ok
+test illegal_action_is_refused_without_change ... ok
+test state_rule_never_asks_a_forced_seat ... ok
+test strict_turn_taking ... ok
+test same_master_seed_same_games ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.70s
+
+     Running tests\doubles_choices.rs (target\release\build\env/5618373c5d539d86\out\doubles_choices-5618373c5d539d86.exe)
+
+running 5 tests
+test a_hidden_trap_is_refused_and_then_shown ... ok
+test a_move_disabled_by_a_hidden_imprison_is_refused_and_then_shown ... ok
+test pp_fraction_is_against_the_slots_maximum ... ok
+test struggle_is_told_by_the_engines_options ... ok
+test filled_left_choices_are_told_as_the_engine_plays_them ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\doubles_commander.rs (target\release\build\env/3486ce93cc92d60a\out\doubles_commander-3486ce93cc92d60a.exe)
+
+running 2 tests
+test the_commanding_position_is_passed_and_shown ... ok
+test built_in_players_play_commander_teams_without_problems ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.61s
+
+     Running tests\doubles_expand.rs (target\release\build\env/52d053d15b0828d0\out\doubles_expand-52d053d15b0828d0.exe)
+
+running 18 tests
+test a_tie_and_a_problem_finish_a_cell ... ok
+test both_seats_replacing_seat_one_does_not_see_seat_zero ... ok
+test a_child_lives_on_after_its_environment_acts_and_is_dropped ... ok
+test cell_seed_is_the_stated_chain ... ok
+test cell_observations ... ok
+test cells_equal_hand_play_and_the_bare_engine_on_the_coverage_teams ... ok
+test children_on_two_threads_share_the_pool ... ok
+test depth_two_equals_two_turns_by_hand ... ok
+test errors_change_nothing ... ok
+test cells_equal_hand_play_and_the_bare_engine_on_the_shipped_pool ... ok
+test expand_changes_nothing_and_the_environment_plays_on_as_its_twin ... ok
+test luck_and_threads ... ok
+test single_pairs_and_padding_give_the_same_cells ... ok
+test every_kind_of_stop_occurs_on_built_teams ... ok
+test the_oracles_agree ... ok
+test the_report_fails_without_coverage ... ok
+test the_step_cap_counts_from_the_games_start ... ok
+test the_childs_act ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 54.69s
+
+     Running tests\doubles_live_cases.rs (target\release\build\env/b453f5aae1eae34b\out\doubles_live_cases-b453f5aae1eae34b.exe)
+
+running 8 tests
+test a_repeat_after_a_fallback_is_not_the_stored_reply ... ok
+test a_refusal_whose_orders_cannot_be_read_still_counts ... ok
+test a_turn_with_no_reference_board_gets_no_orders ... ok
+test a_turn_request_the_reader_cannot_open_gets_no_orders ... ok
+test our_hp_out_of_another_maximum_than_the_sheet_is_an_anomaly ... ok
+test an_offer_naming_another_pokemon_is_an_anomaly ... ok
+test the_offer_cuts_mega_actions_and_a_replace_pass ... ok
+test the_production_session_has_no_reference_board_yet ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\doubles_live_message.rs (target\release\build\env/2df4cf479aea41d8\out\doubles_live_message-2df4cf479aea41d8.exe)
+
+running 21 tests
+test an_unknown_field_and_the_other_errors ... ok
+test battle_start_leaves_session_matters_to_the_session ... ok
+test cut_replies ... ok
+test deep_nesting_is_bad_json_and_never_overflows ... ok
+test every_error_code ... ok
+test a_ruleset_knows_less_than_the_tables ... ok
+test line_kinds_and_the_header ... ok
+test every_message_type_reads ... ok
+test numbers_and_strings_are_strict_json ... ok
+test live_spec_lists_the_contract ... ok
+test replies_stay_strict ... ok
+test reply_note_words ... ok
+test requests_refused_retry_and_replay ... ok
+test reply_shapes ... ok
+test status_reply_shape ... ok
+test required_fields_and_order_forms ... ok
+test the_fallback_forms ... ok
+test the_hash_covers_every_part ... ok
+test the_order_grammar ... ok
+test unknown_fields_are_refused ... ok
+test the_contract_states_the_hash ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\doubles_live_picks.rs (target\release\build\env/57f1c586a1a596f5\out\doubles_live_picks-57f1c586a1a596f5.exe)
+
+running 3 tests
+test a_picker_that_is_not_built_in_is_the_callers ... ok
+test given_picks_are_answered_as_given_by_every_picker ... ok
+test the_built_in_pickers_answer_as_the_environment_in_roster_order ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests\doubles_live_refusals.rs (target\release\build\env/8b9f55279f223c51\out\doubles_live_refusals-8b9f55279f223c51.exe)
+
+running 4 tests
+test a_refused_switch_is_remembered_at_turns_while_their_field_stands ... ok
+test a_replayed_refusal_rebuilds_the_memory_without_the_player ... ok
+test the_last_resort_avoids_the_refused_singles ... ok
+test the_offer_decides_a_lock_the_record_still_holds ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests\doubles_live_session.rs (target\release\build\env/4932aa2030ddf118\out\doubles_live_session-4932aa2030ddf118.exe)
+
+running 15 tests
+test a_fallback_closes_the_open_request_and_a_restart_replays ... ok
+test a_locked_position_answers_forced ... ok
+test a_recharging_position_is_forced_with_no_move ... ok
+test a_mirrored_side_is_answered_in_the_game_letters ... ok
+test a_replayed_reply_with_no_orders_carries_the_running_counts ... ok
+test a_replace_with_one_choice_is_answered_without_the_player ... ok
+test a_turn_is_asked_answered_repeated_refused_and_retried ... ok
+test errors_are_replies ... ok
+test hp_in_another_form_is_counted_and_a_stale_seq_is_noted ... ok
+test picks_are_read_from_the_lines_when_none_came ... ok
+test the_header_is_six_pokes_a_side ... ok
+test cut_battles_get_no_orders ... ok
+test the_same_messages_give_the_same_replies_and_the_log_holds_them ... ok
+test the_true_sheets_give_the_mask_with_no_offer ... ok
+test the_random_picker_is_seeded_and_answers_in_roster_order ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests\doubles_obs.rs (target\release\build\env/498b5a9520518c48\out\doubles_obs-498b5a9520518c48.exe)
+
+running 4 tests
+test layout_widths_and_shapes_agree ... ok
+test illusion_is_shown_as_its_disguise ... ok
+test same_arrays_at_one_and_eight_threads ... ok
+test values_in_range_over_random_decisions ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.33s
+
+     Running tests\doubles_open.rs (target\release\build\env/14c0a9fac984bf11\out\doubles_open-14c0a9fac984bf11.exe)
+
+running 24 tests
+test a_replace_forced_by_an_end_of_turn_entry_is_asked ... ok
+test a_replace_forced_by_an_end_of_turn_entry_is_filled ... ok
+test a_game_that_restarts_inside_act ... ok
+test a_save_of_an_ended_game_restores_as_ended ... ok
+test context_of_replaces ... ok
+test an_unknown_item_is_an_error_not_a_panic ... ok
+test first_turn_fake_out_flinch_and_sleep ... ok
+test first_turn_switches_drag_ally_switch_dancer ... ok
+test illusion_is_its_own_row ... ok
+test kind_255_is_all_zero ... ok
+test layout_follows_the_interface_and_the_old_tables ... ok
+test no_replace_before_turn_one ... ok
+test ended_games_give_kind_255_and_zeros ... ok
+test observe_open_changes_nothing ... ok
+test protect_run ... ok
+test snapshot_fork_restore ... ok
+test stuck_slots_and_bad_arguments_are_refused ... ok
+test positions_with_nothing_to_decide ... ok
+test the_spec_hash_is_pinned ... ok
+test the_other_seats_choice_is_not_seen ... ok
+test true_and_valid_on_built_pools ... ok
+test threads_and_seats_agree ... ok
+test true_and_valid_on_the_coverage_teams ... ok
+test true_and_valid_on_the_shipped_pool ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.25s
+
+     Running tests\doubles_open_twin.rs (target\release\build\env/a5112ae93121bf0b\out\doubles_open_twin-a5112ae93121bf0b.exe)
+
+running 5 tests
+test a_member_marked_brought_before_it_entered_is_a_mismatch ... ok
+test games_played_as_they_are_show_only_members_that_entered ... ok
+test twins_see_the_same_on_the_coverage_teams ... ok
+test the_other_seats_choice_at_a_replace_in_the_middle_of_a_turn ... ok
+test twins_see_the_same_on_the_shipped_pool ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.04s
+
+     Running tests\doubles_replays.rs (target\release\build\env/56a4184ce388f210\out\doubles_replays-56a4184ce388f210.exe)
+
+running 16 tests
+test a_finished_game_gives_kind_255_and_zeros_and_is_done_once ... ok
+test a_record_is_read_key_by_key ... ok
+test a_label_miss_cuts_the_whole_step_and_keeps_the_earlier_ones ... ok
+test a_selection_gives_the_same_rows_for_the_same_games ... ok
+test an_hp_change_inside_a_percent_reaches_only_the_listed_columns ... ok
+test a_set_without_a_ruleset_runs_on_the_engines_own_tables ... ok
+test an_unplaced_line_cuts_the_game_and_keeps_the_earlier_turns ... ok
+test engine_games_read_back_give_the_engines_decisions ... ok
+test games_left_out_are_counted_by_reason ... ok
+test reset_gives_the_first_batch_again ... ok
+test any_thread_count_gives_the_same_batches_and_results ... ok
+test the_forfeit_counts_read_games_ended_by_a_forfeit_or_inactivity_only ... ok
+test the_memory_limit_names_the_games_and_the_limit ... ok
+test the_recorder_keeps_the_current_game_only_and_is_not_copied ... ok
+test the_silent_hook_prints_one_word_and_no_payload ... ok
+test the_other_seat_sees_the_pending_decision_and_its_own_mask ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.65s
+
+     Running tests\doubles_seat.rs (target\release\build\env/ca2c88239963fd76\out\doubles_seat-ca2c88239963fd76.exe)
+
+running 12 tests
+test a_pool_that_never_asks_is_refused_and_a_slot_gets_stuck ... ok
+test builtin_pair_asks_only_positions_with_a_choice ... ok
+test constructor_refuses_bad_arguments ... ok
+test builtins_answer_inside_the_mask_and_threads_agree ... ok
+test pairs_number_left_times_45_plus_right ... ok
+test pickers_depend_only_on_seed_slot_and_episode ... ok
+test random_pairs_on_the_shipped_pool ... ok
+test restore_refusals_and_a_slot_that_just_restarted ... ok
+test every_kind_is_checked_against_the_engine ... ok
+test snapshot_and_restore_at_seat_0_seat_1_a_replace_and_a_locked_position ... ok
+test shipped_pool_matches_engine_and_per_position_at_1_and_8_threads ... ok
+test unasked_games_are_counted_the_same_for_any_thread_count ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.34s
+
+     Running tests\doubles_snapshot.rs (target\release\build\env/9d278c4d1e06ec40\out\doubles_snapshot-9d278c4d1e06ec40.exe)
+
+running 4 tests
+test many_cycles_end_every_restored_game ... ok
+test restore_refuses_what_it_cannot_do ... ok
+test new_seeds_give_legal_different_continuations_the_same_in_any_slot ... ok
+test restore_then_play_equals_play_without_snapshot ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.81s
+
+     Running tests\doubles_tower.rs (target\release\build\env/44afee764f952915\out\doubles_tower-44afee764f952915.exe)
+
+running 3 tests
+test tower_beats_random_and_max_damage ... ok
+test tower_answers_inside_the_mask_and_never_hits_the_ally ... ok
+test tower_is_the_same_for_any_thread_count ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.41s
+
+     Running tests\doubles_versions.rs (target\release\build\env/55e3358994d1c10f\out\doubles_versions-55e3358994d1c10f.exe)
+
+running 45 tests
+test a_total_not_positive_and_finite_weighs_all_even ... ok
+test a_species_the_file_lacks ... ok
+test draws::builds_agreeing_by_function ... ok
+test draws::a_version_weighs_its_four_over_the_fours_count ... ok
+test draws::ids ... ok
+test draws::item_clause ... ok
+test draws::every_limit_is_the_rulesets ... ok
+test draws::item_clause_kept_when_a_reveal_fixes_the_item ... ok
+test draws::item_clause_counts_a_shown_mega_stone ... ok
+test draws::reveals_exclude_and_shares_follow_the_counts ... ok
+test draws::stability_on_made_up_records ... ok
+test draws::the_errors ... ok
+test draws::the_fill_and_the_completion ... ok
+test draws::the_same_input_gives_the_same_versions ... ok
+test draws::the_worked_examples_of_the_allocation ... ok
+test draws::the_fill_gives_no_choice_item_with_a_status_move ... ok
+test draws::versions_follow_the_allocation ... ok
+test fours_agree_with_a_reference_file ... ignored
+test fifteen_fours ... ok
+test legal_by_ruleset::items_follow_the_team_check ... ok
+test legal_by_ruleset::an_item_off_the_list_is_refused_by_both ... ok
+test legal_by_ruleset::the_doubles_bits_against_the_singles_bits ... ok
+test no_counts_file ... ok
+test rates_shares_product_pair_and_lead_by_hand ... ok
+test six_fours_from_the_two_leads ... ok
+test legal_by_ruleset::the_same_body_as_the_singles_calls ... ok
+test slots::a_given_mask_only_takes_pairs_away_and_act_is_refused_at_a_turn ... ok
+test slots::numbering_history_and_the_other_seat ... ok
+test slots::a_decision_with_one_pair_is_refused ... ok
+test slots::the_options_and_the_errors ... ok
+test slots::versions_play_one_turn_and_replaces_without_problems ... ok
+test slots::the_true_builds_give_the_engines_observation_at_every_decision ... ok
+test slots_bounds::a_ruleset_with_other_overrides_is_never_a_hit ... ok
+test slots_bounds::a_version_plays_to_the_end_of_its_game ... ok
+test slots_bounds::own_four_must_be_four_distinct_roster_indices ... ok
+test slots_bounds::the_kept_replays_are_bounded_by_bytes_and_drop_a_battles_older_line_counts ... ok
+test slots_bounds::the_slot_holds_the_versions_picks_and_keeps_its_end ... ok
+test the_counts_file_reader ... ok
+test the_errors ... ok
+test the_fixture_agrees_with_its_reference ... ok
+test the_options ... ok
+test the_pair_clip_at_both_ends ... ok
+test three_and_one_candidates ... ok
+test ties_keep_the_lexicographic_order ... ok
+test slots_bounds::history_gives_at_most_fifteen_earlier_decisions ... ok
+
+test result: ok. 44 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.07s
+
+     Running tests\doubles_views_fixed.rs (target\release\build\env/bc4be28d00868c25\out\doubles_views_fixed-bc4be28d00868c25.exe)
+
+running 1 test
+test normal_views_of_a_fixed_run ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.13s
+
+     Running tests\emission.rs (target\release\build\env/d1ea8d3e1ba54aca\out\emission-d1ea8d3e1ba54aca.exe)
+
+running 12 tests
+test battles_agree_with_the_state_under_illusion ... ok
+test battles_rebuild_from_their_records ... ok
+test battles_agree_with_the_state ... ok
+test belly_drum_sets_the_stage ... ok
+test check_counts_a_wrong_battle ... ok
+test critical_hits_in_played_games ... ok
+test future_sight_use_and_landing ... ok
+test phone_order_of_a_critical_hit ... ok
+test hidden_information_changes_nothing_shown ... ok
+test phone_order_of_a_hit ... ok
+test rows_as_the_phone_shows_them ... ok
+test rows_of_the_hunt ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.48s
+
+     Running tests\enumerate.rs (target\release\build\env/df05fbd8467cbeb6\out\enumerate-df05fbd8467cbeb6.exe)
+
+running 5 tests
+test forcing_an_outcome_reproduces_it ... ok
+test cap_is_reported ... ok
+test seeded_sampling_matches_enumeration ... ok
+test start_outcomes_sum_to_one ... ok
+test probabilities_sum_to_one_merged_and_not ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.59s
+
+     Running tests\field_agreement.rs (target\release\build\env/cdce87f7a4ee9803\out\field_agreement-cdce87f7a4ee9803.exe)
+
+running 3 tests
+test opp_trapped_agrees ... ok
+test grounded_agrees ... ok
+test turns_left_agree ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.32s
+
+     Running tests\forms.rs (target\release\build\env/58263265549a3827\out\forms-58263265549a3827.exe)
+
+running 2 tests
+test build_table_form_falls_back_to_its_base ... ok
+test battle_form_is_the_state_form ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.89s
+
+== exit 0 after 237 s

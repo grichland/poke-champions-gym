@@ -1,0 +1,82 @@
+== 2026-12-14T10:11:22  [C:\Users\grich\Code\poke-champions-gym]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d21-srb.sh
+   Compiling env v0.1.0 (C:\Users\grich\Code\poke-champions-gym\env)
+    Finished `release` profile [optimized + debuginfo] target(s) in 5.21s
+     Running tests\scorer_playouts.rs (target\release\build\env/e686e1f29aafe5b0\out\scorer_playouts-e686e1f29aafe5b0.exe)
+
+running 11 tests
+test a_failing_scorer_falls_back_to_section_2_2s_pick ... ok
+test halving_keeps_the_better_half_and_the_cap_takes_the_value ... ok
+test both_sides_follow_the_scorers_odds ... ok
+test one_call_per_playout_turn_with_every_playout_in_flight ... ok
+test playouts_without_a_time_limit_are_deterministic ... ok
+test the_options_parse ... ok
+test the_time_limit_holds ... ok
+test ties_and_no_result_keep_section_2_2s_pick ... ok
+test playouts_reach_the_end_of_the_game ... FAILED
+test without_the_world_options_the_preview_is_as_before ... FAILED
+test without_playouts_the_preview_is_unchanged has been running for over 60 seconds
+test without_playouts_the_preview_is_unchanged ... FAILED
+
+failures:
+
+---- playouts_reach_the_end_of_the_game stdout ----
+preview 0: 1040 playouts, ended 1040, capped 0, cut 0, failed 0, replace fixed 0, positions 13342, calls 277, ours missing 11761, 1792.26 ms
+preview 1: 1040 playouts, ended 1040, capped 0, cut 0, failed 0, replace fixed 2, positions 17910, calls 259, ours missing 16779, 2642.41 ms
+preview 5: 624 playouts, ended 624, capped 0, cut 0, failed 0, replace fixed 0, positions 7917, calls 228, ours missing 6820, 1084.14 ms
+preview 0: 1040 playouts, ended 1040, capped 0, cut 0, failed 0, replace fixed 0, positions 11580, calls 155, ours missing 10130, 1647.38 ms
+preview 1: 1040 playouts, ended 1040, capped 0, cut 0, failed 0, replace fixed 1, positions 18432, calls 228, ours missing 17345, 2847.28 ms
+preview 5: 624 playouts, ended 624, capped 0, cut 0, failed 0, replace fixed 0, positions 8362, calls 250, ours missing 7111, 1090.82 ms
+preview 0: 1040 playouts, ended 1040, capped 0, cut 0, failed 0, replace fixed 0, positions 12053, calls 191, ours missing 10225, 1559.27 ms
+preview 1: 1040 playouts, ended 1040, capped 0, cut 0, failed 0, replace fixed 0, positions 16499, calls 269, ours missing 15443, 2567.55 ms
+preview 5: 624 playouts, ended 624, capped 0, cut 0, failed 0, replace fixed 0, positions 8214, calls 231, ours missing 6929, 1112.63 ms
+preview 0: 1040 playouts, ended 1040, capped 0, cut 0, failed 0, replace fixed 3, positions 12725, calls 244, ours missing 10986, 1583.43 ms
+preview 1: 1040 playouts, ended 1040, capped 0, cut 0, failed 0, replace fixed 0, positions 17084, calls 208, ours missing 16007, 2619.32 ms
+preview 5: 624 playouts, ended 624, capped 0, cut 0, failed 0, replace fixed 0, positions 9303, calls 274, ours missing 8144, 1275.1 ms
+replace fixed "": [0, 2, 0] (pinned [0, 0, 0])
+replace fixed ",rewardmix=0,seenweight=1": [0, 1, 0] (pinned [0, 0, 0])
+replace fixed ",previewmega=0,theirlead=none,rewardmix=0,seenweight=1": [0, 0, 0] (pinned [0, 0, 0])
+replace fixed ",theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1": [3, 0, 0] (pinned [0, 0, 0])
+
+thread 'playouts_reach_the_end_of_the_game' (26200) panicked at env\tests\scorer_playouts.rs:367:5:
+assertion `left == right` failed
+  left: [[0, 2, 0], [0, 1, 0], [0, 0, 0], [3, 0, 0]]
+ right: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
+
+---- without_the_world_options_the_preview_is_as_before stdout ----
+120 previews, digest 0xf87535f4080eb6a1
+preview digest with the world options off: 0xf87535f4080eb6a1 (pinned 0xf97912d822dbf3c5)
+
+thread 'without_the_world_options_the_preview_is_as_before' (25816) panicked at env\tests\scorer_playouts.rs:248:5:
+assertion `left == right` failed
+  left: 17903275215904749217
+ right: 17976420107133121477
+
+---- without_playouts_the_preview_is_unchanged stdout ----
+120 previews, digest 0xac8594801177ce27
+120 previews, digest 0xa15fb5c009a532f8
+120 previews, digest 0xa4ac46570b4d33b6
+120 previews, digest 0x53a1b5aa48910850
+120 previews, digest 0xeedd11b81d490cbb
+preview digest "" strip 0: 0xac8594801177ce27 (pinned 0x2716f4a98b65507f)
+preview digest ",rewardmix=0,seenweight=1" strip 0: 0xa15fb5c009a532f8 (pinned 0x56a650adbd2ad15a)
+preview digest ",previewmega=0,theirlead=none,rewardmix=0,seenweight=1" strip 0: 0xa4ac46570b4d33b6 (pinned 0xd0764cefa7d0df81)
+preview digest ",theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1" strip 0: 0x53a1b5aa48910850 (pinned 0x4be2fbe99fd6c253)
+preview digest ",speed_one=0,scarf=0,speedhp=0,damage=0,theirmega=1,previewmega=0,theirlead=none,rewardmix=0,seenweight=1" strip 1: 0xeedd11b81d490cbb (pinned 0x4b3b1638380687a1)
+
+thread 'without_playouts_the_preview_is_unchanged' (23936) panicked at env\tests\scorer_playouts.rs:205:5:
+assertion `left == right` failed
+  left: [12431505624195911207, 11628212599294079736, 11865936457880122294, 6026297519364966480, 17211932833342885051]
+ right: [2816707625992147071, 6243766640529035610, 15021278199337246593, 5468209878408806995, 5420951007184455585]
+
+
+failures:
+    playouts_reach_the_end_of_the_game
+    without_playouts_the_preview_is_unchanged
+    without_the_world_options_the_preview_is_as_before
+
+test result: FAILED. 8 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 99.90s
+
+error: test failed, to rerun pass `-p env --test scorer_playouts`
+error: 1 target failed:
+    `-p env --test scorer_playouts`
+== exit 101 after 106 s

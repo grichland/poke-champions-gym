@@ -105,15 +105,16 @@ fn builds_files() {
     // the default has five worlds: a builds file alone is enough
     assert!(by_name(&format!("lookahead@builds={}", path)).is_some());
     // a teams.json: each distinct set counted by how often it appears, a member's build alternatives at their
-    // shares, a team's sets `weight` times (the shipped pool: 869 plain teams, 490 ladder teams with
-    // alternatives, 26 op.gg teams at 3: 1437 teams' worth), its brings not at all; with shares the counts
-    // are the weights times `SCALE`, each rounded
+    // shares, a team's sets `weight` times (the shipped pool: 869 plain teams, 990 ladder teams with
+    // alternatives, 26 op.gg teams at 3: 1937 teams' worth; 1602 on 0.9.0.dev20's pool of 1,550 teams, 1437 on
+    // 0.9.0.dev17's pool of 1,385 teams), its brings not at all; with shares the counts are the weights times
+    // `SCALE`, each rounded
     let file = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../python/champions_gym/data/teams.json")).unwrap();
     let t = env::sets::BuildTable::from_json(&file).unwrap();
     let pool = TeamPool::from_json(&file).unwrap();
     let sets: u64 = t.by.iter().flatten().map(|c| c.count as u64).sum();
     let weighed: f64 = pool.sets.iter().map(|s| s.weight.unwrap_or(1.0)).sum();
-    assert_eq!((weighed, t.info.scaled, t.info.seen, t.info.from), (1437.0, true, 0, "builds"));
+    assert_eq!((weighed, t.info.scaled, t.info.seen, t.info.from), (1937.0, true, 0, "builds"));
     let rows = t.by.iter().flatten().count() as f64;
     assert!((sets as f64 - weighed * 6.0 * env::sets::SCALE).abs() <= rows / 2.0, "{} sets for {} teams' worth", sets, weighed);
     assert!(t.by.iter().flatten().count() < pool.teams.len() * 6, "repeated sets are counted, not listed twice");
@@ -1085,28 +1086,30 @@ fn search_notes_are_valid_json() {
         // the table it drew from, and per opposing Pokemon its item shares across the worlds and in the table
         let t = j.get("table").unwrap();
         assert_eq!(t.get("from").and_then(|x| x.as_str()), Some("shipped"));
-        // the shipped pool: 869 undated teams, 490 dated pcsa-ladder teams of 4-9 Dec 2026 and 26 dated op.gg
-        // teams of 2-7 Dec; its ladder teams' 500 battles brought 1381 members, each seen at `seenweight` 5
+        // the shipped pool: 869 undated teams, 990 dated pcsa-ladder teams of 4-14 Dec 2026 and 26 dated op.gg
+        // teams of 2-7 Dec; its ladder teams' 1041 battles brought 2878 members, each seen at `seenweight` 5
+        // (0.9.0.dev20's pool: 1,550 teams, 681 dated, 655 ladder teams of 4-11 Dec, 673 battles, 1854 members;
+        // 0.9.0.dev17's pool: 1,385 teams, 516 dated, 490 ladder teams of 4-9 Dec, 500 battles, 1381 members)
         let num = |t: &battle::json::Json, k: &str| t.get(k).and_then(|x| x.as_f64());
         let text = |t: &battle::json::Json, k: &str| t.get(k).and_then(|x| x.as_str()).map(str::to_string);
-        assert_eq!((num(t, "teams"), num(t, "dated")), (Some(1385.0), Some(516.0)));
-        assert_eq!((num(t, "seenweight"), num(t, "seen")), (Some(5.0), Some(1381.0)));
-        assert_eq!((text(t, "first").as_deref(), text(t, "last").as_deref()), (Some("2026-12-02"), Some("2026-12-09")));
+        assert_eq!((num(t, "teams"), num(t, "dated")), (Some(1885.0), Some(1016.0)));
+        assert_eq!((num(t, "seenweight"), num(t, "seen")), (Some(5.0), Some(2878.0)));
+        assert_eq!((text(t, "first").as_deref(), text(t, "last").as_deref()), (Some("2026-12-02"), Some("2026-12-14")));
         assert!(t.get("filter").is_none());
         if searched == 0 {
-            // recent=516: the table of the dated teams alone (every ladder team, so every sighting);
+            // recent=1016: the table of the dated teams alone (every ladder team, so every sighting);
             // seenweight=0: no sighting counted
-            let mut r = by_name("lookahead@recent=516").unwrap();
+            let mut r = by_name("lookahead@recent=1016").unwrap();
             r.choose_move(b, *k, &mut Rng::new(i as u64));
             let rn = battle::json::Json::parse(&r.search_notes().unwrap().to_string()).unwrap();
             let rt = rn.get("table").unwrap();
-            assert_eq!((num(rt, "teams"), num(rt, "dated"), num(rt, "seen")), (Some(516.0), Some(516.0), Some(1381.0)));
-            assert_eq!((text(rt, "first").as_deref(), text(rt, "last").as_deref(), text(rt, "filter").as_deref()), (Some("2026-12-02"), Some("2026-12-09"), Some("recent=516")));
+            assert_eq!((num(rt, "teams"), num(rt, "dated"), num(rt, "seen")), (Some(1016.0), Some(1016.0), Some(2878.0)));
+            assert_eq!((text(rt, "first").as_deref(), text(rt, "last").as_deref(), text(rt, "filter").as_deref()), (Some("2026-12-02"), Some("2026-12-14"), Some("recent=1016")));
             let mut r = by_name("lookahead@seenweight=0").unwrap();
             r.choose_move(b, *k, &mut Rng::new(i as u64));
             let rn = battle::json::Json::parse(&r.search_notes().unwrap().to_string()).unwrap();
             let rt = rn.get("table").unwrap();
-            assert_eq!((num(rt, "teams"), num(rt, "seenweight"), num(rt, "seen")), (Some(1385.0), Some(0.0), Some(0.0)));
+            assert_eq!((num(rt, "teams"), num(rt, "seenweight"), num(rt, "seen")), (Some(1885.0), Some(0.0), Some(0.0)));
         }
         let shares = j.get("item_shares").and_then(|x| x.as_arr()).unwrap();
         assert!(!shares.is_empty());

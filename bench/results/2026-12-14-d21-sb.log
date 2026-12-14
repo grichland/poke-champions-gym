@@ -1,0 +1,17 @@
+== 2026-12-14T10:06:05  [C:\Users\grich\Code\poke-champions-gym]  bash /c/Users/grich/AppData/Local/Temp/claude/a26761ed2291e947/94f9f0e6-c843-421d-aaf3-b2c0e6ab4b0a/scratchpad/d21-sb.sh
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.03s
+     Running tests\scorer_budget.rs (target\release\build\env/39be81a712e7da7a\out\scorer_budget-39be81a712e7da7a.exe)
+
+running 8 tests
+test every_switch_kept_is_pinned ... ok
+test no_budget_is_unchanged ... ok
+test no_budget_with_the_world_options_off_is_as_before ... ok
+test the_budget_is_kept ... ok
+test the_level_is_dropped_and_the_first_call_noted ... ok
+test the_margin ... ok
+test the_new_options_at_their_defaults_are_unchanged ... ok
+test the_notes_say_so ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 226.54s
+
+== exit 0 after 227 s
