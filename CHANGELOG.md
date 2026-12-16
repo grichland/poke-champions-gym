@@ -2,6 +2,15 @@
 
 What changed in each version of champions-gym, newest first. `champions_gym.__version__` tells builds apart.
 
+## Unreleased
+
+- **Doubles observations, values changed**: a foe's priority move aimed at the partner of a Pokemon with Armor
+  Tail, Queenly Majesty or Dazzling now counts as no damage, as the engine plays it (before: only one aimed at
+  the holder did). Open and closed observation, both seats: `damage` and `damage_max` of the actions, the
+  switch columns' damage, and `best_hit` of the positions. A Mold Breaker's move still counts. Columns, shapes
+  and spec hashes are unchanged; networks trained on 0.9.0.dev21 or earlier (`league-d96-00650` among them)
+  saw the old values. Reported by pcda from a live battle.
+
 ## 0.9.0.dev21
 
 - **Pool: 1,885 teams** (pcsa's builds sweep of 11-14 Dec, pcsa 0388857, 368 battles): 990 `pcsa-ladder` teams

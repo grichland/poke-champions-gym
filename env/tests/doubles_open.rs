@@ -1027,6 +1027,58 @@ fn first_turn_fake_out_flinch_and_sleep() {
     assert_eq!(g.first_turn(1, 0), 0.0, "Fake Out used");
 }
 
+/// Armor Tail, Queenly Majesty and Dazzling protect the holder's partner from a foe's priority move: the
+/// damage columns and `best_hit` are 0 there, from both seats, as the engine plays it.
+#[test]
+fn a_priority_move_at_the_partner_of_armor_tail_deals_nothing() {
+    for (holder, ab) in [("Farigiraf", "Armor Tail"), ("Tsareena", "Queenly Majesty"), ("Audino", "Dazzling")] {
+        let a = vec![
+            set("Basculegion", "", "Adaptability", &["Aqua Jet", "Protect", "Swords Dance", "Rest"]),
+            set("Excadrill", "", "Mold Breaker", &["First Impression", "Protect", "Swords Dance", "Rest"]),
+            set("Scizor", "", "Technician", &["Bullet Punch", "Protect", "Swords Dance", "Roost"]),
+            set("Audino", "", "Healer", &["Body Slam", "Protect", "Iron Defense", "Calm Mind"]),
+            set("Toxapex", "", "Regenerator", &["Protect", "Sludge Bomb", "Iron Defense", "Surf"]),
+            set("Corviknight", "", "Pressure", &["Brave Bird", "Protect", "Iron Defense", "Body Press"]),
+        ];
+        let b = vec![
+            set(holder, "", ab, &["Iron Defense", "Protect", "Rest", "Calm Mind"]),
+            set("Camerupt", "", "Solid Rock", &["Iron Defense", "Protect", "Rest", "Earthquake"]),
+            set("Snorlax", "", "Thick Fat", &["Iron Defense", "Protect", "Rest", "Body Slam"]),
+            set("Clefable", "", "Magic Guard", &["Moonblast", "Protect", "Calm Mind", "Flamethrower"]),
+            set("Toxapex", "", "Regenerator", &["Protect", "Sludge Bomb", "Iron Defense", "Surf"]),
+            set("Hippowdon", "", "Sand Force", &["Earthquake", "Protect", "Rock Slide", "Iron Defense"]),
+        ];
+        let mut g = Game::new(built_pool(&[a, b], None), [[0, 1, 2, 3], [0, 1, 2, 3]], 21);
+        let dmg = |o: &DOpen, pos: usize, act: u16, foe: usize| (o.actions[pos][act as usize][old::A_DMG + foe], o.actions[pos][act as usize][old::A_DMG_MAX + foe]);
+        let (o, _) = g.obs(0);
+        assert_eq!(dmg(&o, 0, mv(0, 1), 0), (0.0, 0.0), "{}: Aqua Jet into the holder", ab);
+        assert_eq!(dmg(&o, 0, mv(0, 2), 1), (0.0, 0.0), "{}: Aqua Jet into its partner", ab);
+        assert!(dmg(&o, 1, mv(0, 2), 1).0 > 0.0, "{}: a Mold Breaker's priority move lands", ab);
+        assert_eq!(o.positions[0][old::P_BEST..old::P_BEST + 4], [0.0; 4], "{}: best_hit", ab);
+        assert!(o.positions[1][old::P_BEST + 1] > 0.0);
+        // Bullet Punch from the bench
+        assert_eq!(o.actions[0][sw(2) as usize][old::A_SW_OUT + 1], 0.0, "{}: the switch columns", ab);
+        // the other seat: the same hits, and Snorlax coming in beside the holder or in its place
+        let (o, _) = g.obs(1);
+        assert_eq!(o.positions[2][old::P_BEST..old::P_BEST + 4], [0.0; 4], "{}: best_hit of the foe", ab);
+        assert_eq!(o.actions[1][sw(2) as usize][old::A_SW_IN], 0.0, "{}: Snorlax beside the holder", ab);
+        assert!(o.actions[0][sw(2) as usize][old::A_SW_IN] > 0.0, "{}: Snorlax in the holder's place", ab);
+        // the engine: Aqua Jet into the partner is stopped, the Mold Breaker's move is not
+        let rows = g.step((mv(0, 2), mv(0, 2)), (mv(0, 0), mv(0, 0)));
+        assert!(rows.iter().any(|r| matches!(*r, Row::Cant { why: Fx::Ability(x), .. } if x.data().name == ab)), "{}: {:?}", ab, rows);
+        assert!(g.s.state.sides[1].mons[1].hp < g.s.state.sides[1].mons[1].maxhp, "{}: First Impression landed", ab);
+        // the holder leaves: the same move now counts, and lands
+        g.step((mv(2, 0), mv(2, 0)), (sw(2), mv(0, 0)));
+        let (o, _) = g.obs(0);
+        assert!(dmg(&o, 0, mv(0, 2), 1).0 > 0.0, "{}: the holder gone", ab);
+        assert!(o.positions[0][old::P_BEST + 1] > 0.0);
+        assert!(o.actions[0][sw(2) as usize][old::A_SW_OUT + 1] > 0.0);
+        let before = g.s.state.sides[1].mons[1].hp;
+        g.step((mv(0, 2), mv(2, 0)), (mv(0, 0), mv(0, 0)));
+        assert!(g.s.state.sides[1].mons[1].hp < before, "{}: Aqua Jet landed", ab);
+    }
+}
+
 #[test]
 fn first_turn_switches_drag_ally_switch_dancer() {
     let pool = built_pool(&[mine(), passive()], None);

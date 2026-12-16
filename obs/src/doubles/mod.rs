@@ -428,19 +428,40 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    fn hit(&self, atk: &Fighter, mv: MoveId, def: usize, spread: bool) -> Hit {
+    /// The row of the Pokémon standing at position `p`, not fainted.
+    fn standing(&self, p: usize) -> Option<usize> {
+        self.pos_row[p].filter(|_| self.alive[p])
+    }
+
+    /// `beside` (the target's partner on the field) stops a foe's priority move aimed at its side: Armor
+    /// Tail, Queenly Majesty, Dazzling, as known. The holder as the target is the estimate's own check.
+    fn stopped(&self, atk: &Fighter, mv: MoveId, beside: Option<usize>) -> bool {
+        beside.map_or(false, |r| {
+            matches!(self.fighters[r].ab(), "armortail" | "queenlymajesty" | "dazzling")
+                && !mon(self.v, r).vols().contains(&conds::GASTROACID)
+                && !matches!(atk.ab(), "moldbreaker" | "teravolt" | "turboblaze")
+                && priority(atk, mv, &self.field) > 0
+        })
+    }
+
+    /// `beside`: the partner of a foe's target on the field (None for a move aimed at the user's own ally).
+    fn hit(&self, atk: &Fighter, mv: MoveId, def: usize, beside: Option<usize>, spread: bool) -> Hit {
+        if self.stopped(atk, mv, beside) {
+            return Hit::default();
+        }
         estimate_mode(&self.field, atk, mv, &self.fighters[def], None, Mode { doubles: true, spread })
     }
 
-    /// Best (expected, most) share of `def`'s current HP over `atk`'s known moves, single target.
-    fn best(&self, atk: usize, def: usize) -> (f32, f32) {
+    /// Best (expected, most) share of `def`'s current HP over `atk`'s known moves, single target; `beside`
+    /// as in `hit`.
+    fn best(&self, atk: usize, def: usize, beside: Option<usize>) -> (f32, f32) {
         let hp = self.hp(def);
         let mut b = (0.0f32, 0.0f32);
         for &mv in self.moves(atk) {
             if mv.is_none() {
                 continue;
             }
-            let (e, m) = shares(&self.hit(&self.fighters[atk], mv, def, false), hp);
+            let (e, m) = shares(&self.hit(&self.fighters[atk], mv, def, beside, false), hp);
             b = (b.0.max(e), b.1.max(m));
         }
         b
@@ -657,7 +678,7 @@ impl<'a> Ctx<'a> {
                 if !self.alive[foes + j] {
                     continue;
                 }
-                let (e, m) = self.best(r, self.pos_row[foes + j].unwrap_or(0));
+                let (e, m) = self.best(r, self.pos_row[foes + j].unwrap_or(0), self.standing(foes + 1 - j));
                 f[P_BEST + j] = e;
                 f[P_BEST + 2 + j] = m;
             }
@@ -711,8 +732,8 @@ impl<'a> Ctx<'a> {
                     continue;
                 }
                 let foe = self.pos_row[2 + j].unwrap_or(ROSTER);
-                f[A_SW_OUT + j] = self.best(r, foe).0;
-                f[A_SW_IN + j] = self.best(foe, r).0;
+                f[A_SW_OUT + j] = self.best(r, foe, self.standing(3 - j)).0;
+                f[A_SW_IN + j] = self.best(foe, r, self.standing(1 - pos)).0;
                 f[A_SW_FAST + j] = b01(self.surely_before(me, self.speeds[2 + j]));
                 f[A_SW_SLOW + j] = b01(self.surely_before(self.speeds[2 + j], me));
             }
@@ -754,7 +775,8 @@ impl<'a> Ctx<'a> {
                 let mut on = |k: usize, this: &Self| -> (f32, f32) {
                     *hit[k].get_or_insert_with(|| {
                         let t = if k < 2 { hfoes[k] } else { hally };
-                        t.map_or((0.0, 0.0), |t| shares(&this.hit(&atk, mv, t, spread), this.hp(t)))
+                        let beside = if k < 2 { foes[1 - k] } else { None };
+                        t.map_or((0.0, 0.0), |t| shares(&this.hit(&atk, mv, t, beside, spread), this.hp(t)))
                     })
                 };
                 for t in 0..5usize {
