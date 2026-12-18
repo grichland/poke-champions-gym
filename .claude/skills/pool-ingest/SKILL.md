@@ -84,3 +84,8 @@ Running cargo: one run at a time, `CARGO_BUILD_JOBS=3`, `--test-threads=2`, belo
 - 0.9.0.dev21 (14 Dec): the dev20 re-pin was left unfinished in the working tree (uncommitted test edits) when
   the next sweep came; finish and commit each re-pin before the next ingest. pcsa's session address changes:
   use ListAgents and send to the name `pcsa`.
+- 0.9.0.dev21+leads3 (18 Dec): pcsa asked for a local wheel only (live ran leads2, built on dev20, so the
+  dev21 pool never reached it). Branch `leads3` in `.claude/worktrees/leads`: merge main, ingest there, bump to
+  `+leadsN`, build, no release. The sweep was uncommitted in pcsa (read in place); `seen_teams_o.json` was
+  updated with the day files. Tag the `.md` copies from the same map after `neutral_battles.py`. A check_team
+  warning was a real review error on pcsa's side (Timid Swords Dance Garchomp): keep reporting them.
