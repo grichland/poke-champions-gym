@@ -142,7 +142,7 @@ pinned copy), in order; 11 teams adapted to singles from published M-D doubles t
 replaced), kept because they hold the pool's only builds of Camerupt, Grumpig or Virizion; one published rental team;
 and 343 ladder opponent teams from games played under Reg M-C, whose members never seen in battle carry builds of
 their species drawn in proportion to how often each was seen. Five of the ladder teams, whose sets were incoherent,
-are left out. Natures and stat points that contradicted a set's moves are repaired in all of them
+are left out. `data/pool-sources/undated-origins.json` gives the index range of each source. Natures and stat points that contradicted a set's moves are repaired in all of them
 (`tools/pools/repair_spreads.py`; species, items, Abilities, moves and genders are unchanged), and members with fewer
 than four moves, other than Ditto, are completed from real sets.
 

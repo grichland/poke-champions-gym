@@ -331,6 +331,9 @@ pub struct Config {
     /// `plainweight` (0..100; default None: `sets::PLAIN_WEIGHT`, 0.1): the own count of a team that gives no weight and is
     /// not a ladder team, CG's original pool (`sets::Weigh::plain`; ignored with `builds`)
     pub plainweight: Option<f64>,
+    /// `guessweight` (0..1; default None: 1): the factor on the counts of a ladder team's member whose
+    /// item no battle showed (`sets::Weigh::guess`; ignored with `builds`)
+    pub guessweight: Option<f64>,
     /// with a scorer at team preview: section 2.2's pick, then our options played out against their
     /// worlds by the scorer as the policy of both sides, successive halving within `previewms`
     /// (contracts/SCORER.md section 2.3; `playouts.rs`); default 0, section 2.2's preview alone
@@ -372,7 +375,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, leads: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), theirlead: THEIRLEAD_DEFAULT.to_vec(), previewmega: true, rules: crate::masks::Rules::default(), blend: 0.8, innerblend: None, rewardmix: REWARDMIX_DEFAULT, rewardscale: 11.0, rowsfirst: false, rootkeep: 3, rootmargin: 0.0, rootmax: 6, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), seenweight: SEENWEIGHT_DEFAULT, teammates: 0.0, decay: 0.0, opggweight: None, backoff: None, backoffk: 0.0, ladderweight: None, plainweight: None, threads: 0, cache: false, keepswitches: false, keepourswitches: false, memory_mb: default_memory_mb(), given: Vec::new(), checks: crate::worlds::Checks::default() }
+        Config { depth: 2, width: 3, samples: 4, replies: 2, seed: 0, fill: 2, share: 0.25, discount: 0.9, onehit: true, worlds: 5, builds: None, brings: None, leads: None, megaonly: false, unseen: false, onemega: false, lead: Vec::new(), theirlead: THEIRLEAD_DEFAULT.to_vec(), previewmega: true, rules: crate::masks::Rules::default(), blend: 0.8, innerblend: None, rewardmix: REWARDMIX_DEFAULT, rewardscale: 11.0, rowsfirst: false, rootkeep: 3, rootmargin: 0.0, rootmax: 6, keeptheirs: 3, mass: 0.9, keepours: 2, budget_ms: 7000, previewscorer: true, previewms: 5000, previewdraws: 1, previewplayouts: false, previewturns: 40, filter: crate::teams::DateFilter::default(), seenweight: SEENWEIGHT_DEFAULT, teammates: 0.0, decay: 0.0, opggweight: None, backoff: None, backoffk: 0.0, ladderweight: None, plainweight: None, guessweight: None, threads: 0, cache: false, keepswitches: false, keepourswitches: false, memory_mb: default_memory_mb(), given: Vec::new(), checks: crate::worlds::Checks::default() }
     }
 }
 
@@ -388,7 +391,7 @@ pub const REWARDMIX_DEFAULT: f64 = 0.1;
 pub const THEIRLEAD_DEFAULT: [SpeciesId; 3] = [species::GRIMMSNARL, species::NINETALES, species::NINETALESALOLA];
 
 /// The options `Config::check` reads.
-pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE, brings=FILE and leads=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, seenweight 0..1000, teammates 0..100, decay 0..1000, opggweight 0..100, megaonly 0|1, unseen 0|1, onemega 0|1, theirmega 0..1, lead=SPECIES[+SPECIES...], theirlead=SPECIES[+SPECIES...]|none, previewmega 0|1, checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, speed_one 0|1, scarf 0|1, speedhp 0|1, damage 0|1, damage_hard 0|1, archetype 0|1, likelihood 0|1, cover 0..1, coverfloor 0..1, choices 0..10, choicebeta 0..1000, backoff 0..1, backoffk 0..1000000, ladderweight 0..100, plainweight 0..100, movefix 0|1, clause 0|1, blend 0..1, innerblend 0..1, rewardmix 0..1, rewardscale above 0 to 1000, rowsfirst 0|1, rootkeep 1..11, rootmargin 0..1000, rootmax 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1, keepourswitches 0|1 and memory_mb 0..1048576 (with a scorer); and sets, oracle";
+pub const OPTIONS: &str = "depth 1..6 (1..4 with a scorer), width 1..11, samples 1..16, replies 1..11, seed, fill 1..2, share 0..1, discount above 0 to 1, onehit 0|1, worlds 1..64, builds=FILE, brings=FILE and leads=FILE (with worlds 2 or more), recent 1..100000000, since=YYYY-MM-DD, seenweight 0..1000, teammates 0..100, decay 0..1000, opggweight 0..100, megaonly 0|1, unseen 0|1, onemega 0|1, theirmega 0..1, lead=SPECIES[+SPECIES...], theirlead=SPECIES[+SPECIES...]|none, previewmega 0|1, checks 0|1, choice_lock 0|1, entry 0|1, leftovers 0|1, life_orb 0|1, rocky_helmet 0|1, berry 0|1, sash 0|1, speed 0|1, speedfix 0|1, speed_one 0|1, scarf 0|1, speedhp 0|1, damage 0|1, damage_hard 0|1, archetype 0|1, likelihood 0|1, cover 0..1, coverfloor 0..1, choices 0..10, choicebeta 0..1000, backoff 0..1, backoffk 0..1000000, ladderweight 0..100, plainweight 0..100, guessweight 0..1, movefix 0|1, clause 0|1, blend 0..1, innerblend 0..1, rewardmix 0..1, rewardscale above 0 to 1000, rowsfirst 0|1, rootkeep 1..11, rootmargin 0..1000, rootmax 1..11, keeptheirs 1..14, mass above 0 to 1, keepours 1..11, budget_ms 0..3600000, previewscorer 0|1, previewms 0..3600000, previewdraws 1..8, previewplayouts 0|1, previewturns 1..200, threads 1..64, cache 0|1, keepswitches 0|1, keepourswitches 0|1 and memory_mb 0..1048576 (with a scorer); and sets, oracle";
 
 /// Deepest search with a scorer.
 pub const MAX_SCORER_DEPTH: u8 = 4;
@@ -504,6 +507,7 @@ impl Config {
                 "backoffk" => c.backoffk = real(&|x| (0.0..=1_000_000.0).contains(&x), "a number 0..1000000")?,
                 "ladderweight" => c.ladderweight = Some(real(&|x| (0.0..=100.0).contains(&x), "a number 0..100")?),
                 "plainweight" => c.plainweight = Some(real(&|x| (0.0..=100.0).contains(&x), "a number 0..100")?),
+                "guessweight" => c.guessweight = Some(real(&|x| (0.0..=1.0).contains(&x), "a number 0..1")?),
                 "movefix" => movefix = Some(int(0, 1)? == 1),
                 "clause" => clause = Some(int(0, 1)? == 1),
                 "rowsfirst" => c.rowsfirst = int(0, 1)? == 1,
@@ -1190,7 +1194,7 @@ impl LookaheadPlayer {
     /// Whether the table is weighed per battle (`teammates`, `decay` or `opggweight` given, no
     /// `builds`).
     fn weighs(&self) -> bool {
-        self.cfg.builds.is_none() && (self.cfg.teammates > 0.0 || self.cfg.decay > 0.0 || self.cfg.opggweight.is_some() || self.cfg.backoff.is_some() || self.cfg.ladderweight.is_some() || self.cfg.plainweight.is_some())
+        self.cfg.builds.is_none() && (self.cfg.teammates > 0.0 || self.cfg.decay > 0.0 || self.cfg.opggweight.is_some() || self.cfg.backoff.is_some() || self.cfg.ladderweight.is_some() || self.cfg.plainweight.is_some() || self.cfg.guessweight.is_some())
     }
     /// `table`, or with `teammates`, `decay` or `opggweight` the pool's (else the shipped pool's)
     /// weighed for Battle `b` (`sets::BuildTable::of_pool_weighed`: its preview six, today's date),
@@ -1208,6 +1212,7 @@ impl LookaheadPlayer {
             opgg: self.cfg.opggweight,
             ladder: self.cfg.ladderweight,
             plain: self.cfg.plainweight,
+            guess: self.cfg.guessweight,
             backoff: self.cfg.backoff.map(|l| crate::sets::Backoff { lambda: l, k: self.cfg.backoffk, ..crate::sets::Backoff::default() }),
         };
         if let Some((k, t)) = &self.weighed {

@@ -103,6 +103,9 @@ pub struct TeamSets {
     /// Read only by the table's per-battle weighting (`env::sets::Weigh`: `lookahead` options
     /// `teammates` and `decay`).
     pub sightings: Vec<(Option<i64>, u8)>,
+    /// Per member, whether its `confirmed` parts name an item (a battle showed it). False for a member
+    /// written as a plain set. Read only by the table's `guessweight` (`env::sets::Weigh::guess`).
+    pub item_seen: [bool; 6],
 }
 
 impl TeamSets {

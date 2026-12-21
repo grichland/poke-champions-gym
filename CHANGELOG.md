@@ -3,6 +3,20 @@
 All notable changes to Champions Gym (`champions_gym`) are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). `champions_gym.__version__` identifies a build.
 
+## Unreleased
+
+### Added
+
+- **`lookahead@guessweight=G`** (0..1, default 1: no change): the factor on the build table's counts of a
+  ladder team's member whose `confirmed` parts name no item, so that a member whose item a battle showed
+  can count for more than one whose item is a guess. Items that never show themselves (Choice items,
+  Assault Vest) are always guesses, so a low value moves the table toward items that reveal themselves.
+- **`tools/pools/ingest_report.py`**: the report handed back after an ingest: counts, warnings by team
+  id, Choice items held with a status move, and the build table's item shares per species.
+  `data/pool-sources/ingest-report.md` is the report of the shipped pool.
+- **`data/pool-sources/undated-origins.json`**: where each undated team of the shipped pool comes from,
+  by index range.
+
 ## [1.0.1] - 2026-12-20
 
 ### Changed

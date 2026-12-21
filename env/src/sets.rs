@@ -450,7 +450,11 @@ impl BuildTable {
                 } else {
                     1.0
                 };
-                let total = (base * age_factor + extra) * mate;
+                let guessed = match (ts, w.guess) {
+                    (Some(t), Some(g)) if t.ladder && !t.members[m].is_empty() && !t.item_seen[m] => g,
+                    _ => 1.0,
+                };
+                let total = (base * age_factor + extra) * mate * guessed;
                 for (sp, share) in alts {
                     let x = share * total;
                     if x <= 0.0 || sp.nmoves == 0 || sp.species.0 as usize >= SPECIES.len() {
@@ -963,6 +967,10 @@ pub struct Weigh {
     /// `plainweight`: the own count of a team that is not a ladder team and gives no weight (None:
     /// `PLAIN_WEIGHT`, or 1 in a pool of plain teams only)
     pub plain: Option<f64>,
+    /// `guessweight`: the factor on every count (its own and its sightings) of a ladder team's member
+    /// written with build alternatives whose `confirmed` parts name no item: its item was never shown,
+    /// so every alternative's item is a guess (None: 1)
+    pub guess: Option<f64>,
     /// `backoff`: the table backed off to its builds' parts (`BuildTable::backoff`)
     pub backoff: Option<Backoff>,
 }
@@ -995,7 +1003,7 @@ impl Default for Backoff {
 impl Weigh {
     /// Whether any part acts.
     pub fn is_off(&self) -> bool {
-        self.before.is_none() && (self.decay <= 0.0 || self.day.is_none()) && self.teammates <= 0.0 && self.opgg.is_none() && self.ladder.is_none() && self.plain.is_none() && self.backoff.is_none()
+        self.before.is_none() && (self.decay <= 0.0 || self.day.is_none()) && self.teammates <= 0.0 && self.opgg.is_none() && self.ladder.is_none() && self.plain.is_none() && self.guess.is_none() && self.backoff.is_none()
     }
 }
 

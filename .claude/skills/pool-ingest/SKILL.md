@@ -72,7 +72,10 @@ repository.
    GitHub release, copy the wheel into `dist/` and smoke-test it: version, team count, a few games, no
    refused teams. When only a local wheel is wanted, do the same on a branch with a local version
    suffix and skip the release.
-9. **Hand back to the client:** version, release URL, sha256 of the wheel, and the counts. The client
+9. **Hand back to the client:** version, release URL, sha256 of the wheel, and the report of
+   `PYTHONPATH=python python tools/pools/ingest_report.py --before <pool before> --out data/pool-sources/ingest-report.md`
+   (counts, every ladder warning by team id, Choice items held with a status move, and the build
+   table's item shares per species). Commit the report with the ingest and send the client its path. The client
    installs a new wheel between battles, never during one.
 10. **Re-pin the tests that read the pool:** `env/tests/world_quality.rs`, `memory.rs`,
     `world_shares.rs`, the `scorer_*` digests, `lookahead.rs`, `teams.rs`, `dated_teams.rs`,

@@ -621,3 +621,34 @@ fn seenweight_counts_the_brought_members() {
     assert_eq!(format!("{:?}", fb.by), format!("{:?}", f0.by));
     assert_eq!(fb.info.from, "builds");
 }
+
+/// `guessweight` (`sets::Weigh::guess`): a ladder member whose `confirmed` parts name no item counts
+/// that factor times, its own count and its sightings; a member whose item a battle showed counts as
+/// before, and so does everything with the option not given.
+#[test]
+fn guessweight_scales_members_whose_item_was_not_shown() {
+    use env::sets::Weigh;
+    let s = TeamPool::from_json(&shipped_text()).unwrap();
+    let f = DateFilter::default();
+    let i = (0..s.teams.len())
+        .find(|&i| s.sets[i].ladder && (0..6).all(|m| !s.sets[i].members[m].is_empty()) && s.sets[i].item_seen.iter().any(|x| *x) && s.sets[i].item_seen.iter().any(|x| !*x))
+        .expect("a ladder team with an item shown and one not shown");
+    let table = |g: Option<f64>| BuildTable::of_pool_weighed(&s.teams[i..=i], &s.dates[i..=i], &s.sets[i..=i], &f, 5.0, &Weigh { guess: g, ..Weigh::default() });
+    let count = |t: &BuildTable, m: usize| t.get(s.teams[i][m].species).iter().map(|c| c.count as f64).sum::<f64>();
+    let (off, one, half, none) = (table(None), table(Some(1.0)), table(Some(0.5)), table(Some(0.0)));
+    assert_eq!(format!("{:?}", off.by), format!("{:?}", one.by));
+    for m in 0..6 {
+        let builds = s.sets[i].members[m].len() as f64;
+        if s.sets[i].item_seen[m] {
+            assert_eq!(count(&half, m), count(&off, m), "member {}", m);
+            assert_eq!(count(&none, m), count(&off, m), "member {}", m);
+        } else {
+            assert!((count(&half, m) - count(&off, m) / 2.0).abs() <= builds, "member {}: {} for half of {}", m, count(&half, m), count(&off, m));
+            assert_eq!(count(&none, m), 0.0, "member {}", m);
+        }
+    }
+    // the option is read, bounded, and makes the table one weighed per battle
+    assert_eq!(env::lookahead::Config::parse("lookahead@guessweight=0.5").unwrap().guessweight, Some(0.5));
+    assert!(env::lookahead::Config::parse("lookahead").unwrap().guessweight.is_none());
+    assert!(env::builtin::unknown_name("lookahead@guessweight=2").contains("guessweight=2"));
+}

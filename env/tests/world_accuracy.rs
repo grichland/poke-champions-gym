@@ -565,7 +565,7 @@ fn world_accuracy() {
         // the tables
         let mut tabs: Vec<Arc<BuildTable>> = Vec::with_capacity(confs.len());
         for (ci, c) in confs.iter().enumerate() {
-            let mut w = Weigh { before: if c.leaky { None } else { day }, day: if c.decay > 0.0 { day } else { None }, decay: c.decay, teammates: c.teammates, preview: if c.teammates > 0.0 { preview.clone() } else { Vec::new() }, opgg: c.opgg, ladder: c.ladder, plain: c.plain, backoff: c.backoff };
+            let mut w = Weigh { before: if c.leaky { None } else { day }, day: if c.decay > 0.0 { day } else { None }, decay: c.decay, teammates: c.teammates, preview: if c.teammates > 0.0 { preview.clone() } else { Vec::new() }, opgg: c.opgg, ladder: c.ladder, plain: c.plain, guess: None, backoff: c.backoff };
             let mut sw = c.seenweight;
             if c.fit {
                 // the weights fitted on the days before this one (none fitted: the live ones)

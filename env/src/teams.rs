@@ -884,6 +884,7 @@ pub fn read_team_full(t: &Json) -> Result<ReadTeam, String> {
             alts[i] = b.iter().map(|x| x.0).collect();
             shares[i] = b.iter().map(|x| x.1).collect();
             out.sets.members[i] = b;
+            out.sets.item_seen[i] = s.get("confirmed").and_then(|c| c.get("item")).and_then(Json::as_str).is_some();
         } else {
             let m = mon_spec(s).map_err(|e| format!("set {} ({}): {}", i, name, e))?;
             alts[i] = vec![m];

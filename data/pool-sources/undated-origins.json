@@ -1,0 +1,35 @@
+{
+ "pool": "python/champions_gym/data/teams.json",
+ "undated_teams": 780,
+ "note": "Origin of each undated team by its index in the pool file. The undated teams are plain lists and carry no field of their own; tools/pools/ingest_report.py checks these ranges against the file.",
+ "origins": [
+  {
+   "first": 0,
+   "last": 426,
+   "count": 427,
+   "origin": "regmc-ladder",
+   "what": "Reg M-C ladder teams, the rig's pinned tools/rig/data/teams.json in order (three left out)"
+  },
+  {
+   "first": 427,
+   "last": 437,
+   "count": 11,
+   "origin": "doubles-adapted",
+   "what": "teams adapted to singles from published Reg M-D doubles team sheets; kept because they hold the pool's only builds of Camerupt, Grumpig or Virizion"
+  },
+  {
+   "first": 438,
+   "last": 438,
+   "count": 1,
+   "origin": "rental",
+   "what": "one published rental team"
+  },
+  {
+   "first": 439,
+   "last": 779,
+   "count": 341,
+   "origin": "regmc-ladder-opponents",
+   "what": "ladder opponent teams from games under Reg M-C; members never seen in battle carry builds of their species drawn in proportion to how often each was seen (two left out)"
+  }
+ ]
+}
