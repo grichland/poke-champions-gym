@@ -2,7 +2,7 @@
 # as Showdown-style lines, and runs the tape gates (`ingest_tapes`, `ingest_games`).
 [package]
 name = "ingest"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2021"
 publish = false
 description = "Showdown doubles logs: lines, the writer of engine games as lines, the follower, the picks and the State builder."

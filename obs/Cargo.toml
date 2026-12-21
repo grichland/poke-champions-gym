@@ -2,7 +2,7 @@
 # contracts/MODEL-DOUBLES.md, contracts/MODEL-DOUBLES-OPEN.md), and the `obs_speed` benchmark binary.
 [package]
 name = "obs"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2021"
 publish = false
 description = "CG's observation: the model's input tensors from a Battle (features_proposed.csv)."

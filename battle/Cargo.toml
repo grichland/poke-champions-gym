@@ -2,7 +2,7 @@
 # contract (contracts/LIVE.md). It also provides the `replay` binary, which checks recorded battles.
 [package]
 name = "battle"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2021"
 publish = false
 description = "CG's Battle: what one player knows, built from the live contract's events (contracts/LIVE.md)."

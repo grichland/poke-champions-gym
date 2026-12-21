@@ -2,7 +2,7 @@
 # environment, observations, players and live sessions.
 [package]
 name = "cg-bindings"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2021"
 publish = false
 description = "pyo3 extension for champions_gym: the batched environment and per-game trees, arrays in and out."

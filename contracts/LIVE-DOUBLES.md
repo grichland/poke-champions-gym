@@ -767,7 +767,7 @@ The answer to `status`:
   "open_request":{"seq":7,"kind":"turn"},"cut":null,
   "reader":{"lines":212,"unplaced":0,"unparsed":0,"refused":null,"turn":6,"their_mirror":false,"result":"none"},
   "anomalies":[{"source":"session","at":120,"what":"..."}],"corrections":[{"at":88,"what":"..."}],
-  "player":"random","player_status":null,"contract":"0.1","version":"1.0.1"}}
+  "player":"random","player_status":null,"contract":"0.1","version":"1.1.0"}}
 ```
 
 | Field | Meaning |
@@ -798,7 +798,7 @@ waits for a call under way.
  "reader":{"lines":40,"unplaced":0,"unparsed":0,"refused":null,"turn":6,"their_mirror":false,"result":"none"},
  "anomalies":[{"source":"session","at":5,"what":"offer_empty"}],
  "corrections":[{"at":4,"what":"recorded choice differs from the lines"},{"at":4,"what":"recorded choice differs from the lines"}],
- "player":"random","player_status":null,"contract":"0.1","version":"1.0.1"}}
+ "player":"random","player_status":null,"contract":"0.1","version":"1.1.0"}}
 ```
 
 A finished, cut battle:
@@ -808,7 +808,7 @@ A finished, cut battle:
  "open_request":null,"cut":{"turn":8,"why":"refused:ally_switch"},
  "reader":{"lines":44,"unplaced":0,"unparsed":0,"refused":"ally_switch","turn":8,"their_mirror":true,"result":"p1"},
  "anomalies":[{"source":"reader","at":2,"what":"refused"}],"corrections":[],
- "player":"random","player_status":null,"contract":"0.1","version":"1.0.1"}}
+ "player":"random","player_status":null,"contract":"0.1","version":"1.1.0"}}
 ```
 
 No battle held yet:
@@ -816,7 +816,7 @@ No battle held yet:
 ```example reply
 {"status":{"battle":null,"held":false,"ended":false,"restarts":0,"messages":0,"lines":0,"open_request":null,"cut":null,
  "reader":{"lines":0,"unplaced":0,"unparsed":0,"refused":null,"turn":0,"their_mirror":null,"result":"none"},
- "anomalies":[],"corrections":[],"player":"random","player_status":null,"contract":"0.1","version":"1.0.1"}}
+ "anomalies":[],"corrections":[],"player":"random","player_status":null,"contract":"0.1","version":"1.1.0"}}
 ```
 
 ## 7. Errors, the refusal loop, the entry point

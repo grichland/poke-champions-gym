@@ -3,7 +3,7 @@
 All notable changes to Champions Gym (`champions_gym`) are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). `champions_gym.__version__` identifies a build.
 
-## Unreleased
+## [1.1.0] - 2026-12-20
 
 ### Added
 
@@ -16,6 +16,10 @@ All notable changes to Champions Gym (`champions_gym`) are listed here, newest f
   `data/pool-sources/ingest-report.md` is the report of the shipped pool.
 - **`data/pool-sources/undated-origins.json`**: where each undated team of the shipped pool comes from,
   by index range.
+
+### Changed
+
+- The Rust crates carry version 1.1.0. The pool and every default are those of 1.0.1.
 
 ## [1.0.1] - 2026-12-20
 

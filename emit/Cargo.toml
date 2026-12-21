@@ -2,7 +2,7 @@
 # training environment feeds the same Battle builder as live play.
 [package]
 name = "emit"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2021"
 publish = false
 description = "Emission: what the resolver did in a step, as each seat's contract events (contracts/LIVE.md)."

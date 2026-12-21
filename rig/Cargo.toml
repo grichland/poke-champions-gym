@@ -2,7 +2,7 @@
 # development to check the engine against Showdown's recorded games.
 [package]
 name = "rig"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2021"
 publish = false
 description = "Engine side of the Showdown test rig (tools/rig/CONTRACT.md). Development only."

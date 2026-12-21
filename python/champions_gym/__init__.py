@@ -6,7 +6,7 @@ encoders, built-in players, a match runner, and the singles and doubles live-pla
 Everything listed in ``__all__`` is the public API; ``docs/guide.md`` is the user manual.
 """
 
-__version__ = "1.0.1"
+__version__ = "1.1.0"
 
 from .env import (
     KIND_NONE,

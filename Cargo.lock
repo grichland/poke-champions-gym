@@ -4,14 +4,14 @@ version = 4
 
 [[package]]
 name = "battle"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "cg-engine",
 ]
 
 [[package]]
 name = "bench"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "battle",
  "cg-engine",
@@ -25,7 +25,7 @@ dependencies = [
 
 [[package]]
 name = "cg-bindings"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "battle",
  "cg-engine",
@@ -37,11 +37,11 @@ dependencies = [
 
 [[package]]
 name = "cg-engine"
-version = "1.0.1"
+version = "1.1.0"
 
 [[package]]
 name = "emit"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "battle",
  "cg-engine",
@@ -49,7 +49,7 @@ dependencies = [
 
 [[package]]
 name = "env"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "battle",
  "cg-engine",
@@ -67,7 +67,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "ingest"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "cg-engine",
  "players",
@@ -82,7 +82,7 @@ checksum = "97b3888a4aecf77e811145cadf6eef5901f4782c53886191b2f693f24761847c"
 
 [[package]]
 name = "obs"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "battle",
  "cg-engine",
@@ -97,7 +97,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "players"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "battle",
  "cg-engine",
@@ -186,7 +186,7 @@ dependencies = [
 
 [[package]]
 name = "rig"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "cg-engine",
 ]

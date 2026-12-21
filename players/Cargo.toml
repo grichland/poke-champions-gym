@@ -2,7 +2,7 @@
 # view) only, and the `players_speed` benchmark binary.
 [package]
 name = "players"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2021"
 publish = false
 description = "Scripted players that act on a Battle only: random, max damage, tower and the heuristic players."
