@@ -1,0 +1,13 @@
+target/
+*.pyd
+*.so
+__pycache__/
+*.egg-info/
+dist/
+cg-venv/
+tools/build/local.env
+.claude/worktrees/
+tools/laptop/push_toolchain.log
+.pytest_cache/
+bench/results/*
+!bench/results/.gitkeep

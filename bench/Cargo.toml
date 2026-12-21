@@ -1,0 +1,128 @@
+# Manifest of the `bench` crate: benchmark and long-running check binaries for the simulator, the
+# environments, the built-in players and the live-play sessions. Development only; the crate is not
+# published. Each `[[bin]]` entry is one tool under `src/`.
+
+[package]
+name = "bench"
+version = "1.0.1"
+edition = "2021"
+publish = false
+description = "Benchmarks and long checks: battles per second, the players' runs, environment speed. Development only."
+
+[[bin]]
+name = "sim_play"
+path = "src/sim_play.rs"
+
+[[bin]]
+name = "env_play"
+path = "src/env_play.rs"
+
+[[bin]]
+name = "players_run"
+path = "src/players_run.rs"
+
+[dependencies]
+cg-engine = { path = "../engine" }
+rig = { path = "../rig" }
+env = { path = "../env" }
+battle = { path = "../battle" }
+emit = { path = "../emit" }
+players = { path = "../players" }
+obs = { path = "../obs" }
+ingest = { path = "../ingest", default-features = false, features = ["harness"] }
+
+[[bin]]
+name = "obs_env"
+path = "src/obs_env.rs"
+
+[[bin]]
+name = "row_dump"
+path = "src/row_dump.rs"
+
+[[bin]]
+name = "env_threads"
+path = "src/env_threads.rs"
+
+[[bin]]
+name = "prob_check"
+path = "src/prob_check.rs"
+
+[[bin]]
+name = "lookahead_speed"
+path = "src/lookahead_speed.rs"
+
+[[bin]]
+name = "pilots_audit"
+path = "src/pilots_audit.rs"
+
+[[bin]]
+name = "doubles_run"
+path = "src/doubles_run.rs"
+
+[[bin]]
+name = "doubles_obs_speed"
+path = "src/doubles_obs_speed.rs"
+
+[[bin]]
+name = "scorer_cost"
+path = "src/scorer_cost.rs"
+
+[[bin]]
+name = "evidence_gate"
+path = "src/evidence_gate.rs"
+
+[[bin]]
+name = "speed_repair"
+path = "src/speed_repair.rs"
+
+[[bin]]
+name = "scorer_depth"
+path = "src/scorer_depth.rs"
+
+[[bin]]
+name = "search_speed"
+path = "src/search_speed.rs"
+
+[[bin]]
+name = "preview_cost"
+path = "src/preview_cost.rs"
+
+[[bin]]
+name = "world_shares"
+path = "src/world_shares.rs"
+
+[[bin]]
+name = "preview_playouts"
+path = "src/preview_playouts.rs"
+
+[[bin]]
+name = "doubles_seat_check"
+path = "src/doubles_seat_check.rs"
+
+[[bin]]
+name = "doubles_open_twin"
+path = "src/doubles_open_twin.rs"
+
+[[bin]]
+name = "doubles_collect_speed"
+path = "src/doubles_collect_speed.rs"
+
+[[bin]]
+name = "doubles_expand_check"
+path = "src/doubles_expand_check.rs"
+
+[[bin]]
+name = "doubles_expand_speed"
+path = "src/doubles_expand_speed.rs"
+
+[[bin]]
+name = "doubles_session_check"
+path = "src/doubles_session_check.rs"
+
+[[bin]]
+name = "doubles_replay_check"
+path = "src/doubles_replay_check.rs"
+
+[[bin]]
+name = "doubles_versions_check"
+path = "src/doubles_versions_check.rs"

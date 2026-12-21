@@ -1,0 +1,21 @@
+# The `env` crate: the environment core of Champions Gym. Outcome enumeration and copyable games,
+# the batched singles and doubles environments with their observations and labels, the doubles live
+# session, and the built-in players that need the environment (`lookahead` and the style pilots).
+[package]
+name = "env"
+version = "1.0.1"
+edition = "2021"
+publish = false
+description = "CG environment core: enumerated outcomes, fork, batched strict turn-taking environment."
+
+[lib]
+name = "env"
+path = "src/lib.rs"
+
+[dependencies]
+cg-engine = { path = "../engine" }
+battle = { path = "../battle" }
+emit = { path = "../emit" }
+obs = { path = "../obs" }
+players = { path = "../players" }
+ingest = { path = "../ingest", default-features = false }

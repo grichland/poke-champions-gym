@@ -1,0 +1,962 @@
+[
+ [
+  {"species": "Indeedee-F", "item": "Shuca Berry", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Froslass", "item": "Leftovers", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Polteageist", "item": "Light Clay", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Clefable", "item": "Sitrus Berry", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Chimecho", "item": "Chople Berry", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Farigiraf", "item": "Leftovers", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Hatterene", "item": "Chople Berry", "ability": "healer", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Chandelure", "item": "Focus Sash", "ability": "flashfire", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Polteageist-Antique", "item": "Rocky Helmet", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Trevenant", "item": "Shuca Berry", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Indeedee", "item": "Colbur Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowking-Galar", "item": "Rocky Helmet", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Cofagrigus", "item": "Light Clay", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Wyrdeer", "item": "White Herb", "ability": "intimidate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Slowbro-Galar", "item": "Leftovers", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Hatterene", "item": "Sitrus Berry", "ability": "healer", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Chimecho", "item": "White Herb", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Indeedee", "item": "Black Glasses", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Runerigus", "item": "Light Clay", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Wyrdeer", "item": "Occa Berry", "ability": "intimidate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Grumpig", "item": "Focus Sash", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Trevenant", "item": "Life Orb", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Oranguru", "item": "Chople Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Meowstic", "item": "White Herb", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Polteageist-Antique", "item": "Leftovers", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Slowbro", "item": "Colbur Berry", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Polteageist", "item": "Leftovers", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Golurk", "item": "Fairy Feather", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Chimecho", "item": "Focus Sash", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Delphox", "item": "Life Orb", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Espeon", "item": "Focus Sash", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Sableye", "item": "Light Clay", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowbro-Galar", "item": "Leftovers", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Cofagrigus", "item": "Colbur Berry", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Indeedee", "item": "Rocky Helmet", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Slowbro-Galar", "item": "Rocky Helmet", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist-Small", "item": "White Herb", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Golurk", "item": "Light Clay", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Slowking-Galar", "item": "Occa Berry", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Polteageist", "item": "Sitrus Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Cofagrigus", "item": "Focus Sash", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Oranguru", "item": "Occa Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Espeon", "item": "Black Glasses", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Golurk", "item": "Light Clay", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Slowbro", "item": "Leftovers", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Hatterene", "item": "Rocky Helmet", "ability": "healer", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Banette", "item": "Light Clay", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Golurk", "item": "Life Orb", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist", "item": "Chople Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Reuniclus", "item": "Shuca Berry", "ability": "overcoat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Slowking-Galar", "item": "Sitrus Berry", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Delphox", "item": "Rocky Helmet", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Trevenant", "item": "Life Orb", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Indeedee-F", "item": "Shuca Berry", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Slowbro", "item": "Occa Berry", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Clefable", "item": "White Herb", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Espeon", "item": "Occa Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Polteageist", "item": "Life Orb", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Runerigus", "item": "Black Glasses", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Indeedee-F", "item": "Leftovers", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Musharna", "item": "Occa Berry", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Meowstic", "item": "Light Clay", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Cofagrigus", "item": "Colbur Berry", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Indeedee-F", "item": "Shuca Berry", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Banette", "item": "Sitrus Berry", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Chimecho", "item": "Sitrus Berry", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Grumpig", "item": "Rocky Helmet", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gardevoir", "item": "White Herb", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Cofagrigus", "item": "Leftovers", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Indeedee-F", "item": "Black Glasses", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Hatterene", "item": "Rocky Helmet", "ability": "healer", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Slowking-Galar", "item": "Occa Berry", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Golurk", "item": "Colbur Berry", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Indeedee", "item": "Shuca Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist", "item": "Focus Sash", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Golurk", "item": "Focus Sash", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Polteageist", "item": "Leftovers", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Meowstic", "item": "Rocky Helmet", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Chimecho", "item": "Black Glasses", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Farigiraf", "item": "Sitrus Berry", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Alakazam", "item": "Rocky Helmet", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Meowstic", "item": "Leftovers", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist", "item": "Black Glasses", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Indeedee", "item": "Light Clay", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gardevoir", "item": "Colbur Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowbro-Galar", "item": "Shuca Berry", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Froslass", "item": "Occa Berry", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Indeedee-F", "item": "White Herb", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Hatterene", "item": "Black Glasses", "ability": "healer", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Chandelure", "item": "Fairy Feather", "ability": "flashfire", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Spiritomb", "item": "Colbur Berry", "ability": "pressure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Sableye", "item": "Occa Berry", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Clefable", "item": "Shuca Berry", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Alakazam", "item": "Leftovers", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowking", "item": "Fairy Feather", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Slowbro", "item": "Life Orb", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Wyrdeer", "item": "Colbur Berry", "ability": "intimidate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Indeedee", "item": "Sitrus Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Farigiraf", "item": "Rocky Helmet", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Alakazam", "item": "Leftovers", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Froslass", "item": "Chople Berry", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist", "item": "Rocky Helmet", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Slowking-Galar", "item": "Shuca Berry", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Clefable", "item": "Light Clay", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Cofagrigus", "item": "Focus Sash", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Espeon", "item": "Chople Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Medicham", "item": "Life Orb", "ability": "purepower", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Alakazam", "item": "White Herb", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Polteageist", "item": "Rocky Helmet", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Indeedee-F", "item": "Sitrus Berry", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Reuniclus", "item": "White Herb", "ability": "overcoat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist", "item": "Colbur Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Trevenant", "item": "Black Glasses", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Polteageist", "item": "Sitrus Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Banette", "item": "Leftovers", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Clefable", "item": "Life Orb", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowbro-Galar", "item": "Occa Berry", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gallade", "item": "Shuca Berry", "ability": "steadfast", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowking", "item": "Light Clay", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist", "item": "Colbur Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Chimecho", "item": "Focus Sash", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Oranguru", "item": "Rocky Helmet", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Grumpig", "item": "Chople Berry", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Medicham", "item": "Light Clay", "ability": "purepower", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowbro-Galar", "item": "Shuca Berry", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist-Small", "item": "Leftovers", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Delphox", "item": "Fairy Feather", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Runerigus", "item": "Occa Berry", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowking-Galar", "item": "White Herb", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Froslass", "item": "Colbur Berry", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Indeedee", "item": "Life Orb", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist-Large", "item": "Rocky Helmet", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Sableye", "item": "Colbur Berry", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Alakazam", "item": "Light Clay", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Spiritomb", "item": "Occa Berry", "ability": "pressure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Hatterene", "item": "Colbur Berry", "ability": "healer", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Polteageist", "item": "Shuca Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Golurk", "item": "Leftovers", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Musharna", "item": "White Herb", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Alakazam", "item": "Life Orb", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Banette", "item": "Black Glasses", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Chimecho", "item": "Leftovers", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gardevoir", "item": "Chople Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Polteageist-Antique", "item": "Light Clay", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Froslass", "item": "Colbur Berry", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Indeedee", "item": "Colbur Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Reuniclus", "item": "Life Orb", "ability": "overcoat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Cofagrigus", "item": "Light Clay", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Oranguru", "item": "Sitrus Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Meowstic", "item": "White Herb", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Grumpig", "item": "Fairy Feather", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Medicham", "item": "Light Clay", "ability": "purepower", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Chandelure", "item": "Rocky Helmet", "ability": "flashfire", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Musharna", "item": "White Herb", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist-Super", "item": "Chople Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Musharna", "item": "Focus Sash", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Cofagrigus", "item": "Life Orb", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowking", "item": "Fairy Feather", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Golurk", "item": "Leftovers", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Sableye", "item": "Black Glasses", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Gourgeist-Small", "item": "Chople Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Spiritomb", "item": "Rocky Helmet", "ability": "pressure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Hatterene", "item": "White Herb", "ability": "healer", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Espeon", "item": "Light Clay", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Grumpig", "item": "Fairy Feather", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Musharna", "item": "Fairy Feather", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist-Large", "item": "Life Orb", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Runerigus", "item": "Leftovers", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowbro", "item": "Rocky Helmet", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Alakazam", "item": "Sitrus Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Musharna", "item": "Life Orb", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Alakazam", "item": "Chople Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gardevoir", "item": "Sitrus Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Indeedee-F", "item": "Rocky Helmet", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Polteageist-Antique", "item": "Leftovers", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Musharna", "item": "Focus Sash", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist", "item": "Leftovers", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Golurk", "item": "White Herb", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Polteageist-Antique", "item": "Sitrus Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Banette", "item": "Black Glasses", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Golurk", "item": "Light Clay", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowbro-Galar", "item": "Colbur Berry", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Indeedee", "item": "Fairy Feather", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Farigiraf", "item": "Black Glasses", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Oranguru", "item": "Sitrus Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Trevenant", "item": "White Herb", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Espeon", "item": "Rocky Helmet", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Sableye", "item": "Black Glasses", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Oranguru", "item": "Fairy Feather", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Indeedee-F", "item": "Occa Berry", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Reuniclus", "item": "Shuca Berry", "ability": "overcoat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Meowstic", "item": "Colbur Berry", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Musharna", "item": "Occa Berry", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Farigiraf", "item": "Fairy Feather", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Cofagrigus", "item": "Sitrus Berry", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Gallade", "item": "Rocky Helmet", "ability": "steadfast", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Sableye", "item": "Life Orb", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Grumpig", "item": "Colbur Berry", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Indeedee-F", "item": "Shuca Berry", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Froslass", "item": "Fairy Feather", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist-Super", "item": "Light Clay", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Spiritomb", "item": "Chople Berry", "ability": "pressure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Oranguru", "item": "White Herb", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Polteageist", "item": "Focus Sash", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Musharna", "item": "Fairy Feather", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Chimecho", "item": "Sitrus Berry", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Chandelure", "item": "Light Clay", "ability": "flashfire", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Farigiraf", "item": "Fairy Feather", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist-Large", "item": "Chople Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Slowbro-Galar", "item": "White Herb", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Alakazam", "item": "Chople Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Polteageist", "item": "Shuca Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Chimecho", "item": "Colbur Berry", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist-Super", "item": "Light Clay", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Grumpig", "item": "Occa Berry", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Indeedee", "item": "Shuca Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gardevoir", "item": "White Herb", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Slowking", "item": "Colbur Berry", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Clefable", "item": "Sitrus Berry", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Chimecho", "item": "Black Glasses", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Cofagrigus", "item": "Life Orb", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Alakazam", "item": "Fairy Feather", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowking", "item": "White Herb", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist-Super", "item": "Light Clay", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gallade", "item": "Focus Sash", "ability": "steadfast", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Espeon", "item": "White Herb", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Chandelure", "item": "Focus Sash", "ability": "flashfire", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Banette", "item": "Light Clay", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Delphox", "item": "Sitrus Berry", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Froslass", "item": "Chople Berry", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Cofagrigus", "item": "Leftovers", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Delphox", "item": "Rocky Helmet", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Hatterene", "item": "Occa Berry", "ability": "healer", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Farigiraf", "item": "Light Clay", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Slowbro", "item": "Life Orb", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Wyrdeer", "item": "Rocky Helmet", "ability": "intimidate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Chimecho", "item": "Leftovers", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Meowstic", "item": "Life Orb", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowbro", "item": "White Herb", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Spiritomb", "item": "Chople Berry", "ability": "pressure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Cofagrigus", "item": "Light Clay", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowbro-Galar", "item": "White Herb", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Espeon", "item": "Leftovers", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist-Large", "item": "Colbur Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gallade", "item": "Shuca Berry", "ability": "steadfast", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Trevenant", "item": "Rocky Helmet", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Runerigus", "item": "White Herb", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Indeedee-F", "item": "Life Orb", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowking-Galar", "item": "Focus Sash", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Froslass", "item": "Colbur Berry", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Froslass", "item": "Occa Berry", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Oranguru", "item": "Black Glasses", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Golurk", "item": "White Herb", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Delphox", "item": "Rocky Helmet", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gallade", "item": "Focus Sash", "ability": "steadfast", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Reuniclus", "item": "Occa Berry", "ability": "overcoat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Wyrdeer", "item": "Leftovers", "ability": "intimidate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gardevoir", "item": "Light Clay", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist-Large", "item": "Black Glasses", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Polteageist-Antique", "item": "Colbur Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Gourgeist-Super", "item": "Light Clay", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gallade", "item": "Chople Berry", "ability": "steadfast", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Spiritomb", "item": "Leftovers", "ability": "pressure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Golurk", "item": "Colbur Berry", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowking-Galar", "item": "Shuca Berry", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Polteageist", "item": "Occa Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Chimecho", "item": "Light Clay", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Oranguru", "item": "Black Glasses", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Grumpig", "item": "Leftovers", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist-Super", "item": "Sitrus Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Gourgeist-Large", "item": "Occa Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Trevenant", "item": "Rocky Helmet", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Farigiraf", "item": "White Herb", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Meowstic", "item": "Fairy Feather", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowbro", "item": "Black Glasses", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Farigiraf", "item": "Leftovers", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist", "item": "Fairy Feather", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowking-Galar", "item": "Occa Berry", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Meowstic", "item": "Rocky Helmet", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Alakazam", "item": "White Herb", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Espeon", "item": "Fairy Feather", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Trevenant", "item": "Colbur Berry", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Polteageist-Antique", "item": "Sitrus Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Farigiraf", "item": "White Herb", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist-Super", "item": "Shuca Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Slowking", "item": "Life Orb", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Banette", "item": "Colbur Berry", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Delphox", "item": "Sitrus Berry", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Medicham", "item": "Focus Sash", "ability": "purepower", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Chandelure", "item": "Fairy Feather", "ability": "flashfire", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Slowking", "item": "Light Clay", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Meowstic", "item": "Life Orb", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist", "item": "Fairy Feather", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowbro-Galar", "item": "Rocky Helmet", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Espeon", "item": "Focus Sash", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Gardevoir", "item": "Leftovers", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Polteageist-Antique", "item": "Light Clay", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Sableye", "item": "Fairy Feather", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Chandelure", "item": "Sitrus Berry", "ability": "flashfire", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Delphox", "item": "Occa Berry", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Oranguru", "item": "Leftovers", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Polteageist-Antique", "item": "Life Orb", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowbro", "item": "Colbur Berry", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Alakazam", "item": "Shuca Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Froslass", "item": "White Herb", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Sableye", "item": "Chople Berry", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowbro-Galar", "item": "Fairy Feather", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Trevenant", "item": "Sitrus Berry", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Hatterene", "item": "Rocky Helmet", "ability": "healer", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Cofagrigus", "item": "Occa Berry", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Runerigus", "item": "Rocky Helmet", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Oranguru", "item": "Light Clay", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Polteageist-Antique", "item": "Fairy Feather", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowbro", "item": "Chople Berry", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Grumpig", "item": "White Herb", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Hatterene", "item": "Rocky Helmet", "ability": "healer", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Reuniclus", "item": "Fairy Feather", "ability": "overcoat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gallade", "item": "Chople Berry", "ability": "steadfast", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Froslass", "item": "Shuca Berry", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Chandelure", "item": "Focus Sash", "ability": "flashfire", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Gourgeist-Large", "item": "Shuca Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Clefable", "item": "Colbur Berry", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowking-Galar", "item": "Life Orb", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Polteageist", "item": "Chople Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Indeedee-F", "item": "Occa Berry", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Delphox", "item": "White Herb", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Banette", "item": "Sitrus Berry", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Grumpig", "item": "Chople Berry", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Meowstic", "item": "Life Orb", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowking-Galar", "item": "Colbur Berry", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Clefable", "item": "Light Clay", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Espeon", "item": "Life Orb", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Polteageist", "item": "Chople Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Slowbro-Galar", "item": "Rocky Helmet", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Cofagrigus", "item": "Leftovers", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Indeedee", "item": "Fairy Feather", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Delphox", "item": "Black Glasses", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Runerigus", "item": "Rocky Helmet", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Golurk", "item": "Light Clay", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowbro", "item": "Leftovers", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Runerigus", "item": "Leftovers", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Banette", "item": "Life Orb", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Indeedee-F", "item": "Focus Sash", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Medicham", "item": "Light Clay", "ability": "purepower", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Clefable", "item": "Colbur Berry", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Delphox", "item": "Focus Sash", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Sableye", "item": "Sitrus Berry", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Indeedee-F", "item": "Shuca Berry", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist-Super", "item": "Colbur Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowbro-Galar", "item": "Leftovers", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Medicham", "item": "Rocky Helmet", "ability": "purepower", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Alakazam", "item": "Light Clay", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Farigiraf", "item": "Focus Sash", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Runerigus", "item": "Fairy Feather", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowking", "item": "Shuca Berry", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Alakazam", "item": "Sitrus Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Golurk", "item": "White Herb", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Indeedee", "item": "Black Glasses", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Slowking-Galar", "item": "Light Clay", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Clefable", "item": "Shuca Berry", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Slowking-Galar", "item": "Light Clay", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist-Small", "item": "Sitrus Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Espeon", "item": "Black Glasses", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Meowstic", "item": "Chople Berry", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Clefable", "item": "White Herb", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Golurk", "item": "Shuca Berry", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist-Super", "item": "Life Orb", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Banette", "item": "Colbur Berry", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Wyrdeer", "item": "Leftovers", "ability": "intimidate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Sableye", "item": "Light Clay", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Oranguru", "item": "Fairy Feather", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Banette", "item": "Black Glasses", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowking-Galar", "item": "Chople Berry", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gallade", "item": "Sitrus Berry", "ability": "steadfast", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Polteageist-Antique", "item": "Light Clay", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Farigiraf", "item": "Chople Berry", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist-Large", "item": "Sitrus Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Banette", "item": "Colbur Berry", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Golurk", "item": "Black Glasses", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Slowking", "item": "Fairy Feather", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Froslass", "item": "Rocky Helmet", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Spiritomb", "item": "Focus Sash", "ability": "pressure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Runerigus", "item": "Black Glasses", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Sableye", "item": "Shuca Berry", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Cofagrigus", "item": "Leftovers", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Oranguru", "item": "Life Orb", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Polteageist", "item": "Fairy Feather", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Spiritomb", "item": "Focus Sash", "ability": "pressure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowking", "item": "Light Clay", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Alakazam", "item": "Shuca Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Medicham", "item": "Fairy Feather", "ability": "purepower", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Polteageist-Antique", "item": "Chople Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Farigiraf", "item": "Shuca Berry", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Golurk", "item": "Leftovers", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Meowstic", "item": "Rocky Helmet", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Slowking-Galar", "item": "Light Clay", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Trevenant", "item": "Sitrus Berry", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Polteageist", "item": "Occa Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Hatterene", "item": "Chople Berry", "ability": "healer", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Meowstic", "item": "Black Glasses", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Gourgeist-Super", "item": "Rocky Helmet", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Wyrdeer", "item": "Fairy Feather", "ability": "intimidate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Chimecho", "item": "Shuca Berry", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Slowbro-Galar", "item": "Chople Berry", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Indeedee", "item": "Black Glasses", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Medicham", "item": "Light Clay", "ability": "purepower", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Slowking-Galar", "item": "Chople Berry", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Polteageist", "item": "Leftovers", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Slowbro-Galar", "item": "White Herb", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Runerigus", "item": "Focus Sash", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Polteageist-Antique", "item": "Shuca Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Wyrdeer", "item": "Sitrus Berry", "ability": "intimidate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Chandelure", "item": "Rocky Helmet", "ability": "flashfire", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Alakazam", "item": "White Herb", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Meowstic", "item": "Fairy Feather", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Gallade", "item": "Black Glasses", "ability": "steadfast", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Slowbro-Galar", "item": "Occa Berry", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Sableye", "item": "Light Clay", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowking-Galar", "item": "Sitrus Berry", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Clefable", "item": "Chople Berry", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Indeedee-F", "item": "Occa Berry", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Chandelure", "item": "Colbur Berry", "ability": "flashfire", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gardevoir", "item": "Black Glasses", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist-Small", "item": "Sitrus Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gallade", "item": "Rocky Helmet", "ability": "steadfast", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Musharna", "item": "Light Clay", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Medicham", "item": "Leftovers", "ability": "purepower", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Espeon", "item": "Fairy Feather", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Spiritomb", "item": "Chople Berry", "ability": "pressure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Trevenant", "item": "Black Glasses", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Sableye", "item": "Chople Berry", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Farigiraf", "item": "Life Orb", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Spiritomb", "item": "Fairy Feather", "ability": "pressure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Runerigus", "item": "Light Clay", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Trevenant", "item": "Focus Sash", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Grumpig", "item": "Focus Sash", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Slowking", "item": "Sitrus Berry", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Spiritomb", "item": "Chople Berry", "ability": "pressure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Cofagrigus", "item": "Occa Berry", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Oranguru", "item": "Rocky Helmet", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Farigiraf", "item": "Fairy Feather", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Polteageist", "item": "Occa Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Meowstic", "item": "Focus Sash", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Hatterene", "item": "White Herb", "ability": "healer", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Sableye", "item": "Rocky Helmet", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Froslass", "item": "Rocky Helmet", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Oranguru", "item": "Focus Sash", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Indeedee", "item": "Shuca Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Reuniclus", "item": "White Herb", "ability": "overcoat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Golurk", "item": "Sitrus Berry", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Slowking-Galar", "item": "Fairy Feather", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist-Large", "item": "Black Glasses", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Grumpig", "item": "Colbur Berry", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Cofagrigus", "item": "Shuca Berry", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Polteageist-Antique", "item": "Light Clay", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Polteageist-Antique", "item": "Focus Sash", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Cofagrigus", "item": "Occa Berry", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Farigiraf", "item": "Life Orb", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Golurk", "item": "Colbur Berry", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Indeedee", "item": "White Herb", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Slowbro-Galar", "item": "Occa Berry", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Hatterene", "item": "Sitrus Berry", "ability": "healer", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist", "item": "Life Orb", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Alakazam", "item": "Fairy Feather", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Musharna", "item": "Rocky Helmet", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Reuniclus", "item": "Fairy Feather", "ability": "overcoat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Delphox", "item": "Light Clay", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowbro-Galar", "item": "Sitrus Berry", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Golurk", "item": "Leftovers", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Spiritomb", "item": "Rocky Helmet", "ability": "pressure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Musharna", "item": "Life Orb", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Indeedee-F", "item": "Light Clay", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist-Large", "item": "Rocky Helmet", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Farigiraf", "item": "Sitrus Berry", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Meowstic", "item": "Shuca Berry", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Cofagrigus", "item": "Life Orb", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Golurk", "item": "Chople Berry", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Slowbro", "item": "Sitrus Berry", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Chandelure", "item": "White Herb", "ability": "flashfire", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Runerigus", "item": "Light Clay", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Indeedee-F", "item": "Focus Sash", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Spiritomb", "item": "Shuca Berry", "ability": "pressure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Cofagrigus", "item": "Black Glasses", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Slowbro", "item": "Colbur Berry", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowking-Galar", "item": "White Herb", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Polteageist-Antique", "item": "Colbur Berry", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Musharna", "item": "Black Glasses", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Trevenant", "item": "Chople Berry", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowking-Galar", "item": "Rocky Helmet", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist-Small", "item": "Leftovers", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Runerigus", "item": "Occa Berry", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Espeon", "item": "Colbur Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Trevenant", "item": "Leftovers", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Farigiraf", "item": "White Herb", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Slowking", "item": "Shuca Berry", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Golurk", "item": "Focus Sash", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Wyrdeer", "item": "Fairy Feather", "ability": "intimidate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Reuniclus", "item": "White Herb", "ability": "overcoat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Espeon", "item": "Chople Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Cofagrigus", "item": "Light Clay", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Runerigus", "item": "Rocky Helmet", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Clefable", "item": "Shuca Berry", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Espeon", "item": "Focus Sash", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowbro-Galar", "item": "Occa Berry", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Banette", "item": "Fairy Feather", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Clefable", "item": "Rocky Helmet", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Slowking-Galar", "item": "Life Orb", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist-Large", "item": "Shuca Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Runerigus", "item": "Light Clay", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Polteageist", "item": "Fairy Feather", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Clefable", "item": "Fairy Feather", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Grumpig", "item": "Light Clay", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Froslass", "item": "Rocky Helmet", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Chandelure", "item": "Shuca Berry", "ability": "flashfire", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Oranguru", "item": "Chople Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Slowbro", "item": "Fairy Feather", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Indeedee-F", "item": "White Herb", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Chimecho", "item": "Life Orb", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Slowking", "item": "Focus Sash", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Medicham", "item": "Light Clay", "ability": "purepower", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Sableye", "item": "Focus Sash", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Reuniclus", "item": "Rocky Helmet", "ability": "overcoat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Meowstic", "item": "Light Clay", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Indeedee", "item": "Colbur Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Clefable", "item": "Chople Berry", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Clefable", "item": "Life Orb", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Cofagrigus", "item": "Sitrus Berry", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Farigiraf", "item": "Fairy Feather", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Medicham", "item": "Shuca Berry", "ability": "purepower", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Wyrdeer", "item": "Rocky Helmet", "ability": "intimidate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Alakazam", "item": "Black Glasses", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Banette", "item": "Chople Berry", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Indeedee-F", "item": "Light Clay", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Wyrdeer", "item": "Focus Sash", "ability": "intimidate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Chimecho", "item": "Leftovers", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Musharna", "item": "Sitrus Berry", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist-Super", "item": "Light Clay", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Grumpig", "item": "Colbur Berry", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowking-Galar", "item": "Shuca Berry", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Farigiraf", "item": "Leftovers", "ability": "cudchew", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Gourgeist", "item": "Light Clay", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Meowstic", "item": "Sitrus Berry", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowbro-Galar", "item": "Life Orb", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Oranguru", "item": "Leftovers", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Runerigus", "item": "Colbur Berry", "ability": "wanderingspirit", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Grumpig", "item": "Focus Sash", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist", "item": "White Herb", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Slowbro-Galar", "item": "Rocky Helmet", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Reuniclus", "item": "Chople Berry", "ability": "overcoat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Indeedee", "item": "Colbur Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Indeedee", "item": "Focus Sash", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Alakazam", "item": "Light Clay", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Banette", "item": "Rocky Helmet", "ability": "insomnia", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Espeon", "item": "Fairy Feather", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Froslass", "item": "Shuca Berry", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Clefable", "item": "Black Glasses", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Espeon", "item": "Sitrus Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Indeedee-F", "item": "Shuca Berry", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Chimecho", "item": "Focus Sash", "ability": "levitate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Slowbro-Galar", "item": "Fairy Feather", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Grumpig", "item": "Colbur Berry", "ability": "thickfat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Musharna", "item": "Sitrus Berry", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Trevenant", "item": "White Herb", "ability": "naturalcure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Polteageist-Antique", "item": "Light Clay", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Alakazam", "item": "Shuca Berry", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Espeon", "item": "Black Glasses", "ability": "synchronize", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Oranguru", "item": "Chople Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Cofagrigus", "item": "Shuca Berry", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Golurk", "item": "White Herb", "ability": "ironfist", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist-Small", "item": "Sitrus Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Gourgeist-Large", "item": "Chople Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Indeedee-F", "item": "White Herb", "ability": "owntempo", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Slowbro", "item": "Colbur Berry", "ability": "oblivious", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Spiritomb", "item": "Shuca Berry", "ability": "pressure", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Clefable", "item": "Light Clay", "ability": "cutecharm", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Gourgeist-Super", "item": "Occa Berry", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Delphox", "item": "Chople Berry", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Oranguru", "item": "Shuca Berry", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Froslass", "item": "Fairy Feather", "ability": "snowcloak", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Polteageist-Antique", "item": "Light Clay", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Medicham", "item": "Life Orb", "ability": "purepower", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Musharna", "item": "Sitrus Berry", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gourgeist-Super", "item": "Rocky Helmet", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Slowking-Galar", "item": "Shuca Berry", "ability": "curiousmedicine", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Oranguru", "item": "Fairy Feather", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Oranguru", "item": "Black Glasses", "ability": "innerfocus", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Musharna", "item": "Occa Berry", "ability": "forewarn", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Polteageist-Antique", "item": "Light Clay", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Chandelure", "item": "Chople Berry", "ability": "flashfire", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Hatterene", "item": "Rocky Helmet", "ability": "healer", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 0, "spa": 32, "spd": 2, "spe": 0}, "level": 50, "gender": "M"}
+ ],
+ [
+  {"species": "Reuniclus", "item": "Fairy Feather", "ability": "overcoat", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Calm", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Sableye", "item": "Leftovers", "ability": "keeneye", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Wyrdeer", "item": "Focus Sash", "ability": "intimidate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Polteageist-Antique", "item": "Black Glasses", "ability": "weakarmor", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Bold", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Delphox", "item": "Colbur Berry", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"}
+ ],
+ [
+  {"species": "Cofagrigus", "item": "Occa Berry", "ability": "mummy", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Wyrdeer", "item": "Light Clay", "ability": "intimidate", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Delphox", "item": "Colbur Berry", "ability": "blaze", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Modest", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "F"},
+  {"species": "Gengar", "item": "Gengarite", "ability": "cursedbody", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "F"},
+  {"species": "Slowbro-Galar", "item": "Sitrus Berry", "ability": "quickdraw", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 2, "atk": 0, "def": 0, "spa": 32, "spd": 0, "spe": 32}, "level": 50, "gender": "M"},
+  {"species": "Gourgeist", "item": "Life Orb", "ability": "pickup", "moves": ["Imprison", "Protect", "Shadow Ball", "Psychic"], "nature": "Timid", "evs": {"hp": 32, "atk": 0, "def": 2, "spa": 0, "spd": 32, "spe": 0}, "level": 50, "gender": "M"}
+ ]
+]

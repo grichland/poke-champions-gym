@@ -1,0 +1,19 @@
+# The `rig` crate: the engine side of the Showdown comparison rig (tools/rig/CONTRACT.md), used in
+# development to check the engine against Showdown's recorded games.
+[package]
+name = "rig"
+version = "1.0.1"
+edition = "2021"
+publish = false
+description = "Engine side of the Showdown test rig (tools/rig/CONTRACT.md). Development only."
+
+[lib]
+name = "rig"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rig"
+path = "src/main.rs"
+
+[dependencies]
+cg-engine = { path = "../engine" }

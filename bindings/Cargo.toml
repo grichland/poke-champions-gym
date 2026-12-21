@@ -1,0 +1,25 @@
+# The `cg-bindings` crate: the `champions_gym._cg` Python extension module (pyo3) over the
+# environment, observations, players and live sessions.
+[package]
+name = "cg-bindings"
+version = "1.0.1"
+edition = "2021"
+publish = false
+description = "pyo3 extension for champions_gym: the batched environment and per-game trees, arrays in and out."
+
+[lib]
+name = "_cg"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+# A Python extension: its test binary would need the Python DLL at run time, and it holds no Rust
+# tests (the champions_gym pytest suite covers it).
+test = false
+doctest = false
+
+[dependencies]
+pyo3 = { version = "0.29.3", features = ["extension-module"] }
+env = { path = "../env" }
+cg-engine = { path = "../engine" }
+battle = { path = "../battle" }
+players = { path = "../players" }
+obs = { path = "../obs" }

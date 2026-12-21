@@ -1,0 +1,20 @@
+{
+ "format": 1,
+ "per_species": {
+  "Abomasnow": {"roster": 8, "brought": 6, "led_roster": 10, "led": 4},
+  "Absol": {"roster": 8, "brought": 2, "led_roster": 10, "led": 1},
+  "Aegislash": {"roster": 10, "brought": 0, "led_roster": 12, "led": 12},
+  "Aerodactyl": {"roster": 0, "brought": 0, "led_roster": 0, "led": 0},
+  "Altaria": {"roster": 4, "brought": 4, "led_roster": 1, "led": 1},
+  "Azumarill": {"roster": 30, "brought": 11, "led_roster": 41, "led": 9},
+  "Blastoise": {"roster": 7, "brought": 3, "led_roster": 9, "led": 2}
+ },
+ "per_pair": {
+  "Abomasnow|Absol": {"roster": 8, "brought_both": 0},
+  "Abomasnow|Aegislash": {"roster": 8, "brought_both": 6},
+  "Abomasnow|Altaria": {"roster": 98, "brought_both": 0},
+  "Azumarill|Blastoise": {"roster": 6, "brought_both": 3},
+  "Absol|Azumarill": {"roster": 5, "brought_both": 2}
+ },
+ "sides": {"read": 0}
+}

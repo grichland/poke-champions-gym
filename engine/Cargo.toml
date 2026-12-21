@@ -1,0 +1,13 @@
+# The engine crate (`cg_engine`): the turn resolver for Pokémon Champions singles and doubles,
+# written from Showdown's source, and its generated data tables.
+[package]
+name = "cg-engine"
+version = "1.0.1"
+edition = "2018"
+publish = false
+description = "The battle resolver: Pokémon Champions singles and doubles, following Pokémon Showdown's rules."
+
+[lib]
+name = "cg_engine"
+path = "src/lib.rs"
+crate-type = ["lib"]

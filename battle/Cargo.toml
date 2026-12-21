@@ -1,0 +1,15 @@
+# The `battle` crate: one player's knowledge of a live battle, built from the events of the live
+# contract (contracts/LIVE.md). It also provides the `replay` binary, which checks recorded battles.
+[package]
+name = "battle"
+version = "1.0.1"
+edition = "2021"
+publish = false
+description = "CG's Battle: what one player knows, built from the live contract's events (contracts/LIVE.md)."
+
+[lib]
+name = "battle"
+path = "src/lib.rs"
+
+[dependencies]
+cg-engine = { path = "../engine" }

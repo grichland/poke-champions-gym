@@ -1,0 +1,10 @@
+# Champions Gym workspace: the battle engine and the crates built on it (training environment,
+# observation encoders, players, live-play state, Python bindings, benchmarks and tools).
+[workspace]
+resolver = "2"
+members = ["engine", "bench", "rig", "env", "bindings", "battle", "players", "emit", "obs", "ingest"]
+
+# Release builds keep line tables (debug level 1) so that profilers and backtraces can name source
+# lines.
+[profile.release]
+debug = 1

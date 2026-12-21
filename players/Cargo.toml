@@ -1,0 +1,20 @@
+# The players crate: the scripted singles and doubles Players, which read a Battle (or a doubles
+# view) only, and the `players_speed` benchmark binary.
+[package]
+name = "players"
+version = "1.0.1"
+edition = "2021"
+publish = false
+description = "Scripted players that act on a Battle only: random, max damage, tower and the heuristic players."
+
+[lib]
+name = "players"
+path = "src/lib.rs"
+
+[[bin]]
+name = "players_speed"
+path = "src/bin/players_speed.rs"
+
+[dependencies]
+battle = { path = "../battle" }
+cg-engine = { path = "../engine" }
