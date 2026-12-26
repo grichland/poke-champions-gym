@@ -113,7 +113,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Golisopod | no | Golisopite | Emergency Exit | Adamant | 32/32/0/0/2/0 | Close Combat, Iron Head, U-turn, First Impression | - | moves ladder, item ladder, ability ladder, nature world, points world (12% of 29) | auto:rules |
 | Palafin | no | Choice Band | Zero to Hero | Adamant | 2/32/0/0/0/32 | Jet Punch, Flip Turn, Wave Crash, Ice Punch | - | moves pool, item pool, ability pool, nature pool, points pool (60% of 3) | auto:rules |
 
-## b0569
+## b1521
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -146,7 +146,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Infernape | no | Life Orb | Iron Fist | Jolly | 2/32/0/0/0/32 | Fake Out, Thunder Punch, Mach Punch, Flare Blitz | - | moves pool, item pool, ability pool, nature pool, points pool (40% of 3) | auto:rules |
 | Aegislash | no | Focus Sash | Stance Change | Adamant | 2/32/0/0/0/32 | Shadow Sneak, Close Combat, Poltergeist, Swords Dance | - | moves ladder, item ladder, ability ladder, nature world, points world (20% of 11) | auto:rules |
 
-## b0572
+## b1522
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|

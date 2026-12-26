@@ -47,7 +47,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Golisopod | no | Golisopite | Emergency Exit | Adamant | 32/32/0/0/2/0 | Close Combat, Iron Head, U-turn, First Impression | - | moves ladder, item ladder, ability ladder, nature world, points world (12% of 29) | auto:rules |
 | Froslass | yes | Froslassite | Cursed Body | Timid | 2/0/0/32/0/32 | Blizzard, Will-O-Wisp, Hex, Destiny Bond | moves Will-O-Wisp, Hex, Destiny Bond; item Froslassite (mega stone); Mega Froslass-Mega; speed 117..178 | moves confirmed, item confirmed, ability world, nature world, points world | auto:deduction |
 
-## b0605
+## b1523
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -806,7 +806,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Basculegion | no | Choice Scarf | Adaptability | Jolly | 2/32/0/0/0/32 | Wave Crash, Aqua Jet, Flip Turn, Last Respects | - | moves ladder, item world, ability world, nature world, points world (52% of 9) | auto:rules |
 | Rillaboom | no | Choice Band | Grassy Surge | Adamant | 32/32/0/0/2/0 | Grassy Glide, Drum Beating, U-turn, Knock Off | - | moves ladder, item authored, ability ladder, nature world, points world (26% of 9) | auto:rules |
 
-## b0674
+## b1524
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -938,7 +938,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Toxtricity-Low-Key | yes | Choice Specs | Punk Rock | Modest | 2/0/0/32/0/32 | Overdrive, Boomburst, Volt Switch, Sludge Wave | moves Overdrive; speed 85..? | moves confirmed, item pool, ability pool, nature pool, points pool | auto:deduction |
 | Garchomp | no | Sitrus Berry | Rough Skin | Impish | 32/0/32/0/2/0 | Spikes, Stealth Rock, Earthquake, Dragon Tail | - | moves ladder, item ladder, ability ladder, nature world, points world (9% of 25) | auto:rules |
 
-## b0686
+## b1525
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1092,7 +1092,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Golisopod | yes | Golisopite | Emergency Exit | Adamant | 32/32/0/0/2/0 | Swords Dance, Sucker Punch, Leech Life, Drill Run | moves Swords Dance, Leech Life, Sucker Punch; item Golisopite (mega stone); Mega Golisopod-Mega; speed 54..72 | moves confirmed, item confirmed, ability ladder, nature world, points world | auto:deduction |
 | Staraptor | no | Staraptite | Intimidate | Jolly | 2/32/0/0/0/32 | Brave Bird, Close Combat, Blaze Kick, Roost | - | moves ladder, item ladder, ability ladder, nature world, points world (46% of 7) | auto:rules |
 
-## b0700
+## b1526
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|

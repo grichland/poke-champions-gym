@@ -179,7 +179,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Basculegion | no | Choice Scarf | Adaptability | Jolly | 2/32/0/0/0/32 | Wave Crash, Aqua Jet, Flip Turn, Last Respects | - | moves ladder, item world, ability world, nature world, points world (55% of 9) | auto:rules |
 | Golisopod | no | Golisopite | Emergency Exit | Adamant | 32/32/0/0/2/0 | Close Combat, Iron Head, U-turn, First Impression | - | moves ladder, item ladder, ability ladder, nature world, points world (12% of 29) | auto:rules |
 
-## b1005
+## b1536
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -388,7 +388,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Primarina | no | Assault Vest | Torrent | Modest | 32/0/2/32/0/0 | Moonblast, Sparkling Aria, Aqua Jet, Flip Turn | - | moves ladder, item world, ability world, nature world, points world (22% of 23) | auto:rules |
 | Tyranitar | no | Tyranitarite | Sand Stream | Adamant | 32/32/2/0/0/0 | Dragon Dance, Ice Punch, Knock Off, Stone Edge | - | moves ladder, item ladder, ability ladder, nature world, points world (21% of 14) | auto:rules |
 
-## b1026
+## b1537
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -476,7 +476,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Pinsir | no | Pinsirite | Hyper Cutter | Adamant | 2/32/0/0/0/32 | Guillotine, Quick Attack, Lunge, Earthquake | - | moves ladder, item ladder, ability world, nature world, points world (45% of 3) | auto:rules |
 | Sylveon | no | Assault Vest | Pixilate | Bold | 32/0/32/0/2/0 | Hyper Voice, Mystical Fire, Quick Attack, Shadow Ball | - | moves authored, item authored, ability world, nature world, points world (40% of 4) | auto:rules |
 
-## b1034
+## b1538
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -487,7 +487,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Dragonite | yes | Weakness Policy | Multiscale | Adamant | 2/32/0/0/0/32 | Earthquake, Extreme Speed, Roost, Dragon Dance | moves Extreme Speed | moves confirmed, item ladder, ability world, nature world, points world (70% of 4) | auto:deduction |
 | Porygon-Z | no | Choice Scarf | Download | Timid | 2/0/0/32/0/32 | Tri Attack, Ice Beam, Volt Switch, Dark Pulse | - | moves ladder, item ladder, ability ladder, nature world, points world (57% of 5) | auto:rules |
 
-## b1035
+## b1539
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -627,10 +627,10 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Salamence | no | Salamencite | Intimidate | Naive | 2/32/0/0/0/32 | Double-Edge, Earthquake, Fire Blast, Dragon Dance | - | moves ladder, item ladder, ability ladder, nature world, points world (17% of 24) | auto:rules |
 | Heatran | no | Air Balloon | Flash Fire | Modest | 32/0/2/32/0/0 | Magma Storm, Earth Power, Flash Cannon, Stealth Rock | - | moves ladder, item ladder, ability ladder, nature world, points world (11% of 31) | auto:rules |
 | Rillaboom | no | Choice Band | Grassy Surge | Adamant | 32/32/0/0/2/0 | Grassy Glide, Drum Beating, U-turn, Knock Off | - | moves ladder, item authored, ability ladder, nature world, points world (22% of 12) | auto:rules |
-| Garchomp | yes | Garchompite | Rough Skin | Jolly | 2/32/0/0/0/32 | Earthquake, Fire Fang, Dragon Claw, Swords Dance | moves Earthquake, Fire Fang; ability Rough Skin; speed 109..? | moves authored, item authored, ability confirmed, nature authored, points authored (35% of 3) | builds-review fixes (Claude, sweep 2026-12-14-1) |
+| Garchomp | yes | Charcoal | Rough Skin | Adamant | 2/32/0/0/0/32 | Earthquake, Fire Fang, Dragon Claw, Swords Dance | moves Earthquake, Fire Fang; ability Rough Skin; speed 109..? | moves authored, item authored, ability confirmed, nature web:https://championsbattledata.com/api/battle/Singles/garchomp, points web:https://championsbattledata.com/api/battle/Singles/garchomp | damage review 26 Dec (Claude) |
 | Gengar | yes | Gengarite | Cursed Body | Modest | 2/0/0/32/0/32 | Destiny Bond, Icy Wind, Shadow Ball, Sludge Wave | - | moves ladder, item ladder, ability ladder, nature world, points world (54% of 4) | auto:deduction |
 
-## b1048
+## b1540
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1125,7 +1125,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Garchomp | yes | Garchompite Z | Rough Skin | Jolly | 32/0/2/0/0/32 | Earthquake, Scale Shot, Swords Dance, Substitute | moves Scale Shot, Earthquake; ability Rough Skin | moves confirmed, item ladder, ability confirmed, nature world, points authored | auto:deduction; damage fixes (Claude, sweep 2026-12-18-2) |
 | Mawile | yes | Mawilite | Intimidate | Adamant | 32/32/0/0/2/0 | Play Rough, Fire Fang, Thunder Punch, Sucker Punch | moves Fire Fang; ability Intimidate | moves confirmed, item ladder, ability confirmed, nature world, points world (44% of 3) | auto:deduction |
 
-## b1094
+## b1541
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1268,7 +1268,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Lucario | no | Lucarionite Z | Inner Focus | Timid | 2/0/0/32/0/32 | Aura Sphere, Dark Pulse, Flash Cannon, Nasty Plot | - | moves ladder, item ladder, ability ladder, nature world, points world (32% of 14) | auto:rules |
 | Gengar | yes | Gengarite | Cursed Body | Modest | 2/0/0/32/0/32 | Destiny Bond, Icy Wind, Shadow Ball, Sludge Wave | moves Sludge Wave, Shadow Ball; item Gengarite (mega stone); Mega Gengar-Mega; speed 119..? | moves confirmed, item confirmed, ability ladder, nature world, points world (56% of 2) | auto:deduction |
 
-## b1107
+## b1542
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|

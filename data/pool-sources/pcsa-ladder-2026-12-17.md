@@ -102,7 +102,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Corviknight | yes | Rocky Helmet | Mirror Armor | Careful | 32/0/2/0/32/0 | Iron Head, Roost, Bulk Up, Iron Defense | moves Iron Head, Roost, Bulk Up; item Rocky Helmet (shown); speed 78..? | moves confirmed, item confirmed, ability authored, nature authored, points authored | auto:deduction; damage fixes (Claude, sweep 2026-12-18-2) |
 | Cinderace | yes | Focus Sash | Libero | Jolly | 2/32/0/0/0/32 | Pyro Ball, High Jump Kick, Gunk Shot, Sucker Punch | - | moves ladder, item authored, ability ladder, nature world, points world (58% of 3) | auto:deduction |
 
-## b1334
+## b1554
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -179,7 +179,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Garchomp | no | Sitrus Berry | Rough Skin | Impish | 32/0/32/0/2/0 | Spikes, Stealth Rock, Earthquake, Dragon Tail | - | moves ladder, item ladder, ability ladder, nature world, points world (8% of 29) | auto:rules |
 | Primarina | no | Assault Vest | Torrent | Modest | 32/0/2/32/0/0 | Moonblast, Sparkling Aria, Aqua Jet, Flip Turn | - | moves ladder, item world, ability world, nature world, points world (24% of 19) | auto:rules |
 
-## b1341
+## b1555
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -355,7 +355,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Corviknight | no | Rocky Helmet | Pressure | Impish | 32/0/32/0/2/0 | Body Press, Iron Defense, Roost, U-turn | - | moves ladder, item ladder, ability ladder, nature world, points world (42% of 23) | auto:rules |
 | Gardevoir | no | Gardevoirite | Trace | Modest | 32/0/2/32/0/0 | Psychic Noise, Hyper Voice, Mystical Fire, Vacuum Wave | - | moves ladder, item ladder, ability world, nature world, points world (30% of 8) | auto:rules |
 
-## b1357
+## b1556
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -470,10 +470,10 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
 | Empoleon | no | Leftovers | Competitive | Sassy | 32/0/2/0/32/0 | Ice Beam, Yawn, Flip Turn, Stealth Rock | - | moves ladder, item ladder, ability ladder, nature world, points world (50% of 9) | auto:rules |
-| Snorlax | yes | Lum Berry | Thick Fat | Adamant | 32/32/0/0/2/0 | Earthquake, Yawn, Rest, Ice Punch | moves Earthquake, Yawn, Rest; item Lum Berry (consumed); speed ?..72 | moves world, item confirmed, ability world, nature world, points world | builds-review fixes (Claude, sweep 2026-12-18-1) |
+| Snorlax | yes | Lum Berry | Thick Fat | Careful | 32/0/2/0/32/0 | Earthquake, Yawn, Rest, Protect | moves Earthquake, Yawn, Rest; item Lum Berry (consumed); speed ?..72 | moves web:https://championsbattledata.com/api/battle/Singles/snorlax, item confirmed, ability web:https://championsbattledata.com/api/battle/Singles/snorlax, nature web:https://championsbattledata.com/api/battle/Singles/snorlax, points web:https://championsbattledata.com/api/battle/Singles/snorlax (50% of 2) | damage review 26 Dec (Claude) |
 | Hippowdon | yes | Sitrus Berry | Sand Stream | Impish | 32/0/2/0/32/0 | Stealth Rock, Yawn, Earthquake, Ice Fang | item Sitrus Berry (consumed); ability Sand Stream | moves world, item confirmed, ability confirmed, nature world, points world | builds-review fixes (Claude, sweep 2026-12-18-1) |
 | Azumarill | no | Assault Vest | Huge Power | Adamant | 32/32/2/0/0/0 | Liquidation, Play Rough, Aqua Jet, Knock Off | - | moves ladder, item world, ability world, nature world, points world (64% of 3) | auto:rules |
-| Salamence | yes | Salamencite | Intimidate | Naive | 2/32/0/0/0/32 | Flamethrower, Double-Edge, Dragon Dance, Roost | moves Flamethrower, Double-Edge; item Salamencite (mega stone); ability Intimidate; Mega Salamence-Mega; speed 108..? | moves world, item confirmed, ability confirmed, nature world, points world | builds-review fixes (Claude, sweep 2026-12-18-1) |
+| Salamence | yes | Salamencite | Intimidate | Naive | 1/19/0/14/0/32 | Flamethrower, Double-Edge, Dragon Dance, Roost | moves Flamethrower, Double-Edge; item Salamencite (mega stone); ability Intimidate; Mega Salamence-Mega; speed 108..? | moves web:https://championsbattledata.com/api/battle/Singles/salamence, item confirmed, ability confirmed, nature web:https://championsbattledata.com/api/battle/Singles/salamence, points web:https://championsbattledata.com/api/battle/Singles/salamence (65% of 2) | damage review 26 Dec (Claude) |
 | Blaziken | no | Blazikenite | Speed Boost | Adamant | 2/32/0/0/0/32 | Flare Blitz, Close Combat, Detect, Thunder Punch | - | moves ladder, item ladder, ability ladder, nature world, points world (21% of 17) | auto:rules |
 
 ## b1369
@@ -509,7 +509,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Snorlax | no | Chesto Berry | Thick Fat | Adamant | 32/32/2/0/0/0 | Amnesia, Fissure, Rest, Smack Down | - | moves ladder, item world, ability authored, nature world, points world (18% of 8) | auto:rules |
 | Meowscarada | yes | Focus Sash | Protean | Jolly | 2/32/0/0/0/32 | Toxic Spikes, Low Kick, Flower Trick, Triple Axel | moves Toxic Spikes, Low Kick; speed 128..? | moves confirmed, item authored, ability authored, nature authored, points authored | auto:deduction |
 
-## b1372
+## b1557
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -586,7 +586,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Hippowdon | yes | Rocky Helmet | Sand Stream | Impish | 32/0/32/0/2/0 | Earthquake, Yawn, Stealth Rock, Slack Off | item Rocky Helmet (shown); ability Sand Stream | moves ladder, item confirmed, ability confirmed, nature world, points world (97% of 2) | auto:deduction |
 | Gholdengo | no | Air Balloon | Good as Gold | Modest | 2/0/0/32/0/32 | Shadow Ball, Make It Rain, Thunderbolt, Focus Blast | - | moves ladder, item authored, ability world, nature world, points world (33% of 14) | auto:rules |
 
-## b1379
+## b1558
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -740,7 +740,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Greninja | no | Life Orb | Battle Bond | Modest | 2/0/0/32/0/32 | Dark Pulse, Gunk Shot, Water Shuriken, Counter | - | moves ladder, item authored, ability ladder, nature world, points world (10% of 23) | auto:rules |
 | Cinderace | yes | Choice Scarf | Libero | Jolly | 2/32/0/0/0/32 | Pyro Ball, High Jump Kick, Gunk Shot, Sucker Punch | - | moves ladder, item authored, ability ladder, nature world, points world (88% of 2) | auto:deduction |
 
-## b1393
+## b1559
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -762,7 +762,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Polteageist | yes | Sitrus Berry | Cursed Body | Timid | 32/0/2/0/0/32 | Calm Mind, Shadow Ball, Shell Smash, Strength Sap | moves Calm Mind, Shadow Ball; item Sitrus Berry (consumed); ability Cursed Body; speed 81..134 | moves confirmed, item confirmed, ability confirmed, nature authored, points authored | auto:deduction; damage fixes (Claude, sweep 2026-12-18-2) |
 | Pangoro | yes | Focus Sash | Mold Breaker | Adamant | 32/32/0/0/2/0 | Hammer Arm, Foul Play, Earthquake, Protect | item Focus Sash (consumed); ability Mold Breaker | moves authored, item confirmed, ability confirmed, nature authored, points authored | auto:deduction |
 
-## b1395
+## b1560
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -894,7 +894,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Clefable | yes | Clefablite | Unaware | Bold | 32/0/32/0/2/0 | Cosmic Power, Moonlight, Moonblast, Baton Pass | moves Cosmic Power, Moonlight, Moonblast, Baton Pass; item Clefablite (mega stone); Mega Clefable-Mega; speed 72..? | moves confirmed, item confirmed, ability authored, nature authored, points authored | auto:deduction; damage fixes (Claude, sweep 2026-12-18-2) |
 | Primarina | no | Assault Vest | Torrent | Modest | 32/0/2/32/0/0 | Moonblast, Sparkling Aria, Aqua Jet, Flip Turn | - | moves ladder, item world, ability world, nature world, points world (22% of 23) | auto:rules |
 
-## b1407
+## b1561
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|

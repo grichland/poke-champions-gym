@@ -234,7 +234,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Heatran | no | Air Balloon | Flash Fire | Modest | 2/0/0/32/0/32 | Flash Cannon, Magma Storm, Earth Power, Dark Pulse | - | moves ladder, item ladder, ability world, nature world, points world (45% of 7) | batch-6 reviewer (2026-12-09-1) |
 | Scizor | no | Scizorite | Technician | Adamant | 32/32/2/0/0/0 | Bullet Punch, Swords Dance, Knock Off, U-turn | - | moves ladder, item ladder, ability world, nature world, points world (30% of 5) | batch-6 reviewer (2026-12-09-1) + checker 9 Dec |
 
-## b0510
+## b1517
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -542,7 +542,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Baxcalibur | no | Focus Sash | Thermal Exchange | Adamant | 2/32/0/0/0/32 | Icicle Crash, Earthquake, Glaive Rush, Ice Shard | - | moves ladder, item ladder, ability ladder, nature world, points world (31% of 10) | auto:rules |
 | Gyarados | yes | Expert Belt | Intimidate | Adamant | 32/32/2/0/0/0 | Power Whip, Avalanche, Temper Flare, Earthquake | moves Temper Flare, Avalanche, Earthquake; ability Intimidate; speed 90..? | moves confirmed, item authored, ability confirmed, nature authored, points authored (95% of 2) | auto:deduction |
 
-## b0518
+## b1518
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -740,7 +740,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Umbreon | no | Leftovers | Inner Focus | Bold | 32/0/32/0/2/0 | Foul Play, Wish, Protect, Yawn | - | moves ladder, item ladder, ability ladder, nature world, points world (40% of 7) | auto:rules |
 | Gengar | yes | Gengarite | Cursed Body | Modest | 2/0/0/32/0/32 | Will-O-Wisp, Icy Wind, Hex, Sludge Wave | moves Will-O-Wisp, Hex; item Gengarite (mega stone); Mega Gengar-Mega; speed 134..? | moves confirmed, item confirmed, ability authored, nature authored, points authored (57% of 2) | auto:deduction |
 
-## b0536
+## b1519
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -971,7 +971,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Archaludon | no | Red Card | Sturdy | Modest | 2/0/0/32/0/32 | Stealth Rock, Steel Beam, Thunderbolt, Draco Meteor | - | moves ladder, item ladder, ability ladder, nature world, points world (14% of 28) | auto:rules |
 | Latios | no | Choice Specs | Levitate | Timid | 2/0/0/32/0/32 | Thunderbolt, Draco Meteor, Luster Purge, Aura Sphere | - | moves ladder, item world, ability ladder, nature world, points world (44% of 9) | auto:rules |
 
-## b0557
+## b1520
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|

@@ -234,7 +234,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Milotic | no | Flame Orb | Marvel Scale | Bold | 32/0/32/0/2/0 | Scald, Recover, Mirror Coat, Ice Beam | - | moves pool, item web:https://championsbattledata.com/api/battle/Singles/milotic, ability web:https://championsbattledata.com/api/battle/Singles/milotic, nature pool, points pool (55% of 4) | batch-3 reviewer (Claude), sweep 2026-12-09-1 |
 | Venusaur | yes | Venusaurite | Overgrow | Modest | 32/0/2/32/0/0 | Sludge Bomb, Earth Power, Giga Drain, Synthesis | item Venusaurite (mega stone); Mega Venusaur-Mega | moves world, item confirmed, ability world, nature world, points world (60% of 2) | batch-3 reviewer (Claude), sweep 2026-12-09-1 + checker 9 Dec |
 
-## b0507
+## b1514
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -278,7 +278,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Primarina | no | Assault Vest | Torrent | Modest | 32/0/2/32/0/0 | Moonblast, Sparkling Aria, Aqua Jet, Flip Turn | - | moves ladder, item web:https://championsbattledata.com/api/battle/Singles/primarina, ability world, nature world, points world (40% of 6) | batch-3 reviewer (Claude), sweep 2026-12-09-1 |
 | Mawile | yes | Mawilite | Intimidate | Adamant | 32/32/0/0/2/0 | Play Rough, Fire Fang, Sucker Punch, Iron Head | moves Play Rough, Fire Fang; item Mawilite (mega stone); ability Intimidate; Mega Mawile-Mega; speed ?..103 | moves world, item confirmed, ability confirmed, nature world, points world (40% of 3) | batch-3 reviewer (Claude), sweep 2026-12-09-1 |
 
-## b0429
+## b1515
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -498,7 +498,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Hatterene | no | Air Balloon | Magic Bounce | Quiet | 32/0/2/32/0/0 | Calm Mind, Draining Kiss, Psychic Noise, Trick Room | - | moves world, item pool, ability world, nature world, points world (56% of 2) | builds-sweep 2026-12-09-1 batch-4 reviewer (Claude) |
 | Swampert | yes | Swampertite | Torrent | Adamant | 2/32/0/0/0/32 | Stealth Rock, Earthquake, Wave Crash, Ice Punch | moves Stealth Rock; speed ?..123 | moves world, item world, ability world, nature world, points world (65% of 3) | builds-sweep 2026-12-09-1 batch-4 reviewer (Claude) |
 
-## b0449
+## b1516
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|

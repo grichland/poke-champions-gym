@@ -45,13 +45,13 @@ def test_shipped_pool_accepted_fast():
     dt = time.perf_counter() - t0
     # The shipped pool: undated plain teams, then dated ladder teams (`pcsa-ladder`, with build
     # alternatives and brings) and dated op.gg teams at weight 3; every team is accepted.
-    assert (n, errs) == (2204, []), (n, errs[:3])
+    assert (n, errs) == (2992, []), (n, errs[:3])
     assert dt < 1.0, dt
     with open(TEAMS, encoding="utf-8") as f:
-        assert cg.check_teams(f.read()) == (2204, [])
+        assert cg.check_teams(f.read()) == (2992, [])
     env = cg.BatchEnv(TEAMS, 2)
-    assert env.team_count == 2204 and env.team_file_count == 2204 and env.team_errors == []
-    assert env.team_file_index == list(range(2204))
+    assert env.team_count == 2992 and env.team_file_count == 2992 and env.team_errors == []
+    assert env.team_file_index == list(range(2992))
 
 
 def _bad_teams():
@@ -246,15 +246,15 @@ def test_shipped_stream_pinned():
 
 def test_weights_are_validated():
     # weights given replace the shipped teams' own
-    n = 2204
+    n = 2992
     good = [1.0] * n
     cases = [
-        ([1.0] * 5, "5 weights for 2204 teams"),
+        ([1.0] * 5, "5 weights for 2992 teams"),
         (good[:-1] + [-1.0], "negative"),
-        (good[:-1] + [float("nan")], "team 2203 is NaN"),
-        (good[:-1] + [float("inf")], "team 2203 is inf"),
+        (good[:-1] + [float("nan")], "team 2991 is NaN"),
+        (good[:-1] + [float("inf")], "team 2991 is inf"),
         ([0.0] * n, "no accepted team has a positive weight"),
-        ([0.0] * (n - 1) + [2.0], "only team 2203"),
+        ([0.0] * (n - 1) + [2.0], "only team 2991"),
         (["a"] * n, "need numbers"),
         ((good, [0.0] * n), "team_weights[1]: no accepted team"),
         (([1.0] + [0.0] * (n - 1), [1.0] + [0.0] * (n - 1)), "the second seat can draw only team 0"),
@@ -283,7 +283,7 @@ def test_weighted_draws_follow_weights():
     """The agent's seat draws team 5 with weight 0.6 (agent seat alternating by game); the other seat
     draws uniformly among the rest (the weights given replace the shipped teams' own); a second file index map
     is honoured when teams are dropped."""
-    n = 2204
+    n = 2992
     w_agent = [0.4 / (n - 1)] * n
     w_agent[5] = 0.6
     agent = [g % 2 for g in range(2048)]

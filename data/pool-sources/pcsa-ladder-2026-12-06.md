@@ -498,7 +498,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Rillaboom | yes | Choice Band | Grassy Surge | Adamant | 32/32/2/0/0/0 | U-turn, High Horsepower, Drum Beating, Grassy Glide | moves U-turn, High Horsepower; ability Grassy Surge | moves world, item authored, ability confirmed, nature world, points world (75% of 2) | batch-3 reviewer (Claude), sweep 2026-12-07-1 + checker 7 Dec |
 | Meganium | yes | Meganiumite | Leaf Guard | Modest | 2/0/0/32/0/32 | Weather Ball, Solar Beam, Dazzling Gleam, Synthesis | moves Weather Ball; item Meganiumite (mega stone); Mega Meganium-Mega | moves world, item confirmed, ability world, nature world, points world (50% of 3) | batch-3 reviewer (Claude), sweep 2026-12-07-1 |
 
-## b0209
+## b1510
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1488,7 +1488,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Salamence | no | Salamencite | Intimidate | Adamant | 2/32/0/0/0/32 | Double-Edge, Earthquake, Roost, Dragon Dance | - | moves ladder, item ladder, ability ladder, nature world, points world (40% of 6) | batch-6 reviewer (2026-12-07-1) |
 | Charizard | yes | Charizardite Y | Blaze | Modest | 2/0/0/32/0/32 | Weather Ball, Air Slash, Solar Beam, Flamethrower | moves Solar Beam, Weather Ball; item Charizardite Y (mega stone); Mega Charizard-Mega-Y; speed 123..? | moves world, item confirmed, ability world, nature world, points world (69% of 2) | batch-6 reviewer (2026-12-07-1) |
 
-## b0505
+## b1511
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1576,7 +1576,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Gyarados | yes | Gyaradosite | Intimidate | Adamant | 2/32/0/0/0/32 | Dragon Dance, Temper Flare, Waterfall, Earthquake | moves Dragon Dance, Earthquake, Waterfall; item Gyaradosite (mega stone); ability Intimidate; Mega Gyarados-Mega; speed 106..? | moves world, item confirmed, ability confirmed, nature world, points world (58% of 4) | batch-6 reviewer (2026-12-07-1) |
 | Gallade | yes | Focus Sash | Sharpness | Adamant | 2/32/0/0/0/32 | Leaf Blade, Shadow Sneak, Sacred Sword, Psycho Cut | moves Leaf Blade, Shadow Sneak, Sacred Sword; speed 90..? | moves pool, item authored, ability pool, nature pool, points pool (40% of 4) | batch-6 reviewer (2026-12-07-1) |
 
-## b0308
+## b1512
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1631,7 +1631,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Golisopod | no | Golisopite | Emergency Exit | Adamant | 32/32/0/0/2/0 | First Impression, Leech Life, Iron Head, Sucker Punch | - | moves ladder, item ladder, ability ladder, nature world, points world (40% of 4) | builds-sweep 2026-12-07-1 batch 7 reviewer + checker 7 Dec |
 | Heatran | no | Air Balloon | Flash Fire | Modest | 2/0/0/32/0/32 | Flash Cannon, Magma Storm, Earth Power, Dark Pulse | - | moves ladder, item ladder, ability world, nature world, points world (56% of 5) | builds-sweep 2026-12-07-1 batch 7 reviewer + checker 7 Dec |
 
-## b0313
+## b1513
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|

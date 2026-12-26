@@ -267,7 +267,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Dragonite | no | Weakness Policy | Multiscale | Adamant | 32/32/2/0/0/0 | Ice Spinner, Earthquake, Extreme Speed, Thunder Punch | - | moves ladder, item ladder, ability world, nature world, points world (11% of 31) | auto:rules |
 | Regieleki | yes | Choice Specs | Transistor | Modest | 2/0/0/32/0/32 | Thunderbolt, Thunder Cage, Volt Switch, Thunder | moves Thunderbolt; speed 198..? | moves confirmed, item world, ability world, nature authored, points world (78% of 2) | auto:deduction; damage fixes (Claude, sweep 2026-12-18-2) |
 
-## b0730
+## b1527
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -454,7 +454,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Basculegion | yes | Choice Scarf | Adaptability | Jolly | 2/32/0/0/0/32 | Wave Crash, Aqua Jet, Flip Turn, Last Respects | moves Last Respects | moves confirmed, item world, ability world, nature world, points world (53% of 3) | auto:deduction |
 | Mamoswine | no | Focus Sash | Thick Fat | Adamant | 2/32/0/0/0/32 | Earthquake, Ice Shard, Icicle Crash, Stealth Rock | - | moves ladder, item ladder, ability world, nature world, points world (46% of 5) | auto:rules |
 
-## b0747
+## b2469
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -751,7 +751,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Hydreigon | no | Choice Scarf | Levitate | Modest | 2/0/0/32/0/32 | Draco Meteor, Dark Pulse, Flamethrower, U-turn | - | moves ladder, item world, ability ladder, nature world, points world (32% of 7) | auto:rules |
 | Gengar | yes | Gengarite | Cursed Body | Timid | 2/0/0/32/0/32 | Shadow Ball, Destiny Bond, Sludge Wave, Will-O-Wisp | moves Will-O-Wisp; item Gengarite (mega stone); Mega Gengar-Mega; speed 117..? | moves confirmed, item confirmed, ability ladder, nature world, points world | auto:deduction |
 
-## b0774
+## b1528
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1178,7 +1178,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Blaziken | no | Blazikenite | Speed Boost | Adamant | 2/32/0/0/0/32 | Flare Blitz, Close Combat, Detect, Thunder Punch | - | moves ladder, item ladder, ability ladder, nature world, points world (21% of 17) | auto:rules |
 | Garchomp | no | Sitrus Berry | Rough Skin | Impish | 32/0/32/0/2/0 | Spikes, Stealth Rock, Earthquake, Dragon Tail | - | moves ladder, item ladder, ability ladder, nature world, points world (8% of 30) | auto:rules |
 | Dondozo | no | Leftovers | Unaware | Impish | 32/0/32/0/2/0 | Avalanche, Rest, Curse, Earthquake | - | moves ladder, item ladder, ability world, nature world, points world (31% of 16) | auto:rules |
-| Archaludon | yes | Assault Vest | Stamina | Modest | 2/0/0/32/0/32 | Thunderbolt, Flash Cannon, Aura Sphere, Draco Meteor | moves Thunderbolt, Flash Cannon, Aura Sphere; ability Stamina; speed 105..? | moves authored, item authored, ability confirmed, nature authored, points authored (60% of 2) | builds-review fixes (Claude, sweep 2026-12-14-1) |
+| Archaludon | yes | Assault Vest | Stamina | Calm | 32/0/2/0/32/0 | Thunderbolt, Flash Cannon, Aura Sphere, Draco Meteor | moves Thunderbolt, Flash Cannon, Aura Sphere; ability Stamina; speed 105..? | moves web:https://championsbattledata.com/api/battle/Singles/archaludon, item authored, ability confirmed, nature web:https://championsbattledata.com/api/battle/Singles/archaludon, points web:https://championsbattledata.com/api/battle/Singles/archaludon (60% of 2) | damage review 26 Dec (Claude) |
 
 ## b0814
 

@@ -68,9 +68,9 @@ def test_check_teams_reports_dates():
         # The shipped pool: the undated plain teams first, then the dated ladder teams (`pcsa-ladder`) and
         # the dated op.gg teams.
         n, _, d = cg.check_teams(cg.TEAMS, dates=True)
-        assert n == 2204 and d == {"dated": 1424, "undated": 780, "first": "2026-12-02", "last": "2026-12-18", "filtered": 0}
-        n, _, d = cg.check_teams(cg.TEAMS, recent=1424, dates=True)
-        assert n == 1424 and d == {"dated": 1424, "undated": 0, "first": "2026-12-02", "last": "2026-12-18", "filtered": 780}
+        assert n == 2992 and d == {"dated": 2212, "undated": 780, "first": "2026-12-02", "last": "2026-12-26", "filtered": 0}
+        n, _, d = cg.check_teams(cg.TEAMS, recent=2212, dates=True)
+        assert n == 2212 and d == {"dated": 2212, "undated": 0, "first": "2026-12-02", "last": "2026-12-26", "filtered": 780}
         bad = _write([{"date": "5 Dec", "team": teams[0]}] + teams[1:])
         try:
             n, errs = cg.check_teams(bad)
@@ -115,10 +115,10 @@ def test_batch_env_keeps_the_most_recent():
 def test_shipped_pool_unchanged_without_a_filter():
     a = cg.BatchEnv(None, 3, seed=11)
     dated = [t["date"] for t in _load(cg.TEAMS) if isinstance(t, dict)]
-    assert len(dated) == 1424 and set(dated) == {"2026-12-%02d" % d for d in range(2, 19)}
-    assert a.team_count == 2204 and a.team_filtered == 0 and a.team_dates == [None] * 780 + dated
+    assert len(dated) == 2212 and set(dated) == {"2026-12-%02d" % d for d in range(2, 27)}
+    assert a.team_count == 2992 and a.team_filtered == 0 and a.team_dates == [None] * 780 + dated
     s = cg.BatchEnv(None, 3, seed=11, since="2026-12-02")
-    assert s.team_count == 1424 and s.team_file_index == list(range(780, 2204)) and s.team_filtered == 780
+    assert s.team_count == 2212 and s.team_file_index == list(range(780, 2992)) and s.team_filtered == 780
     b = cg.BatchEnv(None, 3, seed=11, recent=None, since=None)
     _run(a, 40)
     _run(b, 40)

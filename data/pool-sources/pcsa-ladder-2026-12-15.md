@@ -47,7 +47,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Primarina | yes | Assault Vest | Torrent | Modest | 32/0/2/32/0/0 | Moonblast, Sparkling Aria, Aqua Jet, Flip Turn | moves Moonblast; speed ?..115 | moves confirmed, item world, ability world, nature world, points world (55% of 3) | auto:deduction |
 | Archaludon | yes | Sitrus Berry | Stamina | Bold | 32/0/32/0/2/0 | Draco Meteor, Flash Cannon, Thunderbolt, Stealth Rock | moves Stealth Rock, Draco Meteor; item Sitrus Berry (consumed); ability Stamina; speed 94..? | moves confirmed, item confirmed, ability confirmed, nature authored, points authored | auto:deduction; damage fixes (Claude, sweep 2026-12-18-2) |
 
-## b1113
+## b1543
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -220,8 +220,8 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Mimikyu | no | Life Orb | Disguise | Adamant | 2/32/0/0/0/32 | Shadow Claw, Play Rough, Shadow Sneak, Swords Dance | - | moves ladder, item ladder, ability ladder, nature world, points world (52% of 14) | auto:rules |
 | Golisopod | no | Golisopite | Emergency Exit | Adamant | 32/32/0/0/2/0 | Close Combat, Iron Head, U-turn, First Impression | - | moves ladder, item ladder, ability ladder, nature world, points world (12% of 29) | auto:rules |
 | Garchomp | yes | Focus Sash | Rough Skin | Jolly | 2/32/0/0/0/32 | Earthquake, Dragon Tail, Rock Tomb, Stealth Rock | moves Stealth Rock; speed 115..? | moves confirmed, item ladder, ability ladder, nature world, points world (62% of 4) | auto:deduction |
-| Archaludon | yes | Assault Vest | Stamina | Modest | 32/0/2/32/0/0 | Aura Sphere, Thunderbolt, Flash Cannon, Draco Meteor | moves Aura Sphere, Thunderbolt; ability Stamina; speed ?..150 | moves world, item world, ability confirmed, nature world, points world | builds-review fixes (Claude, sweep 2026-12-18-1) |
-| Sylveon | no | Choice Specs | Pixilate | Modest | 2/0/0/32/0/32 | Hyper Voice, Mystical Fire, Draining Kiss, Hyper Beam | - | moves authored, item authored, ability world, nature world, points world (18% of 5) | auto:rules |
+| Archaludon | yes | Red Card | Stamina | Timid | 2/0/0/32/0/32 | Aura Sphere, Thunderbolt, Flash Cannon, Draco Meteor | moves Aura Sphere, Thunderbolt; ability Stamina; speed ?..150 | moves web:https://championsbattledata.com/api/battle/Singles/archaludon, item authored, ability confirmed, nature web:https://championsbattledata.com/api/battle/Singles/archaludon, points web:https://championsbattledata.com/api/battle/Singles/archaludon (40% of 2) | damage review 26 Dec (Claude) |
+| Sylveon | no | Assault Vest | Pixilate | Bold | 32/0/32/0/2/0 | Hyper Voice, Mystical Fire, Quick Attack, Shadow Ball | - | moves authored, item authored, ability world, nature world, points world (38% of 5) | auto:rules |
 
 ## b1129
 
@@ -278,7 +278,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Lopunny | yes | Lopunnite | Limber | Jolly | 2/32/0/0/0/32 | Fake Out, Swords Dance, Close Combat, Triple Axel | moves Fake Out, Swords Dance, Close Combat; item Lopunnite (mega stone); Mega Lopunny-Mega | moves confirmed, item confirmed, ability authored, nature authored, points authored | auto:deduction |
 | Latios | yes | Choice Specs | Levitate | Timid | 2/0/0/32/0/32 | Thunderbolt, Draco Meteor, Luster Purge, Aura Sphere | moves Draco Meteor | moves confirmed, item world, ability ladder, nature world, points world (61% of 5) | auto:deduction |
 
-## b1134
+## b1544
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1037,7 +1037,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Golisopod | yes | Golisopite | Emergency Exit | Adamant | 32/32/0/0/2/0 | Swords Dance, Close Combat, Sucker Punch, First Impression | moves Swords Dance, Close Combat; item Golisopite (mega stone); Mega Golisopod-Mega; speed 54..? | moves confirmed, item confirmed, ability authored, nature authored, points authored | auto:deduction |
 | Dragonite | yes | Weakness Policy | Multiscale | Adamant | 2/32/0/0/0/32 | Earthquake, Extreme Speed, Roost, Dragon Dance | moves Roost, Extreme Speed; item Weakness Policy (consumed); speed 90..? | moves confirmed, item confirmed, ability world, nature world, points world | auto:deduction |
 
-## b1206
+## b1545
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1136,7 +1136,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Golisopod | no | Golisopite | Emergency Exit | Adamant | 32/32/0/0/2/0 | Close Combat, Iron Head, U-turn, First Impression | - | moves ladder, item ladder, ability ladder, nature world, points world (12% of 29) | auto:rules |
 | Primarina | no | Assault Vest | Torrent | Modest | 32/0/2/32/0/0 | Moonblast, Sparkling Aria, Aqua Jet, Flip Turn | - | moves ladder, item world, ability world, nature world, points world (22% of 23) | auto:rules |
 
-## b1215
+## b1546
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1147,7 +1147,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Metagross | yes | Metagrossite | Clear Body | Jolly | 2/32/0/0/0/32 | Psychic Fangs, Earthquake, Ice Punch, Bullet Punch | - | moves ladder, item ladder, ability world, nature world, points world (36% of 4) | auto:deduction |
 | Dragonite | yes | Weakness Policy | Multiscale | Adamant | 2/32/0/0/0/32 | Thunder Punch, Extreme Speed, Roost, Earthquake | moves Thunder Punch; item Weakness Policy (consumed); speed 90..? | moves confirmed, item confirmed, ability authored, nature authored, points authored | auto:deduction |
 
-## b1216
+## b1547
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1191,7 +1191,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Salamence | no | Salamencite | Intimidate | Naive | 2/32/0/0/0/32 | Double-Edge, Earthquake, Fire Blast, Dragon Dance | - | moves ladder, item ladder, ability ladder, nature world, points world (17% of 24) | auto:rules |
 | Garchomp | yes | Chesto Berry | Rough Skin | Jolly | 2/32/0/0/0/32 | Earthquake, Outrage, Stone Edge, Poison Jab | moves Poison Jab, Outrage | moves confirmed, item authored, ability ladder, nature world, points world (95% of 2) | auto:deduction |
 
-## b1220
+## b1548
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|

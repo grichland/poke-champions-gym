@@ -1136,7 +1136,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Hippowdon | no | Sitrus Berry | Sand Stream | Impish | 32/0/32/0/2/0 | Earthquake, Yawn, Stealth Rock, Slack Off | - | moves ladder, item ladder, ability ladder, nature world, points world (40% of 5) | 2026-12-07-1 batch-1 reviewer (Claude) |
 | Heatran | yes | Leftovers | Flash Fire | Modest | 2/0/0/32/0/32 | Magma Storm, Earth Power, Flash Cannon, Dark Pulse | - | moves world, item world, ability world, nature world, points world (42% of 3) | 2026-12-07-1 batch-1 reviewer (Claude) |
 
-## b0158
+## b1509
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|

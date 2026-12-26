@@ -85,7 +85,7 @@ fn bound(ws: &[World], slot: u8) -> f64 {
 }
 
 /// The live case: the shipped pool, 16 worlds at turn 1 with Glimmora leading. The pool's Focus Sash share
-/// is 84 / 129 (65%; Glimmoranite 37 / 129, Air Balloon 7 / 129); the worlds' share is within one world's
+/// is 115 / 167 (69%; Glimmoranite 41 / 167, Air Balloon 10 / 167); the worlds' share is within one world's
 /// weight of it for every key, and near it on average.
 #[test]
 fn glimmora_holds_focus_sash_as_often_as_the_pool() {
@@ -94,7 +94,7 @@ fn glimmora_holds_focus_sash_as_often_as_the_pool() {
     let count = |it: &str| cs.iter().filter(|c| c.spec.item == item(it)).map(|c| c.count).sum::<u32>() as f64;
     let total: f64 = cs.iter().map(|c| c.count as f64).sum();
     let (sash, stone, balloon) = (count("focussash") / total, count("glimmoranite") / total, count("airballoon") / total);
-    assert!((sash - 84.0 / 129.0).abs() < 1e-9 && (stone - 37.0 / 129.0).abs() < 1e-9 && (balloon - 7.0 / 129.0).abs() < 1e-9, "the shipped pool's Glimmora: {} {} {} of {}", count("focussash"), count("glimmoranite"), count("airballoon"), total);
+    assert!((sash - 115.0 / 167.0).abs() < 1e-9 && (stone - 41.0 / 167.0).abs() < 1e-9 && (balloon - 10.0 / 167.0).abs() < 1e-9, "the shipped pool's Glimmora: {} {} {} of {}", count("focussash"), count("glimmoranite"), count("airballoon"), total);
     let b = glimmora_leads();
     let (mut mean, keys) = (0.0, 64u64);
     for key in 0..keys {

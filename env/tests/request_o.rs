@@ -247,7 +247,7 @@ fn the_shipped_table_counts_a_sighting_five_times() {
     let all = env::sets::default_builds_seen(&f, w);
     let mine = BuildTable::of_pool(&s.teams, &s.dates, &s.sets, &f, w);
     assert_eq!(format!("{:?}", all.by), format!("{:?}", mine.by));
-    assert_eq!((all.info.n, all.info.seen, all.info.scaled), (2204, 4108, true));
+    assert_eq!((all.info.n, all.info.seen, all.info.scaled), (2992, 6621, true));
 }
 
 /// Two members whose builds share items: the joint draw follows the product of shares over the combinations

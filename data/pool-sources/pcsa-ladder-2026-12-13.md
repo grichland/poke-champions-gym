@@ -432,7 +432,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Samurott-Hisui | yes | Assault Vest | Sharpness | Adamant | 32/32/2/0/0/0 | Ceaseless Edge, Sucker Punch, Sacred Sword, Aqua Cutter | moves Ceaseless Edge; speed 94..? | moves confirmed, item pool, ability world, nature world, points pool | auto:deduction; damage fixes (Claude, sweep 2026-12-18-2) |
 | Greninja | yes | Focus Sash | Battle Bond | Timid | 2/0/0/32/0/32 | Counter, Dark Pulse, Sludge Wave, Ice Beam | moves Counter; item Focus Sash (consumed); ability Battle Bond | moves confirmed, item confirmed, ability confirmed, nature authored, points authored | auto:deduction |
 
-## b0877
+## b1529
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -784,7 +784,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Primarina | yes | Assault Vest | Torrent | Modest | 32/0/20/14/0/0 | Moonblast, Sparkling Aria, Aqua Jet, Flip Turn | moves Moonblast; speed 72..105 | moves confirmed, item world, ability world, nature world, points world (90% of 3) | auto:deduction |
 | Mimikyu | no | Life Orb | Disguise | Adamant | 2/32/0/0/0/32 | Shadow Claw, Play Rough, Shadow Sneak, Swords Dance | - | moves ladder, item ladder, ability ladder, nature world, points world (45% of 15) | auto:rules |
 
-## b0909
+## b1530
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1037,7 +1037,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Ceruledge | yes | Weakness Policy | Weak Armor | Jolly | 2/32/0/0/0/32 | Swords Dance, Bitter Blade, Shadow Sneak, Poltergeist | moves Poltergeist, Bitter Blade, Shadow Sneak; item Weakness Policy (consumed); ability Weak Armor; speed 94..? | moves confirmed, item confirmed, ability confirmed, nature authored, points world | auto:deduction; damage fixes (Claude, sweep 2026-12-18-2) |
 | Golisopod | no | Golisopite | Emergency Exit | Adamant | 32/32/0/0/2/0 | Close Combat, Iron Head, U-turn, First Impression | - | moves ladder, item ladder, ability ladder, nature world, points world (12% of 29) | auto:rules |
 
-## b0932
+## b1531
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1268,7 +1268,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Hippowdon | no | Sitrus Berry | Sand Stream | Impish | 32/0/32/0/2/0 | Earthquake, Yawn, Stealth Rock, Slack Off | - | moves ladder, item ladder, ability ladder, nature world, points world (25% of 14) | auto:rules |
 | Greninja | no | Greninjite | Protean | Timid | 2/0/0/32/0/32 | Hydro Pump, Sludge Wave, Dark Pulse, Water Shuriken | - | moves ladder, item ladder, ability ladder, nature world, points world (8% of 23) | auto:rules |
 
-## b0953
+## b1532
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1345,7 +1345,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Swampert | no | Sitrus Berry | Torrent | Sassy | 32/0/2/0/32/0 | Earthquake, Flip Turn, Stealth Rock, Yawn | - | moves ladder, item ladder, ability world, nature world, points world (22% of 13) | auto:rules |
 | Basculegion | yes | Life Orb | Adaptability | Jolly | 2/32/0/0/0/32 | Last Respects, Wave Crash, Agility, Substitute | moves Last Respects; item Life Orb (shown) | moves confirmed, item confirmed, ability authored, nature authored, points authored | auto:deduction |
 
-## b0960
+## b1533
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1433,7 +1433,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Gyarados | yes | Gyaradosite | Intimidate | Adamant | 32/32/2/0/0/0 | Dragon Dance, Waterfall, Temper Flare, Earthquake | moves Dragon Dance, Temper Flare; ability Intimidate; speed 90..? | moves confirmed, item ladder, ability confirmed, nature world, points world | auto:deduction |
 | Lucario | yes | Lucarionite | Justified | Jolly | 2/32/0/0/0/32 | Blaze Kick, Meteor Mash, Close Combat, Swords Dance | moves Close Combat; item Lucarionite (mega stone); Mega Lucario-Mega; speed 99..? | moves confirmed, item confirmed, ability world, nature world, points world (55% of 2) | auto:deduction |
 
-## b0968
+## b1534
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
@@ -1631,7 +1631,7 @@ the highest-share build of each, with what the battle confirmed and where the ot
 | Primarina | no | Assault Vest | Torrent | Modest | 32/0/2/32/0/0 | Moonblast, Sparkling Aria, Aqua Jet, Flip Turn | - | moves ladder, item world, ability world, nature world, points world (24% of 19) | auto:rules |
 | Lucario | no | Lucarionite Z | Inner Focus | Timid | 2/0/0/32/0/32 | Aura Sphere, Dark Pulse, Flash Cannon, Nasty Plot | - | moves ladder, item ladder, ability ladder, nature world, points world (32% of 14) | auto:rules |
 
-## b0986
+## b1535
 
 | Pokémon | brought | item | ability | nature | points | moves | confirmed | sources | reviewed |
 |---|---|---|---|---|---|---|---|---|---|
