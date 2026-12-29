@@ -34,14 +34,14 @@ forked. In singles, a step can also list every possible outcome with its probabi
 - **Live play.** `champions_gym.live.Session` (singles) and `cg.DoublesSession` (doubles) build the
   same player's view from a controller's battle-log messages and answer each request with an order.
   `champions_gym.neural` puts a trained model behind the same interface.
-- **Team pools.** A shipped singles pool of 2,992 teams and a doubles pool of 2,500 teams, with date
+- **Team pools.** A shipped singles pool of 3,356 teams and a doubles pool of 2,500 teams, with date
   filters, draw weights, build alternatives and recorded brings.
 
 ## Status and supported platform
 
 Version 1.0.0 is the first official release.
 
-- **Prebuilt wheel:** Windows x64, CPython 3.12 (`champions_gym-1.2.0-cp312-cp312-win_amd64.whl`).
+- **Prebuilt wheel:** Windows x64, CPython 3.12 (`champions_gym-1.3.0-cp312-cp312-win_amd64.whl`).
   This is the only platform that is built and tested.
 - **From source:** needs Windows x64, the Rust `x86_64-pc-windows-gnu` toolchain, llvm-mingw and Git
   Bash. The exact requirements and the build commands are in [docs/guide.md](docs/guide.md)
@@ -55,13 +55,13 @@ Version 1.0.0 is the first official release.
 
 ## Installation
 
-1. Download `champions_gym-1.2.0-cp312-cp312-win_amd64.whl` from the [releases
+1. Download `champions_gym-1.3.0-cp312-cp312-win_amd64.whl` from the [releases
    page](https://github.com/grichland/poke-champions-gym/releases).
 2. Install it into a new virtual environment (Git Bash shown):
 
    ```
    python -m venv cg-venv
-   cg-venv/Scripts/python.exe -m pip install champions_gym-1.2.0-cp312-cp312-win_amd64.whl
+   cg-venv/Scripts/python.exe -m pip install champions_gym-1.3.0-cp312-cp312-win_amd64.whl
    ```
 
 3. Check the installation:

@@ -1,28 +1,26 @@
 # Ingest report: teams.json
 
-champions_gym 1.2.0, ruleset `regmd-singles`.
+champions_gym 1.3.0, ruleset `regmd-singles`.
 
 ## Counts
 
-- 2992 teams: 780 undated, 2186 pcsa-ladder, 26 opgg
-- ladder ids: 788 new, 49 with changed builds, 1349 unchanged, 0 gone
+- 3356 teams: 780 undated, 2550 pcsa-ladder, 26 opgg
+- ladder ids: 365 new, 140 with changed builds, 2045 unchanged, 1 gone
 
 ## Ruleset check
 
-- accepted 2992, rejected 0
-- warnings: 309 on 215 teams
-  - pcsa-ladder: attacks with no investment: 206
+- accepted 3356, rejected 0
+- warnings: 369 on 247 teams
+  - pcsa-ladder: attacks with no investment: 267
   - undated: Choice item with status moves: 70
   - undated: Mega's ability, Showdown rewrites it: 25
   - opgg: nature raises an attacking stat with no points: 3
   - opgg: attacks with no investment: 2
   - opgg: Assault Vest with status moves: 1
   - opgg: Choice item with status moves: 1
-  - pcsa-ladder: nature lowers the only attacking stat: 1
 
 Ladder warnings:
 
-- `baxcalibur-charizard-empoleon-garchomp-gyarados-heatran`: nature lowers the only attacking stat: empoleon build 2: empoleon Calm: lowers atk (stealthrock,yawn,flipturn,roar)
 - `corviknight-garchomp-gengar-primarina-salamence-umbreon`: attacks with no investment: gengar build 5: gengar Timid: spa=10, hp+def+spd=24
 - `corviknight-garchomp-gengar-primarina-salamence-umbreon`: attacks with no investment: gengar build 7: gengar Timid: spa=10, hp+def+spd=24
 - `corviknight-garchomp-gengar-primarina-salamence-umbreon~2`: attacks with no investment: gengar build 0: gengar Timid: spa=10, hp+def+spd=24
@@ -229,6 +227,67 @@ Ladder warnings:
 - `archaludon-dondozo-floetteeternal-gengar-gliscor-lucario`: attacks with no investment: gengar build 13: gengar Timid: spa=10, hp+def+spd=24
 - `garchomp-gengar-indeedee-lucario-primarina-umbreon`: attacks with no investment: gengar build 7: gengar Timid: spa=10, hp+def+spd=24
 - `garchomp-gengar-indeedee-lucario-primarina-umbreon`: attacks with no investment: gengar build 13: gengar Timid: spa=10, hp+def+spd=24
+- `aegislash-garchomp-gengar-golisopod-primarina-rotomheat`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `aegislash-garchomp-gengar-golisopod-primarina-rotomheat`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `garchomp-gengar-gholdengo-metagross-swampert-umbreon`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `garchomp-gengar-gholdengo-metagross-swampert-umbreon`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `garchomp-gengar-golisopod-mimikyu-primarina-umbreon`: attacks with no investment: gengar build 3: gengar Timid: spa=10, hp+def+spd=24
+- `garchomp-gengar-golisopod-mimikyu-primarina-umbreon`: attacks with no investment: gengar build 4: gengar Timid: spa=10, hp+def+spd=24
+- `ceruledge-hippowdon-regieleki-regirock-rillaboom-staraptor`: attacks with no investment: staraptor build 6: staraptor Jolly: atk=3, hp+def+spd=31
+- `ceruledge-hippowdon-regieleki-regirock-rillaboom-staraptor`: attacks with no investment: staraptor build 25: staraptor Jolly: atk=7, hp+def+spd=27
+- `archaludon-basculegion-gengar-indeedeef-lucario-sylveon`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `archaludon-basculegion-gengar-indeedeef-lucario-sylveon`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `corviknight-garchomp-gengar-kingambit-primarina-swampert`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `corviknight-garchomp-gengar-kingambit-primarina-swampert`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `dondozo-gengar-gliscor-lucario-snorlax-umbreon`: attacks with no investment: gengar build 2: gengar Timid: spa=10, hp+def+spd=24
+- `baxcalibur-gengar-latias-primarina-rotomheat-sylveon`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `dondozo-gengar-gliscor-golisopod-slowkinggalar-umbreon`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `dondozo-gengar-gliscor-golisopod-slowkinggalar-umbreon`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `archaludon-basculegion-gengar-primarina-salamence-umbreon`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `archaludon-basculegion-gengar-primarina-salamence-umbreon`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `corviknight-gengar-glimmora-lopunny-sableye-salamence`: attacks with no investment: gengar build 3: gengar Timid: spa=10, hp+def+spd=24
+- `corviknight-gengar-glimmora-lopunny-sableye-salamence`: attacks with no investment: gengar build 4: gengar Timid: spa=10, hp+def+spd=24
+- `basculegion-garchomp-gengar-golisopod-rotomwash-vanilluxe`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `basculegion-garchomp-gengar-golisopod-rotomwash-vanilluxe`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `baxcalibur-cinderace-gengar-gyarados-meowscarada-salamence`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `baxcalibur-cinderace-gengar-gyarados-meowscarada-salamence`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `archaludon-cinderace-glimmora-gliscor-sinistcha-staraptor`: attacks with no investment: staraptor build 6: staraptor Jolly: atk=3, hp+def+spd=31
+- `archaludon-cinderace-glimmora-gliscor-sinistcha-staraptor`: attacks with no investment: staraptor build 25: staraptor Jolly: atk=7, hp+def+spd=27
+- `corviknight-garchomp-gengar-golisopod-ninetalesalola-slowkinggalar`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `corviknight-garchomp-gengar-golisopod-ninetalesalola-slowkinggalar`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `archaludon-ceruledge-dondozo-gengar-meowscarada-scovillain`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `archaludon-ceruledge-dondozo-gengar-meowscarada-scovillain`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `corviknight-garchomp-gengar-primarina-salamence-umbreon~4`: attacks with no investment: gengar build 0: gengar Timid: spa=10, hp+def+spd=24
+- `corviknight-garchomp-gengar-primarina-salamence-umbreon~4`: attacks with no investment: gengar build 1: gengar Timid: spa=10, hp+def+spd=24
+- `blaziken-gengar-mamoswine-mimikyu-primarina-rotomheat`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `blaziken-gengar-mamoswine-mimikyu-primarina-rotomheat`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `archaludon-dondozo-gengar-gliscor-lucario-primarina`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `archaludon-dondozo-gengar-gliscor-lucario-primarina`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `dondozo-gengar-gliscor-heatran-lucario-meowscarada`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `dondozo-gengar-gliscor-heatran-lucario-meowscarada`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `garchomp-gengar-golisopod-primarina-rotomheat-zangoose`: attacks with no investment: gengar build 0: gengar Timid: spa=10, hp+def+spd=24
+- `basculegion-charizard-gallade-kingambit-primarina-staraptor`: attacks with no investment: staraptor build 1: staraptor Jolly: atk=3, hp+def+spd=31
+- `corviknight-gengar-latias-mawile-primarina-umbreon`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `corviknight-gengar-latias-mawile-primarina-umbreon`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `dondozo-gengar-gliscor-lucario-primarina-rillaboom`: attacks with no investment: gengar build 1: gengar Timid: spa=10, hp+def+spd=24
+- `archaludon-gengar-gyarados-meowscarada-staraptor-vanilluxe`: attacks with no investment: staraptor build 6: staraptor Jolly: atk=3, hp+def+spd=31
+- `archaludon-gengar-gyarados-meowscarada-staraptor-vanilluxe`: attacks with no investment: staraptor build 25: staraptor Jolly: atk=7, hp+def+spd=27
+- `archaludon-gengar-gyarados-meowscarada-staraptor-vanilluxe`: attacks with no investment: gengar build 2: gengar Timid: spa=10, hp+def+spd=24
+- `archaludon-gengar-gyarados-meowscarada-staraptor-vanilluxe`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `garchomp-gengar-lucario-primarina-skeledirge-umbreon`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `garchomp-gengar-lucario-primarina-skeledirge-umbreon`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `baxcalibur-garchomp-gengar-golisopod-indeedee-primarina`: attacks with no investment: gengar build 0: gengar Timid: spa=10, hp+def+spd=24
+- `corviknight-floetteeternal-garchomp-gengar-rotomheat-samurotthisui`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `corviknight-floetteeternal-garchomp-gengar-rotomheat-samurotthisui`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `archaludon-grafaiai-greninja-latios-staraptor-swampert`: attacks with no investment: staraptor build 6: staraptor Jolly: atk=3, hp+def+spd=31
+- `archaludon-grafaiai-greninja-latios-staraptor-swampert`: attacks with no investment: staraptor build 25: staraptor Jolly: atk=7, hp+def+spd=27
+- `garchomp-gengar-lucario-primarina-rotomheat-umbreon`: attacks with no investment: gengar build 1: gengar Timid: spa=10, hp+def+spd=24
+- `azumarill-dragonite-gengar-gliscor-mawile-umbreon`: attacks with no investment: gengar build 2: gengar Timid: spa=10, hp+def+spd=24
+- `azumarill-dragonite-gengar-gliscor-mawile-umbreon`: attacks with no investment: gengar build 9: gengar Timid: spa=10, hp+def+spd=24
+- `baxcalibur-cinderace-gengar-hippowdon-primarina-rillaboom`: attacks with no investment: gengar build 6: gengar Timid: spa=10, hp+def+spd=24
+- `baxcalibur-cinderace-gengar-hippowdon-primarina-rillaboom`: attacks with no investment: gengar build 8: gengar Timid: spa=10, hp+def+spd=24
+- `archaludon-charizard-mimikyu-primarina-rillaboom-staraptor`: attacks with no investment: staraptor build 6: staraptor Jolly: atk=3, hp+def+spd=31
+- `archaludon-charizard-mimikyu-primarina-rillaboom-staraptor`: attacks with no investment: staraptor build 25: staraptor Jolly: atk=7, hp+def+spd=27
 
 ## Choice items and Assault Vest with a status move
 
@@ -253,43 +312,43 @@ For a member that has shown nothing: undated team 0.1, ladder team 1, each sight
 
 | Species | Whole table | Ladder block | Weight from |
 |---|---|---|---|
-| Garchomp | Garchompite Z 36%, Sitrus Berry 22%, Rocky Helmet 18%, Focus Sash 18%, Choice Scarf 2%, Chesto Berry 1% | Garchompite Z 35%, Sitrus Berry 22%, Rocky Helmet 18%, Focus Sash 18%, Chesto Berry 1%, Choice Band 1% | item guessed 54%, item shown 43%, opgg 1%, undated 1% |
-| Primarina | Assault Vest 57%, Sitrus Berry 20%, Choice Specs 9%, Leftovers 8%, Chesto Berry 3%, Mystic Water 2% | Assault Vest 57%, Sitrus Berry 19%, Choice Specs 9%, Leftovers 8%, Chesto Berry 3%, Mystic Water 2% | item guessed 86%, item shown 12%, opgg 1%, undated 1% |
-| Golisopod | Golisopite 99% | Golisopite 99% | item shown 73%, item guessed 25%, opgg 1%, undated 1% |
-| Salamence | Salamencite 98%, Life Orb 1%, Choice Specs 1%, Shell Bell 1% | Salamencite 98%, Life Orb 1%, Choice Specs 1%, Shell Bell 1% | item shown 74%, item guessed 25%, undated 1% |
-| Archaludon | Red Card 37%, Sitrus Berry 27%, Choice Specs 13%, Leftovers 7%, Assault Vest 5%, Shell Bell 4% | Red Card 38%, Sitrus Berry 27%, Choice Specs 13%, Leftovers 7%, Assault Vest 5%, Shell Bell 4% | item guessed 62%, item shown 37%, undated 1% |
+| Garchomp | Garchompite Z 34%, Sitrus Berry 22%, Focus Sash 20%, Rocky Helmet 18%, Choice Scarf 3%, Choice Band 1% | Garchompite Z 33%, Sitrus Berry 22%, Focus Sash 20%, Rocky Helmet 18%, Choice Scarf 2%, Choice Band 1% | item guessed 52%, item shown 46%, opgg 1%, undated 1% |
+| Primarina | Assault Vest 58%, Sitrus Berry 19%, Choice Specs 9%, Leftovers 7%, Chesto Berry 3%, Mystic Water 1% | Assault Vest 58%, Sitrus Berry 19%, Choice Specs 9%, Leftovers 7%, Chesto Berry 3%, Mystic Water 2% | item guessed 87%, item shown 11%, opgg 1%, undated 1% |
+| Golisopod | Golisopite 100% | Golisopite 100% | item shown 74%, item guessed 25%, opgg 1%, undated 1% |
+| Salamence | Salamencite 97%, Choice Specs 1%, Life Orb 1%, Shell Bell 1% | Salamencite 97%, Choice Specs 1%, Life Orb 1%, Shell Bell 1% | item shown 74%, item guessed 25%, undated 1% |
+| Archaludon | Red Card 39%, Sitrus Berry 24%, Choice Specs 15%, Leftovers 8%, Assault Vest 5%, Shell Bell 4% | Red Card 39%, Sitrus Berry 24%, Choice Specs 15%, Leftovers 8%, Assault Vest 5%, Shell Bell 4% | item guessed 62%, item shown 37%, undated 1% |
 | Hippowdon | Sitrus Berry 49%, Rocky Helmet 31%, Leftovers 19% | Sitrus Berry 49%, Rocky Helmet 31%, Leftovers 19% | item shown 64%, item guessed 34%, undated 1%, opgg 1% |
-| Dragonite | Dragoninite 38%, Weakness Policy 35%, Rocky Helmet 13%, Choice Band 10%, Expert Belt 1%, Lum Berry 1% | Dragoninite 37%, Weakness Policy 36%, Rocky Helmet 13%, Choice Band 10%, Expert Belt 1%, Lum Berry 1% | item guessed 53%, item shown 46%, opgg 1%, undated 1% |
-| Mimikyu | Life Orb 79%, Rocky Helmet 13%, Lum Berry 3%, Red Card 2%, Scope Lens 1%, Spell Tag 1% | Life Orb 79%, Rocky Helmet 14%, Lum Berry 3%, Red Card 2%, Scope Lens 1%, Sitrus Berry 1% | item shown 51%, item guessed 45%, opgg 2%, undated 1% |
-| Basculegion | Choice Scarf 61%, Focus Sash 30%, Life Orb 4%, Sitrus Berry 2%, Mystic Water 1%, Choice Band 1% | Choice Scarf 61%, Focus Sash 31%, Life Orb 3%, Sitrus Berry 2%, Mystic Water 1%, Choice Band 1% | item guessed 93%, item shown 5%, opgg 1%, undated 1% |
-| Lucario | Lucarionite Z 72%, Lucarionite 28% | Lucarionite Z 72%, Lucarionite 28% | item shown 66%, item guessed 33%, undated 1% |
-| Corviknight | Rocky Helmet 90%, Leftovers 7%, Sitrus Berry 2%, Occa Berry 1% | Rocky Helmet 90%, Leftovers 7%, Sitrus Berry 2%, Occa Berry 1% | item shown 65%, item guessed 34%, undated 1% |
-| Gengar | Gengarite 82%, Focus Sash 18% | Gengarite 82%, Focus Sash 18% | item shown 73%, item guessed 27% |
-| Greninja | Greninjite 52%, Focus Sash 26%, Life Orb 12%, Choice Specs 6%, Leftovers 3% | Greninjite 52%, Focus Sash 26%, Life Orb 12%, Choice Specs 6%, Leftovers 4% | item guessed 57%, item shown 43%, undated 1% |
-| Heatran | Air Balloon 77%, Leftovers 13%, Heatranite 5%, Weakness Policy 1%, Assault Vest 1%, Life Orb 1% | Air Balloon 78%, Leftovers 13%, Heatranite 5%, Weakness Policy 2%, Rocky Helmet 1%, Life Orb 1% | item shown 66%, item guessed 30%, opgg 3% |
-| Meowscarada | Choice Scarf 43%, Focus Sash 35%, Life Orb 13%, Choice Band 8%, Sitrus Berry 1% | Choice Scarf 43%, Focus Sash 36%, Life Orb 12%, Choice Band 8%, Sitrus Berry 1% | item guessed 77%, item shown 21%, undated 1%, opgg 1% |
-| Gyarados | Gyaradosite 50%, Rocky Helmet 30%, Expert Belt 10%, Assault Vest 3%, Chesto Berry 2%, Leftovers 2% | Gyaradosite 50%, Rocky Helmet 30%, Expert Belt 10%, Assault Vest 3%, Chesto Berry 2%, Leftovers 2% | item guessed 58%, item shown 40%, undated 1%, opgg 1% |
-| Charizard | Charizardite Y 67%, Charizardite X 33% | Charizardite Y 67%, Charizardite X 33% | item shown 72%, item guessed 25%, undated 2%, opgg 1% |
-| Metagross | Metagrossite 100% | Metagrossite 100% | item shown 70%, item guessed 29%, undated 1% |
-| Rillaboom | Choice Band 78%, Assault Vest 10%, Life Orb 8%, Rocky Helmet 1%, Miracle Seed 1%, Focus Sash 1% | Choice Band 80%, Assault Vest 10%, Life Orb 8%, Rocky Helmet 1%, Focus Sash 1% | item guessed 88%, item shown 7%, opgg 3%, undated 1% |
-| Umbreon | Leftovers 95%, Sitrus Berry 3%, Rocky Helmet 2% | Leftovers 94%, Sitrus Berry 3%, Rocky Helmet 2% | item shown 83%, item guessed 16%, undated 1% |
-| Gholdengo | Choice Specs 30%, Air Balloon 22%, Leftovers 22%, Choice Scarf 16%, Weakness Policy 5%, Shuca Berry 3% | Choice Specs 31%, Leftovers 22%, Air Balloon 22%, Choice Scarf 16%, Weakness Policy 5%, Shuca Berry 3% | item guessed 71%, item shown 27%, undated 2% |
-| Aegislash | Weakness Policy 44%, Focus Sash 18%, Leftovers 17%, Spell Tag 17%, Life Orb 3%, Choice Band 2% | Weakness Policy 43%, Focus Sash 18%, Leftovers 17%, Spell Tag 17%, Life Orb 3%, Choice Band 2% | item guessed 70%, item shown 27%, opgg 2%, undated 1% |
-| Regieleki | Light Clay 48%, Choice Specs 41%, Life Orb 6%, Magnet 2%, Normal Gem 1%, Leftovers 1% | Light Clay 49%, Choice Specs 41%, Life Orb 6%, Magnet 2%, Normal Gem 1%, Leftovers 1% | item guessed 91%, item shown 8% |
-| Mawile | Mawilite 100% | Mawilite 100% | item shown 85%, item guessed 13%, opgg 2% |
-| Baxcalibur | Baxcalibrite 44%, Focus Sash 34%, Life Orb 7%, Choice Band 6%, Assault Vest 6%, Leftovers 1% | Baxcalibrite 44%, Focus Sash 34%, Life Orb 7%, Choice Band 6%, Assault Vest 6%, Leftovers 1% | item guessed 79%, item shown 18%, opgg 2%, undated 1% |
-| Dondozo | Leftovers 65%, Rocky Helmet 22%, Assault Vest 7%, Sitrus Berry 3%, Chesto Berry 2%, Mirror Herb 1% | Leftovers 65%, Rocky Helmet 22%, Assault Vest 8%, Sitrus Berry 3%, Chesto Berry 1%, Mirror Herb 1% | item shown 73%, item guessed 27%, opgg 1% |
-| Rotom-Heat | Rocky Helmet 43%, Leftovers 33%, Sitrus Berry 20%, Choice Specs 3%, Chesto Berry 1% | Rocky Helmet 43%, Leftovers 33%, Sitrus Berry 20%, Choice Specs 3%, Chesto Berry 1% | item shown 56%, item guessed 42%, opgg 1%, undated 1% |
-| Cinderace | Life Orb 37%, Focus Sash 35%, Choice Scarf 24%, Assault Vest 1%, Choice Band 1% | Life Orb 37%, Focus Sash 36%, Choice Scarf 24%, Assault Vest 1%, Choice Band 1% | item guessed 70%, item shown 27%, opgg 1%, undated 1% |
-| Ninetales-Alola | Light Clay 98%, Choice Specs 2% | Light Clay 98%, Choice Specs 2% | item guessed 98%, opgg 1%, undated 1% |
-| Latios | Choice Specs 45%, Life Orb 23%, Choice Scarf 16%, Focus Sash 9%, Latiosite 8% | Choice Specs 43%, Life Orb 24%, Choice Scarf 16%, Focus Sash 9%, Latiosite 7% | item guessed 86%, item shown 10%, opgg 4% |
-| Rotom-Wash | Sitrus Berry 36%, Leftovers 31%, Rocky Helmet 17%, Choice Specs 6%, Choice Scarf 5%, Assault Vest 5% | Sitrus Berry 37%, Leftovers 30%, Rocky Helmet 17%, Choice Specs 6%, Assault Vest 5%, Choice Scarf 5% | item guessed 60%, item shown 38%, opgg 1%, undated 1% |
-| Clefable | Clefablite 86%, Leftovers 6%, Red Card 3%, Sitrus Berry 2%, Mental Herb 1%, Rocky Helmet 1% | Clefablite 86%, Leftovers 6%, Red Card 3%, Sitrus Berry 2%, Mental Herb 1%, Rocky Helmet 1% | item shown 75%, item guessed 22%, opgg 1%, undated 1% |
-| Blaziken | Blazikenite 73%, Life Orb 13%, Psychic Seed 4%, Air Balloon 3%, Sitrus Berry 3%, Weakness Policy 1% | Blazikenite 72%, Life Orb 14%, Psychic Seed 4%, Air Balloon 3%, Sitrus Berry 3%, Weakness Policy 1% | item shown 58%, item guessed 40%, undated 1% |
-| Gliscor | Toxic Orb 98%, Choice Band 1% | Toxic Orb 98%, Choice Band 1% | item shown 61%, item guessed 38%, opgg 1% |
-| Lopunny | Lopunnite 98%, Sitrus Berry 2% | Lopunnite 98%, Sitrus Berry 2% | item shown 88%, item guessed 11% |
-| Kingambit | Black Glasses 35%, Sitrus Berry 29%, Leftovers 21%, Focus Sash 8%, Aspear Berry 4%, Life Orb 2% | Black Glasses 34%, Sitrus Berry 29%, Leftovers 21%, Focus Sash 8%, Aspear Berry 5%, Life Orb 2% | item guessed 88%, item shown 10%, undated 1% |
-| Ceruledge | Focus Sash 82%, Weakness Policy 8%, Life Orb 7%, Choice Band 2%, Leftovers 1%, Assault Vest 1% | Focus Sash 83%, Weakness Policy 8%, Life Orb 6%, Choice Band 2%, Assault Vest 1% | item guessed 63%, item shown 36%, undated 1% |
-| Latias | Latiasite 54%, Rocky Helmet 21%, Choice Specs 11%, Sitrus Berry 6%, Choice Scarf 3%, Focus Sash 3% | Latiasite 55%, Rocky Helmet 20%, Choice Specs 12%, Sitrus Berry 6%, Choice Scarf 4%, Light Clay 2% | item guessed 73%, item shown 23%, opgg 3% |
-| Indeedee | Terrain Extender 46%, Focus Sash 37%, Choice Scarf 14%, Choice Specs 4% | Terrain Extender 46%, Focus Sash 36%, Choice Scarf 14%, Choice Specs 4% | item guessed 81%, item shown 17%, undated 2% |
-| Swampert | Swampertite 53%, Sitrus Berry 37%, Leftovers 4%, Rindo Berry 4%, Assault Vest 1% | Swampertite 54%, Sitrus Berry 37%, Leftovers 4%, Rindo Berry 4%, Assault Vest 1% | item shown 56%, item guessed 42%, undated 1%, opgg 1% |
+| Dragonite | Dragoninite 38%, Weakness Policy 36%, Rocky Helmet 13%, Choice Band 10%, Expert Belt 1%, Lum Berry 1% | Dragoninite 37%, Weakness Policy 36%, Rocky Helmet 13%, Choice Band 10%, Expert Belt 1%, Lum Berry 1% | item guessed 53%, item shown 46%, opgg 1%, undated 1% |
+| Basculegion | Choice Scarf 57%, Focus Sash 30%, Life Orb 4%, Choice Band 3%, Sitrus Berry 2%, Aspear Berry 2% | Choice Scarf 58%, Focus Sash 31%, Choice Band 3%, Life Orb 3%, Sitrus Berry 2%, Aspear Berry 2% | item guessed 92%, item shown 7%, opgg 1%, undated 1% |
+| Lucario | Lucarionite Z 74%, Lucarionite 26% | Lucarionite Z 74%, Lucarionite 26% | item shown 66%, item guessed 32%, undated 1% |
+| Mimikyu | Life Orb 77%, Rocky Helmet 14%, Lum Berry 3%, Red Card 2%, Scope Lens 2%, Spell Tag 1% | Life Orb 77%, Rocky Helmet 14%, Lum Berry 3%, Red Card 2%, Scope Lens 2%, Spell Tag 1% | item shown 53%, item guessed 44%, opgg 2%, undated 1% |
+| Corviknight | Rocky Helmet 88%, Leftovers 10%, Sitrus Berry 2%, Occa Berry 1% | Rocky Helmet 88%, Leftovers 10%, Sitrus Berry 2%, Occa Berry 1% | item shown 67%, item guessed 32%, undated 1% |
+| Greninja | Greninjite 51%, Focus Sash 27%, Life Orb 12%, Choice Specs 7%, Leftovers 3%, Choice Band 1% | Greninjite 51%, Focus Sash 27%, Life Orb 12%, Choice Specs 7%, Leftovers 3%, Choice Band 1% | item guessed 57%, item shown 42%, undated 1% |
+| Meowscarada | Choice Scarf 42%, Focus Sash 34%, Life Orb 12%, Choice Band 11%, Sitrus Berry 1%, Red Card 1% | Choice Scarf 42%, Focus Sash 34%, Choice Band 12%, Life Orb 11%, Sitrus Berry 1%, Red Card 1% | item guessed 78%, item shown 20%, undated 1%, opgg 1% |
+| Gyarados | Gyaradosite 52%, Rocky Helmet 27%, Expert Belt 10%, Assault Vest 4%, Chesto Berry 3%, Leftovers 2% | Gyaradosite 51%, Rocky Helmet 27%, Expert Belt 10%, Assault Vest 4%, Chesto Berry 3%, Leftovers 2% | item guessed 61%, item shown 38%, undated 1%, opgg 1% |
+| Gengar | Gengarite 80%, Focus Sash 19%, Choice Specs 1% | Gengarite 80%, Focus Sash 19%, Choice Specs 1% | item shown 72%, item guessed 27% |
+| Charizard | Charizardite Y 65%, Charizardite X 35% | Charizardite Y 65%, Charizardite X 35% | item shown 71%, item guessed 27%, undated 1%, opgg 1% |
+| Heatran | Air Balloon 77%, Leftovers 14%, Heatranite 5%, Weakness Policy 1%, Assault Vest 1%, Life Orb 1% | Air Balloon 78%, Leftovers 14%, Heatranite 5%, Weakness Policy 1%, Assault Vest 1%, Rocky Helmet 1% | item shown 66%, item guessed 30%, opgg 3% |
+| Metagross | Metagrossite 100% | Metagrossite 100% | item shown 72%, item guessed 27%, undated 1% |
+| Rillaboom | Choice Band 77%, Assault Vest 11%, Life Orb 8%, Rocky Helmet 2%, Focus Sash 1%, Miracle Seed 1% | Choice Band 78%, Assault Vest 11%, Life Orb 7%, Focus Sash 2%, Rocky Helmet 1% | item guessed 90%, item shown 6%, opgg 3%, undated 1% |
+| Umbreon | Leftovers 95%, Sitrus Berry 3%, Rocky Helmet 2% | Leftovers 95%, Sitrus Berry 3%, Rocky Helmet 2% | item shown 82%, item guessed 17%, undated 1% |
+| Gholdengo | Choice Specs 28%, Air Balloon 21%, Leftovers 21%, Choice Scarf 18%, Weakness Policy 4%, Rocky Helmet 3% | Choice Specs 29%, Leftovers 21%, Air Balloon 21%, Choice Scarf 19%, Weakness Policy 4%, Rocky Helmet 3% | item guessed 71%, item shown 28%, undated 2% |
+| Aegislash | Weakness Policy 42%, Focus Sash 18%, Leftovers 18%, Spell Tag 15%, Life Orb 4%, Choice Band 2% | Weakness Policy 41%, Focus Sash 19%, Leftovers 18%, Spell Tag 16%, Life Orb 4%, Choice Band 2% | item guessed 67%, item shown 30%, opgg 2% |
+| Regieleki | Light Clay 48%, Choice Specs 41%, Life Orb 5%, Magnet 4%, Normal Gem 1%, Leftovers 1% | Light Clay 48%, Choice Specs 40%, Life Orb 5%, Magnet 4%, Normal Gem 1%, Leftovers 1% | item guessed 93%, item shown 7% |
+| Mawile | Mawilite 100% | Mawilite 100% | item shown 86%, item guessed 13%, opgg 1% |
+| Dondozo | Leftovers 65%, Rocky Helmet 24%, Assault Vest 6%, Sitrus Berry 3%, Chesto Berry 1%, Mirror Herb 1% | Leftovers 65%, Rocky Helmet 24%, Assault Vest 6%, Sitrus Berry 3%, Chesto Berry 1%, Mirror Herb 1% | item shown 68%, item guessed 31% |
+| Baxcalibur | Baxcalibrite 44%, Focus Sash 34%, Life Orb 7%, Choice Band 6%, Assault Vest 6%, Weakness Policy 1% | Baxcalibrite 44%, Focus Sash 34%, Choice Band 7%, Life Orb 6%, Assault Vest 6%, Weakness Policy 1% | item guessed 80%, item shown 17%, opgg 1%, undated 1% |
+| Rotom-Heat | Rocky Helmet 44%, Leftovers 31%, Sitrus Berry 19%, Choice Specs 3%, Chesto Berry 2% | Rocky Helmet 44%, Leftovers 31%, Sitrus Berry 19%, Choice Specs 4%, Chesto Berry 2% | item shown 54%, item guessed 44%, opgg 1%, undated 1% |
+| Cinderace | Focus Sash 37%, Life Orb 34%, Choice Scarf 24%, Choice Band 3%, Assault Vest 1% | Focus Sash 37%, Life Orb 34%, Choice Scarf 24%, Choice Band 3%, Assault Vest 1% | item guessed 72%, item shown 25%, opgg 1%, undated 1% |
+| Ninetales-Alola | Light Clay 99%, Choice Specs 1% | Light Clay 99%, Choice Specs 1% | item guessed 98%, opgg 1%, undated 1% |
+| Rotom-Wash | Sitrus Berry 37%, Leftovers 30%, Rocky Helmet 15%, Assault Vest 7%, Choice Scarf 6%, Choice Specs 5% | Sitrus Berry 38%, Leftovers 30%, Rocky Helmet 15%, Assault Vest 7%, Choice Scarf 5%, Choice Specs 5% | item guessed 59%, item shown 39%, opgg 1%, undated 1% |
+| Clefable | Clefablite 88%, Leftovers 5%, Red Card 3%, Sitrus Berry 2%, Mental Herb 1% | Clefablite 88%, Leftovers 5%, Red Card 3%, Sitrus Berry 2%, Mental Herb 1% | item shown 75%, item guessed 23%, opgg 1%, undated 1% |
+| Lopunny | Lopunnite 97%, Sitrus Berry 3% | Lopunnite 97%, Sitrus Berry 3% | item shown 88%, item guessed 11% |
+| Latios | Choice Specs 43%, Life Orb 23%, Choice Scarf 17%, Latiosite 9%, Focus Sash 8% | Choice Specs 42%, Life Orb 24%, Choice Scarf 17%, Latiosite 9%, Focus Sash 8% | item guessed 88%, item shown 9%, opgg 4% |
+| Gliscor | Toxic Orb 99%, Choice Band 1% | Toxic Orb 99%, Choice Band 1% | item shown 64%, item guessed 36%, opgg 1% |
+| Indeedee | Terrain Extender 42%, Focus Sash 37%, Choice Scarf 16%, Choice Specs 4%, Life Orb 1% | Terrain Extender 42%, Focus Sash 37%, Choice Scarf 16%, Choice Specs 4%, Life Orb 1% | item guessed 80%, item shown 18%, undated 2% |
+| Blaziken | Blazikenite 74%, Life Orb 13%, Psychic Seed 4%, Air Balloon 3%, Sitrus Berry 3%, Focus Sash 2% | Blazikenite 73%, Life Orb 13%, Psychic Seed 4%, Air Balloon 3%, Sitrus Berry 3%, Focus Sash 2% | item shown 55%, item guessed 43%, undated 1% |
+| Kingambit | Black Glasses 35%, Sitrus Berry 27%, Leftovers 20%, Focus Sash 7%, Aspear Berry 4%, Life Orb 3% | Black Glasses 35%, Sitrus Berry 28%, Leftovers 21%, Focus Sash 8%, Aspear Berry 4%, Life Orb 3% | item guessed 87%, item shown 12%, undated 1% |
+| Ceruledge | Focus Sash 80%, Weakness Policy 10%, Life Orb 6%, Leftovers 2%, Choice Band 2%, Assault Vest 1% | Focus Sash 80%, Weakness Policy 10%, Life Orb 6%, Choice Band 2%, Leftovers 2%, Assault Vest 1% | item guessed 60%, item shown 39%, undated 1% |
+| Glimmora | Focus Sash 77%, Glimmoranite 16%, Air Balloon 5%, Red Card 1% | Focus Sash 78%, Glimmoranite 15%, Air Balloon 5%, Red Card 1% | item shown 61%, item guessed 38%, undated 2% |
+| Latias | Latiasite 53%, Rocky Helmet 19%, Choice Specs 11%, Light Clay 6%, Sitrus Berry 5%, Choice Scarf 3% | Latiasite 53%, Rocky Helmet 18%, Choice Specs 11%, Light Clay 6%, Sitrus Berry 6%, Choice Scarf 3% | item guessed 73%, item shown 24%, opgg 3% |

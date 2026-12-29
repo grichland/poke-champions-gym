@@ -71,13 +71,13 @@ Terms used throughout:
 
 The prebuilt wheel runs on Windows x64 with CPython 3.12 (x64). Using it needs no Rust toolchain.
 
-1. Download the wheel `champions_gym-1.2.0-cp312-cp312-win_amd64.whl` from the [releases
+1. Download the wheel `champions_gym-1.3.0-cp312-cp312-win_amd64.whl` from the [releases
    page](https://github.com/grichland/poke-champions-gym/releases).
 2. Install it into a new virtual environment (Git Bash shown; numpy is optional):
 
    ```
    python -m venv cg-venv
-   cg-venv/Scripts/python.exe -m pip install champions_gym-1.2.0-cp312-cp312-win_amd64.whl
+   cg-venv/Scripts/python.exe -m pip install champions_gym-1.3.0-cp312-cp312-win_amd64.whl
    ```
 
 3. Play two built-in players against each other:
@@ -160,12 +160,12 @@ takes the Python given as its argument, else `$PYO3_PYTHON`, else `C:\Program
 Files\Python312\python.exe`. When `PYO3_PYTHON` is not set, `source tools/build/env.sh` sets it: to
 the per-user Python 3.12 (`%LOCALAPPDATA%\Programs\Python\Python312\python.exe`) if there is one,
 else to `C:\Program Files\Python312\python.exe`. The extension is built for that Python's version.
-`wheel.py` writes `dist/champions_gym-1.2.0-cp312-cp312-win_amd64.whl`. Install it into a virtual
+`wheel.py` writes `dist/champions_gym-1.3.0-cp312-cp312-win_amd64.whl`. Install it into a virtual
 environment:
 
 ```
 "/c/Program Files/Python312/python.exe" -m venv cg-venv
-cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-1.2.0-cp312-cp312-win_amd64.whl
+cg-venv/Scripts/python.exe -m pip install --no-index --no-deps dist/champions_gym-1.3.0-cp312-cp312-win_amd64.whl
 ```
 
 Without installing, `PYTHONPATH=python` also works from the repository root.
@@ -207,7 +207,7 @@ A learner against a built-in player, with one team drawn 60% of the time for the
 ```python
 import champions_gym as cg
 
-n, errors = cg.check_teams(cg.TEAMS)  # (2992, []): teams accepted, (file index, reason) for each other
+n, errors = cg.check_teams(cg.TEAMS)  # (3356, []): teams accepted, (file index, reason) for each other
 w = [1.0] * n
 w[0] = 1.5 * (n - 1)  # team 0 carries 60% of the weight
 env = cg.BatchEnv(cg.TEAMS, 256, seed=1, team_weights=(w, [1.0] * n), agent_seat=[g % 2 for g in range(256)])
@@ -305,13 +305,13 @@ counts as the oldest. Every reader of a pool takes both (`BatchEnv`, `DoublesEnv
 bad date makes that team not accepted, with the reason. A tool reading the file itself takes a
 team's sets as `t["team"] if isinstance(t, dict) else t`.
 
-The shipped pool has 2,992 teams:
+The shipped pool has 3,356 teams:
 
 - **780 plain lists, undated.** Reg M-C ladder teams (games of 8 Nov to 1 Dec 2026, not dated one by
   one), then 11 teams adapted from doubles team sheets, kept because they hold the pool's only builds
   of Camerupt, Grumpig or Virizion.
-- **2,186 dated objects, `source` `pcsa-ladder`.** Reg M-D ladder teams that the live-play client
-  met from 4 to 26 Dec 2026, taken from that client's O-format export. `id` is the team's six species ids in alphabetical order,
+- **2,550 dated objects, `source` `pcsa-ladder`.** Reg M-D ladder teams that the live-play client
+  met from 4 to 29 Dec 2026, taken from that client's O-format export. `id` is the team's six species ids in alphabetical order,
   joined by hyphens. Each member carries its build alternatives with shares and `confirmed` parts, and
   each team the battles it was seen in (`brings`, each battle named by a neutral tag such as `b0007`). The same six met again is one team. Every one carries `added`.
 - **26 dated objects, `source` `opgg`, `"weight": 3`.** The op.gg "replica teams" (singles) posted
@@ -1218,7 +1218,7 @@ Singles, measured on a 24-thread x86-64 CPU with 4,096 games in one `BatchEnv`, 
 | `obs/` | Rust: the observation and the learnset table |
 | `env/` | Rust: the batched environment, labels, outcome enumeration, team pool; the `lookahead` player (`lookahead.rs`, `lookahead/`), the seven style pilots (`style/`), the doubles environment (`doubles/`) and the by-name registry of every built-in (`env/src/builtin.rs`) |
 | `bindings/` | Rust + pyo3: the `_cg` extension |
-| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped singles pool of 2,992 teams, all legal in Reg M-D: 780 undated teams (Reg M-C ladder teams, then 11 teams adapted from published doubles team sheets that hold the pool's only builds of three species, a published rental team and ladder opponent teams whose members never seen in battle carry builds of their species drawn in proportion to how often each was seen), 2,186 dated Reg M-D ladder teams of 4 to 26 Dec 2026 from the live-play client with build alternatives and brings, and 26 dated op.gg teams of 2 to 7 Dec 2026 at weight 3 (provenance in `data/pool-sources/`); `data/teams_doubles.json` is the shipped doubles pool of 2,500 open team sheets |
+| `python/champions_gym/` | the Python package; `data/teams.json` is the shipped singles pool of 3,356 teams, all legal in Reg M-D: 780 undated teams (Reg M-C ladder teams, then 11 teams adapted from published doubles team sheets that hold the pool's only builds of three species, a published rental team and ladder opponent teams whose members never seen in battle carry builds of their species drawn in proportion to how often each was seen), 2,550 dated Reg M-D ladder teams of 4 to 29 Dec 2026 from the live-play client with build alternatives and brings, and 26 dated op.gg teams of 2 to 7 Dec 2026 at weight 3 (provenance in `data/pool-sources/`); `data/teams_doubles.json` is the shipped doubles pool of 2,500 open team sheets |
 | `python/tests/` | Python tests |
 | `bench/` | benchmarks and long checks, with recorded results |
 | `rig/`, `tools/` | development only: the Showdown comparison rig, data generators, build scripts |

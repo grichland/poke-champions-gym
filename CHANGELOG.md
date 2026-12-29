@@ -3,6 +3,25 @@
 All notable changes to Champions Gym (`champions_gym`) are listed here, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). `champions_gym.__version__` identifies a build.
 
+## [1.3.0] - 2026-12-29
+
+### Changed
+
+- **Pool: 3,356 teams** (2,550 `pcsa-ladder`, 780 plain, 26 `opgg`), all accepted under `regmd-singles`.
+  - The ladder teams are the live-play client's export at its commit `b4637ec`, covering 4 to 29
+    December: the teams met from 26 to 29 December (350 of the 365 new ids) and the client's builds
+    clean of 29 December (incoherent builds, damage misfits and Item Clause clashes corrected). 365
+    ladder ids are new, 140 have changed builds, 2,045 are unchanged and one is gone
+    (`golisopod-heatran-hippowdon-latios-primarina-salamence`, dropped by the client). The plain and
+    `opgg` teams are unchanged.
+  - 34 ladder teams already in the pool were seen in further battles; their battles carry new neutral
+    tags. The tags of the other 2,151 earlier teams are unchanged. Provenance for 4 to 29 December is
+    replaced by the newer export where it changed.
+  - Ruleset check: 369 coherence warnings on 247 teams (`data/pool-sources/ingest-report.md`). On ladder
+    teams: 267 attacks with no investment (Gengar Timid with 10 or 12 SpA points, Staraptor Jolly with 3
+    or 7 Atk points, Glalie Timid with 12 SpA points). None is a Choice item held with a status move.
+- The Rust crates carry version 1.3.0.
+
 ## [1.2.0] - 2026-12-26
 
 ### Changed

@@ -137,7 +137,7 @@ def test_pools_agree():
     # (env/src/coherence.rs), among them ladder teams with Scolipede builds that are Adamant without a
     # physical move, and ladder Gengar builds whose points were fitted to measured damage. The expected
     # counts are pinned per pool file.
-    for path, n, warned in zip(SINGLES, (2992, 430), (215, 131)):
+    for path, n, warned in zip(SINGLES, (3356, 430), (247, 131)):
         teams = _load(path)
         assert len(teams) == n
         assert _compare(teams, "regmd-singles") == (0, warned), path
@@ -218,7 +218,7 @@ def test_extra_rulesets_agree():
 def test_ruleset_names_and_paths():
     assert cg.RULESETS == ["regmd-singles", "regmd-doubles"]
     path = str(ROOT / "data/rulesets/regmd-singles.json")
-    assert cg.check_teams(str(SINGLES[0]), ruleset=path) == (2992, [])
+    assert cg.check_teams(str(SINGLES[0]), ruleset=path) == (3356, [])
     assert "regmd-singles" in _raises(ValueError, cg.check_teams, str(SINGLES[0]), ruleset="regzz-singles")
     # a field the engine cannot apply is refused, naming it
     r = _load(path)
@@ -234,10 +234,10 @@ def test_ruleset_names_and_paths():
 def test_environments_take_a_ruleset():
     # singles: no ruleset check unless asked for
     env = cg.BatchEnv(None, 2)
-    assert env.ruleset is None and env.team_count == 2992 and env.team_warnings == []
+    assert env.ruleset is None and env.team_count == 3356 and env.team_warnings == []
     env = cg.BatchEnv(None, 2, ruleset="regmd-singles")
     # one warning per warned team: 25 with a Mega's ability Showdown rewrites, the others set coherence warnings
-    assert env.ruleset == "regmd-singles" and env.team_count == 2992 and len(env.team_warnings) == 215
+    assert env.ruleset == "regmd-singles" and env.team_count == 3356 and len(env.team_warnings) == 247
     msg = _raises(ValueError, cg.BatchEnv, None, 2, ruleset="regmd-doubles")
     assert "doubles" in msg and "singles" in msg, msg
     d = cg.DoublesEnv(None, 2)

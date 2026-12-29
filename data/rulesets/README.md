@@ -129,12 +129,12 @@ The checker agreed with Showdown's validator team by team: on a 430-team M-C sin
 
 The package ships one singles pool and one doubles pool.
 
-The singles pool `python/champions_gym/data/teams.json` holds 2,992 teams in three groups, in this order:
+The singles pool `python/champions_gym/data/teams.json` holds 3,356 teams in three groups, in this order:
 
 | Group | Teams | Contents |
 |---|---|---|
 | undated | 780 | plain lists of six sets, from four sources (below) |
-| `pcsa-ladder` | 2,186 | dated Reg M-D ladder opponents seen by the live-play client from 4 to 26 Dec 2026, with build alternatives, shares and recorded brings; checked by `tools/pools/check_export.py`, provenance in `data/pool-sources/` |
+| `pcsa-ladder` | 2,550 | dated Reg M-D ladder opponents seen by the live-play client from 4 to 29 Dec 2026, with build alternatives, shares and recorded brings; checked by `tools/pools/check_export.py`, provenance in `data/pool-sources/` |
 | `opgg` | 26 | dated Reg M-D replica teams published at op.gg, provenance in `data/pool-sources/` |
 
 The undated teams come from four sources: the 430 Reg M-C ladder teams of `tools/rig/data/teams.json` (the rig's
@@ -149,7 +149,7 @@ than four moves, other than Ditto, are completed from real sets.
 The doubles pool `python/champions_gym/data/teams_doubles.json` holds the 2,500 open team sheets described below.
 The rig keeps its own 300 generated teams (`tools/rig/data/doubles/teams.json`) for engine checks.
 
-`python tools/data/check_team.py` accepts every team of both singles files (2,992 and 430) under `regmd-singles`,
+`python tools/data/check_team.py` accepts every team of both singles files (3,356 and 430) under `regmd-singles`,
 and every team of `tools/rig/data/doubles/teams.json` (300) and `python/champions_gym/data/teams_doubles.json`
 (2,500) under `regmd-doubles`. The package's checker agrees team by team (`python/tests/test_rulesets.py`).
 Showdown's validator (`gen9championsbssregmd`, commit `8a85dddf9`) accepts the 430 rig teams; the other singles
