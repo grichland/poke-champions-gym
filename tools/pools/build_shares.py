@@ -5,14 +5,14 @@ Reads the pool; changes nothing.
 The weights are ingest_report.py's (`weighted_builds`, after env/src/sets.rs
 `BuildTable::of_pool_weighed`): undated team PLAIN_WEIGHT, ladder team 1, op.gg team its weight, each
 sighting `seenweight` for every member it brought, a member's alternatives at their shares, and with
-`--decay D` (default 3, lookahead's default; 0: off) a dated team's own count and each sighting times
+`--decay D` (default 10, lookahead's default; 0: off) a dated team's own count and each sighting times
 exp(-age / D) in days from `--day`, and with `--seencap C` (default 3; 0: no cap) at most C sightings
 per ladder team member. Builds that differ only in move order are one build. A share is
 of its species' weight; it is not drawn, and per-battle evidence, Item Clause and the Mega weight
 are not applied.
 
 usage: python tools/pools/build_shares.py [POOL] [--out data/pool-sources/build-shares.md] [--species 50]
-                                          [--seenweight 5] [--decay 3] [--seencap 3] [--day YYYY-MM-DD]
+                                          [--seenweight 5] [--decay 10] [--seencap 3] [--day YYYY-MM-DD]
 POOL defaults to the shipped pool. Run from the repository root with the extension built
 (PYTHONPATH=python) or the wheel installed."""
 

@@ -17,14 +17,14 @@ Sections of the report:
 The shares are computed here with the table's weighting (env/src/sets.rs, `BuildTable::of_pool_weighed`):
 an undated team counts PLAIN_WEIGHT, a team with a "weight" counts it, a ladder team counts 1, and each
 recorded battle adds `seenweight` for every member it brought; a member's build alternatives count at
-their shares. With `--decay D` (default 3, lookahead's default; 0: off) a dated team's own count is
+their shares. With `--decay D` (default 10, lookahead's default; 0: off) a dated team's own count is
 times exp(-age / D), its age `--day` less its latest sighting (else its date), and each sighting times
 exp(-its age / D); undated teams are unchanged. With `--seencap C` (default 3; 0: no cap) a ladder
 team's member counts at most its C largest sightings. They are not measured by drawing worlds: the option `leads=FILE`, Item Clause between
 teammates, the weight on Mega Stone holders and the evidence of a battle act per battle.
 
 usage: python tools/pools/ingest_report.py [POOL] [--before OLD_POOL] [--out REPORT.md] [--species 40]
-                                           [--seenweight 5] [--decay 3] [--seencap 3] [--day YYYY-MM-DD]
+                                           [--seenweight 5] [--decay 10] [--seencap 3] [--day YYYY-MM-DD]
                                            [--ruleset regmd-singles]
 POOL defaults to the shipped pool. Run from the repository root with the extension built
 (PYTHONPATH=python) or the wheel installed."""
@@ -49,7 +49,7 @@ except ImportError:  # the repository's package, extension built by tools/build/
 #: `env::sets::PLAIN_WEIGHT`: an undated team's count beside teams that are not plain
 PLAIN_WEIGHT = 0.1
 #: `env::lookahead::DECAY_DEFAULT`: the recency weighting's D in days
-DECAY_DEFAULT = 3.0
+DECAY_DEFAULT = 10.0
 #: `env::lookahead::SEENCAP_DEFAULT`: sightings counted per ladder team member
 SEENCAP_DEFAULT = 3
 

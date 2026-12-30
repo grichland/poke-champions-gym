@@ -311,7 +311,7 @@ pub struct Config {
     /// preview (`sets::Weigh::teammates`); the table is then made per battle from the pool (ignored
     /// with `builds`)
     pub teammates: f64,
-    /// `decay` D in days (0..1000, default 3; 0: off): per battle, a dated team's own count and each
+    /// `decay` D in days (0..1000, default 10, `DECAY_DEFAULT`; 0: off): per battle, a dated team's own count and each
     /// of its live sightings times exp(-age / D), ages from today's date (UTC)
     /// (`sets::Weigh::decay`; ignored with `builds`)
     pub decay: f64,
@@ -387,9 +387,9 @@ impl Default for Config {
 /// sightings 5, op.gg 3, the plain pool 1).
 pub const SEENWEIGHT_DEFAULT: f64 = 5.0;
 
-/// `decay`'s default in days: a team or sighting 3 days old counts 37%, a week old 10%; 0 turns the
-/// recency weighting off.
-pub const DECAY_DEFAULT: f64 = 3.0;
+/// `decay`'s default in days: a team or sighting 3 days old counts 74%, 10 days old 37%, a month old
+/// 5%; 0 turns the recency weighting off.
+pub const DECAY_DEFAULT: f64 = 10.0;
 
 /// `seencap`'s default: a ladder team's member counts at most 3 live sightings; 0 removes the cap.
 pub const SEENCAP_DEFAULT: u32 = 3;
