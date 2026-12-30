@@ -20,6 +20,16 @@ All notable changes to Champions Gym (`champions_gym`) are listed here, newest f
   - Ruleset check: 369 coherence warnings on 247 teams (`data/pool-sources/ingest-report.md`). On ladder
     teams: 267 attacks with no investment (Gengar Timid with 10 or 12 SpA points, Staraptor Jolly with 3
     or 7 Atk points, Glalie Timid with 12 SpA points). None is a Choice item held with a status move.
+- `lookahead` weighs builds by recency by default: decay=3 days (a team or sighting 3 days old counts
+  37%, a week 10%); decay=0 restores the old weights.
+- `lookahead` caps live sightings by default: seencap=3, a team counts at most 3 sightings per member,
+  so one team met often cannot carry a build; seencap=0 removes the cap. decay=0 seencap=0 gives the
+  1.2.0 table.
+- The weighed build table is shared across `lookahead` players of a process (per pool, day and
+  options) instead of being rebuilt by each player.
+- `tools/pools/ingest_report.py` takes `--decay`, `--seencap` and `--day` (defaults 3, 3, today UTC);
+  the new `tools/pools/build_shares.py` writes every build's weighted share for the top species
+  (`data/pool-sources/build-shares.md`).
 - The Rust crates carry version 1.3.0.
 
 ## [1.2.0] - 2026-12-26

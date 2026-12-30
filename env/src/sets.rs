@@ -431,17 +431,25 @@ impl BuildTable {
                 if let Some(t) = ts.filter(|t| t.ladder && seenweight > 0.0) {
                     if sightings.is_empty() {
                         if w.before.is_none() {
-                            extra = t.brought[m] as f64 * seenweight;
+                            let n = if w.seencap > 0 { t.brought[m].min(w.seencap as _) } else { t.brought[m] };
+                            extra = n as f64 * seenweight;
                             seen += t.brought[m] as u64;
                         }
                     } else {
+                        let mut each: Vec<f64> = Vec::new();
                         for s in sightings.iter().filter(|s| s.1 & (1 << m) != 0 && ok_day(s.0)) {
-                            extra += seenweight * match (w.day, s.0) {
+                            each.push(seenweight * match (w.day, s.0) {
                                 (Some(x), Some(d)) => decay(x - d),
                                 _ => 1.0,
-                            };
+                            });
                             seen += 1;
                         }
+                        if w.seencap > 0 && each.len() > w.seencap as usize {
+                            // the largest (with decay the most recent) first
+                            each.sort_by(|a, b| b.total_cmp(a));
+                            each.truncate(w.seencap as usize);
+                        }
+                        extra += each.iter().sum::<f64>();
                     }
                 }
                 let mate = if w.teammates > 0.0 && (ladder || weighted) {
@@ -953,6 +961,9 @@ pub struct Weigh {
     /// battle's day less its latest sighting by then (else its date); each sighting times exp(-its
     /// age / D)
     pub decay: f64,
+    /// `seencap` C (0: no cap): per member of a ladder team, only its C largest sighting counts
+    /// (with `decay` the C most recent); C at most when the sightings' days were not read
+    pub seencap: u32,
     /// `teammates` W (0: off): a ladder or weighted (op.gg) team's counts for a member, its own and
     /// its sightings, times 1 + W x the species of the team other than the member's own that are in
     /// `preview`
@@ -1003,7 +1014,7 @@ impl Default for Backoff {
 impl Weigh {
     /// Whether any part acts.
     pub fn is_off(&self) -> bool {
-        self.before.is_none() && (self.decay <= 0.0 || self.day.is_none()) && self.teammates <= 0.0 && self.opgg.is_none() && self.ladder.is_none() && self.plain.is_none() && self.guess.is_none() && self.backoff.is_none()
+        self.before.is_none() && (self.decay <= 0.0 || self.day.is_none()) && self.seencap == 0 && self.teammates <= 0.0 && self.opgg.is_none() && self.ladder.is_none() && self.plain.is_none() && self.guess.is_none() && self.backoff.is_none()
     }
 }
 
@@ -1013,6 +1024,60 @@ pub fn shipped_weighed(filter: &crate::teams::DateFilter, seenweight: f64, w: &W
     let p = shipped_pool();
     let mut t = BuildTable::of_pool_weighed(&p.teams, &p.dates, &p.sets, filter, seenweight, w);
     t.info.from = "shipped";
+    t
+}
+
+/// A pool as `BuildTable::of_pool_weighed` reads it: teams, dates and what each team holds beyond
+/// its sets.
+pub type PoolCopy = (Vec<[MonSpec; 6]>, Vec<Option<String>>, Vec<players::TeamSets>);
+
+/// One shared copy per pool (keyed as `builds_for_pool`; `sets` None: plain sets), for the tables
+/// weighed per battle.
+pub fn pool_copy(teams: &[[MonSpec; 6]], dates: &[Option<String>], sets: Option<&[players::TeamSets]>) -> Arc<PoolCopy> {
+    type Key = (usize, Option<usize>, usize, Option<MonSpec>, Option<MonSpec>, Option<String>, Option<String>);
+    static C: OnceLock<Mutex<Vec<(Key, Arc<PoolCopy>)>>> = OnceLock::new();
+    let key: Key = (teams.as_ptr() as usize, sets.map(|s| s.as_ptr() as usize), teams.len(), teams.first().map(|t| t[0]), teams.last().map(|t| t[5]), dates.first().cloned().flatten(), dates.last().cloned().flatten());
+    let c = C.get_or_init(|| Mutex::new(Vec::new()));
+    let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, u)) = c.iter().find(|(k, _)| *k == key) {
+        return u.clone();
+    }
+    let s = match sets {
+        Some(s) => s.to_vec(),
+        None => vec![players::TeamSets::default(); teams.len()],
+    };
+    let u = Arc::new((teams.to_vec(), dates.to_vec(), s));
+    if c.len() >= 16 {
+        c.remove(0);
+    }
+    c.push((key, u.clone()));
+    u
+}
+
+/// `BuildTable::of_pool_weighed` of a shared pool copy (`pool_copy`; None: the shipped pool, as
+/// `shipped_weighed`), cached per pool, filter, `seenweight` and weighing (its day included, so a
+/// new day makes a new table). For weighings that do not depend on the battle (`teammates` off).
+pub fn weighed_cached(pool: Option<&Arc<PoolCopy>>, filter: &crate::teams::DateFilter, seenweight: f64, w: &Weigh) -> Arc<BuildTable> {
+    type Entry = (Option<Arc<PoolCopy>>, crate::teams::DateFilter, u64, Weigh, Arc<BuildTable>);
+    static C: OnceLock<Mutex<Vec<Entry>>> = OnceLock::new();
+    let c = C.get_or_init(|| Mutex::new(Vec::new()));
+    let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
+    let same = |e: &Entry| match (&e.0, pool) {
+        (None, None) => true,
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        _ => false,
+    } && e.1 == *filter && e.2 == seenweight.to_bits() && e.3 == *w;
+    if let Some(e) = c.iter().find(|e| same(e)) {
+        return e.4.clone();
+    }
+    let t = Arc::new(match pool {
+        Some(p) => BuildTable::of_pool_weighed(&p.0, &p.1, &p.2, filter, seenweight, w),
+        None => shipped_weighed(filter, seenweight, w),
+    });
+    if c.len() >= 16 {
+        c.remove(0);
+    }
+    c.push((pool.cloned(), filter.clone(), seenweight.to_bits(), w.clone(), t.clone()));
     t
 }
 

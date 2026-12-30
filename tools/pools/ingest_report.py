@@ -14,19 +14,25 @@ Sections of the report:
     where the weight comes from (ladder members whose item a battle showed, ladder members whose item
     is a guess, op.gg teams, undated teams).
 
-The shares are computed here with the table's weighting (env/src/sets.rs, `BuildTable::of_pool`): an
-undated team counts PLAIN_WEIGHT, a team with a "weight" counts it, a ladder team counts 1, and each
+The shares are computed here with the table's weighting (env/src/sets.rs, `BuildTable::of_pool_weighed`):
+an undated team counts PLAIN_WEIGHT, a team with a "weight" counts it, a ladder team counts 1, and each
 recorded battle adds `seenweight` for every member it brought; a member's build alternatives count at
-their shares. They are not measured by drawing worlds: the option `leads=FILE`, Item Clause between
+their shares. With `--decay D` (default 3, lookahead's default; 0: off) a dated team's own count is
+times exp(-age / D), its age `--day` less its latest sighting (else its date), and each sighting times
+exp(-its age / D); undated teams are unchanged. With `--seencap C` (default 3; 0: no cap) a ladder
+team's member counts at most its C largest sightings. They are not measured by drawing worlds: the option `leads=FILE`, Item Clause between
 teammates, the weight on Mega Stone holders and the evidence of a battle act per battle.
 
 usage: python tools/pools/ingest_report.py [POOL] [--before OLD_POOL] [--out REPORT.md] [--species 40]
-                                           [--seenweight 5] [--ruleset regmd-singles]
+                                           [--seenweight 5] [--decay 3] [--seencap 3] [--day YYYY-MM-DD]
+                                           [--ruleset regmd-singles]
 POOL defaults to the shipped pool. Run from the repository root with the extension built
 (PYTHONPATH=python) or the wheel installed."""
 
 import argparse
+import datetime
 import json
+import math
 import re
 import sys
 from collections import Counter, defaultdict
@@ -42,6 +48,19 @@ except ImportError:  # the repository's package, extension built by tools/build/
 
 #: `env::sets::PLAIN_WEIGHT`: an undated team's count beside teams that are not plain
 PLAIN_WEIGHT = 0.1
+#: `env::lookahead::DECAY_DEFAULT`: the recency weighting's D in days
+DECAY_DEFAULT = 3.0
+#: `env::lookahead::SEENCAP_DEFAULT`: sightings counted per ladder team member
+SEENCAP_DEFAULT = 3
+
+
+def day_of(d):
+    """A YYYY-MM-DD date as days from 1970-01-01 (None: no date)."""
+    return datetime.date.fromisoformat(d).toordinal() - 719163 if d else None
+
+
+def today() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
 
 
 def team_of(t):
@@ -63,11 +82,15 @@ def builds_of(member) -> list:
     return [(x, float(x.get("share", 1.0)) / total) for x in b]
 
 
-def table_rows(pool: list, seenweight: float):
-    """Per build counted by the table: (species, item, weight, block, kind). `kind` is the source of
-    the weight: undated, opgg, or for a ladder member "item shown" / "item guessed" by its
-    `confirmed` parts."""
+def weighted_builds(pool: list, seenweight: float, decay: float = 0.0, day=None, seencap: int = 0):
+    """Per build counted by the table: (species, build, weight, block, kind), the weight as
+    `sets::BuildTable::of_pool_weighed` gives it with `decay` D days (0: off) measured from `day`
+    (days from 1970-01-01) and at most `seencap` sightings per member, its largest (0: no cap).
+    `kind` is the source of the weight: undated, opgg, or for a ladder
+    member "item shown" / "item guessed" by its `confirmed` parts."""
     mixed = any(isinstance(t, dict) for t in pool)
+    on = decay > 0 and day is not None
+    dec = lambda age: math.exp(-max(age, 0) / decay) if on else 1.0
     for t in pool:
         block = block_of(t)
         ladder = block == "pcsa-ladder"
@@ -77,18 +100,34 @@ def table_rows(pool: list, seenweight: float):
             base = 1.0
         else:
             base = PLAIN_WEIGHT if mixed else 1.0
-        brought = Counter()
-        if ladder:
-            for b in t.get("brings") or []:
-                brought.update(b.get("brought") or [])
+        tday = day_of(t.get("date")) if isinstance(t, dict) else None
+        # its sightings with their days, as env/src/teams.rs reads them: only when every battle has
+        # its brings, else the brought counts alone (no ages)
+        brings = (t.get("brings") or []) if ladder else []
+        battles = (t.get("battles") or []) if ladder else []
+        days_by = {b.get("battle"): day_of(b.get("date")) for b in battles}
+        dated = len(brings) == len(battles)
+        sightings = [(days_by.get(b.get("battle")) if dated else None, b.get("brought") or []) for b in brings]
+        seen_days = [d for d, _ in sightings if d is not None and (day is None or d <= day)] if dated else []
+        last = max(seen_days) if seen_days else tday
+        age_factor = dec(day - last) if on and last is not None else 1.0
         for k, m in enumerate(team_of(t)):
-            extra = seenweight * brought[k] if ladder else 0.0
+            extra = 0.0
+            if ladder:
+                each = sorted((seenweight * (dec(day - d) if on and d is not None else 1.0) for d, br in sightings if k in br), reverse=True)
+                extra = sum(each[:seencap] if seencap > 0 else each)
             if ladder:
                 kind = "item shown" if (m.get("confirmed") or {}).get("item") else "item guessed"
             else:
                 kind = block
             for b, share in builds_of(m):
-                yield m["species"], b.get("item") or "(none)", share * (base + extra), block, kind
+                yield m["species"], b, share * (base * age_factor + extra), block, kind
+
+
+def table_rows(pool: list, seenweight: float, decay: float = 0.0, day=None, seencap: int = 0):
+    """`weighted_builds` with the build's item in place of the build."""
+    for species, b, w, block, kind in weighted_builds(pool, seenweight, decay, day, seencap):
+        yield species, b.get("item") or "(none)", w, block, kind
 
 
 def shares(c: Counter, n: int) -> str:
@@ -103,6 +142,9 @@ def main() -> int:
     ap.add_argument("--out", help="write the report here (default: print it)")
     ap.add_argument("--species", type=int, default=40, help="species listed, by weight in the table")
     ap.add_argument("--seenweight", type=float, default=5.0)
+    ap.add_argument("--decay", type=float, default=DECAY_DEFAULT, help="recency D in days (0: off)")
+    ap.add_argument("--seencap", type=int, default=SEENCAP_DEFAULT, help="sightings counted per ladder team member (0: no cap)")
+    ap.add_argument("--day", default=today(), help="the day ages are measured from (default today, UTC)")
     ap.add_argument("--ruleset", default="regmd-singles")
     a = ap.parse_args()
 
@@ -149,13 +191,16 @@ def main() -> int:
         out += [f"- teams {r['first']} to {r['last']} ({r['count']}): `{r['origin']}`: {r['what']}" for r in o["origins"]] + [""]
 
     item, ladder_item, source = defaultdict(Counter), defaultdict(Counter), defaultdict(Counter)
-    for species, it, w, block, kind in table_rows(pool, a.seenweight):
+    for species, it, w, block, kind in table_rows(pool, a.seenweight, a.decay, day_of(a.day), a.seencap):
         item[species][it] += w
         source[species][kind] += w
         if block == "pcsa-ladder":
             ladder_item[species][it] += w
     top = sorted(item, key=lambda s: -sum(item[s].values()))[: a.species]
-    out += ["## Item shares in the build table", "", f"For a member that has shown nothing: undated team {PLAIN_WEIGHT}, ladder team 1, each sighting {a.seenweight:g}, op.gg team its weight. Computed from the file, not drawn.", ""]
+    out += ["## Item shares in the build table", "", f"For a member that has shown nothing: undated team {PLAIN_WEIGHT}, ladder team 1, each sighting {a.seenweight:g}, op.gg team its weight"
+            + (f"; a dated team and each sighting times exp(-age / {a.decay:g}) in days, ages from {a.day}" if a.decay > 0 else "; no recency weighting")
+            + (f"; at most {a.seencap} sightings per member" if a.seencap > 0 else "; no sighting cap")
+            + ". Computed from the file, not drawn.", ""]
     out += ["| Species | Whole table | Ladder block | Weight from |", "|---|---|---|---|"]
     for s in top:
         out.append(f"| {s} | {shares(item[s], 6)} | {shares(ladder_item[s], 6) or '-'} | {shares(source[s], 4)} |")
